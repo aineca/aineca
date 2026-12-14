@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build aineca_<version>_amd64.deb into packaging/out/.
+# Build aineca_<version>_amd64.deb and its CycloneDX SBOM into packaging/out/.
 #
 # Run from a checkout with the development environment active (it needs
 # Babel, hatchling and pip). Runtime wheels are downloaded for CPython 3.13
@@ -70,5 +70,14 @@ sed -e "s/@VERSION@/$DEB_VERSION/" -e "s/@SIZE@/$SIZE/" "$HERE/control.in" \
 
 DEB="$OUT/aineca_${DEB_VERSION}_amd64.deb"
 dpkg-deb --root-owner-group -Zxz --build "$STAGE" "$DEB" >/dev/null
-rm -rf "$STAGE"
+
+# 6. SBOM of exactly what postinst installs: build the same environment.
+python -m venv "$OUT/sbom-venv"
+"$OUT/sbom-venv/bin/python" -m pip install --quiet --no-index --no-cache-dir \
+    --disable-pip-version-check --find-links "$STAGE/usr/share/aineca/wheels" \
+    --only-binary=:all: --require-hashes -r "$STAGE/usr/share/aineca/requirements.txt"
+python scripts/sbom.py "$OUT/sbom-venv/bin/python" \
+    "$OUT/aineca_${DEB_VERSION}_amd64.cdx.json" >/dev/null
+
+rm -rf "$STAGE" "$OUT/sbom-venv"
 echo "$DEB"
