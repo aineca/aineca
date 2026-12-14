@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aineca"
+version = "0.1.0.dev0"
+description = "AINECA (Ancre Is Not EjbCA): a web PKI"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+authors = [{ name = "AINECA contributors" }]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Framework :: Flask",
+  "Natural Language :: English",
+  "Natural Language :: French",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security :: Cryptography",
+]
+# Every runtime dependency has a line in an ADR saying why (docs/adr/).
+dependencies = [
+  "flask>=3.1",
+  "flask-smorest>=0.46",
+  "flask-babel>=4.0",
+  "flask-wtf>=1.2",
+  "sqlalchemy>=2.0",
+  "alembic>=1.14",
+  "psycopg[binary]>=3.2",
+  "rq>=2.1",
+  "redis>=5.2",
+  "markdown-it-py>=3.0",
+  "nh3>=0.2.20",
+  "prometheus-client>=0.21",
+  "gunicorn>=23.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "babel>=2.16",
+  "bandit>=1.8",
+  "coverage>=7.6",
+  "cyclonedx-bom>=5.1",
+  "hatchling>=1.27",
+  "mypy>=1.14",
+  "pip-audit>=2.7",
+  "playwright>=1.49",
+  "pre-commit>=4.0",
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "pytest-playwright>=0.6",
+  "ruff>=0.8",
+]
+
+[project.scripts]
+aineca-worker = "aineca.jobs.worker:main"
+aineca-signer = "aineca.signer.main:main"
+
+[project.urls]
+Homepage = "https://aineca.org"
+Source = "https://git.pastagacorporation.fr/Pastaga_Corporation/aineca"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aineca"]
+# Compiled catalogues are not in git; build them first (pybabel compile).
+artifacts = ["src/aineca/translations/**/*.mo"]
+# Editable installs add src/ to sys.path (no "editables" build dependency).
+dev-mode-dirs = ["src"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"migrations" = "aineca/_data/migrations"
+"docs/user" = "aineca/_data/docs/user"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/.forgejo", "/tests/a11y/vendor"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F", "I", "N", "UP", "B", "S", "D", "C4", "SIM", "PT", "RET",
+  "PTH", "PL", "RUF", "ERA", "T20", "LOG", "G", "DTZ", "A", "BLE",
+]
+ignore = [
+  "D105", # magic methods need no docstring
+  "D107", # __init__ is documented on the class
+  "PLR0913",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "D", "PLR2004", "S603", "S607"]
+"migrations/**" = ["D", "ERA"]
+"scripts/**" = ["T20", "S603", "S607"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+files = ["src"]
+mypy_path = "src"
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["flask_smorest.*", "flask_wtf.*", "flask_babel.*"]
+ignore_missing_imports = true
+
+[tool.bandit]
+exclude_dirs = ["tests", "migrations"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-markers"
+testpaths = ["tests"]
+markers = [
+  "services: needs PostgreSQL and Valkey (set AINECA_TEST_DATABASE_URL and AINECA_TEST_REDIS_URL)",
+]
+filterwarnings = ["error::DeprecationWarning:aineca.*"]
+
+[tool.coverage.run]
+source = ["aineca"]
+branch = true
+omit = ["*/aineca/jobs/worker.py", "*/aineca/signer/main.py"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
