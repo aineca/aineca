@@ -43,7 +43,7 @@ def live_server() -> Iterator[str]:
             pytest.fail(message)
         pytest.skip(message)
     os.environ.setdefault("AINECA_CONFIG", os.devnull)
-    app = make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_JOBS=True)
+    app = make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_MODE=True)
     server = make_server("127.0.0.1", 0, app, threaded=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

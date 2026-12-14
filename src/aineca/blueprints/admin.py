@@ -39,8 +39,8 @@ def index() -> str:
 
 
 def _require_demo() -> None:
-    """Hide the demo job pages unless ``DEMO_JOBS`` is on."""
-    if not current_app.config["DEMO_JOBS"]:
+    """Hide the demo job pages unless ``DEMO_MODE`` is on."""
+    if not current_app.config["DEMO_MODE"]:
         abort(404)
 
 

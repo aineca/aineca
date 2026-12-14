@@ -47,8 +47,9 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     "LOGO_DARK_PATH": "",
     # Directory holding docs/user/<lang>/*.md. Empty: the packaged copy.
     "HELP_DOCS_DIR": "",
-    # The demo job page lets anyone enqueue work: keep it off in production.
-    "DEMO_JOBS": False,
+    # Demo mode (ADR 0023): a permanent banner on every page, the demo job page,
+    # and software key stores without a passphrase. Never in production.
+    "DEMO_MODE": False,
     "TESTING": False,
 }
 

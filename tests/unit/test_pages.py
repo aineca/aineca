@@ -4,6 +4,8 @@ from __future__ import annotations
 import pytest
 from flask.testing import FlaskClient
 
+from tests.conftest import make_app
+
 PAGES = {
     "/": ("Public portal", "Portail public"),
     "/ra/": ("Registration authority", "Autorité d'enregistrement"),
@@ -59,3 +61,16 @@ def test_server_error_page() -> None:
     response = app.test_client().get("/_boom")
     assert response.status_code == 500
     assert "Something went wrong" in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("path", ["/", "/ca/", "/help/", "/no-such-page"])
+def test_demo_mode_banner_on_every_page(path: str) -> None:
+    client = make_app(DEMO_MODE=True).test_client()
+    html = client.get(path).get_data(as_text=True)
+    assert '<p class="demo-banner"><strong>Demo mode.</strong>' in html
+    french = client.get(f"{path}?lang=fr").get_data(as_text=True)
+    assert "<strong>Mode démo.</strong>" in french
+
+
+def test_no_banner_outside_demo_mode(client: FlaskClient) -> None:
+    assert "demo-banner" not in client.get("/").get_data(as_text=True)

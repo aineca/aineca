@@ -17,6 +17,9 @@
 <body>
   <a class="skip-link" href="#main">{{ _("Skip to main content") }}</a>
   <header class="site-header">
+    {%- if config.DEMO_MODE %}
+    <p class="demo-banner"><strong>{{ _("Demo mode.") }}</strong> {{ _("Keys may be stored without a passphrase and certificates issued here must not be trusted. Never use this instance in production.") }}</p>
+    {%- endif %}
     <div class="site-header__bar">
       <a class="brand" href="{{ url_for('public.index') }}">
         {#- Both logos are in the page; the stylesheet shows the one for the active

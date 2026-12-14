@@ -76,4 +76,4 @@ def redis_url() -> Iterator[str]:
 
 @pytest.fixture
 def service_app(database_url: str, redis_url: str) -> Flask:
-    return make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_JOBS=True)
+    return make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_MODE=True)

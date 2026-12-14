@@ -25,5 +25,6 @@ proxy_fix_hops = 1
 # logo_path = "/etc/aineca/logo.svg"
 # logo_dark_path = "/etc/aineca/logo-dark.svg"
 
-# The demo job page lets anyone enqueue work. Leave it off in production.
-demo_jobs = false
+# Demo mode shows a banner on every page, enables the demo job page and allows
+# software key stores without a passphrase. Never turn it on in production.
+demo_mode = false
