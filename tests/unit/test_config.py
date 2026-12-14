@@ -38,6 +38,22 @@ def test_secret_from_file_variable(tmp_path: Path) -> None:
     assert settings["SECRET_KEY"] == "file-secret"
 
 
+def test_secret_file_from_config_file(tmp_path: Path) -> None:
+    secret = tmp_path / "secret"
+    secret.write_text("toml-secret\n")
+    path = tmp_path / "aineca.toml"
+    path.write_text(f'secret_key_file = "{secret}"\n')
+    settings = load_settings(environ={"AINECA_CONFIG": str(path)})
+    assert settings["SECRET_KEY"] == "toml-secret"
+
+
+def test_secret_file_in_config_must_be_a_name(tmp_path: Path) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text("secret_key_file = 3\n")
+    with pytest.raises(ConfigError, match="file name"):
+        load_settings(environ={"AINECA_CONFIG": str(path)})
+
+
 def test_unreadable_secret_file(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="AINECA_SECRET_KEY_FILE"):
         load_settings(environ={"AINECA_SECRET_KEY_FILE": str(tmp_path / "missing")})

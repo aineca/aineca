@@ -5,7 +5,8 @@ Precedence, lowest first:
 
 1. the defaults in :data:`DEFAULTS`;
 2. the TOML file named by ``AINECA_CONFIG`` (default ``/etc/aineca/aineca.toml``
-   when it exists), with lower-case keys;
+   when it exists), with lower-case keys; ``<key>_file`` names a file whose
+   content is the value;
 3. ``AINECA_<KEY>`` environment variables;
 4. ``AINECA_<KEY>_FILE`` environment variables naming a file whose content is the
    value, which is how secrets should be passed (systemd credentials, Docker
@@ -89,6 +90,25 @@ def _coerce(key: str, raw: Any) -> Any:
     return raw
 
 
+def _read_secret_file(origin: str, path: str) -> str:
+    """Read a setting's value from a file.
+
+    Args:
+        origin: Where the file name came from, for error messages.
+        path: The file to read.
+
+    Returns:
+        The file's content, without surrounding whitespace.
+
+    Raises:
+        ConfigError: If the file cannot be read.
+    """
+    try:
+        return Path(path).read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise ConfigError(f"cannot read {origin}: {exc.strerror}") from exc
+
+
 def _from_file(path: Path) -> dict[str, Any]:
     """Read settings from a TOML file.
 
@@ -109,6 +129,11 @@ def _from_file(path: Path) -> dict[str, Any]:
     settings: dict[str, Any] = {}
     for name, value in data.items():
         key = name.upper()
+        if key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
+            key = key.removesuffix("_FILE")
+            if not isinstance(value, str):
+                raise ConfigError(f"{name} in {path} must be a file name")
+            value = _read_secret_file(f"{name} in {path}", value)  # noqa: PLW2901
         if key not in DEFAULTS or key == "TESTING":
             raise ConfigError(f"unknown setting {name!r} in {path}")
         settings[key] = _coerce(key, value)
@@ -137,10 +162,7 @@ def _from_environment(environ: Mapping[str, str]) -> dict[str, Any]:
         raw = value
         if key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
             key = key.removesuffix("_FILE")
-            try:
-                raw = Path(value).read_text(encoding="utf-8").strip()
-            except OSError as exc:
-                raise ConfigError(f"cannot read {name}: {exc.strerror}") from exc
+            raw = _read_secret_file(name, value)
         elif key not in DEFAULTS:
             raise ConfigError(f"unknown setting in environment variable {name}")
         settings[key] = _coerce(key, raw)
