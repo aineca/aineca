@@ -54,7 +54,8 @@ src/aineca/
   markdown.py      sanitised Markdown (markdown-it-py + nh3)
   gunicorn_conf.py gunicorn settings
   blueprints/      public, ra, ca, admin, api, protocols, help, ops
-  keystore/        KeyStore interface (backends in phase 1, signer only)
+  cryptofloor.py   the crypto floor (key types), usable by any process
+  keystore/        KeyStore interface and backends (signer only)
   signer/          signer worker entry point (allow-listed jobs)
   jobs/            RQ queue helpers, worker entry point, jobs
   models/          SQLAlchemy 2 declarative base
