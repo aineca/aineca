@@ -139,9 +139,9 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | Forged CSR bundle carried to the root | Bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
+| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
 | T | Bundle altered on the medium | Signatures over the whole bundle **[P1]** |
-| R | Ceremony without record | Ceremony log on the root, imported into the online audit chain **[P1]** |
+| R | Ceremony without record | Ceremony steps and fingerprints appended and synced to `key-events.jsonl` (ADR 0025) **[P1]**; imported into the online audit chain **[P1]** |
 | I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
 | E | Malware via removable media | Minimal instance, no network, plain-file bundle format parsed strictly **[P1]** |
 
@@ -156,8 +156,9 @@ Trust boundaries:
 ## Phase 0 residual risks
 
 - **No authentication.** Every page is public. Phase 0 must run only on a test
-  network; the demo job page is off by default.
-- **The signer is a stub** with an empty allow-list: it signs nothing yet.
+  network; demo mode (and its demo job page) is off by default.
+- **The signer** opens its key store and runs the key ceremonies (ADR 0025),
+  but its job allow-list is still empty: it issues nothing on request yet.
 - **Valkey protection** is left to the deployment. Debian's default binds it to
   loopback, which suits the all-in-one shape; split deployments need ACLs and
   TLS before phase 1 goes live.
@@ -169,3 +170,4 @@ Trust boundaries:
 | Date | Change |
 | --- | --- |
 | 2026-12-14 | First STRIDE pass over the roadmap architecture (phase 0). |
+| 2026-12-14 | Phase 1 key stores and ceremonies: software and PKCS#11 stores, offline root (ADR 0022 to 0025). |

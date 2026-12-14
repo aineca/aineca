@@ -40,6 +40,7 @@ Statuses:
 | [0022](0022-software-keystore-format.md) | Software key store format | Proposed |
 | [0023](0023-passphrase-for-every-software-key-store.md) | A passphrase for every software key store | Accepted |
 | [0024](0024-pkcs11-key-store.md) | PKCS#11 key store | Accepted in part |
+| [0025](0025-signer-and-ca-ceremonies.md) | Signer service and CA key ceremonies | Proposed |
 
 ## Runtime dependencies
 
@@ -59,5 +60,5 @@ Every runtime dependency is justified in an ADR:
 | Flask-Babel | Translations and locale formatting | [0015](0015-internationalisation.md) |
 | gunicorn | WSGI server | [0014](0014-packaging-on-debian.md) |
 | prometheus-client | `/metrics` endpoint | [0014](0014-packaging-on-debian.md) |
-| python-pkcs11, asn1crypto | PKCS#11 tokens (SoftHSMv2, then USB HSMs); asn1crypto is python-pkcs11's only dependency | [0006](0006-signer-and-pkcs11.md), [0024](0024-pkcs11-key-store.md) |
+| python-pkcs11, asn1crypto | PKCS#11 tokens (SoftHSMv2, then USB HSMs); asn1crypto is python-pkcs11's only dependency, also used to put key store signatures into certificates | [0006](0006-signer-and-pkcs11.md), [0024](0024-pkcs11-key-store.md), [0025](0025-signer-and-ca-ceremonies.md) |
 | cryptography | ML-DSA and classical keys, Argon2id and AES-GCM for the software key store, X.509 from step 3 | [0001](0001-post-quantum-library.md), [0022](0022-software-keystore-format.md) |
