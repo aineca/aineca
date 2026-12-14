@@ -18,5 +18,6 @@ for; they will grow into full guides as the features arrive.
 ## Choosing the language and theme
 
 Use the **English** and **Français** links at the top of each page to change
-language; your choice is remembered. The **Dark theme** button switches between
-light and dark; by default AINECA follows your system setting.
+language; your choice is remembered. The theme button switches between light
+and dark: it reads **Dark theme** or **Light theme**, the theme it switches to.
+By default AINECA follows your system setting.

@@ -138,6 +138,9 @@ msgstr "Cérémonies de clés"
 msgid "Language"
 msgstr "Langue"
 
+msgid "Light theme"
+msgstr "Thème clair"
+
 msgid "Main"
 msgstr "Principal"
 
