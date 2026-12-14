@@ -102,6 +102,8 @@ convention = "google"
 "tests/**" = ["S101", "S105", "S106", "D", "PLR2004", "PLC0415", "S603", "S607"]
 "migrations/**" = ["D", "ERA"]
 "scripts/**" = ["T20", "S603", "S607"]
+# The signer command line prints ceremony records for the operator.
+"src/aineca/signer/main.py" = ["T201"]
 
 [tool.ruff.format]
 docstring-code-format = true
@@ -114,7 +116,7 @@ mypy_path = "src"
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["flask_smorest.*", "flask_wtf.*", "flask_babel.*"]
+module = ["flask_smorest.*", "flask_wtf.*", "flask_babel.*", "asn1crypto.*"]
 ignore_missing_imports = true
 
 [tool.bandit]

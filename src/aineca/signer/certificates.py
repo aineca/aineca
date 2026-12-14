@@ -1,0 +1,398 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Build CA certificates and requests whose signatures come from a key store.
+
+pyca/cryptography builds and signs X.509 structures only with a private key it
+holds, and a key store never hands one out. So each structure is first signed
+with a throwaway key of the same algorithm, which fixes every byte of the
+to-be-signed part except the public key; the key store then signs those bytes,
+and the signature replaces the throwaway one (asn1crypto keeps the rest
+byte for byte). The result is parsed again and its signature verified before
+it is returned, so a wrong assembly can never leave this module.
+
+The two hierarchies of ADR 0002 never mix: a classical CA (EC, RSA) only
+certifies classical keys, an ML-DSA CA only ML-DSA keys.
+"""
+
+from __future__ import annotations
+
+import datetime
+import functools
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import cast
+
+from asn1crypto import csr as asn1_csr
+from asn1crypto import x509 as asn1_x509
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa, padding, rsa
+from cryptography.hazmat.primitives.asymmetric.types import (
+    CertificateIssuerPrivateKeyTypes,
+    CertificatePublicKeyTypes,
+)
+
+from aineca.cryptofloor import KeyAlgorithm, key_algorithm
+from aineca.keystore import KeyHandle, KeyStore, SignatureMechanism
+
+MAX_ROOT_YEARS = 30
+MAX_SUBORDINATE_YEARS = 15
+_DER_LONG_FORM = 0x80  # lengths from 128 bytes take the long form
+
+
+class CertificateError(ValueError):
+    """A certificate or request cannot be built or accepted."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Scheme:
+    mechanism: SignatureMechanism
+    digest: hashes.HashAlgorithm | None
+    pkcs1: bool = False
+
+
+_SCHEMES: dict[KeyAlgorithm, _Scheme] = {
+    KeyAlgorithm.EC_P384: _Scheme(SignatureMechanism.ECDSA_SHA384, hashes.SHA384()),
+    KeyAlgorithm.EC_P521: _Scheme(SignatureMechanism.ECDSA_SHA512, hashes.SHA512()),
+    KeyAlgorithm.RSA_3072: _Scheme(SignatureMechanism.RSA_PKCS1_SHA384, hashes.SHA384(), True),
+    KeyAlgorithm.RSA_4096: _Scheme(SignatureMechanism.RSA_PKCS1_SHA384, hashes.SHA384(), True),
+    KeyAlgorithm.ML_DSA_44: _Scheme(SignatureMechanism.ML_DSA, None),
+    KeyAlgorithm.ML_DSA_65: _Scheme(SignatureMechanism.ML_DSA, None),
+    KeyAlgorithm.ML_DSA_87: _Scheme(SignatureMechanism.ML_DSA, None),
+}
+
+
+def hierarchy(algorithm: KeyAlgorithm) -> str:
+    """Name the hierarchy (ADR 0002) a key algorithm belongs to.
+
+    Args:
+        algorithm: The algorithm.
+
+    Returns:
+        ``ml-dsa`` for ML-DSA keys, ``classical`` for EC and RSA keys.
+    """
+    return "ml-dsa" if algorithm.family == "ml-dsa" else "classical"
+
+
+@functools.cache
+def _throwaway(algorithm: KeyAlgorithm) -> CertificateIssuerPrivateKeyTypes:
+    """A key of the algorithm, used only to lay out a structure, never trusted.
+
+    Args:
+        algorithm: The algorithm.
+
+    Returns:
+        A private key held in memory for the process's lifetime.
+    """
+    match algorithm.family:
+        case "ec":
+            curve = ec.SECP384R1() if algorithm is KeyAlgorithm.EC_P384 else ec.SECP521R1()
+            return ec.generate_private_key(curve)
+        case "rsa":
+            size = 3072 if algorithm is KeyAlgorithm.RSA_3072 else 4096
+            return rsa.generate_private_key(public_exponent=65537, key_size=size)
+    generate: dict[KeyAlgorithm, Callable[[], CertificateIssuerPrivateKeyTypes]] = {
+        KeyAlgorithm.ML_DSA_44: mldsa.MLDSA44PrivateKey.generate,
+        KeyAlgorithm.ML_DSA_65: mldsa.MLDSA65PrivateKey.generate,
+        KeyAlgorithm.ML_DSA_87: mldsa.MLDSA87PrivateKey.generate,
+    }
+    return generate[algorithm]()
+
+
+def _lay_out_certificate(
+    builder: x509.CertificateBuilder, algorithm: KeyAlgorithm
+) -> x509.Certificate:
+    scheme = _SCHEMES[algorithm]
+    rsa_padding = padding.PKCS1v15() if scheme.pkcs1 else None
+    return builder.sign(_throwaway(algorithm), scheme.digest, rsa_padding=rsa_padding)  # type: ignore[arg-type]
+
+
+def _lay_out_request(
+    builder: x509.CertificateSigningRequestBuilder, algorithm: KeyAlgorithm
+) -> x509.CertificateSigningRequest:
+    scheme = _SCHEMES[algorithm]
+    rsa_padding = padding.PKCS1v15() if scheme.pkcs1 else None
+    return builder.sign(_throwaway(algorithm), scheme.digest, rsa_padding=rsa_padding)  # type: ignore[arg-type]
+
+
+def _der(tag: int, contents: bytes) -> bytes:
+    """Encode one DER element.
+
+    Args:
+        tag: The tag byte.
+        contents: The contents.
+
+    Returns:
+        Tag, length and contents.
+    """
+    size = len(contents)
+    if size < _DER_LONG_FORM:
+        return bytes([tag, size]) + contents
+    length = size.to_bytes((size.bit_length() + 7) // 8, "big")
+    return bytes([tag, 0x80 | len(length)]) + length + contents
+
+
+def _der_contents(element: bytes) -> bytes:
+    """Return the contents of one DER element, without its tag and length.
+
+    Args:
+        element: The element.
+
+    Returns:
+        Its contents.
+    """
+    first = element[1]
+    if first < _DER_LONG_FORM:
+        return element[2 : 2 + first]
+    count = first & 0x7F
+    size = int.from_bytes(element[2 : 2 + count], "big")
+    return element[2 + count : 2 + count + size]
+
+
+def _now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.UTC).replace(microsecond=0)
+
+
+def _years(start: datetime.datetime, years: int) -> datetime.datetime:
+    try:
+        return start.replace(year=start.year + years)
+    except ValueError:  # 29 February
+        return start.replace(year=start.year + years, day=28)
+
+
+def parse_subject(text: str) -> x509.Name:
+    """Parse a distinguished name in RFC 4514 form (``CN=…,O=…,C=FR``).
+
+    Args:
+        text: The name.
+
+    Returns:
+        The name.
+
+    Raises:
+        CertificateError: If it does not parse or has no common name.
+    """
+    try:
+        name = x509.Name.from_rfc4514_string(text)
+    except ValueError as exc:
+        raise CertificateError(f"not a distinguished name: {text!r}") from exc
+    if not name.get_attributes_for_oid(x509.NameOID.COMMON_NAME):
+        raise CertificateError("a CA name needs a common name (CN=…)")
+    return name
+
+
+def _held_public_key(der: bytes | CertificatePublicKeyTypes) -> CertificatePublicKeyTypes:
+    """Load a public key and check it is one AINECA may hold.
+
+    Args:
+        der: A DER SubjectPublicKeyInfo, or a key already loaded.
+
+    Returns:
+        The key.
+
+    Raises:
+        CertificateError: If it is below the floor or of a type AINECA does
+            not hold.
+    """
+    public = serialization.load_der_public_key(der) if isinstance(der, bytes) else der
+    try:
+        key_algorithm(public)
+    except ValueError as exc:
+        raise CertificateError(f"the key is refused: {exc}") from None
+    return cast("CertificatePublicKeyTypes", public)
+
+
+def _spki(store: KeyStore, key: KeyHandle) -> CertificatePublicKeyTypes:
+    return _held_public_key(store.public_key(key))
+
+
+def _certificate_signed_by(
+    store: KeyStore, key: KeyHandle, builder: x509.CertificateBuilder
+) -> x509.Certificate:
+    layout = _lay_out_certificate(builder, key.algorithm)
+    signature = store.sign(key, layout.tbs_certificate_bytes, _SCHEMES[key.algorithm].mechanism)
+    assembled = asn1_x509.Certificate.load(layout.public_bytes(serialization.Encoding.DER))
+    assembled["signature_value"] = signature
+    return x509.load_der_x509_certificate(assembled.dump(force=False))
+
+
+def _ca_key_usage() -> x509.KeyUsage:
+    return x509.KeyUsage(
+        digital_signature=False,
+        content_commitment=False,
+        key_encipherment=False,
+        data_encipherment=False,
+        key_agreement=False,
+        key_cert_sign=True,
+        crl_sign=True,
+        encipher_only=False,
+        decipher_only=False,
+    )
+
+
+def create_root(
+    store: KeyStore, key: KeyHandle, subject: x509.Name, years: int
+) -> x509.Certificate:
+    """Self-sign a root CA certificate with a key from the store.
+
+    Args:
+        store: The open key store holding the root key.
+        key: The root key.
+        subject: The root's name, also its issuer.
+        years: Validity in years, at most 30.
+
+    Returns:
+        The verified root certificate.
+
+    Raises:
+        CertificateError: If the validity is out of range.
+    """
+    if not 1 <= years <= MAX_ROOT_YEARS:
+        raise CertificateError(f"a root is valid for 1 to {MAX_ROOT_YEARS} years")
+    public = _spki(store, key)
+    start = _now()
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(subject)
+        .public_key(public)
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(start)
+        .not_valid_after(_years(start, years))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .add_extension(_ca_key_usage(), critical=True)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
+    )
+    certificate = _certificate_signed_by(store, key, builder)
+    certificate.verify_directly_issued_by(certificate)
+    return certificate
+
+
+def create_request(
+    store: KeyStore, key: KeyHandle, subject: x509.Name
+) -> x509.CertificateSigningRequest:
+    """Make a certificate request (PKCS#10) for a subordinate CA key.
+
+    Args:
+        store: The open key store holding the key.
+        key: The subordinate CA's key.
+        subject: The name requested.
+
+    Returns:
+        The request, its signature verified.
+    """
+    builder = x509.CertificateSigningRequestBuilder().subject_name(subject)
+    layout = _lay_out_request(builder, key.algorithm)
+    # Swap the throwaway public key for the real one in the request info, then
+    # assemble CertificationRequest ::= SEQUENCE { info, algorithm, signature }.
+    # (asn1crypto cannot re-encode ML-DSA keys, so this is done in DER.)
+    throwaway_spki = (
+        _throwaway(key.algorithm)
+        .public_key()
+        .public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    )
+    contents = _der_contents(layout.tbs_certrequest_bytes)
+    if contents.count(throwaway_spki) != 1:
+        raise CertificateError("unexpected request layout")
+    to_sign = _der(0x30, contents.replace(throwaway_spki, store.public_key(key)))
+    algorithm = asn1_csr.CertificationRequest.load(layout.public_bytes(serialization.Encoding.DER))[
+        "signature_algorithm"
+    ].dump()
+    signature = store.sign(key, to_sign, _SCHEMES[key.algorithm].mechanism)
+    der = _der(0x30, to_sign + algorithm + _der(0x03, b"\x00" + signature))
+    result = x509.load_der_x509_csr(der)
+    if result.tbs_certrequest_bytes != to_sign or not result.is_signature_valid:
+        raise CertificateError("the request's signature does not verify")
+    return result
+
+
+def _check_issuer(issuer: x509.Certificate) -> None:
+    """Refuse an issuer that may not certify a subordinate CA now.
+
+    Args:
+        issuer: The issuer's certificate.
+
+    Raises:
+        CertificateError: If it is not a CA, may not sign certificates, has a
+            path length of 0, or is outside its validity.
+    """
+    try:
+        constraints = issuer.extensions.get_extension_for_class(x509.BasicConstraints).value
+        usage = issuer.extensions.get_extension_for_class(x509.KeyUsage).value
+    except x509.ExtensionNotFound:
+        raise CertificateError("the issuer certificate is not a CA certificate") from None
+    if not constraints.ca or not usage.key_cert_sign:
+        raise CertificateError("the issuer certificate is not a CA certificate")
+    if constraints.path_length == 0:
+        raise CertificateError("the issuer may not certify subordinate CAs (path length 0)")
+    now = _now()
+    if not issuer.not_valid_before_utc <= now <= issuer.not_valid_after_utc:
+        raise CertificateError("the issuer certificate is not valid now")
+
+
+def sign_subordinate(
+    store: KeyStore,
+    issuer_key: KeyHandle,
+    issuer: x509.Certificate,
+    request: x509.CertificateSigningRequest,
+    years: int,
+) -> x509.Certificate:
+    """Certify a subordinate CA from its request, with the issuer's key.
+
+    The issuer must be a CA allowed to certify subordinate CAs, valid now; the
+    request must carry a valid signature, a key AINECA may hold, and a key of
+    the issuer's hierarchy; the certificate may not outlive the issuer.
+
+    Args:
+        store: The open key store holding the issuer's key.
+        issuer_key: The issuer's key.
+        issuer: The issuer's certificate.
+        request: The subordinate's request.
+        years: Validity in years, at most 15.
+
+    Returns:
+        The verified subordinate CA certificate.
+
+    Raises:
+        CertificateError: If any of the checks above fails.
+    """
+    if not 1 <= years <= MAX_SUBORDINATE_YEARS:
+        raise CertificateError(f"a subordinate CA is valid for 1 to {MAX_SUBORDINATE_YEARS} years")
+    issuer_public = _spki(store, issuer_key)
+    if issuer.public_key() != issuer_public:
+        raise CertificateError("the issuer certificate does not match the issuer key")
+    _check_issuer(issuer)
+    if not request.is_signature_valid:
+        raise CertificateError("the request's signature does not verify")
+    public = _held_public_key(request.public_key())
+    algorithm = key_algorithm(public)
+    if hierarchy(algorithm) != hierarchy(issuer_key.algorithm):
+        raise CertificateError(
+            f"a {hierarchy(issuer_key.algorithm)} CA cannot certify a {algorithm} key"
+        )
+    start = _now()
+    end = _years(start, years)
+    if end > issuer.not_valid_after_utc:
+        raise CertificateError("the subordinate CA would outlive its issuer")
+    try:
+        issuer_ski = issuer.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+    except x509.ExtensionNotFound:
+        raise CertificateError("the issuer certificate has no subject key identifier") from None
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(request.subject)
+        .issuer_name(issuer.subject)
+        .public_key(public)
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(start)
+        .not_valid_after(end)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(_ca_key_usage(), critical=True)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(issuer_ski),
+            critical=False,
+        )
+    )
+    certificate = _certificate_signed_by(store, issuer_key, builder)
+    certificate.verify_directly_issued_by(issuer)
+    return certificate
