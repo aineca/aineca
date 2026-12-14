@@ -7,7 +7,9 @@
   <meta name="color-scheme" content="light dark">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "historyCacheSize": 0, "selfRequestsOnly": true}'>
   <title>{% block title %}{{ title }}{% endblock %} · AINECA</title>
+  <link rel="icon" href="{{ url_for('ops.favicon') }}" sizes="32x32">
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/aineca.css') }}">
   <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='js/theme.js') }}"></script>
   <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='vendor/htmx.min.js') }}" defer></script>
@@ -17,8 +19,10 @@
   <header class="site-header">
     <div class="site-header__bar">
       <a class="brand" href="{{ url_for('public.index') }}">
-        <img class="brand__logo" src="{{ url_for('ops.logo') }}" alt="" width="40" height="40">
-        <span class="brand__name">AINECA</span>
+        {#- Both logos are in the page; the stylesheet shows the one for the active
+            theme, so the switch needs no script. -#}
+        <img class="brand__logo brand__logo--light" src="{{ url_for('ops.logo') }}" alt="AINECA" width="206" height="40">
+        <img class="brand__logo brand__logo--dark" src="{{ url_for('ops.logo_dark') }}" alt="AINECA" width="206" height="40">
       </a>
       <div class="site-header__tools">
         <a class="header-link" href="{{ url_for('help.show', page=help_section(request.blueprint)) }}">{{ _("Help") }}</a>

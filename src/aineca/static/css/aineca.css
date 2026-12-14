@@ -13,9 +13,9 @@
   --color-link: #0b4f8a;
   --color-link-hover: #083a66;
   --color-focus: #b35c00;
-  --color-header-bg: #123a5c;
-  --color-header-text: #ffffff;
-  --color-header-link: #dce8f3;
+  --color-header-bg: #ffffff;
+  --color-header-text: #0b2545;
+  --color-header-link: #0b4f8a;
   --color-accent: #0b4f8a;
   --color-accent-text: #ffffff;
   --color-notice-bg: #fdf6e3;
@@ -162,6 +162,7 @@ pre {
 .site-header {
   background: var(--color-header-bg);
   color: var(--color-header-text);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .site-header a {
@@ -193,17 +194,36 @@ pre {
   color: var(--color-header-text);
 }
 
+/* One logo per theme; the active theme's is shown, as the colour tokens are
+   chosen: the system setting unless the toggle set data-theme. */
 .brand__logo {
   display: block;
-  width: 40px;
+  width: auto;
+  max-width: min(16rem, 60vw);
   height: 40px;
   object-fit: contain;
 }
 
-.brand__name {
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+.brand__logo--dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand__logo--light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .brand__logo--dark {
+    display: block;
+  }
+}
+
+:root[data-theme="dark"] .brand__logo--light {
+  display: none;
+}
+
+:root[data-theme="dark"] .brand__logo--dark {
+  display: block;
 }
 
 .site-header__tools {
@@ -261,7 +281,7 @@ pre {
 }
 
 .site-nav {
-  border-top: 1px solid rgb(255 255 255 / 20%);
+  border-top: 1px solid var(--color-border);
   padding: 0 var(--space-4);
 }
 

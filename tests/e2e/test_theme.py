@@ -13,6 +13,13 @@ def _background(page: Page) -> str:
     return str(page.evaluate("getComputedStyle(document.documentElement).backgroundColor"))
 
 
+def _expect_logo(page: Page, theme: str) -> None:
+    other = "dark" if theme == "light" else "light"
+    expect(page.locator(f".brand__logo--{theme}")).to_be_visible()
+    expect(page.locator(f".brand__logo--{other}")).to_be_hidden()
+    expect(page.get_by_role("link", name="AINECA")).to_be_visible()
+
+
 def test_toggle_switches_and_remembers(
     page: Page, live_server: str, browser_errors: BrowserErrors
 ) -> None:
@@ -22,11 +29,13 @@ def test_toggle_switches_and_remembers(
     expect(toggle).to_be_visible()
     expect(toggle).to_have_attribute("aria-pressed", "false")
     light = _background(page)
+    _expect_logo(page, "light")
 
     toggle.click()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     expect(toggle).to_have_attribute("aria-pressed", "true")
     assert _background(page) != light
+    _expect_logo(page, "dark")
 
     page.reload()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
@@ -36,6 +45,7 @@ def test_toggle_switches_and_remembers(
     toggle.click()
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
     assert _background(page) == light
+    _expect_logo(page, "light")
 
 
 def test_follows_system_setting(browser: Browser, live_server: str) -> None:
@@ -46,6 +56,7 @@ def test_follows_system_setting(browser: Browser, live_server: str) -> None:
     page.goto(f"{live_server}/")
     expect(page.locator("html")).not_to_have_attribute("data-theme", "dark")
     expect(page.get_by_role("button", name="Dark theme")).to_have_attribute("aria-pressed", "true")
+    _expect_logo(page, "dark")
     assert not errors.messages
     context.close()
 
@@ -55,4 +66,5 @@ def test_toggle_hidden_without_javascript(browser: Browser, live_server: str) ->
     page = context.new_page()
     page.goto(f"{live_server}/")
     expect(page.locator("#theme-toggle")).to_be_hidden()
+    _expect_logo(page, "light")
     context.close()

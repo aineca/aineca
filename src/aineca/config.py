@@ -41,8 +41,10 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # are trusted. 0 trusts none.
     "PROXY_FIX_HOPS": 0,
     "HSTS_MAX_AGE": 63072000,
-    # Path to an operator-supplied logo (PNG, WebP or SVG). Empty: built-in logo.
+    # Paths to operator-supplied logos (PNG, WebP or SVG) for the light and dark
+    # themes. Empty: the built-in logos. LOGO_PATH alone serves both themes.
     "LOGO_PATH": "",
+    "LOGO_DARK_PATH": "",
     # Directory holding docs/user/<lang>/*.md. Empty: the packaged copy.
     "HELP_DOCS_DIR": "",
     # The demo job page lets anyone enqueue work: keep it off in production.

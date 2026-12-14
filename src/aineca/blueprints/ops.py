@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Operations endpoints: liveness, metrics and the configurable logo."""
+"""Operations endpoints: liveness, metrics, the configurable logo and the icon."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from aineca import metrics
 bp = Blueprint("ops", __name__)
 
 LOGO_TYPES = {".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml"}
-# An SVG can carry scripts: serve it with a policy that forbids them.
-SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+DEFAULT_LOGO = "aineca-logo.svg"
+DEFAULT_LOGO_DARK = "aineca-logo-dark.svg"
 
 
 @bp.get("/healthz")
@@ -38,26 +38,60 @@ def prometheus_metrics() -> Response:
 
 @bp.get("/branding/logo")
 def logo() -> Response:
-    """Serve the logo shown at the top left of every page.
+    """Serve the logo shown at the top left of every page in the light theme.
 
     ``LOGO_PATH`` names an operator-supplied PNG, WebP or SVG file; without it
-    the built-in logo is served.
+    the built-in ``aineca-logo.svg`` is served.
 
     Returns:
         The image.
     """
-    configured: str = current_app.config["LOGO_PATH"]
+    return _logo_response(current_app.config["LOGO_PATH"], DEFAULT_LOGO)
+
+
+@bp.get("/branding/logo-dark")
+def logo_dark() -> Response:
+    """Serve the logo shown at the top left of every page in the dark theme.
+
+    ``LOGO_DARK_PATH`` names an operator-supplied file. Without it an
+    operator-supplied ``LOGO_PATH`` serves both themes, so that a custom logo is
+    never paired with the built-in one; with neither, the built-in
+    ``aineca-logo-dark.svg`` is served.
+
+    Returns:
+        The image.
+    """
+    configured = current_app.config["LOGO_DARK_PATH"] or current_app.config["LOGO_PATH"]
+    return _logo_response(configured, DEFAULT_LOGO_DARK)
+
+
+@bp.get("/favicon.ico")
+def favicon() -> Response:
+    """Serve the icon at the root, where browsers and other clients look for it.
+
+    Returns:
+        The icon.
+    """
+    static = Path(current_app.static_folder or "")
+    return send_from_directory(static / "img", "favicon.ico", max_age=86400)
+
+
+def _logo_response(configured: str, default: str) -> Response:
+    """Send an operator-supplied logo, or a built-in one.
+
+    Args:
+        configured: Path of the operator's file; empty for the built-in logo.
+        default: File name of the built-in logo under ``static/img``.
+
+    Returns:
+        The image, with SVG sandboxed by its own policy.
+    """
     if not configured:
         static = Path(current_app.static_folder or "")
-        response = send_from_directory(static / "img", "logo.svg", max_age=3600)
-        response.headers["Content-Security-Policy"] = SVG_POLICY
-        return response
+        return send_from_directory(static / "img", default, max_age=3600)
     path = Path(configured)
     mimetype = LOGO_TYPES.get(path.suffix.lower())
     if mimetype is None or not path.is_file():
-        current_app.logger.error("LOGO_PATH %s is not a PNG, WebP or SVG file", path)
+        current_app.logger.error("Logo %s is not a PNG, WebP or SVG file", path)
         abort(404)
-    response = send_file(path, mimetype=mimetype, max_age=3600)
-    if mimetype == "image/svg+xml":
-        response.headers["Content-Security-Policy"] = SVG_POLICY
-    return response
+    return send_file(path, mimetype=mimetype, max_age=3600)

@@ -14,6 +14,10 @@ PERMISSIONS_POLICY = (
     "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), "
     "microphone=(), payment=(), usb=(), interest-cohort=()"
 )
+# Policy for SVG documents (logos, icons): an SVG can carry scripts, so none may
+# run and the document is sandboxed; its own inline <style> may apply, which the
+# icon needs to follow the system's dark mode. Nothing can be loaded.
+SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 
 def csp_nonce() -> str:
@@ -60,8 +64,8 @@ def content_security_policy(nonce: str) -> str:
 def set_security_headers(response: Response) -> Response:
     """Add security headers to every response.
 
-    A view may set its own ``Content-Security-Policy`` (the logo route does, to
-    sandbox SVG); it is kept.
+    A view may set its own ``Content-Security-Policy``; it is kept. SVG
+    responses get ``SVG_POLICY`` instead of the page policy.
 
     Args:
         response: The outgoing response.
@@ -72,7 +76,10 @@ def set_security_headers(response: Response) -> Response:
     from flask import current_app  # noqa: PLC0415
 
     headers = response.headers
-    headers.setdefault("Content-Security-Policy", content_security_policy(csp_nonce()))
+    if response.mimetype == "image/svg+xml":
+        headers.setdefault("Content-Security-Policy", SVG_POLICY)
+    else:
+        headers.setdefault("Content-Security-Policy", content_security_policy(csp_nonce()))
     max_age = current_app.config["HSTS_MAX_AGE"]
     if max_age:
         headers["Strict-Transport-Security"] = f"max-age={max_age}; includeSubDomains"

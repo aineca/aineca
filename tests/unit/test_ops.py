@@ -6,7 +6,10 @@ from pathlib import Path
 import pytest
 from flask.testing import FlaskClient
 
+from aineca.security import SVG_POLICY
 from tests.conftest import make_app
+
+STATIC_IMG = Path(__file__).resolve().parents[2] / "src" / "aineca" / "static" / "img"
 
 
 def test_healthz(client: FlaskClient) -> None:
@@ -33,11 +36,16 @@ def test_metrics_multiprocess_mode(
     assert response.status_code == 200
 
 
-def test_default_logo_is_sandboxed(client: FlaskClient) -> None:
-    response = client.get("/branding/logo")
+@pytest.mark.parametrize(
+    ("url", "builtin"),
+    [("/branding/logo", "aineca-logo.svg"), ("/branding/logo-dark", "aineca-logo-dark.svg")],
+)
+def test_builtin_logos_are_sandboxed(client: FlaskClient, url: str, builtin: str) -> None:
+    response = client.get(url)
     assert response.status_code == 200
     assert response.mimetype == "image/svg+xml"
-    assert "sandbox" in response.headers["Content-Security-Policy"]
+    assert response.headers["Content-Security-Policy"] == SVG_POLICY
+    assert response.data == (STATIC_IMG / builtin).read_bytes()
 
 
 def test_configured_png_logo(tmp_path: Path) -> None:
@@ -54,12 +62,54 @@ def test_configured_svg_logo_is_sandboxed(tmp_path: Path) -> None:
     logo.write_text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
     response = make_app(LOGO_PATH=str(logo)).test_client().get("/branding/logo")
     assert response.mimetype == "image/svg+xml"
-    assert "sandbox" in response.headers["Content-Security-Policy"]
+    assert response.headers["Content-Security-Policy"] == SVG_POLICY
+
+
+def test_configured_dark_logo(tmp_path: Path) -> None:
+    light, dark = tmp_path / "light.png", tmp_path / "dark.png"
+    light.write_bytes(b"\x89PNG light")
+    dark.write_bytes(b"\x89PNG dark")
+    client = make_app(LOGO_PATH=str(light), LOGO_DARK_PATH=str(dark)).test_client()
+    assert client.get("/branding/logo").data == b"\x89PNG light"
+    assert client.get("/branding/logo-dark").data == b"\x89PNG dark"
+
+
+def test_custom_light_logo_serves_both_themes(tmp_path: Path) -> None:
+    light = tmp_path / "light.png"
+    light.write_bytes(b"\x89PNG light")
+    client = make_app(LOGO_PATH=str(light)).test_client()
+    assert client.get("/branding/logo-dark").data == b"\x89PNG light"
 
 
 @pytest.mark.parametrize("name", ["logo.gif", "missing.png"])
-def test_unusable_logo_is_not_served(tmp_path: Path, name: str) -> None:
+@pytest.mark.parametrize(
+    ("setting", "url"), [("LOGO_PATH", "/branding/logo"), ("LOGO_DARK_PATH", "/branding/logo-dark")]
+)
+def test_unusable_logo_is_not_served(tmp_path: Path, name: str, setting: str, url: str) -> None:
     if name.endswith(".gif"):
         (tmp_path / name).write_bytes(b"GIF89a")
-    response = make_app(LOGO_PATH=str(tmp_path / name)).test_client().get("/branding/logo")
+    response = make_app(**{setting: str(tmp_path / name)}).test_client().get(url)
     assert response.status_code == 404
+
+
+def test_favicon_at_root(client: FlaskClient) -> None:
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.data == (STATIC_IMG / "favicon.ico").read_bytes()
+
+
+def test_static_svg_is_sandboxed(client: FlaskClient) -> None:
+    response = client.get("/static/img/favicon.svg")
+    assert response.status_code == 200
+    assert response.headers["Content-Security-Policy"] == SVG_POLICY
+
+
+def test_pages_link_logos_and_icons(client: FlaskClient) -> None:
+    page = client.get("/").get_data(as_text=True)
+    assert 'src="/branding/logo"' in page
+    assert 'src="/branding/logo-dark"' in page
+    assert '<link rel="icon" href="/favicon.ico" sizes="32x32">' in page
+    assert 'href="/static/img/favicon.svg" type="image/svg+xml"' in page
+    assert '<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">' in page
+    for name in ("favicon.svg", "apple-touch-icon.png"):
+        assert client.get(f"/static/img/{name}").status_code == 200
