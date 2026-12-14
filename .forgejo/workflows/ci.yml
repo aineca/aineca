@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# AINECA pipeline. Runs on a self-hosted Forgejo runner with the "docker"
+# label; every job runs in a Debian 13 container (Python 3.13, as deployed).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_CACHE_DIR: "1"
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  lint:
+    name: 1. Lint and format
+    runs-on: docker
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install system packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+      - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Create the virtual environment
+        run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
+          /opt/venv/bin/pip install --quiet --no-deps --no-build-isolation -e .
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - name: ruff check
+        run: ruff check --output-format=full .
+      - name: ruff format
+        run: ruff format --check --diff .
+      - name: SPDX headers
+        run: python scripts/check_spdx.py
+
+  types:
+    name: 2. Type check
+    runs-on: docker
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install system packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+      - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Create the virtual environment
+        run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
+          /opt/venv/bin/pip install --quiet --no-deps --no-build-isolation -e .
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - name: mypy (strict)
+        run: mypy
+
+  tests:
+    name: 3. Unit tests and coverage
+    runs-on: docker
+    container:
+      image: debian:trixie
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aineca
+          POSTGRES_PASSWORD: aineca
+          POSTGRES_DB: aineca
+      valkey:
+        image: valkey/valkey:8
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://aineca:aineca@postgres:5432/aineca
+      TEST_REDIS_URL: redis://valkey:6379/0
+      TEST_REQUIRE_SERVICES: "1"
+    steps:
+      - name: Install system packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+      - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Create the virtual environment
+        run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
+          /opt/venv/bin/pip install --quiet --no-deps --no-build-isolation -e .
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - name: Compile translations
+        run: pybabel -q compile -d src/aineca/translations
+      - name: pytest with coverage gate
+        run: pytest tests/unit --cov --cov-report=term --cov-report=xml --cov-report=html
+      - name: Upload the coverage report
+        if: always()
+        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        with:
+          name: coverage
+          path: |
+            coverage.xml
+            htmlcov/
+
+  security:
+    name: 4. Security (bandit, pip-audit)
+    runs-on: docker
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install system packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+      - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Create the virtual environment
+        run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - name: bandit
+        run: bandit -c pyproject.toml -r src
+      - name: pip-audit (runtime)
+        run: pip-audit --disable-pip --require-hashes --strict -r requirements/runtime.txt
+      - name: pip-audit (development)
+        run: pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
+
+  i18n:
+    name: 5. Translations
+    runs-on: docker
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install system packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+      - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Create the virtual environment
+        run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - name: No missing French strings
+        run: python scripts/i18n_check.py
+      - name: Catalogues compile
+        run: pybabel compile --statistics -d src/aineca/translations
+
+  browser:
+    name: 6. Accessibility (axe-core) and end-to-end
+    runs-on: docker
+    container:
+      image: debian:trixie
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aineca
+          POSTGRES_PASSWORD: aineca
+          POSTGRES_DB: aineca
+      valkey:
+        image: valkey/valkey:8
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://aineca:aineca@postgres:5432/aineca
+      TEST_REDIS_URL: redis://valkey:6379/0
+      TEST_REQUIRE_SERVICES: "1"
+    steps:
+      - name: Install system packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+      - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Create the virtual environment
+        run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
+          /opt/venv/bin/pip install --quiet --no-deps --no-build-isolation -e .
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - name: Install Chromium for Playwright
+        run: python -m playwright install --with-deps chromium
+      - name: Compile translations and migrate
+        run: |
+          pybabel -q compile -d src/aineca/translations
+          AINECA_SECRET_KEY=ci AINECA_DATABASE_URL="$TEST_DATABASE_URL" flask --app aineca db upgrade
+      - name: axe-core, WCAG 2.2 AA, light and dark themes
+        run: pytest tests/a11y
+      - name: End-to-end
+        run: pytest tests/e2e
+
+  build:
+    name: 7. Build .deb, SBOM and OpenAPI spec
+    needs: [lint, types, tests, security, i18n, browser]
+    runs-on: docker
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install system packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+      - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Create the virtual environment
+        run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
+          /opt/venv/bin/pip install --quiet --no-deps --no-build-isolation -e .
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - name: Build the package and SBOM
+        run: packaging/debian/build.sh
+      - name: Export the OpenAPI spec and check it is committed
+        run: |
+          AINECA_SECRET_KEY=ci flask --app aineca openapi write --format=json packaging/out/openapi.json
+          diff -u docs/openapi.json packaging/out/openapi.json
+      - name: Upload the package
+        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        with:
+          name: deb
+          path: packaging/out/*.deb
+      - name: Upload the SBOM
+        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        with:
+          name: sbom
+          path: packaging/out/*.cdx.json
+      - name: Upload the OpenAPI spec
+        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        with:
+          name: openapi
+          path: packaging/out/openapi.json
+
+  install:
+    name: 8. Install the .deb on clean Debian 13
+    needs: [build]
+    runs-on: docker
+    container:
+      image: debian:trixie
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aineca
+          POSTGRES_PASSWORD: aineca
+          POSTGRES_DB: aineca
+      valkey:
+        image: valkey/valkey:8
+    steps:
+      - name: Install Node for the artifact action
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates nodejs
+      - uses: https://code.forgejo.org/forgejo/download-artifact@c850b930e6ba138125429b7e5c93fc707a7f8427 # v4.1.4
+        with:
+          name: deb
+          path: dist
+      - name: Install the package with Nginx
+        run: apt-get install -y -qq --no-install-recommends ./dist/aineca_*.deb nginx curl openssl
+      - name: Configure for the CI services
+        run: |
+          sed -i \
+            -e 's|^database_url = .*|database_url = "postgresql+psycopg://aineca:aineca@postgres:5432/aineca"|' \
+            -e 's|^redis_url = .*|redis_url = "redis://valkey:6379/0"|' \
+            /etc/aineca/aineca.toml
+          test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
+          aineca-manage db upgrade
+          aineca-manage db current | grep -q '0001 (head)'
+      - name: Start gunicorn and the worker as the aineca user
+        run: |
+          install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics
+          cd /var/lib/aineca
+          runuser -u aineca -- env PROMETHEUS_MULTIPROC_DIR=/run/aineca-web/metrics \
+            /opt/aineca/venv/bin/gunicorn -c python:aineca.gunicorn_conf --daemon \
+            --pid /run/aineca-web/gunicorn.pid "aineca:create_app()"
+          setsid -f runuser -u aineca -- /opt/aineca/venv/bin/aineca-worker > /tmp/worker.log 2>&1
+      - name: Put the sample Nginx configuration in front
+        run: |
+          mkdir -p /etc/ssl/aineca
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 1 \
+            -subj /CN=localhost -keyout /etc/ssl/aineca/privkey.pem -out /etc/ssl/aineca/fullchain.pem
+          rm -f /etc/nginx/sites-enabled/default
+          sed 's/pki.example.org/localhost/' /usr/share/doc/aineca/examples/deploy/nginx/aineca.conf \
+            > /etc/nginx/sites-enabled/aineca.conf
+          nginx -t
+          nginx
+      - name: Hit /healthz through Nginx
+        run: |
+          for attempt in $(seq 1 30); do
+            curl -fsk https://localhost/healthz && break
+            sleep 1
+          done
+          test "$(curl -fsk https://localhost/healthz)" = '{"status":"ok"}'
+          curl -fsk https://localhost/api/v1/health | grep -q '"status":"ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/healthz)" = 301
+          curl -fsk 'https://localhost/ra/?lang=fr' | grep -q "Autorité d'enregistrement"
+          curl -fsk https://localhost/metrics | grep -q aineca_http_requests_total
+      - name: Remove and purge
+        run: |
+          kill "$(cat /run/aineca-web/gunicorn.pid)"
+          apt-get remove -y -qq aineca
+          test ! -e /opt/aineca/venv
+          apt-get purge -y -qq aineca
+          test ! -e /etc/aineca/secret_key
