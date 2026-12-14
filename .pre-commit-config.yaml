@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The same checks as CI, run from the project's virtual environment (no hook
+# repositories are downloaded). Install with: pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check --force-exclude
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format --check --force-exclude
+        language: system
+        types_or: [python, pyi]
+      - id: mypy
+        name: mypy (strict)
+        entry: mypy
+        language: system
+        pass_filenames: false
+        types_or: [python, pyi]
+      - id: bandit
+        name: bandit
+        entry: bandit -q -c pyproject.toml -r src
+        language: system
+        pass_filenames: false
+        types_or: [python]
+      - id: spdx
+        name: SPDX headers
+        entry: python scripts/check_spdx.py
+        language: system
+        pass_filenames: false
+      - id: i18n
+        name: translations complete
+        entry: python scripts/i18n_check.py
+        language: system
+        pass_filenames: false
+        files: ^(src/|babel\.cfg)
+      - id: unit-tests
+        name: unit tests
+        entry: pytest -q tests/unit
+        language: system
+        pass_filenames: false
+        files: ^(src/|tests/unit/|migrations/|docs/user/)
+      - id: pip-audit
+        name: pip-audit
+        entry: pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
+        language: system
+        pass_filenames: false
+        files: ^requirements/
