@@ -166,7 +166,8 @@ jobs:
       - name: Install system packages
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv \
+            libatomic1
       - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Create the virtual environment
         run: |
