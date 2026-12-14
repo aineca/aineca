@@ -1,6 +1,6 @@
 # ADR 0007: Software keystore passphrase (AD-7)
 
-- Status: Accepted (decided by Max on 2026-12-13)
+- Status: Superseded by [ADR 0023](0023-passphrase-for-every-software-key-store.md)
 - Date: 2026-12-13
 
 ## Context

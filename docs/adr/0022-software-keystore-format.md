@@ -5,8 +5,8 @@
 
 ## Context
 
-ADR 0007 and 0018 require a passphrase on every software-held CA key outside a
-clearly labelled demo mode. The roadmap asks for Argon2id to derive the key
+ADR 0023 requires a passphrase of at least 16 characters on every software key
+store outside a clearly labelled demo mode. The roadmap asks for Argon2id to derive the key
 from the passphrase. The format must also fit the key store interface shared
 with PKCS#11 (ADR 0006), keep keys below the floor out (ADR 0003), and let the
 signer detect a key file that was altered on disk.
@@ -41,6 +41,10 @@ by the signer; any other mode is refused):
   and public key. A changed label, algorithm, public key, or a ciphertext moved
   from another file, fails decryption.
 
+**Passphrase**: at least 16 characters (counted in UTF-8; random binary
+passphrases are counted in bytes), except in demo mode, both when creating
+and when opening a store.
+
 **Demo store**: created without a passphrase, only in demo mode. Its keys are
 stored in clear and it opens only in demo mode. A protected store whose
 `keystore.json` is edited to look unprotected is refused (its keys are sealed).
@@ -50,6 +54,10 @@ against ciphertext, actual key type against the declared algorithm and against
 the floor, derived public key against the stored one. Any failure refuses the
 whole store, naming the file. Unlocked keys stay in the signer's memory until
 the store is closed.
+
+**Destroying a key** unlinks its file and syncs the directory. The file is not
+overwritten, which gives no guarantee on journalling file systems or SSDs; its
+content is sealed anyway. Backups keep their sealed copy.
 
 **Dependencies**: Argon2id, AES-GCM, ML-DSA and the floor checks all come from
 pyca/cryptography (ADR 0001), added to the runtime dependencies here. No other

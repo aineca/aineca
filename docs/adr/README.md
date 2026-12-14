@@ -22,7 +22,7 @@ Statuses:
 | [0004](0004-database.md) | Database (AD-4) | Proposed |
 | [0005](0005-job-queue.md) | Job queue (AD-5) | Accepted |
 | [0006](0006-signer-and-pkcs11.md) | Signer and PKCS#11 (AD-6) | Proposed |
-| [0007](0007-software-keystore-passphrase.md) | Software keystore passphrase (AD-7) | Accepted |
+| [0007](0007-software-keystore-passphrase.md) | Software keystore passphrase (AD-7) | Superseded by 0023 |
 | [0008](0008-frontend-approach.md) | Frontend approach (AD-8) | Accepted |
 | [0009](0009-authentication.md) | Authentication and RBAC (AD-9) | Proposed |
 | [0010](0010-audit-log-integrity.md) | Audit log integrity (AD-10) | Proposed |
@@ -33,11 +33,12 @@ Statuses:
 | [0015](0015-internationalisation.md) | Internationalisation (AD-15) | Proposed |
 | [0016](0016-end-entity-key-floor-exception.md) | End-entity keys below the floor | Accepted |
 | [0017](0017-rsa-floor-3072.md) | RSA floor at 3072 bits | Accepted |
-| [0018](0018-ca-key-passphrase-mandatory.md) | Passphrase or HSM mandatory for CA keys | Accepted |
+| [0018](0018-ca-key-passphrase-mandatory.md) | Passphrase or HSM mandatory for CA keys | Superseded by 0023 |
 | [0019](0019-gdpr-deletion-of-certificates.md) | GDPR deletion and issued certificates | Accepted |
 | [0020](0020-profile-editor-scope-phase-1.md) | Profile editor scope in phase 1 | Accepted |
 | [0021](0021-cmp-deferred.md) | CMP deferred | Accepted |
 | [0022](0022-software-keystore-format.md) | Software key store format | Proposed |
+| [0023](0023-passphrase-for-every-software-key-store.md) | A passphrase for every software key store | Accepted |
 
 ## Runtime dependencies
 
