@@ -4,8 +4,8 @@
 A backend's test module subclasses :class:`KeyStoreContract` and provides
 three fixtures:
 
-* ``populated``: class-scoped (a classmethod); an open store holding one key per algorithm,
-  with the handles by algorithm;
+* ``populated``: class-scoped (a classmethod); an open store holding one key
+  per algorithm it supports, with the handles by algorithm;
 * ``fresh``: an open, empty store;
 * ``reopen``: a function that closes a store and opens it again.
 """
@@ -33,6 +33,7 @@ from aineca.keystore import (
     KeyStoreClosedError,
     MechanismError,
     SignatureMechanism,
+    UnsupportedAlgorithmError,
 )
 
 type Populated = tuple[KeyStore, dict[KeyAlgorithm, KeyHandle]]
@@ -97,6 +98,13 @@ class RecordingAudit:
         self.events.append(event)
 
 
+def _key(populated: Populated, algorithm: KeyAlgorithm) -> KeyHandle:
+    store, keys = populated
+    if algorithm not in store.supported_algorithms():
+        pytest.skip(f"{type(store).__name__} on this token does not hold {algorithm} keys")
+    return keys[algorithm]
+
+
 class KeyStoreContract:
     """The behaviour shared by every backend."""
 
@@ -104,8 +112,8 @@ class KeyStoreContract:
     def test_signature_verifies(
         self, populated: Populated, algorithm: KeyAlgorithm, mechanism: SignatureMechanism
     ) -> None:
-        store, keys = populated
-        key = keys[algorithm]
+        store = populated[0]
+        key = _key(populated, algorithm)
         signature = store.sign(key, MESSAGE, mechanism)
         verify(store.public_key(key), signature, MESSAGE, mechanism)
         with pytest.raises(InvalidSignature):
@@ -115,17 +123,17 @@ class KeyStoreContract:
     def test_public_key_is_of_its_algorithm(
         self, populated: Populated, algorithm: KeyAlgorithm
     ) -> None:
-        store, keys = populated
-        public = serialization.load_der_public_key(store.public_key(keys[algorithm]))
+        store = populated[0]
+        public = serialization.load_der_public_key(store.public_key(_key(populated, algorithm)))
         assert key_algorithm(public) is algorithm
 
     @pytest.mark.parametrize(("algorithm", "mechanism"), MISMATCHED, ids=str)
     def test_mechanism_must_fit_the_key(
         self, populated: Populated, algorithm: KeyAlgorithm, mechanism: SignatureMechanism
     ) -> None:
-        store, keys = populated
+        store = populated[0]
         with pytest.raises(MechanismError):
-            store.sign(keys[algorithm], MESSAGE, mechanism)
+            store.sign(_key(populated, algorithm), MESSAGE, mechanism)
 
     def test_list_and_get(self, populated: Populated) -> None:
         store, keys = populated
@@ -224,3 +232,15 @@ class KeyStoreContract:
         with pytest.raises(KeyNotFoundError):
             fresh.destroy_key(ghost, confirm=ghost.key_id, reason="r", audit=audit)
         assert audit.events == []
+
+    def test_unsupported_algorithm_refused(self, fresh: KeyStore) -> None:
+        missing = set(KeyAlgorithm) - fresh.supported_algorithms()
+        if not missing:
+            pytest.skip("the store holds every algorithm")
+        for algorithm in sorted(missing):
+            with pytest.raises(UnsupportedAlgorithmError):
+                fresh.generate_key("unsupported", algorithm)
+        assert fresh.list_keys() == []
+
+    def test_supports_the_classical_floor(self, fresh: KeyStore) -> None:
+        assert {KeyAlgorithm.EC_P384, KeyAlgorithm.RSA_3072} <= fresh.supported_algorithms()
