@@ -1,0 +1,14 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Error %(code)s", code=code) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Error %(code)s", code=code) }}</h1>
+{% if code == 404 %}
+<p>{{ _("This page does not exist.") }}</p>
+{% elif code == 400 %}
+<p>{{ _("The request could not be understood. If you submitted a form, reload the page and try again.") }}</p>
+{% else %}
+<p>{{ _("Something went wrong. Please try again later.") }}</p>
+{% endif %}
+<p><a href="{{ url_for('public.index') }}">{{ _("Back to the portal") }}</a></p>
+{% endblock %}

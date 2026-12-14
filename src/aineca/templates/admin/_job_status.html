@@ -1,0 +1,21 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- set labels = {
+  "queued": _("Waiting in the queue"),
+  "started": _("Running"),
+  "finished": _("Finished"),
+  "failed": _("Failed"),
+  "stopped": _("Stopped"),
+  "canceled": _("Cancelled"),
+  "deferred": _("Waiting in the queue"),
+  "scheduled": _("Waiting in the queue"),
+} -%}
+<section class="job-status" data-job-status="{{ status }}" aria-labelledby="job-heading"
+  {%- if not finished %} hx-get="{{ url_for('admin.demo_job_status', job_id=job.id) }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <h2 id="job-heading">{{ _("Job %(id)s", id=job.id[:8]) }}</h2>
+  <label for="job-progress">{{ _("Progress") }}</label>
+  <progress id="job-progress" max="100" value="{{ progress }}">{{ progress }} %</progress>
+  <p><span class="job-status__percent">{{ progress }} %</span> · <span role="status">{{ labels.get(status, status) }}</span></p>
+  {%- if not finished %}
+  <noscript><p><a href="{{ url_for('admin.demo_job', job=job.id) }}">{{ _("Refresh") }}</a></p></noscript>
+  {%- endif %}
+</section>

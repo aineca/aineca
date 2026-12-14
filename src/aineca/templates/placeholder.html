@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="lead">{{ summary }}</p>
+<div class="notice" role="note">
+  <p>{{ _("This part of AINECA is not available yet.") }}</p>
+</div>
+<h2>{{ _("Planned") }}</h2>
+<ul class="plain-list">
+  {%- for item in planned %}
+  <li>{{ item }}</li>
+  {%- endfor %}
+</ul>
+{% endblock %}

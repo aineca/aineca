@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""AINECA (Ancre Is Not EjbCA), a web PKI."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+__version__ = "0.1.0.dev0"
+
+
+def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
+    """Create and configure the AINECA web application.
+
+    Args:
+        overrides: Settings that win over the file and the environment; meant
+            for tests.
+
+    Returns:
+        The configured Flask application.
+    """
+    # Imports are local so that importing the package stays cheap and free of
+    # side effects (the signer imports it too).
+    from aineca import blueprints, db, i18n, metrics, security  # noqa: PLC0415
+    from aineca.config import load_settings  # noqa: PLC0415
+
+    app = Flask(__name__)
+    app.config.from_mapping(load_settings(overrides))
+    app.config.update(
+        SESSION_COOKIE_NAME="__Host-aineca_session",
+        SESSION_COOKIE_SECURE=True,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        PREFERRED_URL_SCHEME="https",
+        MAX_CONTENT_LENGTH=1024 * 1024,
+        JSON_SORT_KEYS=False,
+    )
+    hops = app.config["PROXY_FIX_HOPS"]
+    if hops:
+        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+            app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops, x_port=hops
+        )
+
+    security.init_app(app)
+    i18n.init_app(app)
+    db.init_app(app)
+    metrics.init_app(app)
+    blueprints.register(app)
+    return app

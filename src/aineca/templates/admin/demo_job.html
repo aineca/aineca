@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Demo job") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Demo job") }}</h1>
+<p class="lead">{{ _("This job runs on the job queue and reports its progress, the way certificate signing will.") }}</p>
+<form method="post" action="{{ url_for('admin.demo_job_start') }}"
+      hx-post="{{ url_for('admin.demo_job_start') }}" hx-target="#job-area" hx-swap="innerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="button">{{ _("Start a demo job") }}</button>
+</form>
+<div id="job-area" class="job-area">
+  {%- if job %}{% include "admin/_job_status.html" %}{% endif %}
+</div>
+{% endblock %}
