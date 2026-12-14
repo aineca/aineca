@@ -287,10 +287,15 @@ jobs:
             sleep 1
           done
           test "$(curl -fsk https://localhost/healthz)" = '{"status":"ok"}'
-          curl -fsk https://localhost/api/v1/health | grep -q '"status":"ok"'
+          # Responses go to a file before grep: piped into grep -q, curl fails
+          # with code 23 (write error) when grep exits at the first match.
+          curl -fsk https://localhost/api/v1/health -o /tmp/health
+          grep -q '"status":"ok"' /tmp/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/healthz)" = 301
-          curl -fsk 'https://localhost/ra/?lang=fr' | grep -q "Autorité d'enregistrement"
-          curl -fsk https://localhost/metrics | grep -q aineca_http_requests_total
+          curl -fsk 'https://localhost/ra/?lang=fr' -o /tmp/ra.html
+          grep -q "Autorité d'enregistrement" /tmp/ra.html
+          curl -fsk https://localhost/metrics -o /tmp/metrics
+          grep -q aineca_http_requests_total /tmp/metrics
       - name: Remove and purge
         run: |
           kill "$(cat /run/aineca-web/gunicorn.pid)"
