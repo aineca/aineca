@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.eggs/
+
+# Tooling caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Compiled translations (built from the .po catalogues)
+*.mo
+
+# Local configuration and secrets
+/instance/
+*.local.toml
+.env
+.env.*
+
+# Packaging output
+/packaging/out/
+*.deb
+
+# Editors and local agent settings
+.idea/
+.vscode/
+*.swp
+.claude/
