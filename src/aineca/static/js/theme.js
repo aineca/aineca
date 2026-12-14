@@ -47,8 +47,10 @@
     if (!button) {
       return;
     }
+    // The label names the action, so it shows the theme a click switches to.
+    // It is a plain button: a changing label must not carry aria-pressed.
     function sync() {
-      button.setAttribute("aria-pressed", current() === "dark" ? "true" : "false");
+      button.textContent = current() === "dark" ? button.dataset.labelLight : button.dataset.labelDark;
     }
     button.hidden = false;
     sync();

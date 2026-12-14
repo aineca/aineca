@@ -127,6 +127,9 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+msgid "Light theme"
+msgstr ""
+
 msgid "Main"
 msgstr ""
 
