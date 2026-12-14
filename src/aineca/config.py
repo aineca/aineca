@@ -25,6 +25,8 @@ from typing import Any, Final
 
 DEFAULT_CONFIG_PATH: Final = Path("/etc/aineca/aineca.toml")
 ENV_PREFIX: Final = "AINECA_"
+# Variables read by other components, not by the application settings.
+RESERVED_PREFIXES: Final = (f"{ENV_PREFIX}GUNICORN_",)
 LANGUAGES: Final = ("en", "fr")
 
 DEFAULTS: Final[Mapping[str, Any]] = {
@@ -128,6 +130,8 @@ def _from_environment(environ: Mapping[str, str]) -> dict[str, Any]:
     settings: dict[str, Any] = {}
     for name, value in environ.items():
         if not name.startswith(ENV_PREFIX) or name == f"{ENV_PREFIX}CONFIG":
+            continue
+        if name.startswith(RESERVED_PREFIXES):
             continue
         key = name.removeprefix(ENV_PREFIX)
         raw = value

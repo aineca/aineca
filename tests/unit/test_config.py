@@ -78,6 +78,13 @@ def test_invalid_file(tmp_path: Path, content: str, message: str) -> None:
         load_settings(environ={"AINECA_CONFIG": str(path)})
 
 
+def test_gunicorn_variables_are_not_settings() -> None:
+    settings = load_settings(
+        environ={"AINECA_SECRET_KEY": "s", "AINECA_GUNICORN_BIND": "127.0.0.1:9000"}
+    )
+    assert "GUNICORN_BIND" not in settings
+
+
 def test_unknown_override() -> None:
     with pytest.raises(ConfigError, match="BOGUS"):
         load_settings({"SECRET_KEY": "s", "BOGUS": 1}, environ={})

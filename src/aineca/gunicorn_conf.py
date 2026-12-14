@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Gunicorn settings for AINECA.
+
+Use with ``gunicorn -c python:aineca.gunicorn_conf 'aineca:create_app()'``.
+Each value can be overridden with an ``AINECA_GUNICORN_*`` variable, which
+the systemd unit reads from ``/etc/default/aineca``.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+from typing import Any
+
+from prometheus_client import multiprocess
+
+
+def _env(name: str, default: str) -> str:
+    """Read an AINECA_GUNICORN_* override.
+
+    Args:
+        name: The setting, without the prefix.
+        default: The value when the variable is unset.
+
+    Returns:
+        The value.
+    """
+    return os.environ.get(f"AINECA_GUNICORN_{name}", default)
+
+
+# Listen on loopback only: a reverse proxy terminates TLS in front.
+bind = _env("BIND", "127.0.0.1:8000")
+workers = int(_env("WORKERS", str(min(2 * (os.cpu_count() or 1) + 1, 9))))
+worker_class = "sync"
+timeout = int(_env("TIMEOUT", "30"))
+graceful_timeout = 30
+keepalive = 5
+max_requests = 2000
+max_requests_jitter = 200
+# Requests: bounded size, matching MAX_CONTENT_LENGTH in the app.
+limit_request_line = 8190
+limit_request_fields = 100
+limit_request_field_size = 8190
+# Trust X-Forwarded-* only from the local reverse proxy.
+forwarded_allow_ips = _env("FORWARDED_ALLOW_IPS", "127.0.0.1,::1")
+accesslog = "-"
+errorlog = "-"
+loglevel = _env("LOG_LEVEL", "info")
+proc_name = "aineca-web"
+
+
+def on_starting(_server: Any) -> None:
+    """Empty the Prometheus multiprocess directory before workers start.
+
+    Args:
+        _server: The gunicorn arbiter.
+    """
+    directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
+    if directory:
+        path = Path(directory)
+        shutil.rmtree(path, ignore_errors=True)
+        path.mkdir(parents=True, exist_ok=True)
+
+
+def child_exit(_server: Any, worker: Any) -> None:
+    """Drop a dead worker's live metrics.
+
+    Args:
+        _server: The gunicorn arbiter.
+        worker: The worker that exited.
+    """
+    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        multiprocess.mark_process_dead(worker.pid)  # type: ignore[no-untyped-call]
