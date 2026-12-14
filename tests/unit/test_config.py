@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from aineca import config
+from aineca.config import ConfigError, describe, load_settings
+
+
+def test_secret_key_is_required() -> None:
+    with pytest.raises(ConfigError, match="SECRET_KEY"):
+        load_settings(environ={})
+
+
+def test_defaults_apply() -> None:
+    settings = load_settings({"SECRET_KEY": "s"}, environ={})
+    assert settings["DEMO_JOBS"] is False
+    assert settings["HSTS_MAX_AGE"] == 63072000
+
+
+def test_file_then_environment_then_overrides(tmp_path: Path) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text('secret_key = "from-file"\nproxy_fix_hops = 1\ndemo_jobs = true\n')
+    environ = {"AINECA_CONFIG": str(path), "AINECA_PROXY_FIX_HOPS": "2"}
+    settings = load_settings({"LOGO_PATH": "/logo.png"}, environ=environ)
+    assert settings["SECRET_KEY"] == "from-file"
+    assert settings["DEMO_JOBS"] is True
+    assert settings["PROXY_FIX_HOPS"] == 2
+    assert settings["LOGO_PATH"] == "/logo.png"
+
+
+def test_secret_from_file_variable(tmp_path: Path) -> None:
+    secret = tmp_path / "secret"
+    secret.write_text("file-secret\n")
+    settings = load_settings(environ={"AINECA_SECRET_KEY_FILE": str(secret)})
+    assert settings["SECRET_KEY"] == "file-secret"
+
+
+def test_unreadable_secret_file(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="AINECA_SECRET_KEY_FILE"):
+        load_settings(environ={"AINECA_SECRET_KEY_FILE": str(tmp_path / "missing")})
+
+
+@pytest.mark.parametrize(
+    ("environ", "message"),
+    [
+        ({"AINECA_SECRET_KEY": "s", "AINECA_TYPO": "1"}, "AINECA_TYPO"),
+        ({"AINECA_SECRET_KEY": "s", "AINECA_DEMO_JOBS": "maybe"}, "boolean"),
+        ({"AINECA_SECRET_KEY": "s", "AINECA_HSTS_MAX_AGE": "long"}, "integer"),
+    ],
+)
+def test_invalid_environment(environ: dict[str, str], message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_settings(environ=environ)
+
+
+@pytest.mark.parametrize("text", ["off", "0", "no", "false"])
+def test_false_booleans(text: str) -> None:
+    settings = load_settings(environ={"AINECA_SECRET_KEY": "s", "AINECA_DEMO_JOBS": text})
+    assert settings["DEMO_JOBS"] is False
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ('typo = "x"\n', "unknown setting"),
+        ("testing = true\n", "unknown setting"),
+        ("secret_key = 5\n", "string"),
+        ("not toml", "cannot read"),
+    ],
+)
+def test_invalid_file(tmp_path: Path, content: str, message: str) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text(content)
+    with pytest.raises(ConfigError, match=message):
+        load_settings(environ={"AINECA_CONFIG": str(path)})
+
+
+def test_unknown_override() -> None:
+    with pytest.raises(ConfigError, match="BOGUS"):
+        load_settings({"SECRET_KEY": "s", "BOGUS": 1}, environ={})
+
+
+def test_default_config_path_used_when_present(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text('secret_key = "default-path"\n')
+    monkeypatch.setattr(config, "DEFAULT_CONFIG_PATH", path)
+    assert load_settings(environ={})["SECRET_KEY"] == "default-path"
+
+
+def test_describe_masks_secrets() -> None:
+    settings = load_settings(
+        {"SECRET_KEY": "s", "DATABASE_URL": "postgresql://u:p@h/d"}, environ={}
+    )
+    described = describe(settings)
+    assert described["SECRET_KEY"] == "***"
+    assert described["DATABASE_URL"] == "***"
+    assert described["LOGO_PATH"] == ""
