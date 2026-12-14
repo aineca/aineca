@@ -1,0 +1,224 @@
+# English translations for AINECA.
+# Copyright (C) 2026 AINECA contributors
+# This file is distributed under the same license as the AINECA project.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+msgid ""
+msgstr ""
+"Project-Id-Version:  AINECA\n"
+"Report-Msgid-Bugs-To: "
+"https://git.pastagacorporation.fr/Pastaga_Corporation/aineca/issues\n"
+"POT-Creation-Date: 2026-12-14 17:08+0000\n"
+"PO-Revision-Date: 2026-12-14 17:08+0000\n"
+"Last-Translator: AINECA contributors\n"
+"Language: en\n"
+"Language-Team: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "A home page that administrators write in Markdown"
+msgstr ""
+
+msgid "ACME, for web servers"
+msgstr ""
+
+msgid ""
+"AINECA is free software under the GNU General Public License, version 3 "
+"or later."
+msgstr ""
+
+msgid "API"
+msgstr ""
+
+msgid "Access, export and correction of your personal data"
+msgstr ""
+
+msgid "Administration"
+msgstr ""
+
+msgid ""
+"Administrators manage user accounts, roles and settings, and review the "
+"audit log."
+msgstr ""
+
+msgid "All help topics"
+msgstr ""
+
+msgid "Approval workflows, with two-person approval where required"
+msgstr ""
+
+msgid "Audit log viewer and retention"
+msgstr ""
+
+msgid "Authentication with client certificates or tokens"
+msgstr ""
+
+msgid "Back to the portal"
+msgstr ""
+
+msgid ""
+"CA administrators manage the hierarchy of certification authorities and "
+"the profiles that certificates are issued under."
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+msgid "Certificate profiles with validation and versioning"
+msgstr ""
+
+msgid "Certificate requests and downloads"
+msgstr ""
+
+msgid "Certificate requests, issuance and revocation"
+msgstr ""
+
+msgid "Certification"
+msgstr ""
+
+msgid "Certification authority"
+msgstr ""
+
+msgid "Dark theme"
+msgstr ""
+
+msgid "Demo job"
+msgstr ""
+
+msgid ""
+"Devices and servers will be able to obtain and renew certificates "
+"automatically. No protocol is enabled yet."
+msgstr ""
+
+msgid "EST, for devices with client certificates"
+msgstr ""
+
+msgid "Enrolment protocols"
+msgstr ""
+
+#, python-format
+msgid "Error %(code)s"
+msgstr ""
+
+msgid ""
+"Everything the web pages do will also be available through a REST API, "
+"described by an OpenAPI 3.1 specification."
+msgstr ""
+
+msgid "Failed"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Help"
+msgstr ""
+
+#, python-format
+msgid "Job %(id)s"
+msgstr ""
+
+msgid "Key ceremonies"
+msgstr ""
+
+msgid "Language"
+msgstr ""
+
+msgid "Main"
+msgstr ""
+
+msgid "OpenAPI specification at /api/openapi.json"
+msgstr ""
+
+msgid "Planned"
+msgstr ""
+
+msgid "Portal"
+msgstr ""
+
+msgid "Progress"
+msgstr ""
+
+msgid "Protocols"
+msgstr ""
+
+msgid "Public portal"
+msgstr ""
+
+msgid "Queue of requests waiting for approval"
+msgstr ""
+
+msgid "REST API"
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Registration"
+msgstr ""
+
+msgid "Registration authority"
+msgstr ""
+
+msgid ""
+"Registration officers check certificate requests against their profiles "
+"and approve or reject them."
+msgstr ""
+
+msgid "Revocation requests"
+msgstr ""
+
+msgid "Root and subordinate CAs, including an offline root"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "SCEP, for older devices, off unless enabled"
+msgstr ""
+
+msgid "Settings, including the logo shown on every page"
+msgstr ""
+
+msgid "Skip to main content"
+msgstr ""
+
+msgid "Something went wrong. Please try again later."
+msgstr ""
+
+msgid "Start a demo job"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid ""
+"The portal is where people request certificates, download them, and "
+"manage their personal data."
+msgstr ""
+
+msgid ""
+"The request could not be understood. If you submitted a form, reload the "
+"page and try again."
+msgstr ""
+
+msgid ""
+"This job runs on the job queue and reports its progress, the way "
+"certificate signing will."
+msgstr ""
+
+msgid "This page does not exist."
+msgstr ""
+
+msgid "This part of AINECA is not available yet."
+msgstr ""
+
+msgid "Users and roles, with multi-factor authentication"
+msgstr ""
+
+msgid "Waiting in the queue"
+msgstr ""
+

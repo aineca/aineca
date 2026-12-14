@@ -1,0 +1,243 @@
+# French translations for AINECA.
+# Copyright (C) 2026 AINECA contributors
+# This file is distributed under the same license as the AINECA project.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+msgid ""
+msgstr ""
+"Project-Id-Version:  AINECA\n"
+"Report-Msgid-Bugs-To: "
+"https://git.pastagacorporation.fr/Pastaga_Corporation/aineca/issues\n"
+"POT-Creation-Date: 2026-12-14 17:08+0000\n"
+"PO-Revision-Date: 2026-12-14 17:08+0000\n"
+"Last-Translator: AINECA contributors\n"
+"Language: fr\n"
+"Language-Team: fr\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % "
+"1000000 == 0 ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "A home page that administrators write in Markdown"
+msgstr "Une page d'accueil rédigée en Markdown par les administrateurs"
+
+msgid "ACME, for web servers"
+msgstr "ACME, pour les serveurs web"
+
+msgid ""
+"AINECA is free software under the GNU General Public License, version 3 "
+"or later."
+msgstr ""
+"AINECA est un logiciel libre sous licence publique générale GNU, version "
+"3 ou ultérieure."
+
+msgid "API"
+msgstr "API"
+
+msgid "Access, export and correction of your personal data"
+msgstr "Consultation, export et correction de vos données personnelles"
+
+msgid "Administration"
+msgstr "Administration"
+
+msgid ""
+"Administrators manage user accounts, roles and settings, and review the "
+"audit log."
+msgstr ""
+"Les administrateurs gèrent les comptes, les rôles et les réglages, et "
+"consultent le journal d'audit."
+
+msgid "All help topics"
+msgstr "Toutes les rubriques d'aide"
+
+msgid "Approval workflows, with two-person approval where required"
+msgstr "Circuits d'approbation, avec approbation à deux personnes si nécessaire"
+
+msgid "Audit log viewer and retention"
+msgstr "Consultation et conservation du journal d'audit"
+
+msgid "Authentication with client certificates or tokens"
+msgstr "Authentification par certificat client ou par jeton"
+
+msgid "Back to the portal"
+msgstr "Retour au portail"
+
+msgid ""
+"CA administrators manage the hierarchy of certification authorities and "
+"the profiles that certificates are issued under."
+msgstr ""
+"Les administrateurs d'AC gèrent la hiérarchie des autorités de "
+"certification et les profils selon lesquels les certificats sont émis."
+
+msgid "Cancelled"
+msgstr "Annulée"
+
+msgid "Certificate profiles with validation and versioning"
+msgstr "Profils de certificats, avec validation et gestion des versions"
+
+msgid "Certificate requests and downloads"
+msgstr "Demandes et téléchargement de certificats"
+
+msgid "Certificate requests, issuance and revocation"
+msgstr "Demande, émission et révocation de certificats"
+
+msgid "Certification"
+msgstr "Certification"
+
+msgid "Certification authority"
+msgstr "Autorité de certification"
+
+msgid "Dark theme"
+msgstr "Thème sombre"
+
+msgid "Demo job"
+msgstr "Tâche de démonstration"
+
+msgid ""
+"Devices and servers will be able to obtain and renew certificates "
+"automatically. No protocol is enabled yet."
+msgstr ""
+"Les équipements et les serveurs pourront obtenir et renouveler leurs "
+"certificats automatiquement. Aucun protocole n'est encore activé."
+
+msgid "EST, for devices with client certificates"
+msgstr "EST, pour les équipements disposant d'un certificat client"
+
+msgid "Enrolment protocols"
+msgstr "Protocoles d'inscription"
+
+#, python-format
+msgid "Error %(code)s"
+msgstr "Erreur %(code)s"
+
+msgid ""
+"Everything the web pages do will also be available through a REST API, "
+"described by an OpenAPI 3.1 specification."
+msgstr ""
+"Tout ce que permettent les pages web sera aussi disponible par une API "
+"REST, décrite par une spécification OpenAPI 3.1."
+
+msgid "Failed"
+msgstr "Échec"
+
+msgid "Finished"
+msgstr "Terminée"
+
+msgid "Help"
+msgstr "Aide"
+
+#, python-format
+msgid "Job %(id)s"
+msgstr "Tâche %(id)s"
+
+msgid "Key ceremonies"
+msgstr "Cérémonies de clés"
+
+msgid "Language"
+msgstr "Langue"
+
+msgid "Main"
+msgstr "Principal"
+
+msgid "OpenAPI specification at /api/openapi.json"
+msgstr "Spécification OpenAPI à l'adresse /api/openapi.json"
+
+msgid "Planned"
+msgstr "Prévu"
+
+msgid "Portal"
+msgstr "Portail"
+
+msgid "Progress"
+msgstr "Avancement"
+
+msgid "Protocols"
+msgstr "Protocoles"
+
+msgid "Public portal"
+msgstr "Portail public"
+
+msgid "Queue of requests waiting for approval"
+msgstr "File des demandes en attente d'approbation"
+
+msgid "REST API"
+msgstr "API REST"
+
+msgid "Refresh"
+msgstr "Actualiser"
+
+msgid "Registration"
+msgstr "Enregistrement"
+
+msgid "Registration authority"
+msgstr "Autorité d'enregistrement"
+
+msgid ""
+"Registration officers check certificate requests against their profiles "
+"and approve or reject them."
+msgstr ""
+"Les opérateurs d'enregistrement vérifient les demandes de certificats au "
+"regard de leur profil, puis les approuvent ou les rejettent."
+
+msgid "Revocation requests"
+msgstr "Demandes de révocation"
+
+msgid "Root and subordinate CAs, including an offline root"
+msgstr "AC racines et subordonnées, y compris une racine hors ligne"
+
+msgid "Running"
+msgstr "En cours"
+
+msgid "SCEP, for older devices, off unless enabled"
+msgstr "SCEP, pour les équipements anciens, désactivé sauf activation explicite"
+
+msgid "Settings, including the logo shown on every page"
+msgstr "Réglages, dont le logo affiché sur chaque page"
+
+msgid "Skip to main content"
+msgstr "Aller au contenu principal"
+
+msgid "Something went wrong. Please try again later."
+msgstr "Une erreur est survenue. Veuillez réessayer plus tard."
+
+msgid "Start a demo job"
+msgstr "Lancer une tâche de démonstration"
+
+msgid "Stopped"
+msgstr "Arrêtée"
+
+msgid ""
+"The portal is where people request certificates, download them, and "
+"manage their personal data."
+msgstr ""
+"Le portail permet de demander des certificats, de les télécharger et de "
+"gérer ses données personnelles."
+
+msgid ""
+"The request could not be understood. If you submitted a form, reload the "
+"page and try again."
+msgstr ""
+"La requête n'a pas pu être comprise. Si vous avez envoyé un formulaire, "
+"rechargez la page et réessayez."
+
+msgid ""
+"This job runs on the job queue and reports its progress, the way "
+"certificate signing will."
+msgstr ""
+"Cette tâche s'exécute dans la file de tâches et indique son avancement, "
+"comme le fera la signature des certificats."
+
+msgid "This page does not exist."
+msgstr "Cette page n'existe pas."
+
+msgid "This part of AINECA is not available yet."
+msgstr "Cette partie d'AINECA n'est pas encore disponible."
+
+msgid "Users and roles, with multi-factor authentication"
+msgstr "Utilisateurs et rôles, avec authentification multifacteur"
+
+msgid "Waiting in the queue"
+msgstr "En attente dans la file"
+
