@@ -1,0 +1,62 @@
+# Architecture decision records
+
+Each record states a decision, why it was taken and what follows from it. The
+first fifteen are the architecture decisions AD-1 to AD-15 of the AINECA
+roadmap; the next six are the points where the original requirements were
+challenged and then settled.
+
+A record is never rewritten once accepted. To change a decision, write a new
+record that supersedes it and mark the old one *Superseded by ADR NNNN*.
+
+Statuses:
+
+- **Accepted**: decided by Max (the project owner), with the date.
+- **Proposed**: the roadmap's recommendation, applied from phase 0, still open
+  to challenge.
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0001](0001-post-quantum-library.md) | Post-quantum library (AD-1) | Proposed |
+| [0002](0002-pqc-hierarchy-strategy.md) | PQC hierarchy strategy (AD-2) | Accepted |
+| [0003](0003-crypto-floor-scope.md) | Cryptographic floor scope (AD-3) | Accepted |
+| [0004](0004-database.md) | Database (AD-4) | Proposed |
+| [0005](0005-job-queue.md) | Job queue (AD-5) | Accepted |
+| [0006](0006-signer-and-pkcs11.md) | Signer and PKCS#11 (AD-6) | Proposed |
+| [0007](0007-software-keystore-passphrase.md) | Software keystore passphrase (AD-7) | Accepted |
+| [0008](0008-frontend-approach.md) | Frontend approach (AD-8) | Accepted |
+| [0009](0009-authentication.md) | Authentication and RBAC (AD-9) | Proposed |
+| [0010](0010-audit-log-integrity.md) | Audit log integrity (AD-10) | Proposed |
+| [0011](0011-api-framework.md) | API framework (AD-11) | Proposed |
+| [0012](0012-asn1-and-protocols.md) | ASN.1 and protocols (AD-12) | Proposed |
+| [0013](0013-linting-and-certificate-quality.md) | Linting and certificate quality (AD-13) | Proposed |
+| [0014](0014-packaging-on-debian.md) | Packaging on Debian (AD-14) | Proposed |
+| [0015](0015-internationalisation.md) | Internationalisation (AD-15) | Proposed |
+| [0016](0016-end-entity-key-floor-exception.md) | End-entity keys below the floor | Accepted |
+| [0017](0017-rsa-floor-3072.md) | RSA floor at 3072 bits | Accepted |
+| [0018](0018-ca-key-passphrase-mandatory.md) | Passphrase or HSM mandatory for CA keys | Accepted |
+| [0019](0019-gdpr-deletion-of-certificates.md) | GDPR deletion and issued certificates | Accepted |
+| [0020](0020-profile-editor-scope-phase-1.md) | Profile editor scope in phase 1 | Accepted |
+| [0021](0021-cmp-deferred.md) | CMP deferred | Accepted |
+
+## Runtime dependencies
+
+Every runtime dependency is justified in an ADR:
+
+| Package | Why | ADR |
+| --- | --- | --- |
+| Flask | Web framework | [0008](0008-frontend-approach.md) |
+| Flask-WTF | CSRF protection, forms from phase 1 | [0008](0008-frontend-approach.md) |
+| markdown-it-py | CommonMark rendering for help and the portal home | [0008](0008-frontend-approach.md) |
+| nh3 | HTML sanitiser behind the Markdown renderer | [0008](0008-frontend-approach.md) |
+| htmx (vendored file) | Partial page updates without a build chain | [0008](0008-frontend-approach.md) |
+| SQLAlchemy, Alembic | ORM and schema migrations | [0004](0004-database.md) |
+| psycopg (binary) | PostgreSQL driver | [0004](0004-database.md) |
+| rq, redis | Job queue and its Valkey client | [0005](0005-job-queue.md) |
+| flask-smorest | REST API and OpenAPI generation | [0011](0011-api-framework.md) |
+| Flask-Babel | Translations and locale formatting | [0015](0015-internationalisation.md) |
+| gunicorn | WSGI server | [0014](0014-packaging-on-debian.md) |
+| prometheus-client | `/metrics` endpoint | [0014](0014-packaging-on-debian.md) |
+
+pyca/cryptography (ADR [0001](0001-post-quantum-library.md)) and python-pkcs11
+(ADR [0006](0006-signer-and-pkcs11.md)) join in phase 1, when the first code
+uses them.
