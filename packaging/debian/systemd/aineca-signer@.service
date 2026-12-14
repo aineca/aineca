@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# One signer per key store: systemctl enable --now aineca-signer@<store>
+[Unit]
+Description=AINECA signer for key store %i
+Documentation=https://aineca.org
+After=network-online.target postgresql.service valkey-server.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+# A separate user from the web tier: only the signer can read the key store.
+User=aineca-signer
+Group=aineca-signer
+SupplementaryGroups=aineca
+StateDirectory=aineca-signer
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/aineca-signer
+EnvironmentFile=-/etc/default/aineca
+ExecStart=/opt/aineca/venv/bin/aineca-signer %i
+KillSignal=SIGTERM
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+# USB HSMs (phase 4) need device access: add DeviceAllow= in a drop-in.
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

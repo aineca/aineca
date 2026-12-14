@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=AINECA job worker (all jobs except signing)
+Documentation=https://aineca.org
+After=network-online.target postgresql.service valkey-server.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=aineca
+Group=aineca
+WorkingDirectory=/var/lib/aineca
+EnvironmentFile=-/etc/default/aineca
+ExecStart=/opt/aineca/venv/bin/aineca-worker
+KillSignal=SIGTERM
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=5s
+UMask=0027
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aineca
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

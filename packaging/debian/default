@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Environment for the AINECA services (read by the systemd units).
+# Gunicorn overrides for aineca-web:
+#AINECA_GUNICORN_BIND=127.0.0.1:8000
+#AINECA_GUNICORN_WORKERS=5
+#AINECA_GUNICORN_TIMEOUT=30
+#AINECA_GUNICORN_LOG_LEVEL=info

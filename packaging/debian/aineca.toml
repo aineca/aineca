@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# AINECA settings. Keys are the settings in aineca/config.py, in lower case.
+# Any key can instead come from an AINECA_<KEY> environment variable, and
+# "<key>_file" (or AINECA_<KEY>_FILE) reads the value from a file: use that
+# for secrets. This file is readable by root and the aineca group only.
+
+# Generated at installation; keep it secret.
+secret_key_file = "/etc/aineca/secret_key"
+
+# PostgreSQL over the local socket with peer authentication, so no password:
+#   sudo -u postgres createuser aineca
+#   sudo -u postgres createdb -O aineca aineca
+#   aineca-manage db upgrade
+database_url = "postgresql+psycopg://aineca@/aineca"
+
+# Valkey (or Redis). Protect it: anyone who can write to it can queue jobs.
+redis_url = "redis://127.0.0.1:6379/0"
+
+# One reverse proxy (Nginx, Apache or HAProxy) sits in front of gunicorn.
+proxy_fix_hops = 1
+
+# Optional logo shown at the top left: a PNG, WebP or SVG file.
+# logo_path = "/etc/aineca/logo.svg"
+
+# The demo job page lets anyone enqueue work. Leave it off in production.
+demo_jobs = false

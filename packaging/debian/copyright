@@ -1,0 +1,24 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: AINECA
+Upstream-Contact: security@aineca.org
+Source: https://git.pastagacorporation.fr/Pastaga_Corporation/aineca
+Comment: The package also ships third-party Python wheels under
+ /usr/share/aineca/wheels. Each one carries its own licence; all are listed
+ with their licences in the CycloneDX SBOM published with each build.
+
+Files: *
+Copyright: 2026 AINECA contributors
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation, either version 3 of the License, or (at your option)
+ any later version.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".
+
+Files: src/aineca/static/vendor/htmx.min.js
+Copyright: Big Sky Software
+License: 0BSD
+ Permission to use, copy, modify, and/or distribute this software for any
+ purpose with or without fee is hereby granted.

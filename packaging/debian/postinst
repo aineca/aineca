@@ -1,0 +1,63 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+
+VENV=/opt/aineca/venv
+SHARE=/usr/share/aineca
+
+create_users() {
+    if ! getent passwd aineca >/dev/null; then
+        adduser --quiet --system --group --home /var/lib/aineca --no-create-home \
+            --shell /usr/sbin/nologin --gecos "AINECA web PKI" aineca
+    fi
+    # The signer holds private keys: a separate user, so the web tier cannot
+    # read them. It joins the aineca group only to read the configuration.
+    if ! getent passwd aineca-signer >/dev/null; then
+        adduser --quiet --system --group --home /var/lib/aineca-signer --no-create-home \
+            --shell /usr/sbin/nologin --gecos "AINECA signer" aineca-signer
+    fi
+    adduser --quiet aineca-signer aineca >/dev/null
+}
+
+prepare_files() {
+    install -d -o aineca -g aineca -m 0750 /var/lib/aineca
+    install -d -o aineca-signer -g aineca-signer -m 0700 /var/lib/aineca-signer
+    chown root:aineca /etc/aineca /etc/aineca/aineca.toml
+    chmod 0750 /etc/aineca
+    chmod 0640 /etc/aineca/aineca.toml
+    if [ ! -e /etc/aineca/secret_key ]; then
+        (umask 0027 && python3.13 -c 'import secrets; print(secrets.token_urlsafe(48))' \
+            > /etc/aineca/secret_key)
+        chown root:aineca /etc/aineca/secret_key
+    fi
+}
+
+build_venv() {
+    # Offline, from the wheels in this package, each checked against its hash.
+    rm -rf "$VENV"
+    python3.13 -m venv "$VENV"
+    "$VENV/bin/python" -m pip install --quiet --no-index --no-cache-dir \
+        --disable-pip-version-check --find-links "$SHARE/wheels" \
+        --only-binary=:all: --require-hashes -r "$SHARE/requirements.txt"
+}
+
+case "$1" in
+    configure)
+        create_users
+        prepare_files
+        build_venv
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload >/dev/null || true
+            systemctl try-restart aineca-web.service aineca-worker.service \
+                'aineca-signer@*.service' >/dev/null || true
+        fi
+        ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+    *)
+        echo "postinst called with unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

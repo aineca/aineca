@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=AINECA web application (gunicorn)
+Documentation=https://aineca.org
+After=network-online.target postgresql.service valkey-server.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=aineca
+Group=aineca
+WorkingDirectory=/var/lib/aineca
+EnvironmentFile=-/etc/default/aineca
+Environment=PROMETHEUS_MULTIPROC_DIR=/run/aineca-web/metrics
+RuntimeDirectory=aineca-web
+RuntimeDirectoryMode=0750
+ExecStart=/opt/aineca/venv/bin/gunicorn -c python:aineca.gunicorn_conf "aineca:create_app()"
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+Restart=on-failure
+RestartSec=5s
+UMask=0027
+
+# Hardening: the web tier never needs to write outside its state directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aineca
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

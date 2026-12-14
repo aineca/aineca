@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+
+case "$1" in
+    remove)
+        rm -rf /opt/aineca/venv
+        rmdir /opt/aineca 2>/dev/null || true
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload >/dev/null || true
+        fi
+        ;;
+    purge)
+        rm -rf /opt/aineca/venv
+        rmdir /opt/aineca 2>/dev/null || true
+        rm -f /etc/aineca/secret_key
+        rm -rf /var/lib/aineca
+        # /var/lib/aineca-signer may hold private keys: never deleted here.
+        ;;
+    upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+        ;;
+    *)
+        echo "postrm called with unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

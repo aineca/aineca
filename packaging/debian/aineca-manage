@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run AINECA management commands (the Flask CLI) as the aineca user.
+# Examples: aineca-manage db upgrade
+#           aineca-manage openapi write --format=json /tmp/openapi.json
+set -eu
+if [ "$(id -u)" -eq 0 ]; then
+    exec runuser -u aineca -- "$0" "$@"
+fi
+cd /var/lib/aineca
+exec /opt/aineca/venv/bin/flask --app aineca "$@"
