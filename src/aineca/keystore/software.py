@@ -7,7 +7,7 @@ Layout of a store directory, which must be private to the signer's user
     keystore.json      the store's name, protection and key derivation
     <key id>.key       one file per key (mode 0600)
 
-With a passphrase (the only choice outside demo mode, ADR 0007 and 0018), a
+With a passphrase (the only choice outside demo mode, ADR 0023), a
 key-encryption key is derived from it with Argon2id, using a random salt and
 the parameters stored in ``keystore.json``. Each private key, in PKCS#8 DER, is
 sealed with AES-256-GCM under that key; the authenticated data is the key
@@ -49,6 +49,7 @@ from aineca.keystore import (
     SecretRequiredError,
     SignatureMechanism,
     UnprotectedStoreError,
+    WeakSecretError,
     WrongSecretError,
     check_label,
     check_mechanism,
@@ -64,6 +65,33 @@ _CHECK = b"AINECA software key store check value"
 _KEY_ID_BYTES = 16
 _SALT_BYTES = 16
 _NONCE_BYTES = 12
+MINIMUM_PASSPHRASE = 16
+
+
+def check_passphrase(passphrase: bytes, *, demo: bool) -> None:
+    """Refuse a passphrase shorter than 16 characters, except in demo mode.
+
+    Characters are counted in UTF-8; a passphrase that is not valid UTF-8
+    (random bytes from a credential file) is counted in bytes.
+
+    Args:
+        passphrase: The passphrase.
+        demo: Whether demo mode is on.
+
+    Raises:
+        WeakSecretError: If it is empty, or too short outside demo mode.
+    """
+    try:
+        length = len(passphrase.decode("utf-8"))
+    except UnicodeDecodeError:
+        length = len(passphrase)
+    if length == 0:
+        raise WeakSecretError("the passphrase is empty")
+    if length < MINIMUM_PASSPHRASE and not demo:
+        raise WeakSecretError(
+            f"a key store passphrase needs at least {MINIMUM_PASSPHRASE} characters"
+        )
+
 
 type _SigningKey = (
     ec.EllipticCurvePrivateKey
@@ -149,7 +177,16 @@ def _write_private(path: Path, data: bytes) -> None:
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
-    directory = os.open(path.parent, os.O_RDONLY)
+    _sync_directory(path.parent)
+
+
+def _sync_directory(path: Path) -> None:
+    """Make a directory's entries durable after a rename or unlink.
+
+    Args:
+        path: The directory.
+    """
+    directory = os.open(path, os.O_RDONLY)
     try:
         os.fsync(directory)
     finally:
@@ -225,15 +262,17 @@ class SoftwareKeyStore(KeyStore):
 
         Raises:
             SecretRequiredError: If there is no passphrase outside demo mode.
+            WeakSecretError: If the passphrase is empty, or shorter than 16
+                characters outside demo mode.
             KeyStoreError: If the directory is not private or not empty.
-            ValueError: If the passphrase is empty, the name is not a plain
-                name, or the Argon2id parameters are too weak.
+            ValueError: If the name is not a valid label, or the Argon2id
+                parameters are too weak.
         """
         check_label(name)
         if passphrase is None and not demo:
             raise SecretRequiredError("a key store needs a passphrase outside demo mode")
-        if passphrase is not None and not passphrase:
-            raise ValueError("the passphrase is empty")
+        if passphrase is not None:
+            check_passphrase(passphrase, demo=demo)
         parameters = kdf or Argon2Parameters()
         parameters.check()
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -278,6 +317,8 @@ class SoftwareKeyStore(KeyStore):
 
         Raises:
             SecretRequiredError: If the store has a passphrase and none is given.
+            WeakSecretError: If the passphrase is shorter than 16 characters
+                outside demo mode.
             WrongSecretError: If the passphrase is wrong.
             UnprotectedStoreError: If the store is a demo store and demo mode is
                 off, or a passphrase is given for a demo store.
@@ -301,6 +342,7 @@ class SoftwareKeyStore(KeyStore):
         else:
             if not secret:
                 raise SecretRequiredError(f"key store {self.name} needs its passphrase")
+            check_passphrase(secret, demo=self.demo)
             self._protected = True
             kek = self._unlock(metadata, secret)
         keys: dict[str, tuple[KeyHandle, _SigningKey, bytes]] = {}
@@ -399,6 +441,20 @@ class SoftwareKeyStore(KeyStore):
         check_mechanism(key, mechanism)
         private = self._entry_for(key)[1]
         return _sign(private, data, SignatureMechanism(mechanism))
+
+    def _destroy_key(self, key: KeyHandle) -> None:
+        """Delete a key's file and forget the key.
+
+        The sealed file is unlinked, not overwritten: on journalling file
+        systems and SSDs overwriting gives no guarantee, and the content is
+        sealed. Backups keep their sealed copy.
+
+        Args:
+            key: The key.
+        """
+        (self.directory / f"{key.key_id}.key").unlink()
+        _sync_directory(self.directory)
+        del self._keys[key.key_id]
 
     # Internals
 

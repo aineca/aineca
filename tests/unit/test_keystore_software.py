@@ -18,6 +18,7 @@ from aineca.keystore import (
     KeyStoreError,
     SecretRequiredError,
     UnprotectedStoreError,
+    WeakSecretError,
     WrongSecretError,
 )
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
@@ -66,7 +67,7 @@ class TestSoftwareKeyStoreContract(KeyStoreContract):
         return _reopen
 
 
-# Passphrase and demo mode (ADR 0007, 0018)
+# Passphrase and demo mode (ADR 0023)
 
 
 def test_passphrase_required_outside_demo_mode(tmp_path: Path) -> None:
@@ -76,8 +77,36 @@ def test_passphrase_required_outside_demo_mode(tmp_path: Path) -> None:
 
 
 def test_empty_passphrase_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="empty"):
-        _create(tmp_path / "store", b"")
+    for demo in (False, True):
+        with pytest.raises(WeakSecretError, match="empty"):
+            _create(tmp_path / "store", b"", demo=demo)
+
+
+@pytest.mark.parametrize(
+    ("passphrase", "accepted"),
+    [
+        (b"fifteen chars!!", False),
+        (b"sixteen chars!!!", True),
+        ("\u00e9t\u00e9 \u00e0 la plage!!".encode(), True),
+        ("\u00e9t\u00e9 \u00e0 la plage".encode(), False),
+        (bytes(range(128, 144)), True),
+    ],
+    ids=["15", "16", "16-accented", "14-accented-in-17-bytes", "16-binary"],
+)
+def test_passphrase_length(tmp_path: Path, passphrase: bytes, accepted: bool) -> None:
+    if accepted:
+        _create(tmp_path / "store", passphrase)
+        SoftwareKeyStore("test-store", tmp_path / "store").open(passphrase)
+    else:
+        with pytest.raises(WeakSecretError, match="16 characters"):
+            _create(tmp_path / "store", passphrase)
+
+
+def test_short_passphrase_only_in_demo_mode(tmp_path: Path) -> None:
+    _create(tmp_path / "store", b"demo", demo=True)
+    with pytest.raises(WeakSecretError):
+        SoftwareKeyStore("test-store", tmp_path / "store").open(b"demo")
+    SoftwareKeyStore("test-store", tmp_path / "store", demo=True).open(b"demo")
 
 
 def test_protected_store_needs_its_passphrase(tmp_path: Path) -> None:
@@ -383,7 +412,7 @@ def test_reopening_replaces_the_session(tmp_path: Path) -> None:
     store.open(PASSPHRASE)
     assert store.list_keys() == [handle]
     with pytest.raises(WrongSecretError):
-        store.open(b"wrong")
+        store.open(b"wrong horse battery staple")
     assert not store.is_open
 
 

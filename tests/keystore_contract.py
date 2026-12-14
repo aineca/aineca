@@ -12,8 +12,10 @@ three fixtures:
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 from collections.abc import Callable
+from dataclasses import dataclass, field
 
 import pytest
 from cryptography.exceptions import InvalidSignature
@@ -22,7 +24,9 @@ from cryptography.hazmat.primitives.asymmetric import ec, mldsa, padding, rsa
 
 from aineca.cryptofloor import key_algorithm
 from aineca.keystore import (
+    DestroyRefusedError,
     KeyAlgorithm,
+    KeyEvent,
     KeyHandle,
     KeyNotFoundError,
     KeyStore,
@@ -73,6 +77,24 @@ def verify(spki: bytes, signature: bytes, data: bytes, mechanism: SignatureMecha
             public, mldsa.MLDSA44PublicKey | mldsa.MLDSA65PublicKey | mldsa.MLDSA87PublicKey
         )
         public.verify(signature, data)
+
+
+@dataclass
+class RecordingAudit:
+    """An audit sink that keeps events, and can be made to fail."""
+
+    events: list[KeyEvent] = field(default_factory=list)
+    broken: bool = False
+
+    def record(self, event: KeyEvent) -> None:
+        """Keep the event, or fail if broken.
+
+        Args:
+            event: The event.
+        """
+        if self.broken:
+            raise OSError("audit log unavailable")
+        self.events.append(event)
 
 
 class KeyStoreContract:
@@ -155,3 +177,50 @@ class KeyStoreContract:
         ):
             with pytest.raises(KeyStoreClosedError):
                 call()
+
+    def test_destroy_key(self, fresh: KeyStore, reopen: Reopen) -> None:
+        doomed = fresh.generate_key("doomed", KeyAlgorithm.EC_P384)
+        kept = fresh.generate_key("kept", KeyAlgorithm.EC_P384)
+        fingerprint = hashlib.sha256(fresh.public_key(doomed)).hexdigest()
+        audit = RecordingAudit()
+        fresh.destroy_key(doomed, confirm=doomed.key_id, reason="ceremony aborted", audit=audit)
+        assert [(e.action, e.outcome) for e in audit.events] == [
+            ("destroy", "requested"),
+            ("destroy", "done"),
+        ]
+        assert all(e.key == doomed and e.public_key_sha256 == fingerprint for e in audit.events)
+        assert audit.events[0].reason == "ceremony aborted"
+        assert fresh.list_keys() == [kept]
+        with pytest.raises(KeyNotFoundError):
+            fresh.sign(doomed, MESSAGE, SignatureMechanism.ECDSA_SHA384)
+        assert reopen(fresh).list_keys() == [kept]
+
+    @pytest.mark.parametrize(
+        ("confirm", "reason"), [("wrong", "x"), ("", "x"), (None, ""), (None, "  ")]
+    )
+    def test_destroy_needs_confirmation_and_reason(
+        self, fresh: KeyStore, confirm: str | None, reason: str
+    ) -> None:
+        key = fresh.generate_key("kept", KeyAlgorithm.EC_P384)
+        audit = RecordingAudit()
+        with pytest.raises(DestroyRefusedError):
+            fresh.destroy_key(
+                key, confirm=key.key_id if confirm is None else confirm, reason=reason, audit=audit
+            )
+        assert fresh.list_keys() == [key]
+        assert audit.events == []
+
+    def test_destroy_refused_without_audit(self, fresh: KeyStore) -> None:
+        key = fresh.generate_key("kept", KeyAlgorithm.EC_P384)
+        with pytest.raises(DestroyRefusedError, match="audited"):
+            fresh.destroy_key(
+                key, confirm=key.key_id, reason="r", audit=RecordingAudit(broken=True)
+            )
+        assert fresh.list_keys() == [key]
+
+    def test_destroy_unknown_key(self, fresh: KeyStore) -> None:
+        ghost = KeyHandle(fresh.name, "00" * 16, "ghost", KeyAlgorithm.EC_P384)
+        audit = RecordingAudit()
+        with pytest.raises(KeyNotFoundError):
+            fresh.destroy_key(ghost, confirm=ghost.key_id, reason="r", audit=audit)
+        assert audit.events == []

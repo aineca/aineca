@@ -7,7 +7,7 @@ signer process may open one: web workers never import this package (ADR 0006).
 The interface is shaped by PKCS#11 so that both backends fit it:
 
 * the software key store (:mod:`aineca.keystore.software`), with keys
-  encrypted under a passphrase (ADR 0007, 0018, 0022);
+  encrypted under a passphrase (ADR 0022, 0023);
 * PKCS#11 tokens through python-pkcs11, starting with SoftHSMv2.
 
 A store is opened with its secret (a PKCS#11 user PIN, or the software store's
@@ -23,17 +23,21 @@ from __future__ import annotations
 import abc
 import contextlib
 import enum
+import hashlib
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Self
+from typing import Protocol, Self
 
 from aineca.cryptofloor import BelowFloorError, KeyAlgorithm
 
 __all__ = [
+    "AuditSink",
     "BelowFloorError",
     "CorruptKeyError",
+    "DestroyRefusedError",
     "KeyAlgorithm",
+    "KeyEvent",
     "KeyHandle",
     "KeyNotFoundError",
     "KeyStore",
@@ -43,6 +47,7 @@ __all__ = [
     "SecretRequiredError",
     "SignatureMechanism",
     "UnprotectedStoreError",
+    "WeakSecretError",
     "WrongSecretError",
     "check_label",
     "check_mechanism",
@@ -108,6 +113,10 @@ class WrongSecretError(KeyStoreError):
     """The passphrase or PIN is wrong."""
 
 
+class WeakSecretError(KeyStoreError, ValueError):
+    """The passphrase is too short (16 characters outside demo mode)."""
+
+
 class UnprotectedStoreError(KeyStoreError):
     """An unprotected (demo) store was used outside demo mode."""
 
@@ -122,6 +131,41 @@ class MechanismError(KeyStoreError):
 
 class CorruptKeyError(KeyStoreError):
     """A stored key is damaged, altered, or not what its metadata says."""
+
+
+class DestroyRefusedError(KeyStoreError):
+    """A key destruction was not confirmed, or could not be audited."""
+
+
+@dataclass(frozen=True, slots=True)
+class KeyEvent:
+    """A key life-cycle event, for the audit log.
+
+    Attributes:
+        action: What happened (``destroy``).
+        outcome: ``requested`` before the operation, then ``done`` or ``failed``.
+        key: The key concerned.
+        public_key_sha256: Hexadecimal SHA-256 of its DER SubjectPublicKeyInfo,
+            which identifies the key in certificates after it is gone.
+        reason: Why, as the operator stated it.
+    """
+
+    action: str
+    outcome: str
+    key: KeyHandle
+    public_key_sha256: str
+    reason: str
+
+
+class AuditSink(Protocol):
+    """Where key events are recorded: the audit log, in the signer."""
+
+    def record(self, event: KeyEvent) -> None:
+        """Record an event durably; raise if it cannot be recorded.
+
+        Args:
+            event: The event.
+        """
 
 
 _LABEL = re.compile(r"[^\x00-\x1f\x7f]{1,128}")
@@ -253,6 +297,52 @@ class KeyStore(abc.ABC):
         Raises:
             MechanismError: If the mechanism does not fit the key.
             KeyNotFoundError: If the key is not in this store.
+        """
+
+    def destroy_key(self, key: KeyHandle, *, confirm: str, reason: str, audit: AuditSink) -> None:
+        """Destroy a key for good. There is no undo, and never any export.
+
+        The caller confirms by repeating the key's identifier. The audit sink
+        records the request before anything is destroyed (if it cannot, nothing
+        is), then the outcome.
+
+        Args:
+            key: The key to destroy.
+            confirm: The key's identifier, typed again by the operator.
+            reason: Why the key is destroyed; it goes to the audit log.
+            audit: Where to record the events.
+
+        Raises:
+            DestroyRefusedError: If the confirmation does not match, the reason
+                is empty, or the request could not be recorded.
+            KeyNotFoundError: If the key is not in this store.
+        """
+        if confirm != key.key_id:
+            raise DestroyRefusedError("the confirmation does not match the key identifier")
+        if not reason.strip():
+            raise DestroyRefusedError("a reason is required to destroy a key")
+        fingerprint = hashlib.sha256(self.public_key(key)).hexdigest()
+
+        def event(outcome: str) -> KeyEvent:
+            return KeyEvent("destroy", outcome, key, fingerprint, reason)
+
+        try:
+            audit.record(event("requested"))
+        except Exception as exc:
+            raise DestroyRefusedError("the destruction request could not be audited") from exc
+        try:
+            self._destroy_key(key)
+        except BaseException:
+            audit.record(event("failed"))
+            raise
+        audit.record(event("done"))
+
+    @abc.abstractmethod
+    def _destroy_key(self, key: KeyHandle) -> None:
+        """Delete a key from the store; :meth:`destroy_key` has checked and audited.
+
+        Args:
+            key: The key, known to be in this store.
         """
 
     @contextlib.contextmanager

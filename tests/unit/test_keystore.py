@@ -76,6 +76,9 @@ class _Fake(KeyStore):
     def sign(self, key: KeyHandle, data: bytes, mechanism: SignatureMechanism) -> bytes:
         return b""
 
+    def _destroy_key(self, key: KeyHandle) -> None:
+        self.calls.append(("destroy", key.key_id))
+
 
 def test_session_opens_and_closes() -> None:
     store = _Fake()
