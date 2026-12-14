@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Application settings, read from a TOML file and the environment only.
+
+Precedence, lowest first:
+
+1. the defaults in :data:`DEFAULTS`;
+2. the TOML file named by ``AINECA_CONFIG`` (default ``/etc/aineca/aineca.toml``
+   when it exists), with lower-case keys;
+3. ``AINECA_<KEY>`` environment variables;
+4. ``AINECA_<KEY>_FILE`` environment variables naming a file whose content is the
+   value, which is how secrets should be passed (systemd credentials, Docker
+   secrets, files readable only by the service user);
+5. explicit overrides passed to :func:`aineca.create_app`, used by tests.
+
+Unknown keys are rejected so that a typo cannot silently disable a setting.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any, Final
+
+DEFAULT_CONFIG_PATH: Final = Path("/etc/aineca/aineca.toml")
+ENV_PREFIX: Final = "AINECA_"
+LANGUAGES: Final = ("en", "fr")
+
+DEFAULTS: Final[Mapping[str, Any]] = {
+    # Secrets: supply through AINECA_SECRET_KEY_FILE in production. Empty by
+    # default (load_settings refuses to start without one); written as str() so
+    # that bandit's hard-coded password check stays meaningful.
+    "SECRET_KEY": str(),  # noqa: UP018
+    "DATABASE_URL": "",
+    "REDIS_URL": "redis://localhost:6379/0",
+    # Number of reverse proxies in front of the app whose X-Forwarded-* headers
+    # are trusted. 0 trusts none.
+    "PROXY_FIX_HOPS": 0,
+    "HSTS_MAX_AGE": 63072000,
+    # Path to an operator-supplied logo (PNG, WebP or SVG). Empty: built-in logo.
+    "LOGO_PATH": "",
+    # Directory holding docs/user/<lang>/*.md. Empty: the packaged copy.
+    "HELP_DOCS_DIR": "",
+    # The demo job page lets anyone enqueue work: keep it off in production.
+    "DEMO_JOBS": False,
+    "TESTING": False,
+}
+
+SECRET_KEYS: Final = frozenset({"SECRET_KEY", "DATABASE_URL", "REDIS_URL"})
+
+
+class ConfigError(RuntimeError):
+    """Raised when the configuration is invalid or incomplete."""
+
+
+def _coerce(key: str, raw: Any) -> Any:
+    """Convert a raw value to the type of the key's default.
+
+    Args:
+        key: The setting name.
+        raw: The value from TOML or the environment.
+
+    Returns:
+        The value converted to the default's type.
+
+    Raises:
+        ConfigError: If the value cannot be converted.
+    """
+    default = DEFAULTS[key]
+    if isinstance(default, bool):
+        if isinstance(raw, bool):
+            return raw
+        text = str(raw).strip().lower()
+        if text in {"1", "true", "yes", "on"}:
+            return True
+        if text in {"0", "false", "no", "off"}:
+            return False
+        raise ConfigError(f"{key} must be a boolean")
+    if isinstance(default, int):
+        try:
+            return int(raw)
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(f"{key} must be an integer") from exc
+    if not isinstance(raw, str):
+        raise ConfigError(f"{key} must be a string")
+    return raw
+
+
+def _from_file(path: Path) -> dict[str, Any]:
+    """Read settings from a TOML file.
+
+    Args:
+        path: The TOML file.
+
+    Returns:
+        The settings found, with upper-case keys.
+
+    Raises:
+        ConfigError: If the file cannot be parsed or has unknown keys.
+    """
+    try:
+        with path.open("rb") as handle:
+            data = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f"cannot read {path}: {exc}") from exc
+    settings: dict[str, Any] = {}
+    for name, value in data.items():
+        key = name.upper()
+        if key not in DEFAULTS or key == "TESTING":
+            raise ConfigError(f"unknown setting {name!r} in {path}")
+        settings[key] = _coerce(key, value)
+    return settings
+
+
+def _from_environment(environ: Mapping[str, str]) -> dict[str, Any]:
+    """Read settings from ``AINECA_*`` environment variables.
+
+    Args:
+        environ: The environment to read.
+
+    Returns:
+        The settings found.
+
+    Raises:
+        ConfigError: If a variable names an unknown setting or an unreadable file.
+    """
+    settings: dict[str, Any] = {}
+    for name, value in environ.items():
+        if not name.startswith(ENV_PREFIX) or name == f"{ENV_PREFIX}CONFIG":
+            continue
+        key = name.removeprefix(ENV_PREFIX)
+        raw = value
+        if key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
+            key = key.removesuffix("_FILE")
+            try:
+                raw = Path(value).read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                raise ConfigError(f"cannot read {name}: {exc.strerror}") from exc
+        elif key not in DEFAULTS:
+            raise ConfigError(f"unknown setting in environment variable {name}")
+        settings[key] = _coerce(key, raw)
+    return settings
+
+
+def load_settings(
+    overrides: Mapping[str, Any] | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Build the settings from defaults, the config file, the environment and overrides.
+
+    Args:
+        overrides: Values that win over every other source (tests).
+        environ: The environment to read; defaults to ``os.environ``.
+
+    Returns:
+        A mapping suitable for ``Flask.config.from_mapping``.
+
+    Raises:
+        ConfigError: If a source is invalid or a required setting is missing.
+    """
+    env = os.environ if environ is None else environ
+    settings = dict(DEFAULTS)
+    config_path = env.get(f"{ENV_PREFIX}CONFIG")
+    if config_path:
+        settings.update(_from_file(Path(config_path)))
+    elif DEFAULT_CONFIG_PATH.is_file():
+        settings.update(_from_file(DEFAULT_CONFIG_PATH))
+    settings.update(_from_environment(env))
+    if overrides:
+        unknown = set(overrides) - set(DEFAULTS)
+        if unknown:
+            raise ConfigError(f"unknown settings: {', '.join(sorted(unknown))}")
+        settings.update(overrides)
+    if not settings["SECRET_KEY"]:
+        raise ConfigError("SECRET_KEY is required (set AINECA_SECRET_KEY_FILE)")
+    return settings
+
+
+def describe(settings: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the settings with secrets masked, safe to log or display.
+
+    Args:
+        settings: The settings to describe.
+
+    Returns:
+        A copy in which secret values are replaced by ``"***"``.
+    """
+    return {k: ("***" if k in SECRET_KEYS and v else v) for k, v in settings.items()}
