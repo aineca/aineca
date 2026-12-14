@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import click
 from alembic import command
 from alembic.config import Config
@@ -21,7 +23,7 @@ def alembic_config() -> Config:
         The configuration, pointing at the packaged migrations and the
         application's database.
     """
-    config = Config()
+    config = Config(stdout=sys.stdout)
     config.set_main_option("script_location", str(data_dir("migrations")))
     # ConfigParser interpolation: a literal % must be doubled.
     config.set_main_option("sqlalchemy.url", current_app.config["DATABASE_URL"].replace("%", "%%"))
