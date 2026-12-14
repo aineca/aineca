@@ -123,3 +123,33 @@ def test_describe_masks_secrets() -> None:
     assert described["SECRET_KEY"] == "***"
     assert described["DATABASE_URL"] == "***"
     assert described["LOGO_PATH"] == ""
+
+
+def test_key_stores_come_from_tables_in_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text(
+        '[keystores.root-p384]\nbackend = "software"\n\n'
+        '[keystores.hsm]\nbackend = "pkcs11"\nmodule = "/lib/p11.so"\ntoken_label = "ca"\n'
+    )
+    settings = load_settings(environ={"AINECA_CONFIG": str(path)}, require_secret_key=False)
+    assert settings["KEYSTORES"] == {
+        "root-p384": {"backend": "software"},
+        "hsm": {"backend": "pkcs11", "module": "/lib/p11.so", "token_label": "ca"},
+    }
+
+
+@pytest.mark.parametrize("text", ['keystores = "x"\n', "keystores = { a = 1 }\n"])
+def test_key_stores_must_be_tables(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text(text)
+    with pytest.raises(ConfigError, match=r"\[keystores.<name>\] tables"):
+        load_settings(environ={"AINECA_CONFIG": str(path)}, require_secret_key=False)
+
+
+def test_key_stores_cannot_come_from_the_environment() -> None:
+    with pytest.raises(ConfigError, match="tables"):
+        load_settings(environ={"AINECA_SECRET_KEY": "s", "AINECA_KEYSTORES": "{}"})
+
+
+def test_ceremonies_need_no_secret_key() -> None:
+    assert load_settings(environ={}, require_secret_key=False)["SECRET_KEY"] == ""

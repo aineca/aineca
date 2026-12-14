@@ -26,7 +26,7 @@ MODULE_CANDIDATES = (
 )
 PIN = b"user-pin-0123456789"
 SO_PIN = "so-pin-0123456789"
-TOKENS = ("populated", "fresh", "planted")
+TOKENS = ("populated", "fresh", "planted", "ceremony")
 
 
 @dataclass(frozen=True)

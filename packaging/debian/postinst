@@ -25,6 +25,9 @@ prepare_files() {
     chown root:aineca /etc/aineca /etc/aineca/aineca.toml
     chmod 0750 /etc/aineca
     chmod 0640 /etc/aineca/aineca.toml
+    # Encrypted key store secrets for aineca-signer@<store> (systemd-creds):
+    # only root, that is systemd, reads them.
+    install -d -o root -g root -m 0700 /etc/aineca/credentials
     if [ ! -e /etc/aineca/secret_key ]; then
         (umask 0027 && python3.13 -c 'import secrets; print(secrets.token_urlsafe(48))' \
             > /etc/aineca/secret_key)
