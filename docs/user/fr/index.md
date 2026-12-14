@@ -1,0 +1,24 @@
+# Aide d'AINECA
+
+AINECA fait fonctionner des autorités de certification : il émet, renouvelle et
+révoque les certificats numériques que votre organisation utilise pour ses sites
+web, ses équipements, ses personnes et ses signatures.
+
+Ceci est une version préliminaire. Les pages ci-dessous décrivent le rôle de
+chaque partie d'AINECA ; elles deviendront des guides complets à mesure que les
+fonctions arriveront.
+
+| Partie | Qui l'utilise |
+| --- | --- |
+| [Portail public](portal) | Toute personne qui demande ou télécharge un certificat |
+| [Autorité d'enregistrement](ra) | Les opérateurs d'enregistrement qui valident les demandes |
+| [Autorité de certification](ca) | Les administrateurs d'AC et les dépositaires de clés |
+| [Administration](admin) | Les administrateurs d'AINECA et les auditeurs |
+| [API REST](api) | Les programmes et scripts |
+| [Protocoles d'inscription](protocols) | Les serveurs et équipements qui se renouvellent automatiquement |
+
+## Choisir la langue et le thème
+
+Utilisez les liens **English** et **Français** en haut de chaque page pour
+changer de langue ; votre choix est mémorisé. Le bouton **Thème sombre** bascule
+entre clair et sombre ; par défaut, AINECA suit le réglage de votre système.
