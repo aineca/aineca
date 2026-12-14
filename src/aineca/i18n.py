@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Internationalisation: locale selection and Babel set-up."""
+
+from __future__ import annotations
+
+from flask import Flask, Response, request
+from flask_babel import Babel, get_locale
+
+from aineca.config import LANGUAGES
+
+LANG_COOKIE = "aineca_lang"
+LANG_COOKIE_MAX_AGE = 365 * 24 * 3600
+
+babel = Babel()
+
+
+def select_locale() -> str:
+    """Choose the user interface language for the current request.
+
+    The ``lang`` query parameter wins, then the language cookie, then the
+    browser's ``Accept-Language`` header, then English.
+
+    Returns:
+        A code from :data:`aineca.config.LANGUAGES`.
+    """
+    for candidate in (request.args.get("lang"), request.cookies.get(LANG_COOKIE)):
+        if candidate in LANGUAGES:
+            return candidate
+    return request.accept_languages.best_match(LANGUAGES) or LANGUAGES[0]
+
+
+def remember_language(response: Response) -> Response:
+    """Store a language chosen with ``?lang=`` in a cookie.
+
+    Args:
+        response: The outgoing response.
+
+    Returns:
+        The same response.
+    """
+    lang = request.args.get("lang")
+    if lang in LANGUAGES and request.cookies.get(LANG_COOKIE) != lang:
+        response.set_cookie(
+            LANG_COOKIE,
+            lang,
+            max_age=LANG_COOKIE_MAX_AGE,
+            secure=True,
+            httponly=True,
+            samesite="Lax",
+        )
+    return response
+
+
+def init_app(app: Flask) -> None:
+    """Configure Flask-Babel on the application.
+
+    Args:
+        app: The application.
+    """
+    app.config.setdefault("BABEL_DEFAULT_LOCALE", LANGUAGES[0])
+    app.config.setdefault("BABEL_TRANSLATION_DIRECTORIES", "translations")
+    babel.init_app(app, locale_selector=select_locale)
+    app.jinja_env.policies["ext.i18n.trimmed"] = True
+    app.jinja_env.globals["LANGUAGES"] = LANGUAGES
+    app.jinja_env.globals["get_locale"] = get_locale
+    app.after_request(remember_language)
