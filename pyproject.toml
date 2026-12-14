@@ -120,7 +120,7 @@ exclude_dirs = ["tests", "migrations"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"
-testpaths = ["tests"]
+testpaths = ["tests/unit"]
 markers = [
   "services: needs PostgreSQL and Valkey (set TEST_DATABASE_URL and TEST_REDIS_URL)",
 ]

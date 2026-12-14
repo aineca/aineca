@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The light and dark theme toggle."""
+
+from __future__ import annotations
+
+from playwright.sync_api import Browser, Page, expect
+
+from tests.browser import BrowserErrors
+
+
+def _background(page: Page) -> str:
+    return str(page.evaluate("getComputedStyle(document.body).backgroundColor"))
+
+
+def test_toggle_switches_and_remembers(
+    page: Page, live_server: str, browser_errors: BrowserErrors
+) -> None:
+    page.emulate_media(color_scheme="light")
+    page.goto(f"{live_server}/")
+    toggle = page.get_by_role("button", name="Dark theme")
+    expect(toggle).to_be_visible()
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    light = _background(page)
+
+    toggle.click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    assert _background(page) != light
+
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    toggle = page.get_by_role("button", name="Dark theme")
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+
+    toggle.click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    assert _background(page) == light
+
+
+def test_follows_system_setting(browser: Browser, live_server: str) -> None:
+    context = browser.new_context(color_scheme="dark")
+    page = context.new_page()
+    errors = BrowserErrors()
+    page.on("pageerror", errors.on_page_error)
+    page.goto(f"{live_server}/")
+    expect(page.locator("html")).not_to_have_attribute("data-theme", "dark")
+    expect(page.get_by_role("button", name="Dark theme")).to_have_attribute("aria-pressed", "true")
+    assert not errors.messages
+    context.close()
+
+
+def test_toggle_hidden_without_javascript(browser: Browser, live_server: str) -> None:
+    context = browser.new_context(java_script_enabled=False)
+    page = context.new_page()
+    page.goto(f"{live_server}/")
+    expect(page.locator("#theme-toggle")).to_be_hidden()
+    context.close()

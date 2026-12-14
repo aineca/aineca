@@ -1,0 +1,15 @@
+{
+  "_comment": "SPDX-License-Identifier: GPL-3.0-or-later. Test-only third-party files, verified against the npm registry's integrity hash. Not shipped in the package.",
+  "components": [
+    {
+      "name": "axe-core",
+      "version": "4.14.1",
+      "license": "MPL-2.0",
+      "purl": "pkg:npm/axe-core@4.14.1",
+      "file": "tests/a11y/vendor/axe.min.js",
+      "source": "https://registry.npmjs.org/axe-core/-/axe-core-4.14.1.tgz",
+      "integrity": "sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==",
+      "sha256": "29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c"
+    }
+  ]
+}
