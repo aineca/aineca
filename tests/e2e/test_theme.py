@@ -9,7 +9,8 @@ from tests.browser import BrowserErrors
 
 
 def _background(page: Page) -> str:
-    return str(page.evaluate("getComputedStyle(document.body).backgroundColor"))
+    # The theme colours the root element; the body is transparent over it.
+    return str(page.evaluate("getComputedStyle(document.documentElement).backgroundColor"))
 
 
 def test_toggle_switches_and_remembers(
