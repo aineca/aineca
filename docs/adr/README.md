@@ -37,6 +37,7 @@ Statuses:
 | [0019](0019-gdpr-deletion-of-certificates.md) | GDPR deletion and issued certificates | Accepted |
 | [0020](0020-profile-editor-scope-phase-1.md) | Profile editor scope in phase 1 | Accepted |
 | [0021](0021-cmp-deferred.md) | CMP deferred | Accepted |
+| [0022](0022-software-keystore-format.md) | Software key store format | Proposed |
 
 ## Runtime dependencies
 
@@ -56,7 +57,7 @@ Every runtime dependency is justified in an ADR:
 | Flask-Babel | Translations and locale formatting | [0015](0015-internationalisation.md) |
 | gunicorn | WSGI server | [0014](0014-packaging-on-debian.md) |
 | prometheus-client | `/metrics` endpoint | [0014](0014-packaging-on-debian.md) |
+| cryptography | ML-DSA and classical keys, Argon2id and AES-GCM for the software key store, X.509 from step 3 | [0001](0001-post-quantum-library.md), [0022](0022-software-keystore-format.md) |
 
-pyca/cryptography (ADR [0001](0001-post-quantum-library.md)) and python-pkcs11
-(ADR [0006](0006-signer-and-pkcs11.md)) join in phase 1, when the first code
-uses them.
+python-pkcs11 (ADR [0006](0006-signer-and-pkcs11.md)) joins with the PKCS#11
+backend.
