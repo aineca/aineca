@@ -1,0 +1,170 @@
+# AINECA threat model
+
+First STRIDE pass, December 2026, over the architecture in the roadmap. It is
+reviewed at the end of every phase and whenever a component, trust boundary or
+data flow changes. Mitigations are marked **[P0]** when phase 0 already
+implements them, or with the phase that will.
+
+## Scope and assets
+
+AINECA's purpose is to protect the authority to issue certificates. In order of
+value:
+
+1. **CA private keys** (root, subordinate, OCSP responder, audit key). Theft or
+   misuse means forged certificates that every relying party trusts.
+2. **The issuance decision**: profiles, approvals, the RBAC that controls them.
+   Abusing it gives the same result as stealing a key, without touching one.
+3. **The audit chain**, the evidence of what happened (eIDAS, NIS2).
+4. **Revocation status** (CRLs, OCSP). If it is wrong or unavailable, revoked
+   certificates stay trusted.
+5. **Personal data** of requesters and operators (GDPR).
+6. **Availability** of issuance and validation.
+
+## Architecture and trust boundaries
+
+```mermaid
+flowchart TB
+    people[People in a browser]
+    devices[Devices and API clients]
+    relying[Relying parties]
+    proxy["Reverse proxy: Apache, Nginx or HAProxy (TLS, mTLS)"]
+    subgraph web["Web tier: gunicorn workers, no keys"]
+        portal[Public portal]
+        ra[RA]
+        caadmin[CA admin]
+        admin[Admin]
+        api[REST API]
+        protocols[Protocols]
+    end
+    va["VA: CRL and OCSP"]
+    queue["Job queue: RQ on Valkey"]
+    signer["Signer: only process holding keys"]
+    keystore[HSM or software keystore]
+    db["PostgreSQL: certificates, profiles, audit chain"]
+    root["Offline root instance (air-gapped)"]
+
+    people --> proxy
+    devices --> proxy
+    relying --> proxy
+    proxy --> web
+    proxy --> va
+    web -- signing jobs --> queue
+    queue --> signer
+    signer --> keystore
+    web --> db
+    va --> db
+    root -. signed files on removable media .-> caadmin
+```
+
+Trust boundaries:
+
+| ID | Boundary | Crossing it |
+| --- | --- | --- |
+| TB1 | Internet or user network to reverse proxy | Every client request |
+| TB2 | Reverse proxy to gunicorn (loopback or internal network) | Forwarded HTTP with `X-Forwarded-*` headers |
+| TB3 | Web tier to Valkey and PostgreSQL | Job data, queries |
+| TB4 | Queue to signer (separate process and Unix user) | Signing jobs |
+| TB5 | Signer to key store (PKCS#11 or key files) | Signing operations, never key export |
+| TB6 | Air gap between the online instance and the offline root | Signed bundles on removable media |
+| TB7 | Operating system administrators of each host | Everything on that host |
+
+## STRIDE by element
+
+### Clients and reverse proxy (TB1, TB2)
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| S | Phishing site imitating the portal; stolen session cookie | TLS with HSTS **[P0]**; `__Host-` session cookie, `Secure`, `HttpOnly`, `SameSite=Lax` **[P0]**; WebAuthn passkeys, phishing-resistant **[P1]** |
+| T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
+| R | User denies having approved a request | Audit hash chain with signed checkpoints **[P1]** |
+| I | Sensitive pages cached; referrer leaks; server banners | `Cache-Control: no-store` on HTML **[P0]**; `Referrer-Policy: same-origin` **[P0]**; `server_tokens off` in the Nginx sample **[P0]** |
+| D | Request floods; large bodies | Request size limit (1 MiB) in app and proxies **[P0]**; gunicorn request-line and header limits **[P0]**; rate limits **[P1]** |
+| E | Spoofed `X-Forwarded-For` or `-Proto` to bypass IP rules or HTTPS checks | ProxyFix trusts only the configured number of proxies (default 0) **[P0]**; gunicorn trusts forwarded headers only from loopback **[P0]**; gunicorn binds to loopback **[P0]** |
+
+### Web tier: portal, RA, CA admin, admin, API, protocols
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| S | Impersonating an RA officer or CA admin | No accounts exist in phase 0, so the instance must not be exposed; MFA mandatory for CA and admin roles, mTLS for CA admins and API clients **[P1]** |
+| T | XSS through Markdown, profile fields or uploaded logos | Strict CSP with per-request nonces, no inline script or style **[P0]**; Jinja autoescaping **[P0]**; Markdown with raw HTML disabled and nh3 sanitising **[P0]**; SVG logos served with a sandbox CSP **[P0]**; schema validation of all input **[P1]** |
+| R | Changes made without a trace | Every action in the audit chain **[P1]** |
+| I | Configuration secrets or keys exposed by the web process | Web tier never loads key store code (unit test) **[P0]**; secrets only from files or environment, masked by `describe()` **[P0]**; `/metrics` restricted at the proxy **[P0]**; HSTS, CSP and other headers on errors too **[P0]** |
+| D | Slow signing blocks web workers | Signing always queued, web workers only enqueue **[P0 design]** |
+| E | Officer escalates to CA admin; RA approves its own request | Per-CA RBAC and dual control **[P1]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
+
+### Job queue: RQ on Valkey (TB3)
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; signing jobs carry signed approvals checked by the signer **[P1]** |
+| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; signer allow-list **[P0]** |
+| R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
+| I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
+| D | Queue flooding; Valkey restart loses jobs | Demo job page off by default **[P0]**; job TTLs **[P0]**; state mirrored to PostgreSQL **[P1]** |
+| E | Compromised Valkey leads to the signer | Signer validates every job against the database and approval records, not against queue contents alone **[P1]** |
+
+### Signer and key store (TB4, TB5)
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| S | A fake signer consumes the signer queue | Signer queue per key store; Valkey ACL per role (deployment guide) **[P1]** |
+| T | Signing a to-be-signed structure different from the approved one | Signer rebuilds the certificate from the database record and profile, never signs opaque bytes from the queue **[P1]** |
+| R | Signature without audit entry | Signer writes the audit entry in the same transaction as the issuance record **[P1]** |
+| I | Key theft from disk or memory | Separate `aineca-signer` user with a 0700 state directory **[P0]**; CA keys need a passphrase or HSM (ADR 0007) **[P1]**; non-exportable keys in PKCS#11 **[P1]**; interface has no export operation **[P0]** |
+| D | Slow or unplugged HSM | Jobs queue with visible progress **[P0 pattern]**; health checks per signer **[P1]** |
+| E | Weak algorithms slipping in | Key store interface cannot express algorithms below the floor **[P0]**; profile validation **[P1]** |
+
+### PostgreSQL (TB3)
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| S | Another local user connects as AINECA | Peer authentication over the local socket in the Debian sample config **[P0]** |
+| T | Direct edits to issuance records or audit entries | Hash chain with signed checkpoints detects tampering **[P1]**; least-privilege database roles **[P1]** |
+| R | Audit entries deleted | Append-only table, checkpoints, offline verifier **[P1/P2]** |
+| I | Personal data in backups and dumps | Pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |
+| D | Connection exhaustion | Connection pooling with pre-ping **[P0]** |
+| E | SQL injection | SQLAlchemy bound parameters only **[P0]**; bandit **[P0]** |
+
+### VA: CRL and OCSP
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| S | Forged OCSP responses | Responses signed by a delegated responder key under the floor **[P1]** |
+| T | Replay of an old "good" response | Short validity, nonce support **[P1]** |
+| I | Revealing which certificates are queried | Minimal logging of OCSP requests **[P1]** |
+| D | OCSP flood takes revocation offline | Pre-signed responses, VA scales on its own behind the proxy **[P1/P5]** |
+
+### Offline root (TB6)
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| S | Forged CSR bundle carried to the root | Bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
+| T | Bundle altered on the medium | Signatures over the whole bundle **[P1]** |
+| R | Ceremony without record | Ceremony log on the root, imported into the online audit chain **[P1]** |
+| I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
+| E | Malware via removable media | Minimal instance, no network, plain-file bundle format parsed strictly **[P1]** |
+
+### Supply chain and build (all components)
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| T | Compromised or typo-squatted dependency | Few dependencies, each justified in an ADR **[P0]**; lock files with hashes, `--require-hashes` at build and install **[P0]**; vendored files verified against registry integrity hashes **[P0]**; CI actions pinned by commit **[P0]** |
+| I | Known vulnerable dependency shipped | pip-audit in CI and pre-commit **[P0]**; CycloneDX SBOM per build **[P0]**; disclosure process in SECURITY.md **[P0]** |
+| E | Package scripts abused | Maintainer scripts install offline from shipped wheels only **[P0]** |
+
+## Phase 0 residual risks
+
+- **No authentication.** Every page is public. Phase 0 must run only on a test
+  network; the demo job page is off by default.
+- **The signer is a stub** with an empty allow-list: it signs nothing yet.
+- **Valkey protection** is left to the deployment. Debian's default binds it to
+  loopback, which suits the all-in-one shape; split deployments need ACLs and
+  TLS before phase 1 goes live.
+- **The security contact** security@aineca.org depends on the domain becoming
+  active.
+
+## Review log
+
+| Date | Change |
+| --- | --- |
+| 2026-12-14 | First STRIDE pass over the roadmap architecture (phase 0). |
