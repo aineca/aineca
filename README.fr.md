@@ -57,12 +57,15 @@ Les vérifications, comme dans l'intégration continue :
 ```sh
 ruff check . && ruff format --check .
 mypy
-pytest tests/unit
+pytest                              # tests unitaires
 bandit -c pyproject.toml -r src
-pip-audit --disable-pip --require-hashes -r requirements/runtime.txt -r requirements/dev.txt
+pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
 python scripts/i18n_check.py
-pytest tests/e2e tests/a11y
+pytest tests/e2e tests/a11y         # Playwright : python -m playwright install chromium
 ```
+
+Les tests qui ont besoin de PostgreSQL et de Valkey lisent `TEST_DATABASE_URL`
+et `TEST_REDIS_URL`, et sont ignorés sans eux.
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) pour le mode de travail et
 les conventions.
@@ -76,6 +79,20 @@ de paquets wheel épinglés et vérifiés par empreinte, car le paquet
 Valkey et le serveur web viennent de Debian. Des exemples de configuration de
 mandataire inverse pour Apache, Nginx et HAProxy se trouvent dans
 [deploy/](deploy/).
+
+```sh
+apt install ./aineca_<version>_amd64.deb postgresql valkey-server nginx
+sudo -u postgres createuser aineca
+sudo -u postgres createdb -O aineca aineca
+aineca-manage db upgrade
+systemctl enable --now aineca-web aineca-worker
+```
+
+Les réglages se trouvent dans `/etc/aineca/aineca.toml`. Placez ensuite devant
+l'application l'exemple de configuration Nginx fourni dans
+`/usr/share/doc/aineca/examples/deploy/nginx/`, avec votre certificat TLS.
+AINECA n'a pas encore de comptes utilisateurs en phase 0 : ne l'exposez pas
+au-delà d'un réseau de test.
 
 ## Sécurité
 

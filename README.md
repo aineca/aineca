@@ -31,8 +31,7 @@ in [docs/threat-model.md](docs/threat-model.md).
 
 ## Development
 
-Requirements: Python 3.13, PostgreSQL 17, Valkey (or Redis), and `gettext`-free
-tooling only (Babel compiles the catalogues).
+Requirements: Python 3.13, PostgreSQL 17 and Valkey (or Redis).
 
 ```sh
 python3.13 -m venv .venv
@@ -55,12 +54,15 @@ Checks, as CI runs them:
 ```sh
 ruff check . && ruff format --check .
 mypy
-pytest tests/unit
+pytest                              # unit tests
 bandit -c pyproject.toml -r src
-pip-audit --disable-pip --require-hashes -r requirements/runtime.txt -r requirements/dev.txt
+pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
 python scripts/i18n_check.py
-pytest tests/e2e tests/a11y
+pytest tests/e2e tests/a11y         # Playwright: python -m playwright install chromium
 ```
+
+Tests that need PostgreSQL and Valkey read `TEST_DATABASE_URL` and
+`TEST_REDIS_URL`, and are skipped without them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and conventions.
 
@@ -71,6 +73,19 @@ virtual environment under `/opt/aineca` from pinned, hash-checked wheels, becaus
 Debian 13's `python3-cryptography` is too old for ML-DSA. PostgreSQL, Valkey and
 the web server come from Debian. Sample reverse-proxy configurations for Apache,
 Nginx and HAProxy are in [deploy/](deploy/).
+
+```sh
+apt install ./aineca_<version>_amd64.deb postgresql valkey-server nginx
+sudo -u postgres createuser aineca
+sudo -u postgres createdb -O aineca aineca
+aineca-manage db upgrade
+systemctl enable --now aineca-web aineca-worker
+```
+
+Settings are in `/etc/aineca/aineca.toml`. Then put the sample Nginx
+configuration from `/usr/share/doc/aineca/examples/deploy/nginx/` in front, with
+your TLS certificate. AINECA has no user accounts in phase 0: do not expose it
+beyond a test network.
 
 ## Security
 
