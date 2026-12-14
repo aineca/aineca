@@ -145,7 +145,11 @@ pre {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: var(--space-3);
-  overflow-x: auto;
+  /* Long lines wrap instead of scrolling: a scrolling block is out of reach
+     of the keyboard (axe scrollable-region-focusable) and breaks reflow at
+     320 px (WCAG 1.4.10). */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Skip link: visible when focused. */
