@@ -1,0 +1,84 @@
+# AINECA
+
+*Ancre Is Not EjbCA* — a web PKI written in Python and Flask, licensed under the GPLv3.
+
+[Lire en français](README.fr.md)
+
+AINECA aims to run an organisation's certificate authorities: a CA with a
+registration authority (RA), a validation authority (VA: CRL and OCSP) and a REST
+API first, then enrolment protocols (ACME, EST, SCEP) and eIDAS certificate
+profiles. It is built to help operators meet eIDAS, GDPR, NIS2 and CRA
+obligations; it does not claim any certification itself.
+
+## Status
+
+**Phase 0 (foundations).** The repository holds a production-shaped skeleton
+with no PKI features: the Flask application, its CI pipeline, the Debian package
+and the architecture decision records. Do not use it to issue certificates yet.
+
+## Design in brief
+
+- Private keys never live in web workers. A dedicated signer process per key store
+  does all private-key work; the web tier only queues jobs.
+- Hard cryptographic floor for keys AINECA holds: EC P-384 or larger, RSA 3072 or
+  larger, ML-DSA.
+- Flask, flask-smorest, SQLAlchemy 2, Alembic, PostgreSQL, RQ on Valkey, Jinja and
+  htmx, Flask-Babel. No npm build chain and no single-page app.
+- English and French user interface, WCAG 2.2 AA accessibility.
+
+The decisions and their reasons are in [docs/adr/](docs/adr/), and the threat model
+in [docs/threat-model.md](docs/threat-model.md).
+
+## Development
+
+Requirements: Python 3.13, PostgreSQL 17, Valkey (or Redis), and `gettext`-free
+tooling only (Babel compiles the catalogues).
+
+```sh
+python3.13 -m venv .venv
+. .venv/bin/activate
+pip install --require-hashes -r requirements/dev.txt
+pip install --no-deps --no-build-isolation -e .
+pybabel compile -d src/aineca/translations
+pre-commit install
+
+export AINECA_SECRET_KEY=dev-only-not-secret
+export AINECA_DATABASE_URL=postgresql+psycopg://aineca@localhost/aineca
+export AINECA_REDIS_URL=redis://localhost:6379/0
+flask --app aineca db upgrade
+flask --app aineca run --debug     # web
+aineca-worker                       # job worker, in another shell
+```
+
+Checks, as CI runs them:
+
+```sh
+ruff check . && ruff format --check .
+mypy
+pytest tests/unit
+bandit -c pyproject.toml -r src
+pip-audit --disable-pip --require-hashes -r requirements/runtime.txt -r requirements/dev.txt
+python scripts/i18n_check.py
+pytest tests/e2e tests/a11y
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and conventions.
+
+## Installing on Debian 13
+
+CI builds `aineca_<version>_amd64.deb`. It installs the application into its own
+virtual environment under `/opt/aineca` from pinned, hash-checked wheels, because
+Debian 13's `python3-cryptography` is too old for ML-DSA. PostgreSQL, Valkey and
+the web server come from Debian. Sample reverse-proxy configurations for Apache,
+Nginx and HAProxy are in [deploy/](deploy/).
+
+## Security
+
+Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+Copyright © 2026 AINECA contributors. AINECA is free software: you can
+redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. See [LICENSE](LICENSE).
