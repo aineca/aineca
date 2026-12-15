@@ -31,10 +31,10 @@ comptes suivants se créent depuis la page web ou l'API.
 
 Indiquez dans `public_url`, dans `/etc/aineca/aineca.toml`, l'adresse que
 saisissent les utilisateurs, par exemple `https://pki.example.org`, sans
-chemin. Les liens de configuration l'utilisent, et les clés de sécurité et
-clés d'accès ne fonctionnent qu'à cette adresse exacte : sans elle, elles ne
-sont pas proposées et seules les applications d'authentification sont
-utilisables.
+chemin (voir *Adresse publique* plus bas). Sans elle, les clés de sécurité et
+clés d'accès ne sont pas proposées, seules les applications
+d'authentification, et les liens de configuration s'affichent sous forme de
+chemin à ajouter à l'adresse d'AINECA.
 
 ### Créer un compte
 
@@ -73,36 +73,129 @@ verrouillé, d'une minute jusqu'à une heure ; une adresse qui cumule 30 échecs
 en un quart d'heure est refusée un moment. Les deux sont inscrits au journal
 d'audit en `auth.login` `failed` ou `refused`.
 
+## Mandataire inverse, adresse publique et certificats clients
+
+### Adresse publique
+
+`public_url` est l'adresse que saisissent les utilisateurs, par exemple
+`https://pki.example.org`. Les liens de configuration et les clés de sécurité
+(WebAuthn) sont construits à partir de ce seul réglage, jamais à partir de
+l'adresse qu'annonce une requête (son en-tête `Host`) : une clé enregistrée
+pour `pki.example.org` ne fonctionne nulle part ailleurs, et une requête
+falsifiée ne peut pas obtenir un lien vers un autre site. Une adresse IP
+n'est pas un nom public : avec elle, les clés de sécurité ne sont pas
+proposées.
+
+### Mandataires de confiance
+
+AINECA fonctionne derrière un mandataire inverse, qui lui indique l'adresse
+du client et s'il a utilisé HTTPS, dans les en-têtes `X-Forwarded-For` et
+`X-Forwarded-Proto`. N'importe quel client peut aussi envoyer ces en-têtes :
+AINECA ne les croit donc que s'ils viennent des mandataires listés dans
+`trusted_proxies` :
+
+```toml
+# Le mandataire de cette machine (la valeur par défaut du paquet) :
+trusted_proxies = ["127.0.0.1", "::1"]
+# Traefik sur une autre machine, puis Nginx sur celle-ci :
+trusted_proxies = ["10.0.0.10", "127.0.0.1", "::1"]
+```
+
+Listez les mandataires eux-mêmes, jamais un réseau où se trouvent aussi des
+clients. Sans ce réglage, aucun en-tête transmis n'est cru : le journal
+d'audit affiche alors l'adresse du mandataire pour chaque requête. Les
+en-têtes qui indiquent l'hôte, le port ou le préfixe sont toujours ignorés.
+Ce réglage remplace `proxy_fix_hops`, qu'AINECA refuse désormais.
+
 ### Certificats clients
 
-Les comptes peuvent aussi présenter un certificat client, émis par une AC de
-votre choix (celle d'AINECA, plus tard). Le mandataire inverse vérifie le
-certificat et le transmet à AINECA dans un en-tête ; AINECA le rapproche
-seulement des certificats que les utilisateurs ont enregistrés depuis la page
-de leur compte. Sur le web, il remplace le mot de passe, pas le second
-facteur ; sur l'API, il suffit à lui seul.
+Les certificats clients servent aux programmes : l'API REST et, plus tard,
+les protocoles d'inscription. Ils ne servent pas à se connecter aux pages
+web, où les personnes utilisent un mot de passe et un second facteur.
 
-1. Dans le mandataire, faites confiance à l'AC des clients, demandez un
-   certificat sans l'exiger, et transmettez le certificat vérifié dans
-   `X-Client-Cert`. Les configurations d'exemple de
-   `/usr/share/doc/aineca/examples/deploy/` ont les lignes prêtes, en
-   commentaire. Pour Nginx :
+Ils sont vérifiés par un écouteur dédié, le service `aineca-mtls`. Son
+gunicorn termine lui-même TLS et n'accepte qu'un certificat client émis par
+les AC que vous choisissez ; AINECA lit ce certificat sur la connexion TLS,
+jamais dans un en-tête, et n'y sert que l'API et les protocoles. Chaque
+utilisateur enregistre son certificat depuis la page de son compte ; ce
+certificat l'identifie alors à lui seul.
 
-   ```nginx
-   ssl_client_certificate /etc/ssl/aineca/client-ca.pem;
-   ssl_verify_client optional;
-   ...
-   proxy_set_header X-Client-Cert $ssl_client_escaped_cert;
+On joint l'écouteur sur un port dédié, par exemple
+`https://pki.example.org:8443`, ou sur un nom dédié, par exemple
+`mtls.pki.example.org`, à travers un mandataire frontal en **passthrough
+TCP** : le mandataire aiguille la connexion selon le nom demandé par le
+client (SNI), sans la déchiffrer.
+
+1. Placez le certificat de l'écouteur et les AC des clients dans
+   `/etc/aineca/mtls/`, lisibles par le groupe `aineca`, et sa clé privée
+   dans `/etc/aineca/mtls/privkey.pem`, lisible par root seul : systemd la
+   transmet à `aineca-mtls` et à lui seul.
+2. Dans `/etc/aineca/aineca.toml` :
+
+   ```toml
+   mtls_bind = "[::]:8443"
+   mtls_cert_path = "/etc/aineca/mtls/fullchain.pem"
+   mtls_client_ca_path = "/etc/aineca/mtls/client-ca.pem"
    ```
 
-2. Vérifiez que le mandataire remplace ou retire **toujours** cet en-tête dans
-   les requêtes entrantes, comme le font les exemples : sinon, n'importe qui
-   pourrait en envoyer un.
-3. Dans `/etc/aineca/aineca.toml`, indiquez
-   `auth_client_cert_header = "X-Client-Cert"` et redémarrez `aineca-web`.
+3. `sudo systemctl enable --now aineca-mtls`, puis redémarrez `aineca-web`
+   pour que les pages de compte proposent d'enregistrer un certificat.
 
-AINECA lit l'en-tête sous les formes de la RFC 9440 (`:base64:`, HAProxy), de
-Nginx (PEM échappé) et d'Apache (PEM), et en base64 DER simple.
+L'écouteur exige TLS 1.2 ou plus récent, et vérifie la chaîne et les dates
+du certificat. Tant qu'AINECA ne publie pas de LCR, c'est en retirant un
+certificat de son compte qu'on l'arrête. Derrière un passthrough, l'écouteur
+voit l'adresse du mandataire frontal, pas celle du client.
+
+### Exemple avec Traefik
+
+`/usr/share/doc/aineca/examples/deploy/traefik/aineca.yml` place Traefik
+(en 10.0.0.10) devant AINECA (en 10.0.0.20) : il termine TLS pour les pages
+web et laisse passer le nom mTLS sans le déchiffrer. Avec gunicorn lié à
+l'adresse privée (`AINECA_GUNICORN_BIND=10.0.0.20:8000` dans
+`/etc/default/aineca`) :
+
+```toml
+public_url = "https://pki.example.org"
+trusted_proxies = ["10.0.0.10"]
+mtls_bind = "10.0.0.20:8443"
+```
+
+La partie Traefik, dans son fournisseur de fichiers :
+
+```yaml
+http:
+  routers:
+    aineca:
+      rule: "Host(`pki.example.org`)"
+      entryPoints: [websecure]
+      service: aineca
+      tls:
+        certResolver: letsencrypt
+  services:
+    aineca:
+      loadBalancer:
+        servers:
+          - url: "http://10.0.0.20:8000"
+tcp:
+  routers:
+    aineca-mtls:
+      rule: "HostSNI(`mtls.pki.example.org`)"
+      entryPoints: [websecure]
+      service: aineca-mtls
+      tls:
+        passthrough: true
+  services:
+    aineca-mtls:
+      loadBalancer:
+        servers:
+          - address: "10.0.0.20:8443"
+```
+
+Traefik remplace les en-têtes `X-Forwarded-*` envoyés par les clients, tant
+que son point d'entrée n'a pas de `forwardedHeaders.trustedIPs`. Le
+certificat de l'écouteur pour `mtls.pki.example.org` se trouve sur la
+machine d'AINECA, puisque Traefik ne déchiffre jamais ce trafic. Ne laissez
+que Traefik joindre les ports 8000 et 8443.
 
 ## Journal d'audit
 

@@ -28,9 +28,10 @@ password and add a second factor. Later accounts are created from the web
 page or the API.
 
 Set `public_url` in `/etc/aineca/aineca.toml` to the address users type,
-such as `https://pki.example.org`, without a path. Setup links use it, and
-security keys and passkeys work only on that exact address: without it, they
-are not offered and only authenticator applications can be used.
+such as `https://pki.example.org`, without a path (see *Public address*
+below). Without it, security keys and passkeys are not offered, only
+authenticator applications, and setup links are shown as a path to add to
+AINECA's address.
 
 ### Creating an account
 
@@ -66,33 +67,125 @@ one minute up to an hour; an address with 30 failures in a quarter of an hour
 is refused for a while. Both are recorded in the audit log as
 `auth.login` `failed` or `refused`.
 
+## Reverse proxy, public address and client certificates
+
+### Public address
+
+`public_url` is the address users type, such as `https://pki.example.org`.
+Setup links and security keys (WebAuthn) are built from this setting only,
+never from the address a request claims (its `Host` header): a key
+registered for `pki.example.org` works nowhere else, and a forged request
+cannot obtain a link to another site. An IP address is not a public name:
+with one, security keys are not offered.
+
+### Trusted proxies
+
+AINECA runs behind a reverse proxy, which tells it the client's address and
+whether it used HTTPS, in the `X-Forwarded-For` and `X-Forwarded-Proto`
+headers. Any client can send these headers too, so AINECA believes them
+only from the proxies listed in `trusted_proxies`:
+
+```toml
+# The proxy on this machine (the default of the package):
+trusted_proxies = ["127.0.0.1", "::1"]
+# Traefik on another machine, then Nginx on this one:
+trusted_proxies = ["10.0.0.10", "127.0.0.1", "::1"]
+```
+
+List the proxies themselves, never a network where clients also are.
+Without this setting no forwarded header is believed: the audit log then
+shows the proxy's address for every request. Headers naming the host, port
+or prefix are always ignored. This setting replaces `proxy_fix_hops`, which
+AINECA now refuses.
+
 ### Client certificates
 
-Accounts can also present a client certificate, issued by a CA you choose
-(AINECA's own, later). The reverse proxy checks the certificate and passes it
-to AINECA in a header; AINECA only matches it with the certificates the users
-registered on their account page. On the web it replaces the password, not
-the second factor; on the API it is enough on its own.
+Client certificates are for programs: the REST API and, later, the enrolment
+protocols. They do not sign in to the web pages, where people use a password
+and a second factor.
 
-1. In the proxy, trust the client CA, ask for certificates without requiring
-   them, and pass the verified certificate in `X-Client-Cert`. The sample
-   configurations in `/usr/share/doc/aineca/examples/deploy/` have the lines
-   ready, commented out. For Nginx:
+They are checked by a listener of their own, the `aineca-mtls` service. Its
+gunicorn terminates TLS itself and accepts only a client certificate issued
+by the CAs you choose; AINECA reads that certificate from the TLS connection,
+never from a header, and serves only the API and the protocols there. Each
+user registers their certificate on their account page; it then identifies
+them by itself.
 
-   ```nginx
-   ssl_client_certificate /etc/ssl/aineca/client-ca.pem;
-   ssl_verify_client optional;
-   ...
-   proxy_set_header X-Client-Cert $ssl_client_escaped_cert;
+The listener is reached on a port of its own, such as
+`https://pki.example.org:8443`, or on a name of its own, such as
+`mtls.pki.example.org`, through a front proxy in **TCP passthrough**: the
+proxy routes the connection by the name the client asks for (SNI) without
+decrypting it.
+
+1. Put the listener's certificate and the client CAs in `/etc/aineca/mtls/`,
+   readable by the `aineca` group, and its private key in
+   `/etc/aineca/mtls/privkey.pem`, readable by root only: systemd passes it
+   to `aineca-mtls` alone.
+2. In `/etc/aineca/aineca.toml`:
+
+   ```toml
+   mtls_bind = "[::]:8443"
+   mtls_cert_path = "/etc/aineca/mtls/fullchain.pem"
+   mtls_client_ca_path = "/etc/aineca/mtls/client-ca.pem"
    ```
 
-2. Make sure the proxy **always** replaces or removes that header in incoming
-   requests, as the samples do: otherwise anyone could send one.
-3. In `/etc/aineca/aineca.toml`, set
-   `auth_client_cert_header = "X-Client-Cert"` and restart `aineca-web`.
+3. `sudo systemctl enable --now aineca-mtls`, then restart `aineca-web` so
+   that account pages offer to register certificates.
 
-AINECA reads the header in the forms of RFC 9440 (`:base64:`, HAProxy), of
-Nginx (escaped PEM) and of Apache (PEM), and as plain base64 DER.
+The listener requires TLS 1.2 or later and checks the certificate's chain
+and dates. Until AINECA publishes CRLs, removing a certificate from its
+account is what stops it. Behind passthrough, the listener sees the address
+of the front proxy, not the client's.
+
+### Example with Traefik
+
+`/usr/share/doc/aineca/examples/deploy/traefik/aineca.yml` puts Traefik
+(at 10.0.0.10) in front of AINECA (at 10.0.0.20): it terminates TLS for the
+web pages and passes the mTLS name through. With gunicorn bound to the
+private address (`AINECA_GUNICORN_BIND=10.0.0.20:8000` in
+`/etc/default/aineca`):
+
+```toml
+public_url = "https://pki.example.org"
+trusted_proxies = ["10.0.0.10"]
+mtls_bind = "10.0.0.20:8443"
+```
+
+The Traefik part, in its file provider:
+
+```yaml
+http:
+  routers:
+    aineca:
+      rule: "Host(`pki.example.org`)"
+      entryPoints: [websecure]
+      service: aineca
+      tls:
+        certResolver: letsencrypt
+  services:
+    aineca:
+      loadBalancer:
+        servers:
+          - url: "http://10.0.0.20:8000"
+tcp:
+  routers:
+    aineca-mtls:
+      rule: "HostSNI(`mtls.pki.example.org`)"
+      entryPoints: [websecure]
+      service: aineca-mtls
+      tls:
+        passthrough: true
+  services:
+    aineca-mtls:
+      loadBalancer:
+        servers:
+          - address: "10.0.0.20:8443"
+```
+
+Traefik replaces the `X-Forwarded-*` headers clients send, as long as its
+entry point has no `forwardedHeaders.trustedIPs`. The listener's certificate
+for `mtls.pki.example.org` lives on the AINECA machine, since Traefik never
+decrypts that traffic. Let only Traefik reach ports 8000 and 8443.
 
 ## Audit log
 

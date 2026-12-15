@@ -53,9 +53,10 @@ rôles et vous permet de :
   jeton n'est affiché qu'une fois, à sa création : copiez-le à ce moment-là.
   Il agit avec vos rôles jusqu'à son expiration (365 jours au plus) ou sa
   révocation ;
-- **enregistrer un certificat client**, si votre organisation en utilise. Il
-  remplace le mot de passe à la connexion, et suffit à lui seul pour
-  authentifier les appels à l'API.
+- **enregistrer un certificat client** (un fichier PEM), si votre
+  organisation en utilise pour ses programmes. Il authentifie à lui seul les
+  appels à l'API REST sur l'adresse mTLS d'AINECA ; il ne sert pas à se
+  connecter à ces pages.
 
 Pour ces modifications, AINECA vous demande de vous reconnecter si votre
 dernière connexion date de plus de 15 minutes.

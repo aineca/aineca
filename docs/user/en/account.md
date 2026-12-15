@@ -46,9 +46,9 @@ lets you:
 - **create API tokens** for scripts (see [REST API](api)). A token is shown
   once, when it is created: copy it then. It acts with your roles until it
   expires (at most 365 days) or you revoke it;
-- **register a client certificate**, if your organisation uses them. It
-  replaces the password when you sign in, and is enough on its own to
-  authenticate API calls.
+- **register a client certificate** (a PEM file), if your organisation
+  uses them for programs. It authenticates calls to the REST API on
+  AINECA's mTLS address, on its own; it does not sign in to these pages.
 
 For these changes AINECA asks you to sign in again if your last sign-in is
 more than 15 minutes old.

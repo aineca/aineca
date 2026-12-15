@@ -25,9 +25,18 @@ L'API ignore la session du navigateur : une page connectée ne peut pas servir
   un jeton perdu ne peut pas être réaffiché, créez-en un autre. Le journal
   d'audit nomme le jeton utilisé, par exemple
   `max (API token backup script)`.
-- **Certificat client.** Quand l'administrateur a mis en place les
-  certificats clients, un certificat enregistré depuis la page de votre compte
-  authentifie chaque appel à lui seul, sans jeton.
+- **Certificat client.** Quand l'administrateur a mis en place l'adresse
+  mTLS (un port ou un nom dédié, par exemple
+  `https://mtls.pki.example.org`), un certificat enregistré depuis la page de
+  votre compte authentifie à lui seul chaque appel qui y est fait, sans
+  jeton :
+
+  ```sh
+  curl --cert robot.pem --key robot.key https://mtls.pki.example.org/api/v1/me
+  ```
+
+  Cette adresse ne sert que l'API et les protocoles d'inscription. Sur
+  l'adresse habituelle, les certificats ne sont pas examinés.
 
 Sans identifiants valides, la réponse est `401`, avec un en-tête
 `WWW-Authenticate: Bearer` ; avec des identifiants mais sans le rôle

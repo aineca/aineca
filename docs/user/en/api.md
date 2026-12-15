@@ -23,9 +23,17 @@ ignores the browser's session, so a signed-in page cannot be used to call it.
   days) or is revoked. AINECA keeps only a hash of it: a lost token cannot be
   shown again, create a new one. The audit log names the token used, such as
   `max (API token backup script)`.
-- **Client certificate.** When the administrator has set up client
-  certificates, a certificate registered on your account page authenticates
-  each call by itself, with no token.
+- **Client certificate.** When the administrator has set up the mTLS
+  address (its own port or name, such as `https://mtls.pki.example.org`), a
+  certificate registered on your account page authenticates each call made
+  there by itself, with no token:
+
+  ```sh
+  curl --cert robot.pem --key robot.key https://mtls.pki.example.org/api/v1/me
+  ```
+
+  That address serves only the API and the enrolment protocols. On the usual
+  address, certificates are not looked at.
 
 Without valid credentials the answer is `401`, with a
 `WWW-Authenticate: Bearer` header; with credentials but without the role

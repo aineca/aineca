@@ -27,7 +27,8 @@ flowchart TB
     people[People in a browser]
     devices[Devices and API clients]
     relying[Relying parties]
-    proxy["Reverse proxy: Apache, Nginx or HAProxy (TLS, mTLS)"]
+    proxy["Reverse proxy: Apache, Nginx, HAProxy or Traefik (TLS)"]
+    mtls["aineca-mtls: gunicorn terminating TLS with client certificates"]
     subgraph web["Web tier: gunicorn workers, no keys"]
         portal[Public portal]
         ra[RA]
@@ -45,6 +46,8 @@ flowchart TB
 
     people --> proxy
     devices --> proxy
+    devices -. TCP passthrough or own port .-> mtls
+    mtls -- API and protocols only --> api
     relying --> proxy
     proxy --> web
     proxy --> va
@@ -61,7 +64,7 @@ Trust boundaries:
 | ID | Boundary | Crossing it |
 | --- | --- | --- |
 | TB1 | Internet or user network to reverse proxy | Every client request |
-| TB2 | Reverse proxy to gunicorn (loopback or internal network) | Forwarded HTTP with `X-Forwarded-*` headers |
+| TB2 | Reverse proxy to gunicorn (loopback or internal network) | Forwarded HTTP with `X-Forwarded-*` headers, believed from `trusted_proxies` only |
 | TB3 | Web tier to Valkey and PostgreSQL | Job data, queries |
 | TB4 | Queue to signer (separate process and Unix user) | Signing jobs |
 | TB5 | Signer to key store (PKCS#11 or key files) | Signing operations, never key export |
@@ -79,13 +82,13 @@ Trust boundaries:
 | R | User denies having approved a request | Audit hash chain with signed checkpoints **[P1]** |
 | I | Sensitive pages cached; referrer leaks; server banners | `Cache-Control: no-store` on HTML **[P0]**; `Referrer-Policy: same-origin` **[P0]**; `server_tokens off` in the Nginx sample **[P0]** |
 | D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies **[P0]**; gunicorn request-line and header limits **[P0]**; account lockout with growing delays and a per-address limit on failed sign-ins (ADR 0027) **[P1]** |
-| E | Spoofed `X-Forwarded-For` or `-Proto` to bypass IP rules or HTTPS checks | ProxyFix trusts only the configured number of proxies (default 0) **[P0]**; gunicorn trusts forwarded headers only from loopback **[P0]**; gunicorn binds to loopback **[P0]** |
+| E | Spoofed `X-Forwarded-For` or `-Proto` to bypass IP rules or HTTPS checks; spoofed `Host` to divert setup links or WebAuthn | Forwarded headers believed only from the addresses in `trusted_proxies` (default none), the client address walked back through trusted hops only, host and port headers dropped; gunicorn believes none **[P1]**; setup links and the WebAuthn RP ID and origin from `public_url` only **[P1]**; gunicorn binds to loopback **[P0]** |
 
 ### Web tier: portal, RA, CA admin, admin, API, protocols
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | Impersonating an RA officer or CA admin | A second factor (WebAuthn or TOTP) for every account, Argon2id passwords, optional client certificates, one-time setup links stored as hashes, sessions ended by idle and absolute timeouts and by password changes (ADR 0027) **[P1]**; API tokens stored as hashes, limited to 365 days **[P1]** |
+| S | Impersonating an RA officer or CA admin | A second factor (WebAuthn or TOTP) for every account, Argon2id passwords, optional client certificates, one-time setup links stored as hashes, sessions ended by idle and absolute timeouts and by password changes (ADR 0027) **[P1]**; API tokens stored as hashes, limited to 365 days **[P1]**; client certificates for the API and protocols only, read from the TLS connection of the mTLS listener, never from a header **[P1]** |
 | T | XSS through Markdown, profile fields or uploaded logos | Strict CSP with per-request nonces, no inline script or style **[P0]**; Jinja autoescaping **[P0]**; Markdown with raw HTML disabled and nh3 sanitising **[P0]**; SVG logos served with a sandbox CSP **[P0]**; schema validation of all input **[P1]** |
 | R | Changes made without a trace | Every action in the audit chain **[P1]** |
 | I | Configuration secrets or keys exposed by the web process | Web tier never loads key store code (unit test) **[P0]**; secrets only from files or environment, masked by `describe()` **[P0]**; `/metrics` restricted at the proxy **[P0]**; HSTS, CSP and other headers on errors too **[P0]** |
@@ -159,11 +162,14 @@ Trust boundaries:
 - **Roles are global.** A CA administrator manages every CA, and an RA
   officer handles every request; per-CA scoping and dual control come later
   (ADR 0027). Until then, give each role to as few people as possible.
-- **The client certificate header** is trusted as sent by the reverse proxy.
-  A proxy that does not strip it from incoming requests lets anyone present
-  any registered certificate as a first factor (the second factor is still
-  required on the web, but not on the API). The help shows the stripping
-  configuration for each sample proxy.
+- **`trusted_proxies` too wide** (a whole network where clients also live)
+  lets those clients choose their address in the audit log and dodge the
+  per-address limit. List the proxies themselves.
+- **The mTLS listener** runs gunicorn's own TLS, directly or behind TCP
+  passthrough. Behind passthrough it sees the front proxy's address, not the
+  client's. It checks the chain and dates of client certificates, not yet
+  their revocation (CRL, from step 8): removing a certificate from its account
+  is what stops it.
 - **The TOTP seed key** derives from `secret_key`: whoever holds both the
   database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
 - **The per-address limit** fails open when Valkey is down; the per-account
@@ -185,3 +191,4 @@ Trust boundaries:
 | 2026-12-14 | Phase 1 key stores and ceremonies: software and PKCS#11 stores, offline root (ADR 0022 to 0025). |
 | 2026-12-15 | Phase 1 audit chain: checkpoints, signer database role, offline log import, syslog copy (ADR 0026). |
 | 2026-12-15 | Phase 1 accounts: second factor for all, roles, API tokens, client certificates (ADR 0027). |
+| 2026-12-15 | Trusted proxies by address; WebAuthn and links from `public_url` only; mTLS on its own listener for the API and protocols (ADR 0027). |
