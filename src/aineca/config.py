@@ -50,13 +50,26 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # Demo mode (ADR 0023): a permanent banner on every page, the demo job page,
     # and software key stores without a passphrase. Never in production.
     "DEMO_MODE": False,
+    # Audit chain (ADR 0026). The key store and key that sign checkpoints: the
+    # signer of that store (aineca-signer@<store>) makes them.
+    "AUDIT_KEYSTORE": "",
+    "AUDIT_KEY_ID": "",
+    # A copy of every audit entry for syslog: journald, unix:/path,
+    # udp:host:port, tcp:host:port or off; its facility; and the RFC 5424
+    # structured data identifier (name@private-enterprise-number).
+    "AUDIT_SYSLOG": "journald",
+    "AUDIT_SYSLOG_FACILITY": "authpriv",
+    "AUDIT_SYSLOG_SD_ID": "aineca@32473",
+    # The signer's own database login, when it differs from DATABASE_URL (with
+    # peer authentication, the signer runs as another system user).
+    "SIGNER_DATABASE_URL": "",
     # Key stores the signer may open, from [keystores.<name>] tables in the
     # configuration file only (see aineca.signer.stores). The web tier ignores it.
     "KEYSTORES": {},
     "TESTING": False,
 }
 
-SECRET_KEYS: Final = frozenset({"SECRET_KEY", "DATABASE_URL", "REDIS_URL"})
+SECRET_KEYS: Final = frozenset({"SECRET_KEY", "DATABASE_URL", "REDIS_URL", "SIGNER_DATABASE_URL"})
 
 
 class ConfigError(RuntimeError):

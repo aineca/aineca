@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Every 10 minutes, a signed checkpoint over the new audit entries (ADR 0026).
+# systemctl enable --now aineca-audit-checkpoint.timer
+[Unit]
+Description=AINECA audit checkpoint every 10 minutes
+Documentation=https://aineca.org
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """SQLAlchemy 2 models.
 
-Phase 0 defines only the declarative base; tables arrive with phase 1.
+Importing this package registers every table on :data:`Base.metadata`.
 """
 
 from __future__ import annotations
@@ -23,3 +23,9 @@ class Base(DeclarativeBase):
     """Base class of every AINECA model."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+# Registered on Base.metadata by import, for Alembic and the tests.
+from aineca.models import audit  # noqa: E402
+
+__all__ = ["NAMING_CONVENTION", "Base", "audit"]

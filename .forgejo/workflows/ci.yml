@@ -261,7 +261,7 @@ jobs:
             /etc/aineca/aineca.toml
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
-          aineca-manage db current | grep -q '0001 (head)'
+          aineca-manage db current | grep -q '0002 (head)'
       - name: Start gunicorn and the worker as the aineca user
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics

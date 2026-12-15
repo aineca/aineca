@@ -5,7 +5,7 @@ set -e
 case "$1" in
     remove|deconfigure)
         if [ -d /run/systemd/system ]; then
-            systemctl stop aineca-web.service aineca-worker.service \
+            systemctl stop aineca-audit-checkpoint.timer aineca-web.service aineca-worker.service \
                 'aineca-signer@*.service' >/dev/null 2>&1 || true
         fi
         ;;
