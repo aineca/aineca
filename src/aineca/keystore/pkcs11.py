@@ -222,6 +222,28 @@ class Pkcs11KeyStore(KeyStore):
         self._keys[handle.key_id] = (handle, cast("pkcs11.SignMixin", private), spki)
         return handle
 
+    def peek_keys(self) -> list[tuple[str, str]]:
+        """Read the public key objects, in a session without the PIN.
+
+        Every AINECA key has a public key object with its ``CKA_ID`` and
+        label, readable without logging in.
+
+        Returns:
+            ``(key id, label)`` pairs.
+
+        Raises:
+            KeyStoreError: If the module or token cannot be used.
+        """
+        try:
+            token = pkcs11.lib(self.module).get_token(token_label=self.token_label)
+            with token.open() as session:
+                return [
+                    (bytes(o[Attribute.ID]).hex(), str(o[Attribute.LABEL]))
+                    for o in session.get_objects({Attribute.CLASS: ObjectClass.PUBLIC_KEY})
+                ]
+        except (pkcs11.PKCS11Error, RuntimeError, OSError) as exc:
+            raise KeyStoreError(f"cannot read key store {self.name}: {exc}") from None
+
     def list_keys(self) -> list[KeyHandle]:
         """List the token's keys.
 

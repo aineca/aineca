@@ -172,6 +172,12 @@ class KeyStoreContract:
         signature = store.sign(handle, MESSAGE, SignatureMechanism.ECDSA_SHA384)
         verify(public, signature, MESSAGE, SignatureMechanism.ECDSA_SHA384)
 
+    def test_peek_keys_needs_no_secret(self, fresh: KeyStore) -> None:
+        handle = fresh.generate_key("Issuing CA 2026 \u2013 P-384", KeyAlgorithm.EC_P384)
+        fresh.close()
+        assert fresh.peek_keys() == [(handle.key_id, handle.label)]
+        assert not fresh.is_open
+
     def test_closed_store_refuses_everything(self, fresh: KeyStore) -> None:
         handle = fresh.generate_key("ocsp", KeyAlgorithm.EC_P384)
         fresh.close()

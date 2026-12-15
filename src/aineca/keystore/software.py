@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import json
 import os
 import pwd
@@ -431,6 +432,25 @@ class SoftwareKeyStore(KeyStore):
         _write_private(path, json.dumps(document, indent=2).encode() + b"\n")
         self._keys[handle.key_id] = (handle, private, public)
         return handle
+
+    def peek_keys(self) -> list[tuple[str, str]]:
+        """Read the identifiers and labels in the clear part of the key files.
+
+        Returns:
+            ``(key id, label)`` pairs.
+
+        Raises:
+            KeyStoreError: If the directory cannot be read.
+        """
+        found = []
+        try:
+            for path in sorted(self.directory.glob("*.key")):
+                with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                    document = json.loads(path.read_bytes())
+                    found.append((str(document["key_id"]), str(document["label"])))
+        except OSError as exc:
+            raise KeyStoreError(f"cannot read key store {self.name}: {exc}") from None
+        return found
 
     def list_keys(self) -> list[KeyHandle]:
         """List the store's keys.
