@@ -57,7 +57,7 @@ def test_explicit_theme_choice(browser: Browser, live_server: str, target: str) 
     context = browser.new_context(color_scheme=system, bypass_csp=True)
     page = context.new_page()
     page.goto(f"{live_server}/")
-    page.get_by_role("button", name="Dark theme").click()
+    page.locator("#theme-toggle").click()
     assert page.get_attribute("html", "data-theme") == target
     violations = _violations(page)
     context.close()
