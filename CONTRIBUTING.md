@@ -71,6 +71,9 @@ as final.
   characters (for example "Add health endpoint to the API") and a body explaining
   why when it is not obvious.
 - Commit messages, trailers, tags and release notes do not credit AI tools.
+- Give each merge request its own version with `python scripts/version.py bump`,
+  so that apt sees it as an upgrade. CI fails when the version is not newer than
+  `main`'s: if another request was merged first, merge `main` and bump again.
 - Update `docs/openapi.json` when the API changes:
   `flask --app aineca openapi write --format=json docs/openapi.json`. CI fails if
   it is out of date.

@@ -256,38 +256,42 @@ qui se termine avec le code 1 quand la chaîne ne se vérifie pas.
 
 ### Mettre en place la clé d'audit et les points de contrôle
 
+Aucun point de contrôle n'est signé tant que ce n'est pas fait :
+`aineca-manage audit verify` affiche alors `checkpoints checked: 0`. Ensuite,
+toutes les dix minutes, un minuteur demande au service de signature qui
+détient la clé d'audit de signer les entrées ajoutées depuis le dernier point
+de contrôle, s'il y en a.
+
 1. Créez la clé d'audit dans un magasin du service de signature en ligne, et
    reportez son identifiant et son empreinte dans le procès-verbal de la
    cérémonie :
 
    ```sh
-   sudo -u aineca-signer aineca-signer generate-key issuing audit-2026 ec-p384
+   sudo aineca-signer generate-key issuing audit-2026 ec-p384
    ```
 
-2. Autorisez le service de signature à écrire dans le journal d'audit. Il se
-   connecte à PostgreSQL sous son propre utilisateur, avec les seuls droits
-   dont il a besoin :
-
-   ```sh
-   sudo -u postgres createuser aineca-signer
-   sudo -u aineca aineca-manage db grant-signer aineca-signer
-   ```
-
-3. Dans `/etc/aineca/aineca.toml` :
+2. Dans `/etc/aineca/aineca.toml` :
 
    ```toml
-   signer_database_url = "postgresql+psycopg://aineca-signer@/aineca"
    audit_keystore = "issuing"          # le magasin qui détient la clé d'audit
    audit_key_id = "<identifiant>"      # affiché par generate-key
    ```
 
-4. Redémarrez le service de signature et lancez le minuteur des points de
+3. Redémarrez le service de signature et lancez le minuteur des points de
    contrôle :
 
    ```sh
    systemctl restart aineca-signer@issuing
    systemctl enable --now aineca-audit-checkpoint.timer
    ```
+
+Le service de signature se connecte à PostgreSQL sous son propre rôle,
+`aineca-signer`, sans mot de passe. Il peut lire et ajouter des entrées
+d'audit et des points de contrôle, et rien d'autre : pas les comptes, par
+exemple. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
+et `aineca-manage db upgrade` renouvelle ses droits. Pour une base sur une
+autre machine, créez-y un rôle, lancez
+`sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url`.
 
 **Signer un point de contrôle maintenant**, sur la page du journal d'audit, en
 demande un tout de suite, par exemple avant une inspection.

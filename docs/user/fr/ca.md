@@ -57,13 +57,13 @@ démarrer.
 
 ## Cérémonies de clés
 
-Lancez les cérémonies sous l'utilisateur du service de signature, par exemple
-`sudo -u aineca-signer /opt/aineca/venv/bin/aineca-signer …`. Chaque étape
+Lancez les cérémonies en root, par exemple `sudo aineca-signer …` : la
+commande passe sous l'utilisateur du service de signature, `aineca-signer`,
+qui doit donc avoir accès aux fichiers qu'elle lit ou écrit. Chaque étape
 affiche des valeurs à reporter dans le procès-verbal de la cérémonie
 (identifiants de clés et empreintes SHA-256) et les inscrit au
-[journal d'audit](/admin/audit/) (voir la page d'aide de l'administration pour
-donner au service de signature l'accès à la base). Sans identifiant systemd,
-la commande demande la phrase de passe.
+[journal d'audit](/admin/audit/). Sans identifiant systemd, la commande
+demande la phrase de passe.
 
 Sur une machine racine hors ligne, utilisez un fichier de configuration qui ne
 déclare que les magasins des racines. Comme elle n'a pas de base de données,
@@ -121,8 +121,8 @@ sign-subordinate --help`. L'aide suit la locale : en français avec
 
 Dans bash et zsh, Tab complète les commandes, les options, les algorithmes et
 les noms de fichiers, ainsi que les noms des magasins de clés et de leurs
-clés, sous l'utilisateur du service de signature (`sudo -u aineca-signer -s`,
-puis `/opt/aineca/venv/bin/aineca-signer list-keys <Tab>`). Les noms des clés
+clés quand vous êtes root : depuis un compte ordinaire, même avec `sudo`, ces
+noms ne sont pas proposés. Les noms des clés
 sont lus sans la phrase de passe ni le PIN : les libellés des fichiers de clés
 d'un magasin logiciel, et les objets de clé publique d'un jeton.
 

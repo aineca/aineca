@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from flask import Flask
 from flask.testing import FlaskClient
+from jinja2 import nodes
 from sqlalchemy import select
 
 from aineca import audit
@@ -455,6 +456,44 @@ def test_admin_creates_and_changes_accounts(app: Flask) -> None:
         last = audit.list_entries(get_session(), audit.EntryFilter(action="user.update"), 1)[0]
         assert last.details["roles"] == {"before": ["auditor", "ra"], "after": ["ca"]}
         assert last.actor == "root"
+
+
+def test_account_page_shows_the_chosen_account(app: Flask) -> None:
+    # The page header once replaced the page's account with the signed-in one:
+    # the forms then changed the administrator's own account.
+    client = app.test_client()
+    sign_in(app, client, "root", ("admin",))
+    _create(app, "alice", ("ra",))
+    for html in (
+        client.get("/admin/users/alice").get_data(as_text=True),
+        client.post("/admin/users/alice", data={"roles": ["bogus"], "active": "1"}).get_data(
+            as_text=True
+        ),
+    ):
+        assert re.search(r"<h1>[^<]*alice", html)
+        assert 'action="/admin/users/alice"' in html
+        assert 'action="/admin/users/alice/reset"' in html
+        assert "/admin/users/root" not in html
+        assert ">root</a>" in html  # the header still names who is signed in
+    html = client.post("/admin/users/alice/reset").get_data(as_text=True)
+    assert re.search(r"<h1>[^<]*alice", html)
+    assert "/admin/users/root" not in html
+
+
+def test_auditor_reads_the_chosen_account(app: Flask) -> None:
+    client = app.test_client()
+    sign_in(app, client, "eve", ("auditor",))
+    _create(app, "alice", ("ra",))
+    html = client.get("/admin/users/alice").get_data(as_text=True)
+    assert re.search(r"<h1>[^<]*alice", html)
+    assert "/reset" not in html
+    assert client.post("/admin/users/alice/reset").status_code == 403
+
+
+def test_layout_does_not_replace_page_variables(app: Flask) -> None:
+    # A top-level "set" in the layout is visible in every page's blocks.
+    source = app.jinja_env.loader.get_source(app.jinja_env, "base.html")[0]  # type: ignore[union-attr]
+    assert not list(app.jinja_env.parse(source).find_all(nodes.Assign))
 
 
 def test_administrators_cannot_lock_themselves_out(app: Flask) -> None:

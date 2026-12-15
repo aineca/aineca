@@ -29,9 +29,10 @@
       </a>
       <div class="site-header__tools">
         <a class="header-link" href="{{ url_for('help.show', page=help_section(request.blueprint)) }}">{{ _("Help") }}</a>
-        {%- set user = current_user() %}
-        {%- if user %}
-        <a class="header-link" href="{{ url_for('account.index') }}"{% if request.blueprint == 'account' %} aria-current="page"{% endif %}>{{ user.label }}</a>
+        {#- "with", not "set": a top-level set would replace the page's own variables. #}
+        {%- with signed_in = current_user() %}
+        {%- if signed_in %}
+        <a class="header-link" href="{{ url_for('account.index') }}"{% if request.blueprint == 'account' %} aria-current="page"{% endif %}>{{ signed_in.label }}</a>
         <form class="header-form" method="post" action="{{ url_for('auth.logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="header-link header-link--button">{{ _("Sign out") }}</button>
@@ -39,6 +40,7 @@
         {%- elif request.blueprint != 'auth' %}
         <a class="header-link" href="{{ url_for('auth.login') }}">{{ _("Sign in") }}</a>
         {%- endif %}
+        {%- endwith %}
         <nav class="language" aria-label="{{ _('Language') }}">
           <ul>
             {%- for code, label in (("en", "English"), ("fr", "Français")) %}

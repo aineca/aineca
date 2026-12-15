@@ -6,7 +6,13 @@ from pathlib import Path
 import pytest
 
 from aineca import config
-from aineca.config import ConfigError, describe, load_settings
+from aineca.config import (
+    ConfigError,
+    describe,
+    load_settings,
+    signer_database_url,
+    signer_role,
+)
 
 
 def test_secret_key_is_required() -> None:
@@ -185,3 +191,42 @@ def test_key_stores_cannot_come_from_the_environment() -> None:
 
 def test_ceremonies_need_no_secret_key() -> None:
     assert load_settings(environ={}, require_secret_key=False)["SECRET_KEY"] == ""
+
+
+@pytest.mark.parametrize(
+    ("web", "own", "url", "role", "peer"),
+    [
+        # The package's default: the local socket, so the signer's own role.
+        (
+            "postgresql+psycopg://aineca@/aineca",
+            "",
+            "postgresql+psycopg://aineca-signer@/aineca",
+            "aineca-signer",
+            True,
+        ),
+        (
+            "postgresql+psycopg://aineca@/aineca?host=/run/pg",
+            "",
+            "postgresql+psycopg://aineca-signer@/aineca?host=%2Frun%2Fpg",
+            "aineca-signer",
+            True,
+        ),
+        # A password or a server: only what the administrator sets.
+        ("postgresql+psycopg://a:b@db/x", "", "postgresql+psycopg://a:b@db/x", None, False),
+        (
+            "postgresql+psycopg://a:b@db/x",
+            "postgresql+psycopg://s:c@db/x",
+            "postgresql+psycopg://s:c@db/x",
+            "s",
+            False,
+        ),
+        ("", "", "", None, False),
+    ],
+)
+def test_signer_database_login(web: str, own: str, url: str, role: str | None, peer: bool) -> None:
+    settings = load_settings(
+        {"SECRET_KEY": "x", "DATABASE_URL": web, "SIGNER_DATABASE_URL": own}, environ={}
+    )
+    assert signer_database_url(settings) == url
+    assert signer_role(settings) == role
+    assert signer_role(settings, peer_only=True) == (role if peer else None)

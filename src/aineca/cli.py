@@ -14,10 +14,11 @@ import click
 from alembic import command
 from alembic.config import Config
 from flask import current_app
-from sqlalchemy import text
+from sqlalchemy import Engine, text
 
 from aineca.auth.roles import ROLES
 from aineca.clitext import N_, CompletedArgument, LocalizedGroup
+from aineca.config import signer_role
 from aineca.db import get_engine, get_session
 from aineca.paths import data_dir
 
@@ -54,6 +55,23 @@ def alembic_config() -> Config:
 def upgrade(revision: str) -> None:
     """Upgrade the database schema to REVISION (default: head)."""
     command.upgrade(alembic_config(), revision)
+    role = signer_role(current_app.config)
+    if revision != "head" or role is None:
+        return
+    engine = get_engine()
+    with engine.connect() as connection:
+        known = connection.execute(
+            text("SELECT 1 FROM pg_roles WHERE rolname = :role"), {"role": role}
+        ).scalar()
+    if known:
+        _grant_signer(engine, role)
+    else:
+        click.echo(
+            f"the signer's database role {role} does not exist yet; create it with\n"
+            f"  sudo -u postgres createuser {role}\n"
+            f"  sudo aineca-manage db grant-signer {role}",
+            err=True,
+        )
 
 
 @db_cli.command(
@@ -66,16 +84,40 @@ def current() -> None:
     command.current(alembic_config(), verbose=True)
 
 
-SIGNER_ROLE = re.compile(r"[a-z_][a-z0-9_-]{0,62}")
+ROLE_NAME = re.compile(r"[a-z_][a-z0-9_-]{0,62}")
+
+
+def _grant_signer(engine: Engine, role: str) -> None:
+    """Give the signer's role the rights it needs, and take any other away.
+
+    It appends entries and checkpoints. It reads them because it recomputes
+    the chain before signing it, and moves the head, which is what links an
+    entry to the one before.
+
+    Args:
+        engine: The database, as the owner of the tables.
+        role: The signer's role.
+    """
+    quoted = engine.dialect.identifier_preparer.quote(role)
+    with engine.begin() as connection:
+        for statement in (
+            f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {quoted}",
+            f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {quoted}",
+            f"GRANT USAGE ON SCHEMA public TO {quoted}",
+            f"GRANT SELECT, INSERT ON audit_entries, audit_checkpoints TO {quoted}",
+            f"GRANT SELECT, UPDATE (seq, hash) ON audit_head TO {quoted}",
+            f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
+        ):
+            connection.execute(text(statement))
 
 
 @db_cli.command(
     "grant-signer",
     help=N_(
-        "Let the signer's database ROLE append to the audit chain. Run it once the "
-        "role exists (sudo -u postgres createuser aineca-signer): the signer may read "
-        "the chain, append entries and checkpoints, and move the chain's head; "
-        "nothing else."
+        "Let the signer's database ROLE append to the audit chain: read the chain, "
+        "append entries and checkpoints, and move the chain's head; nothing else. The "
+        "package and 'db upgrade' do it for a local PostgreSQL; otherwise, run it once "
+        "the role exists."
     ),
     examples=[
         (N_("Allow the aineca-signer role:"), "aineca-manage db grant-signer aineca-signer"),
@@ -86,23 +128,11 @@ def grant_signer(role: str) -> None:
     """Let the signer's database ROLE append to the audit chain.
 
     Run it as the owner of the tables (the web tier's role), once the role
-    exists: sudo -u postgres createuser aineca-signer. The signer may read
-    the chain, append entries and checkpoints, and move the chain's head;
-    nothing else.
+    exists. Any other right the role had on AINECA's tables is taken away.
     """
-    if not SIGNER_ROLE.fullmatch(role):
+    if not ROLE_NAME.fullmatch(role):
         raise click.BadParameter("a role name has lower-case letters, digits, - and _")
-    engine = get_engine()
-    quoted = engine.dialect.identifier_preparer.quote(role)
-    statements = [
-        f"GRANT USAGE ON SCHEMA public TO {quoted}",
-        f"GRANT SELECT, INSERT ON audit_entries, audit_checkpoints TO {quoted}",
-        f"GRANT SELECT, UPDATE ON audit_head TO {quoted}",
-        f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
-    ]
-    with engine.begin() as connection:
-        for statement in statements:
-            connection.execute(text(statement))
+    _grant_signer(get_engine(), role)
     click.echo(f"{role} may now append to the audit chain")
 
 

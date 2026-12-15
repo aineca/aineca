@@ -243,35 +243,38 @@ not verify.
 
 ### Setting up the audit key and checkpoints
 
+No checkpoint is signed until you do this: `aineca-manage audit verify` then
+says `checkpoints checked: 0`. Afterwards, every ten minutes, a timer asks the
+signer that holds the audit key to sign the entries added since the last
+checkpoint, if there are any.
+
 1. Create the audit key in a store of the online signer, and write down its
    identifier and fingerprint in the ceremony record:
 
    ```sh
-   sudo -u aineca-signer aineca-signer generate-key issuing audit-2026 ec-p384
+   sudo aineca-signer generate-key issuing audit-2026 ec-p384
    ```
 
-2. Let the signer write to the audit log. It connects to PostgreSQL as its
-   own user, with only the rights it needs:
-
-   ```sh
-   sudo -u postgres createuser aineca-signer
-   sudo -u aineca aineca-manage db grant-signer aineca-signer
-   ```
-
-3. In `/etc/aineca/aineca.toml`:
+2. In `/etc/aineca/aineca.toml`:
 
    ```toml
-   signer_database_url = "postgresql+psycopg://aineca-signer@/aineca"
    audit_keystore = "issuing"          # the store that holds the audit key
    audit_key_id = "<key identifier>"   # printed by generate-key
    ```
 
-4. Restart the signer and start the checkpoint timer:
+3. Restart the signer and start the checkpoint timer:
 
    ```sh
    systemctl restart aineca-signer@issuing
    systemctl enable --now aineca-audit-checkpoint.timer
    ```
+
+The signer connects to PostgreSQL as its own role, `aineca-signer`, without a
+password. It may read and append audit entries and checkpoints, and nothing
+else: not the accounts, for example. The package creates this role when
+PostgreSQL runs on the same machine, and `aineca-manage db upgrade` renews
+its rights. For a database on another machine, create a role there, run
+`sudo aineca-manage db grant-signer <role>` and set `signer_database_url`.
 
 **Sign a checkpoint now** on the audit log page asks for one at once, for
 example before an inspection.

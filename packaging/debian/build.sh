@@ -47,6 +47,7 @@ python -m pip download --quiet --disable-pip-version-check --require-hashes \
 install -D -m 0640 "$HERE/aineca.toml" "$STAGE/etc/aineca/aineca.toml"
 install -D -m 0644 "$HERE/default" "$STAGE/etc/default/aineca"
 install -D -m 0755 "$HERE/aineca-manage" "$STAGE/usr/bin/aineca-manage"
+install -D -m 0755 "$HERE/aineca-signer" "$STAGE/usr/bin/aineca-signer"
 # Shell completion, generated from the commands' parsers.
 python -m aineca.completion "$STAGE/usr/share" >/dev/null
 for unit in "$HERE"/systemd/*.service "$HERE"/systemd/*.timer; do

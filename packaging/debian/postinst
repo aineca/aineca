@@ -75,11 +75,52 @@ EOF
     fi
 }
 
+say() {
+    # $1 in French or $2 in English, as the locale asks.
+    case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
+        fr*) printf 'AINECA : %s\n' "$1" >&2 ;;
+        *) printf 'AINECA: %s\n' "$2" >&2 ;;
+    esac
+}
+
+# The signer's own PostgreSQL role. With peer authentication, aineca-signer
+# cannot connect as aineca. Only when the configuration uses the local socket:
+# a remote database is its administrator's. No password, no attribute; its
+# rights on the tables come from "aineca-manage db grant-signer", here for an
+# existing database and in "db upgrade" for a new one.
+setup_signer_role() {
+    if ! role=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
+from aineca.config import load_settings, signer_role
+print(signer_role(load_settings(require_secret_key=False), peer_only=True) or "")
+' 2>/dev/null); then
+        say "la configuration n'est pas valide. Une fois corrigée, lancez : sudo aineca-manage db upgrade" \
+            "the configuration is not valid. Once fixed, run: sudo aineca-manage db upgrade"
+        return 0
+    fi
+    case "$role" in
+        ''|*[!a-z0-9_-]*) return 0 ;;
+    esac
+    if ! known=$(cd / && runuser -u postgres -- psql -XAtqc \
+            "SELECT count(*) FROM pg_roles WHERE rolname = '$role'" 2>/dev/null); then
+        say "PostgreSQL ne répond pas sur cette machine. Une fois démarré, lancez : sudo -u postgres createuser $role && sudo aineca-manage db upgrade" \
+            "PostgreSQL does not answer on this machine. Once it runs: sudo -u postgres createuser $role && sudo aineca-manage db upgrade"
+        return 0
+    fi
+    if [ "$known" = 0 ]; then
+        (cd / && runuser -u postgres -- createuser --no-superuser --no-createdb --no-createrole "$role") || return 0
+    fi
+    if ! (cd / && runuser -u aineca -- "$VENV/bin/aineca-manage" db grant-signer "$role") >/dev/null 2>&1; then
+        say "les droits du rôle $role seront donnés par : sudo aineca-manage db upgrade" \
+            "the rights of the $role role will be given by: sudo aineca-manage db upgrade"
+    fi
+}
+
 case "$1" in
     configure)
         create_users
         prepare_files
         build_venv
+        setup_signer_role
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
             systemctl try-restart aineca-web.service aineca-mtls.service aineca-worker.service \
