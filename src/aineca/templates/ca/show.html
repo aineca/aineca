@@ -1,0 +1,35 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("CA %(name)s", name=ca.name) }}{% endblock %}
+{% block content %}
+<h1>{{ _("CA %(name)s", name=ca.name) }}</h1>
+{% include "ca/_nav.html" %}
+{%- if request.args.get("done") == "imported" %}
+<p class="status-message" role="status">{{ _("CA imported. Compare its fingerprint with the ceremony record.") }}</p>
+{%- endif %}
+{% include "auth/_error.html" %}
+<dl class="facts">
+  <dt>{{ _("Subject") }}</dt><dd>{{ ca.subject }}</dd>
+  <dt>{{ _("Issued by") }}</dt><dd>{% if ca.parent %}<a href="{{ url_for('ca.show', name=ca.parent.name) }}">{{ ca.parent.name }}</a>{% else %}{{ _("itself (root)") }}{% endif %}</dd>
+  <dt>{{ _("Hierarchy") }}</dt><dd>{{ hierarchy }}</dd>
+  <dt>{{ _("Key") }}</dt><dd>{{ key_label }}</dd>
+  <dt>{{ _("Valid from") }}</dt><dd>{{ utc(ca.not_before) }}</dd>
+  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(ca.not_after) }}{% if ca.expired %} <span class="badge badge--danger">{{ _("expired") }}</span>{% endif %}</dd>
+  <dt>{{ _("Serial number") }}</dt><dd><code class="hash">{{ ca.serial }}</code></dd>
+  <dt>{{ _("Certificate SHA-256") }}</dt><dd><code class="hash">{{ ca.fingerprint.hex() }}</code></dd>
+  <dt>{{ _("Public key SHA-256") }}</dt><dd><code class="hash">{{ ca.public_key_sha256.hex() }}</code></dd>
+</dl>
+<ul class="plain-list">
+  <li><a href="{{ url_for('ca.download', name=ca.name, form='pem') }}">{{ _("Download the certificate (PEM)") }}</a></li>
+  <li><a href="{{ url_for('ca.download', name=ca.name, form='crt') }}">{{ _("Download the certificate (DER)") }}</a></li>
+</ul>
+<section class="panel" aria-labelledby="remove-heading">
+  <h2 id="remove-heading">{{ _("Imported by mistake?") }}</h2>
+  <p>{{ _("AINECA can forget this CA as long as no other CA and no profile version uses it. Its key is not destroyed, and its certificate stays valid.") }}</p>
+  <form method="post" action="{{ url_for('ca.remove', name=ca.name) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Remove %(name)s", name=ca.name) }}</button>
+  </form>
+</section>
+{% endblock %}

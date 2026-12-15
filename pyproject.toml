@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aineca"
-version = "0.1.0.dev2"
+version = "0.1.0.dev3"
 description = "AINECA (Ancre Is Not EjbCA): a web PKI"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -51,6 +51,7 @@ dev = [
   "hatchling>=1.27",
   "mypy>=1.14",
   "pip-audit>=2.7",
+  "pkilint>=0.13",
   "playwright>=1.49",
   "pre-commit>=4.0",
   "pytest>=8.3",

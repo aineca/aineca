@@ -99,7 +99,27 @@ jobs:
           echo /opt/venv/bin >> "$GITHUB_PATH"
       - name: Compile translations
         run: pybabel -q compile -d src/aineca/translations
-      - name: pytest with coverage gate (PKCS#11 tests on SoftHSMv2)
+      # zlint has no package; pkilint comes with the development requirements.
+      - name: Install zlint
+        env:
+          VERSION: 3.7.4
+          SHA256: 7956764b9ae8f1d87fbc2f02b7c5ccaf6e56a56afa07eca27bd5cca9dc9f7ce4
+        run: |
+          python3 - <<'EOF'
+          import hashlib, io, os, tarfile, urllib.request
+          version = os.environ["VERSION"]
+          name = f"zlint_{version}_Linux_x86_64"
+          url = f"https://github.com/zmap/zlint/releases/download/v{version}/{name}.tar.gz"
+          data = urllib.request.urlopen(url, timeout=60).read()
+          assert hashlib.sha256(data).hexdigest() == os.environ["SHA256"], "wrong zlint"
+          with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+              program = archive.extractfile(f"{name}/zlint").read()
+          with open("/usr/local/bin/zlint", "wb") as out:
+              out.write(program)
+          EOF
+          chmod 0755 /usr/local/bin/zlint
+          echo TEST_ZLINT=/usr/local/bin/zlint >> "$GITHUB_ENV"
+      - name: pytest with coverage gate (SoftHSMv2, certificate linters)
         run: pytest tests/unit --cov --cov-report=term --cov-report=xml --cov-report=html
       - name: Upload the coverage report
         if: always()
@@ -274,7 +294,7 @@ jobs:
           sed -i 's|^redis_url = .*|redis_url = "redis://valkey:6379/0"|' /etc/aineca/aineca.toml
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
-          aineca-manage db current | grep -q '0003 (head)'
+          aineca-manage db current | grep -q '0004 (head)'
       - name: Upgrade an installation made before the signer had its role
         run: |
           runuser -u postgres -- psql -Xq -d aineca -v ON_ERROR_STOP=1 \

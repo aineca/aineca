@@ -498,7 +498,8 @@ pre {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   font: inherit;
   min-height: 2.25rem;
   padding: var(--space-1) var(--space-2);
@@ -660,6 +661,15 @@ fieldset.field legend {
   margin: 0.125rem 0 0;
 }
 
+.field .check input {
+  min-height: 0;
+}
+
+.field .check label {
+  font-weight: 400;
+  margin: 0;
+}
+
 .check .hint {
   grid-column: 2;
 }
@@ -681,6 +691,86 @@ fieldset.field legend {
 
 .webauthn__status:empty {
   display: none;
+}
+
+/* Certification authorities and profiles */
+.field textarea {
+  display: block;
+  width: 100%;
+}
+
+.field textarea.code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
+.field input.wide {
+  width: 100%;
+}
+
+.field select {
+  max-width: 100%;
+}
+
+.field-error {
+  margin: var(--space-1) 0;
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+[aria-invalid="true"]:not(fieldset) {
+  border: 2px solid var(--color-error);
+}
+
+.check-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.pair label {
+  font-weight: 400;
+}
+
+.danger {
+  border: 2px solid var(--color-error);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.danger legend,
+.danger h2 {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.danger h2 {
+  margin-top: 0;
+}
+
+.reason {
+  white-space: pre-line;
+}
+
+.badge {
+  display: inline-block;
+  border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius);
+  padding: 0 var(--space-2);
+  font-size: 0.875rem;
+}
+
+.badge--danger {
+  background: var(--color-error);
+  border-color: var(--color-error);
+  color: var(--color-bg);
+  font-weight: 600;
 }
 
 /* Footer */

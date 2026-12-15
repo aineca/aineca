@@ -31,7 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.types import (
     CertificatePublicKeyTypes,
 )
 
-from aineca.cryptofloor import KeyAlgorithm, key_algorithm
+from aineca.cryptofloor import KeyAlgorithm, hierarchy, key_algorithm
 from aineca.keystore import KeyHandle, KeyStore, SignatureMechanism
 
 MAX_ROOT_YEARS = 30
@@ -59,18 +59,6 @@ _SCHEMES: dict[KeyAlgorithm, _Scheme] = {
     KeyAlgorithm.ML_DSA_65: _Scheme(SignatureMechanism.ML_DSA, None),
     KeyAlgorithm.ML_DSA_87: _Scheme(SignatureMechanism.ML_DSA, None),
 }
-
-
-def hierarchy(algorithm: KeyAlgorithm) -> str:
-    """Name the hierarchy (ADR 0002) a key algorithm belongs to.
-
-    Args:
-        algorithm: The algorithm.
-
-    Returns:
-        ``ml-dsa`` for ML-DSA keys, ``classical`` for EC and RSA keys.
-    """
-    return "ml-dsa" if algorithm.family == "ml-dsa" else "classical"
 
 
 @functools.cache

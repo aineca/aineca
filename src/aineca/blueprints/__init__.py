@@ -24,12 +24,14 @@ from aineca.blueprints import (
     ca,
     helpdocs,
     ops,
+    profiles,
     protocols,
     public,
     ra,
     signin,
     users,
 )
+from aineca.blueprints._pki_labels import KEY_TYPE_LABELS
 
 # Navigation, in display order: (endpoint, label, permissions). An entry with
 # permissions shows only to accounts holding one of them. Labels are lazy so
@@ -125,6 +127,7 @@ def register(app: Flask) -> None:
         public,
         ra,
         ca,
+        profiles,
         admin,
         audit,
         users,
@@ -140,5 +143,6 @@ def register(app: Flask) -> None:
     app.jinja_env.globals["nav_visible"] = _visible
     app.jinja_env.globals["help_section"] = helpdocs.section_for
     app.jinja_env.globals["utc_zone"] = datetime.UTC
+    app.jinja_env.filters["pki_key_type"] = KEY_TYPE_LABELS.__getitem__
     app.jinja_env.globals["sha256_hex"] = lambda data: hashlib.sha256(data).hexdigest()
     app.register_error_handler(HTTPException, _error_handler(rest.handle_http_exception))

@@ -1,0 +1,421 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The CA and profile pages and API: import, versions, the legacy exception."""
+
+from __future__ import annotations
+
+import io
+import re
+from typing import Any
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa, rsa
+from flask import Flask
+from flask.testing import FlaskClient
+from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
+
+from aineca import audit, authorities
+from aineca.db import get_session
+from aineca.profiles import HIERARCHIES, templates
+from tests.conftest import api_headers, sign_in
+from tests.pki import TestCA, make_ca
+
+pytestmark = pytest.mark.services
+
+
+@pytest.fixture
+def app(db_app: Flask) -> Flask:
+    db_app.config["WTF_CSRF_ENABLED"] = False
+    return db_app
+
+
+@pytest.fixture
+def client(app: Flask) -> FlaskClient:
+    client = app.test_client()
+    sign_in(app, client, "carole", ("ca",))
+    return client
+
+
+@pytest.fixture(scope="module")
+def root() -> TestCA:
+    return make_ca("Root")
+
+
+@pytest.fixture(scope="module")
+def issuing(root: TestCA) -> TestCA:
+    return make_ca("Issuing", root, path_length=0)
+
+
+def _import(client: FlaskClient, name: str, ca: TestCA | bytes, **extra: str) -> Any:
+    data = ca if isinstance(ca, bytes) else ca.pem
+    return client.post(
+        "/ca/import", data={"name": name, "certificate": (io.BytesIO(data), "ca.pem"), **extra}
+    )
+
+
+@pytest.fixture
+def with_cas(client: FlaskClient, root: TestCA, issuing: TestCA) -> FlaskClient:
+    assert _import(client, "root", root).status_code == 303
+    assert _import(client, "issuing", issuing).status_code == 303
+    return client
+
+
+def _audit(app: Flask, prefix: str) -> list[tuple[str, str, dict[str, Any]]]:
+    with app.app_context():
+        entries = audit.list_entries(get_session(), audit.EntryFilter(), 500)
+        return [
+            (e.action, e.target, e.details)
+            for e in reversed(entries)
+            if e.action.startswith(prefix)
+        ]
+
+
+# Authorities -------------------------------------------------------------------------
+
+
+def test_import_a_hierarchy(app: Flask, with_cas: FlaskClient, issuing: TestCA) -> None:
+    html = with_cas.get("/ca/").get_data(as_text=True)
+    assert html.index("CN=Root") < html.index("CN=Issuing")
+    page = with_cas.get("/ca/authorities/issuing").get_data(as_text=True)
+    fingerprint = issuing.certificate.fingerprint(hashes.SHA256()).hex()
+    assert fingerprint in page
+    assert 'href="/ca/authorities/root"' in page
+    imported = _audit(app, "ca.")
+    assert [(a, d["name"], d["issuer"]) for a, _t, d in imported] == [
+        ("ca.import", "root", ""),
+        ("ca.import", "issuing", "root"),
+    ]
+    assert imported[1][1] == f"ca:{issuing.certificate.subject.rfc4514_string()}"
+    assert imported[1][2]["sha256"] == fingerprint
+
+
+def test_download(with_cas: FlaskClient, issuing: TestCA) -> None:
+    pem = with_cas.get("/ca/authorities/issuing/certificate.pem")
+    assert x509.load_pem_x509_certificate(pem.data) == issuing.certificate
+    assert "issuing.pem" in pem.headers["Content-Disposition"]
+    der = with_cas.get("/ca/authorities/issuing/certificate.crt")
+    assert x509.load_der_x509_certificate(der.data) == issuing.certificate
+    assert with_cas.get("/ca/authorities/issuing/certificate.key").status_code == 404
+    assert with_cas.get("/ca/authorities/nobody").status_code == 404
+
+
+def test_post_quantum_root(client: FlaskClient) -> None:
+    root = make_ca("PQ", key=mldsa.MLDSA87PrivateKey.generate())
+    assert _import(client, "pq", root).status_code == 303
+    assert "ML-DSA-87" in client.get("/ca/").get_data(as_text=True)
+
+
+def test_fingerprint_is_checked(client: FlaskClient, root: TestCA) -> None:
+    response = _import(client, "root", root, sha256="00" * 32)
+    assert response.status_code == 400
+    assert "may have been replaced" in response.get_data(as_text=True)
+    fingerprint = root.certificate.fingerprint(hashes.SHA256()).hex(":").upper()
+    assert _import(client, "root", root, sha256=f" {fingerprint} ").status_code == 303
+
+
+def _refused(app: Flask, name: str, data: bytes) -> str:
+    with app.app_context(), pytest.raises(authorities.AuthorityError) as caught:
+        authorities.import_certificate(get_session(), actor="t", name=name, data=data)
+    return caught.value.code
+
+
+def test_refused_certificates(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    weak = make_ca("Weak", key=rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    assert _refused(app, "Bad Name", root.pem) == "name"
+    assert _refused(app, "root", make_ca("Other").pem) == "exists"
+    assert _refused(app, "again", root.pem) == "known"
+    assert _refused(app, "x", b"hello") == "unreadable"
+    assert _refused(app, "x", root.pem + issuing.pem) == "several"
+    assert _refused(app, "x", make_ca("Leaf", root, ca=False).pem) == "not-a-ca"
+    assert _refused(app, "x", weak.pem) == "floor"
+    p256 = make_ca("P-256", key=ec.generate_private_key(ec.SECP256R1()))
+    assert _refused(app, "x", p256.pem) == "floor"
+    assert _refused(app, "x", make_ca("Digest", digest=hashes.SHA224()).pem) == "floor"
+    assert _refused(app, "x", make_ca("Old", days=1).pem) == "expired"
+    assert _refused(app, "x", make_ca("Orphan", make_ca("Elsewhere")).pem) == "issuer"
+    # Same issuer name, another key: the signature decides.
+    assert _refused(app, "x", make_ca("Impostor", make_ca("Root")).pem) == "issuer"
+    assert _refused(app, "x", make_ca("Third", issuing).pem) == "path-length"
+    mixed = make_ca("Mixed", root, key=mldsa.MLDSA65PrivateKey.generate())
+    assert _refused(app, "x", mixed.pem) == "hierarchy"
+    tampered = bytearray(make_ca("Tampered").certificate.public_bytes(serialization.Encoding.DER))
+    tampered[-1] ^= 1
+    assert _refused(app, "x", bytes(tampered)) == "signature"
+
+
+def test_a_private_key_is_never_shown_again(client: FlaskClient, root: TestCA) -> None:
+    key = root.key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    response = client.post("/ca/import", data={"name": "root", "pem": (root.pem + key).decode()})
+    html = response.get_data(as_text=True)
+    assert response.status_code == 400
+    assert "This file holds a private key" in html
+    assert "PRIVATE KEY-----" not in html
+
+
+def test_remove(app: Flask, with_cas: FlaskClient) -> None:
+    assert with_cas.post("/ca/authorities/root/remove").status_code == 409
+    _create(with_cas, "web", authority_classical="issuing")
+    assert with_cas.post("/ca/authorities/issuing/remove").status_code == 409
+    # An earlier version still names it.
+    _edit(with_cas, "web", 1, authority_classical="")
+    assert with_cas.post("/ca/authorities/issuing/remove").status_code == 409
+
+
+def test_remove_a_ca_nothing_uses(app: Flask, with_cas: FlaskClient) -> None:
+    assert with_cas.post("/ca/authorities/issuing/remove").status_code == 303
+    assert with_cas.post("/ca/authorities/root/remove").status_code == 303
+    assert [a for a, _t, _d in _audit(app, "ca.remove")] == ["ca.remove", "ca.remove"]
+
+
+# Profiles ----------------------------------------------------------------------------
+
+
+def _form(**changes: Any) -> dict[str, Any]:
+    """The TLS server template, as the browser posts it."""
+    form: dict[str, Any] = {
+        "title": "Web servers",
+        "authority-classical": "",
+        "key_types": ["ec-p384", "rsa-3072"],
+        "key_usage": ["digital_signature"],
+        "extended_key_usage": ["server_auth"],
+        "subject-CN-rule": "optional",
+        "san-dns": "required",
+        "max_days": "397",
+        "default_days": "90",
+    }
+    form.update({k.replace("authority_", "authority-"): v for k, v in changes.items()})
+    return form
+
+
+def _create(client: FlaskClient, name: str, **changes: Any) -> None:
+    response = client.post("/ca/profiles/new", data={"name": name, **_form(**changes)})
+    assert response.status_code == 303, response.get_data(as_text=True)
+
+
+def _edit(client: FlaskClient, name: str, base: int, **changes: Any) -> Any:
+    return client.post(f"/ca/profiles/{name}/edit", data={"base": base, **_form(**changes)})
+
+
+def test_the_template_fills_the_form_in(with_cas: FlaskClient) -> None:
+    html = with_cas.get("/ca/profiles/new?template=tls-server").get_data(as_text=True)
+    assert re.search(r'<option value="issuing" selected>', html)  # the only CA
+    assert re.search(r'id="extended_key_usage-server_auth"[^>]* checked', html)
+    assert not re.search(r'id="key_types-ml-dsa-87"[^>]* checked', html)
+    assert not re.search(r'id="legacy_key_types-[^>]* checked', html)
+    assert "root (" not in html  # a root never issues to end entities
+    assert with_cas.get("/ca/profiles/new?template=nothing").status_code == 404
+    assert "template=email" in with_cas.get("/ca/profiles/new").get_data(as_text=True)
+
+
+def test_versions(app: Flask, with_cas: FlaskClient) -> None:
+    _create(with_cas, "web", authority_classical="issuing")
+    response = _edit(with_cas, "web", 1, authority_classical="issuing", max_days="90")
+    assert response.location.endswith("/ca/profiles/web?done=saved")
+    page = with_cas.get("/ca/profiles/web").get_data(as_text=True)
+    assert "90 days" in page
+    assert "397 days" not in page
+    first = with_cas.get("/ca/profiles/web/versions/1").get_data(as_text=True)
+    assert "397 days" in first
+    assert "earlier version" in first
+    assert with_cas.get("/ca/profiles/web/versions/3").status_code == 404
+    again = with_cas.get("/ca/profiles/web/edit?from=1").get_data(as_text=True)
+    assert 'name="base" value="2"' in again
+    assert 'value="397"' in again
+    entries = _audit(app, "profile.")
+    assert [a for a, _t, _d in entries] == ["profile.create", "profile.update"]
+    assert entries[1][1:] == (
+        "profile:web",
+        {"version": 2, "changes": {"max_days": {"before": 397, "after": 90}}},
+    )
+
+
+def test_an_unchanged_profile_gets_no_version(app: Flask, with_cas: FlaskClient) -> None:
+    _create(with_cas, "web")
+    assert _edit(with_cas, "web", 1).location.endswith("done=unchanged")
+    assert len(_audit(app, "profile.")) == 1
+
+
+def test_concurrent_changes_do_not_overwrite(with_cas: FlaskClient) -> None:
+    _create(with_cas, "web")
+    assert _edit(with_cas, "web", 1, title="First").status_code == 303
+    response = _edit(with_cas, "web", 1, title="Second")
+    assert response.status_code == 409
+    html = response.get_data(as_text=True)
+    assert "Someone else changed this profile" in html
+    assert 'value="Second"' in html  # what was typed is not lost
+    assert 'name="base" value="1"' in html
+    assert "First" in with_cas.get("/ca/profiles/web").get_data(as_text=True)
+
+
+def test_versions_are_immutable(app: Flask, with_cas: FlaskClient) -> None:
+    _create(with_cas, "web")
+    for statement in (
+        "UPDATE profile_versions SET author = 'x'",
+        "DELETE FROM profile_versions",
+        "TRUNCATE profile_versions",
+    ):
+        with app.app_context(), pytest.raises(ProgrammingError, match="cannot be changed"):
+            get_session().execute(text(statement))
+
+
+def test_the_legacy_exception_is_red_and_audited(app: Flask, with_cas: FlaskClient) -> None:
+    refused = with_cas.post(
+        "/ca/profiles/new", data={"name": "old", **_form(legacy_key_types=["rsa-2048"])}
+    )
+    assert refused.status_code == 400
+    html = refused.get_data(as_text=True)
+    assert 'href="#legacy_reason"' in html
+    assert re.search(r'id="legacy_reason"[^>]*aria-invalid="true"', html)
+    _create(with_cas, "old", legacy_key_types=["rsa-2048"], legacy_reason="Printers, until 2028")
+    for path in ("/ca/profiles/", "/ca/profiles/old"):
+        assert "badge--danger" in with_cas.get(path).get_data(as_text=True)
+    page = with_cas.get("/ca/profiles/old").get_data(as_text=True)
+    assert "RSA 2048" in page
+    assert "Printers, until 2028" in page
+    _edit(with_cas, "old", 1)
+    assert "badge--danger" not in with_cas.get("/ca/profiles/old").get_data(as_text=True)
+    assert _audit(app, "profile.legacy") == [
+        (
+            "profile.legacy.allow",
+            "profile:old",
+            {
+                "version": 1,
+                "key_types": ["rsa-2048"],
+                "before": [],
+                "reason": "Printers, until 2028",
+            },
+        ),
+        (
+            "profile.legacy.withdraw",
+            "profile:old",
+            {"version": 2, "key_types": [], "before": ["rsa-2048"], "reason": ""},
+        ),
+    ]
+
+
+def test_below_the_exception_nothing_passes(with_cas: FlaskClient) -> None:
+    """A forged form cannot put a weak key type among the ordinary ones."""
+    for field, value in (("key_types", "rsa-2048"), ("legacy_key_types", "rsa-1024")):
+        data = {"name": "x", **_form(**{field: [value], "legacy_reason": "x"})}
+        assert with_cas.post("/ca/profiles/new", data=data).status_code == 400
+
+
+def test_issuing_ca_is_checked(with_cas: FlaskClient) -> None:
+    for name, message in (("root", "A root only certifies CAs"), ("nobody", "does not exist")):
+        data = {"name": "web", **_form(authority_classical=name)}
+        response = with_cas.post("/ca/profiles/new", data=data)
+        assert response.status_code == 400
+        assert message in response.get_data(as_text=True)
+
+
+def test_without_an_issuing_ca_the_page_says_so(with_cas: FlaskClient) -> None:
+    _create(with_cas, "web")
+    assert "without an issuing CA" in with_cas.get("/ca/profiles/web").get_data(as_text=True)
+
+
+def test_disable_and_enable(app: Flask, with_cas: FlaskClient) -> None:
+    _create(with_cas, "web")
+    for active, word in (("0", "disabled"), ("0", "disabled"), ("1", "enabled")):
+        response = with_cas.post("/ca/profiles/web/state", data={"active": active})
+        assert response.location.endswith(f"done={word}")
+    assert [a for a, _t, _d in _audit(app, "profile.")][1:] == ["profile.disable", "profile.enable"]
+
+
+def test_names_are_unique_and_checked(with_cas: FlaskClient) -> None:
+    _create(with_cas, "web")
+    for name, message in (("web", "This name is taken"), ("Web Server", "A name has 1 to 64")):
+        response = with_cas.post("/ca/profiles/new", data={"name": name, **_form()})
+        assert response.status_code == 400
+        assert message in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("role", ["admin", "ra", "auditor"])
+def test_only_ca_administrators(app: Flask, role: str) -> None:
+    client = app.test_client()
+    sign_in(app, client, f"only-{role}", (role,))
+    for path in ("/ca/", "/ca/import", "/ca/profiles/", "/ca/profiles/new"):
+        assert client.get(path).status_code == 403
+    headers = api_headers(app, f"api-{role}", (role,))
+    for path in ("/api/v1/authorities", "/api/v1/profiles"):
+        assert client.get(path, headers=headers).status_code == 403
+
+
+# API ---------------------------------------------------------------------------------
+
+
+def _api_content(**changes: Any) -> dict[str, Any]:
+    return {**templates.content("tls-server"), "title": "Web", **changes}
+
+
+def test_api(app: Flask, root: TestCA, issuing: TestCA) -> None:
+    client = app.test_client()
+    headers = api_headers(app, "robot", ("ca",))
+    cas, profiles = "/api/v1/authorities", "/api/v1/profiles"
+    for name, ca in (("root", root), ("issuing", issuing)):
+        body = {"name": name, "certificate": ca.pem.decode()}
+        response = client.post(cas, json=body, headers=headers)
+        assert response.status_code == 201, response.json
+    assert client.post(cas, json=body, headers=headers).status_code == 409
+    body = {"name": "x", "certificate": "nonsense"}
+    assert client.post(cas, json=body, headers=headers).status_code == 422
+    listed = client.get(cas, headers=headers).json
+    assert [(c["name"], c["parent"]) for c in listed] == [("root", None), ("issuing", "root")]
+    assert client.get(f"{cas}/issuing", headers=headers).json["certificate"] == issuing.pem.decode()
+    assert client.get(f"{cas}/nobody", headers=headers).status_code == 404
+    assert client.delete(f"{cas}/root", headers=headers).status_code == 409
+
+    content = _api_content(authorities={"classical": "issuing"})
+    body = {"name": "web", "content": content}
+    made = client.post(profiles, json=body, headers=headers)
+    assert made.status_code == 201, made.json
+    assert (made.json["version"], made.json["legacy"]) == (1, False)
+    assert client.post(profiles, json=body, headers=headers).status_code == 409
+    weak = {"name": "weak", "content": _api_content(legacy_key_types=["ec-p256"])}
+    refused = client.post(profiles, json=weak, headers=headers)
+    assert refused.status_code == 422
+    assert "legacy_reason" in refused.json["errors"]
+
+    change = {"base_version": 1, "content": {**content, "max_days": 90}}
+    changed = client.put(f"{profiles}/web", json=change, headers=headers)
+    assert (changed.json["version"], changed.json["content"]["max_days"]) == (2, 90)
+    assert client.put(f"{profiles}/web", json=change, headers=headers).status_code == 409
+    same = {**change, "base_version": 2}
+    assert client.put(f"{profiles}/web", json=same, headers=headers).json["version"] == 2
+    bad = {"base_version": 2, "content": {**content, "max_days": 0}}
+    assert client.put(f"{profiles}/web", json=bad, headers=headers).status_code == 422
+    state = client.patch(f"{profiles}/web", json={"active": False}, headers=headers)
+    assert state.json["active"] is False
+    versions = client.get(f"{profiles}/web/versions", headers=headers).json
+    assert [(v["number"], v["content"]["max_days"]) for v in versions] == [(2, 90), (1, 397)]
+    assert versions[0]["author"] == "robot (API token tests)"
+    assert [p["name"] for p in client.get(profiles, headers=headers).json] == ["web"]
+    assert client.get(f"{profiles}/nothing", headers=headers).status_code == 404
+    assert client.delete(f"{cas}/issuing", headers=headers).status_code == 409
+
+
+def test_api_templates_can_be_posted_back(app: Flask) -> None:
+    client = app.test_client()
+    headers = api_headers(app, "robot", ("ca",))
+    found = client.get("/api/v1/profiles/templates", headers=headers).json
+    assert set(found) == set(templates.TEMPLATES)
+    for name, content in found.items():
+        assert content == templates.content(name, HIERARCHIES)
+        body = {"name": name, "content": {**content, "title": name}}
+        response = client.post("/api/v1/profiles", json=body, headers=headers)
+        assert response.status_code == 201, response.json
+
+
+def test_api_removes_an_unused_ca(app: Flask, root: TestCA) -> None:
+    client = app.test_client()
+    headers = api_headers(app, "robot", ("ca",))
+    body = {"name": "root", "certificate": root.pem.decode()}
+    client.post("/api/v1/authorities", json=body, headers=headers)
+    assert client.delete("/api/v1/authorities/root", headers=headers).status_code == 204

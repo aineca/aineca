@@ -1,0 +1,17 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Profile %(name)s", name=profile.name) }}, {{ _("version %(number)s", number=version.number) }}{% endblock %}
+{% block content %}
+<h1>{{ spec.title }}, {{ _("version %(number)s", number=version.number) }}</h1>
+{% include "ca/_nav.html" %}
+<p><a href="{{ url_for('profiles.show', name=profile.name) }}">{{ _("Back to the profile") }}</a></p>
+<p>{{ _("Saved by %(author)s on", author=version.author) }} {{ utc(version.created) }}</p>
+{%- if version.number != profile.version %}
+<div class="notice"><p>{{ _("This is an earlier version. The profile is now at version %(number)s.", number=profile.version) }}</p></div>
+{%- endif %}
+{% include "profiles/_content.html" %}
+{%- if version.number != profile.version %}
+<p><a class="button button--secondary" href="{{ url_for('profiles.edit', name=profile.name, **{'from': version.number}) }}">{{ _("Start a new version from this one") }}</a></p>
+{%- endif %}
+{% endblock %}

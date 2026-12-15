@@ -48,4 +48,6 @@ when there is one, `message`.
 | `/api/v1/me` | Your account, roles and permissions | everyone |
 | `/api/v1/me/tokens` | Your tokens; `DELETE /api/v1/me/tokens/<id>` revokes one | everyone |
 | `/api/v1/users` | Accounts: list, create (returns the setup link), read, change, reset | administrators; auditors read |
+| `/api/v1/authorities` | CAs: list, import, read, remove | CA administrators |
+| `/api/v1/profiles` | Certificate profiles: list, create, read, change (`PUT`, with the `base_version` it starts from), enable or disable (`PATCH`), `/versions`, and `/templates` to start from | CA administrators |
 | `/api/v1/audit/...` | Audit log: entries, verification, checkpoints, import | see [Administration](admin) |

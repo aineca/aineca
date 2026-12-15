@@ -1,0 +1,34 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- if spec.legacy_key_types %}
+<section class="danger" aria-labelledby="legacy-heading">
+  <h2 id="legacy-heading">{{ _("Exception: keys below the crypto floor") }}</h2>
+  <p>{{ _("This profile accepts weak keys: %(keys)s.", keys=spec.legacy_key_types|map("pki_key_type")|join(", ")) }}</p>
+  <p class="reason">{{ _("Reason: %(reason)s", reason=spec.legacy_reason) }}</p>
+</section>
+{%- endif %}
+{%- if spec.description %}
+<p class="reason">{{ spec.description }}</p>
+{%- endif %}
+<dl class="facts">
+  {%- for hierarchy in spec.hierarchies %}
+  <dt>{{ labels.HIERARCHY_LABELS[hierarchy] }}</dt>
+  <dd>{% if spec.authorities.get(hierarchy) %}<a href="{{ url_for('ca.show', name=spec.authorities[hierarchy]) }}">{{ spec.authorities[hierarchy] }}</a>{% else %}{{ _("no issuing CA") }}{% endif %}</dd>
+  {%- endfor %}
+  <dt>{{ _("Key types") }}</dt><dd>{{ spec.key_types|map("pki_key_type")|join(", ") or "—" }}</dd>
+  <dt>{{ _("Purposes") }}</dt><dd>{% for p in spec.extended_key_usage %}{{ labels.PURPOSE_LABELS[p] }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+  <dt>{{ _("Key usage") }}</dt><dd>{% for u in spec.key_usage %}{{ labels.KEY_USAGE_LABELS[u] }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+  <dt>{{ _("Longest validity") }}</dt><dd>{{ ngettext("%(num)d day", "%(num)d days", spec.max_days) }}</dd>
+  <dt>{{ _("Usual validity") }}</dt><dd>{{ ngettext("%(num)d day", "%(num)d days", spec.default_days) }}</dd>
+  {%- for attribute, label in labels.SUBJECT_LABELS.items() if attribute in spec.subject %}
+  <dt>{{ label }}</dt><dd>{{ labels.RULE_LABELS[spec.subject[attribute].rule] }}{% if spec.subject[attribute].value %}: {{ spec.subject[attribute].value }}{% endif %}</dd>
+  {%- endfor %}
+  {%- for kind, label in labels.SAN_LABELS.items() if kind in spec.san %}
+  <dt>{{ label }}</dt><dd>{{ labels.RULE_LABELS[spec.san[kind]] }}</dd>
+  {%- endfor %}
+  {%- if "dns" in spec.san %}
+  <dt>{{ _("Wildcard names") }}</dt><dd>{{ labels.RULE_LABELS["optional" if spec.wildcards else "forbidden"] }}</dd>
+  {%- endif %}
+  {%- if spec.san.dns or spec.san.email %}
+  <dt>{{ _("Domains") }}</dt><dd>{{ spec.domains|join(", ") or _("any") }}</dd>
+  {%- endif %}
+</dl>

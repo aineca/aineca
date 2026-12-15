@@ -51,4 +51,6 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | `/api/v1/me` | Votre compte, vos rôles et vos permissions | chaque compte |
 | `/api/v1/me/tokens` | Vos jetons ; `DELETE /api/v1/me/tokens/<id>` en révoque un | chaque compte |
 | `/api/v1/users` | Comptes : lister, créer (renvoie le lien de configuration), lire, modifier, réinitialiser | administrateurs ; les auditeurs lisent |
+| `/api/v1/authorities` | AC : liste, import, lecture, retrait | administrateurs d'AC |
+| `/api/v1/profiles` | Profils de certificat : liste, création, lecture, modification (`PUT`, avec la `base_version` de départ), activation ou désactivation (`PATCH`), `/versions`, et `/templates` comme point de départ | administrateurs d'AC |
 | `/api/v1/audit/...` | Journal d'audit : entrées, vérification, points de contrôle, import | voir [Administration](admin) |

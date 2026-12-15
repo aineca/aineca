@@ -3,8 +3,8 @@
 
 EC P-384 or larger, RSA 3072 bits or larger, and ML-DSA. This module holds no
 key and touches no key store, so any part of AINECA may use it: the key stores
-check every key they hold against it, and certificate profiles will check
-end-entity keys (ADR 0016).
+check every key they hold against it, and certificate profiles check end-entity
+keys (ADR 0016).
 """
 
 from __future__ import annotations
@@ -30,6 +30,30 @@ class KeyAlgorithm(enum.StrEnum):
     def family(self) -> str:
         """The algorithm family: ``ec``, ``rsa`` or ``ml-dsa``."""
         return self.value.rsplit("-", 1)[0]
+
+
+class LegacyKeyType(enum.StrEnum):
+    """Key types below the floor that a profile may allow by exception (ADR 0016).
+
+    They are for end-entity keys only: :class:`KeyAlgorithm` has no such
+    member, so AINECA itself can never hold one. Nothing weaker exists here,
+    so no exception can go lower.
+    """
+
+    EC_P256 = "ec-p256"
+    RSA_2048 = "rsa-2048"
+
+
+def hierarchy(algorithm: KeyAlgorithm | LegacyKeyType) -> str:
+    """Name the hierarchy (ADR 0002) a key type belongs to.
+
+    Args:
+        algorithm: The key type.
+
+    Returns:
+        ``ml-dsa`` for ML-DSA keys, ``classical`` for EC and RSA keys.
+    """
+    return "ml-dsa" if algorithm.value.startswith("ml-dsa") else "classical"
 
 
 class BelowFloorError(ValueError):
@@ -102,3 +126,26 @@ def key_algorithm(public_key: PublicKeyTypes) -> KeyAlgorithm:
             )
         return found
     return next(algorithm for kind, algorithm in _ML_DSA if isinstance(public_key, kind))
+
+
+_LEGACY_RSA_BITS = 2048
+
+
+def end_entity_key_type(public_key: PublicKeyTypes) -> KeyAlgorithm | LegacyKeyType:
+    """Tell the type of an end-entity key, for a profile to allow or refuse.
+
+    Args:
+        public_key: The key.
+
+    Returns:
+        Its type, on or below the floor.
+
+    Raises:
+        BelowFloorError: If the key is so weak that no exception covers it.
+        UnsupportedKeyError: If it meets the floor but no profile can name it.
+    """
+    if isinstance(public_key, ec.EllipticCurvePublicKey) and public_key.curve.name == "secp256r1":
+        return LegacyKeyType.EC_P256
+    if isinstance(public_key, rsa.RSAPublicKey) and public_key.key_size == _LEGACY_RSA_BITS:
+        return LegacyKeyType.RSA_2048
+    return key_algorithm(public_key)

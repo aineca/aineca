@@ -65,7 +65,9 @@ pytest tests/e2e tests/a11y         # Playwright : python -m playwright install 
 ```
 
 Les tests qui ont besoin de PostgreSQL et de Valkey lisent `TEST_DATABASE_URL`
-et `TEST_REDIS_URL`, et sont ignorés sans eux.
+et `TEST_REDIS_URL`, et sont ignorés sans eux. Les tests de conformité des
+certificats lancent le programme [zlint](https://github.com/zmap/zlint) désigné
+par `TEST_ZLINT`.
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) pour le mode de travail et
 les conventions.

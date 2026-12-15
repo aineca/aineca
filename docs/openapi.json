@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev2"
+    "version": "0.1.0.dev3"
   },
   "security": [
     {
@@ -343,6 +343,344 @@
           "lines",
           "sha256",
           "unchained"
+        ],
+        "additionalProperties": false
+      },
+      "Authority": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "parent": {
+            "readOnly": true,
+            "description": "The issuer's name; null for a root"
+          },
+          "hierarchy": {
+            "type": "string",
+            "description": "classical or ml-dsa"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Hexadecimal"
+          },
+          "sha256": {
+            "readOnly": true,
+            "description": "The certificate's fingerprint"
+          },
+          "public_key_sha256": {
+            "readOnly": true
+          },
+          "not_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "certificate": {
+            "readOnly": true,
+            "description": "PEM"
+          }
+        },
+        "required": [
+          "algorithm",
+          "hierarchy",
+          "name",
+          "not_after",
+          "not_before",
+          "serial",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "NewAuthority": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "certificate": {
+            "type": "string",
+            "description": "PEM"
+          },
+          "sha256": {
+            "type": "string",
+            "default": "",
+            "description": "The expected fingerprint, from the ceremony record"
+          }
+        },
+        "required": [
+          "certificate",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "legacy": {
+            "readOnly": true,
+            "description": "Whether it allows keys below the crypto floor"
+          },
+          "content": {
+            "readOnly": true
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "active",
+          "created",
+          "name",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "SubjectRule": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "forbidden",
+              "optional",
+              "required",
+              "fixed"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "default": "",
+            "description": "The value, when the rule is fixed"
+          }
+        },
+        "required": [
+          "rule"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileContent": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "authorities": {
+            "type": "object",
+            "description": "The issuing CA's name for each hierarchy",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "key_types": {
+            "type": "array",
+            "description": "Key types allowed, on the crypto floor",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ec-p384",
+                "ec-p521",
+                "rsa-3072",
+                "rsa-4096",
+                "ml-dsa-44",
+                "ml-dsa-65",
+                "ml-dsa-87"
+              ]
+            }
+          },
+          "legacy_key_types": {
+            "type": "array",
+            "description": "Exception: key types allowed below the crypto floor",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ec-p256",
+                "rsa-2048"
+              ]
+            }
+          },
+          "legacy_reason": {
+            "type": "string",
+            "default": "",
+            "description": "Required with legacy_key_types"
+          },
+          "key_usage": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "digital_signature",
+                "content_commitment",
+                "key_encipherment",
+                "key_agreement"
+              ]
+            }
+          },
+          "extended_key_usage": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "server_auth",
+                "client_auth",
+                "email_protection",
+                "code_signing"
+              ]
+            }
+          },
+          "subject": {
+            "type": "object",
+            "description": "Attributes left out are forbidden",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SubjectRule"
+            }
+          },
+          "san": {
+            "type": "object",
+            "description": "Kinds of alternative names left out are forbidden",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "forbidden",
+                "optional",
+                "required"
+              ]
+            }
+          },
+          "domains": {
+            "type": "array",
+            "description": "Domains that DNS names and e-mail addresses must be in",
+            "items": {
+              "type": "string"
+            }
+          },
+          "wildcards": {
+            "type": "boolean",
+            "default": false
+          },
+          "max_days": {
+            "type": "integer"
+          },
+          "default_days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "default_days",
+          "max_days",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "NewProfile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/ProfileContent"
+          }
+        },
+        "required": [
+          "content",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileTemplates": {
+        "type": "object",
+        "properties": {
+          "tls-server": {
+            "$ref": "#/components/schemas/ProfileContent"
+          },
+          "tls-client": {
+            "$ref": "#/components/schemas/ProfileContent"
+          },
+          "email": {
+            "$ref": "#/components/schemas/ProfileContent"
+          },
+          "code-signing": {
+            "$ref": "#/components/schemas/ProfileContent"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProfileChange": {
+        "type": "object",
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "description": "The version this change starts from"
+          },
+          "content": {
+            "$ref": "#/components/schemas/ProfileContent"
+          }
+        },
+        "required": [
+          "base_version",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileState": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileVersion": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "author",
+          "content",
+          "created",
+          "number"
         ],
         "additionalProperties": false
       },
@@ -886,6 +1224,336 @@
         ]
       }
     },
+    "/api/v1/authorities": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Authority"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the CAs, each after its issuer.",
+        "tags": [
+          "authorities-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authority"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAuthority"
+              }
+            }
+          }
+        },
+        "summary": "Import a CA's certificate, the root first.",
+        "tags": [
+          "authorities-api"
+        ]
+      }
+    },
+    "/api/v1/authorities/{name}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authority"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a CA.",
+        "tags": [
+          "authorities-api"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Forget a CA imported by mistake, if nothing uses it.",
+        "tags": [
+          "authorities-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/profiles": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Profile"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the profiles.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProfile"
+              }
+            }
+          }
+        },
+        "summary": "Create a profile.",
+        "tags": [
+          "profiles-api"
+        ]
+      }
+    },
+    "/api/v1/profiles/templates": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileTemplates"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return each template's content, for both hierarchies.",
+        "tags": [
+          "profiles-api"
+        ]
+      }
+    },
+    "/api/v1/profiles/{name}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a profile, as it is now.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileChange"
+              }
+            }
+          }
+        },
+        "summary": "Replace a profile's content, as a new version.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileState"
+              }
+            }
+          }
+        },
+        "summary": "Enable or disable a profile.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/profiles/{name}/versions": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProfileVersion"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List a profile's versions, the last one first.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
     "/api/v1/users": {
       "get": {
         "responses": {
@@ -1133,6 +1801,14 @@
     {
       "name": "audit-log",
       "description": "The audit chain: entries, signed checkpoints, verification and import."
+    },
+    {
+      "name": "authorities-api",
+      "description": "The certification authorities, known by their certificates."
+    },
+    {
+      "name": "profiles-api",
+      "description": "Certificate profiles and their versions."
     },
     {
       "name": "users-api",

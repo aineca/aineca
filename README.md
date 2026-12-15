@@ -62,7 +62,8 @@ pytest tests/e2e tests/a11y         # Playwright: python -m playwright install c
 ```
 
 Tests that need PostgreSQL and Valkey read `TEST_DATABASE_URL` and
-`TEST_REDIS_URL`, and are skipped without them.
+`TEST_REDIS_URL`, and are skipped without them. The certificate lint tests run the
+[zlint](https://github.com/zmap/zlint) program named by `TEST_ZLINT`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and conventions.
 

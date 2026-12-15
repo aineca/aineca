@@ -1,0 +1,196 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{%- macro error(id, field) %}
+{%- if errors.get(field) %}
+<p id="{{ id }}-error" class="field-error">{{ errors[field] }}</p>
+{%- endif %}
+{%- endmacro %}
+{#- aria-describedby and aria-invalid for an input, from its hint and its error. #}
+{%- macro described(id, field, hint=True) %}
+{%- set ids = ([id ~ "-error"] if errors.get(field) else []) + ([id ~ "-hint"] if hint else []) %}
+{%- if ids %} aria-describedby="{{ ids|join(' ') }}"{% endif %}{% if errors.get(field) %} aria-invalid="true"{% endif %}
+{%- endmacro %}
+{%- macro checks(name, options, selected) %}
+{%- for value, label in options %}
+<div class="check">
+  <input id="{{ name }}-{{ value }}" name="{{ name }}" type="checkbox" value="{{ value }}"{% if value in selected %} checked{% endif %}>
+  <label for="{{ name }}-{{ value }}">{{ label }}</label>
+</div>
+{%- endfor %}
+{%- endmacro %}
+{%- macro rules(name, values, chosen) %}
+{%- for value in values %}
+<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ labels.RULE_LABELS[value] }}</option>
+{%- endfor %}
+{%- endmacro %}
+{%- set heading = _("Change the profile %(name)s", name=profile.name) if profile else _("Create a profile") %}
+{% block title %}{{ _("Change the profile %(name)s", name=profile.name) if profile else _("Create a profile") }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+{% include "ca/_nav.html" %}
+{%- if message %}
+<div class="report report--error" role="alert"><p>{{ message }}</p></div>
+{%- elif errors %}
+{%- set anchors = {"san": "san-dns", "subject": "subject-CN-rule", "key_types": "key_types-ec-p384", "legacy_key_types": "legacy_key_types-ec-p256", "key_usage": "key_usage-digital_signature", "extended_key_usage": "extended_key_usage-server_auth", "authorities": "authority-classical"} %}
+<div class="report report--error" role="alert">
+  <h2>{{ _("Nothing was saved. Please correct:") }}</h2>
+  <ul>
+    {%- for field, text in errors.items() %}
+    {%- set anchor = anchors.get(field) or (field ~ "-value" if field.startswith("subject.") else field)|replace("subject.", "subject-")|replace("authorities.", "authority-") %}
+    <li><a href="#{{ anchor }}">{{ text }}</a></li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- endif %}
+<form method="post" action="{{ url_for('profiles.edit', name=profile.name) if profile else url_for('profiles.create') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {%- if profile %}
+  <input type="hidden" name="base" value="{{ base }}">
+  {%- endif %}
+
+  <section class="panel" aria-labelledby="general-heading">
+    <h2 id="general-heading">{{ _("General") }}</h2>
+    {%- if not profile %}
+    <div class="field">
+      <label for="name">{{ _("Name") }}</label>
+      <input id="name" name="name" value="{{ name }}" maxlength="64" autocapitalize="none" spellcheck="false" autocomplete="off" required{{ described("name", "name") }}>
+      {{- error("name", "name") }}
+      <p id="name-hint" class="hint">{{ _("Used by the API and the audit log, such as web-server. It cannot be changed later. Lower-case letters, digits, dots, dashes and underscores.") }}</p>
+    </div>
+    {%- endif %}
+    <div class="field">
+      <label for="title">{{ _("Title") }}</label>
+      <input id="title" name="title" class="wide" value="{{ content.title }}" maxlength="200" autocomplete="off" required{{ described("title", "title", False) }}>
+      {{- error("title", "title") }}
+    </div>
+    <div class="field">
+      <label for="description">{{ _("Description") }}</label>
+      <textarea id="description" name="description" rows="3" maxlength="2000"{{ described("description", "description", False) }}>{{ content.description }}</textarea>
+      {{- error("description", "description") }}
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="issuer-heading">
+    <h2 id="issuer-heading">{{ _("Issuing CA") }}</h2>
+    <p>{{ _("The key in the request decides the hierarchy: the post-quantum CA certifies ML-DSA keys, the classical CA all the others.") }}</p>
+    {{- error("authorities", "authorities") }}
+    {%- for hierarchy in known.HIERARCHIES %}
+    {%- set chosen = content.authorities.get(hierarchy, "") if content.authorities else "" %}
+    <div class="field">
+      <label for="authority-{{ hierarchy }}">{{ labels.HIERARCHY_LABELS[hierarchy] }}</label>
+      <select id="authority-{{ hierarchy }}" name="authority-{{ hierarchy }}"{{ described("authority-" ~ hierarchy, "authorities." ~ hierarchy, False) }}>
+        <option value="">{{ _("None") }}</option>
+        {%- for ca in issuing if ca.hierarchy == hierarchy %}
+        <option value="{{ ca.name }}"{% if ca.name == chosen %} selected{% endif %}>{{ ca.name }} ({{ ca.subject }})</option>
+        {%- endfor %}
+        {%- if chosen and chosen not in issuing|map(attribute="name") %}
+        <option value="{{ chosen }}" selected>{{ chosen }}</option>
+        {%- endif %}
+      </select>
+      {{- error("authority-" ~ hierarchy, "authorities." ~ hierarchy) }}
+    </div>
+    {%- endfor %}
+  </section>
+
+  <section class="panel" aria-labelledby="keys-heading">
+    <h2 id="keys-heading">{{ _("Keys") }}</h2>
+    <fieldset class="field"{{ described("key_types", "key_types", False) }}>
+      <legend>{{ _("Key types allowed") }}</legend>
+      {{- error("key_types", "key_types") }}
+      <div class="check-columns">{{ checks("key_types", labels.KEY_TYPE_LABELS.items()|selectattr(0, "in", known.KEY_TYPES), content.key_types) }}</div>
+    </fieldset>
+    <fieldset class="danger"{{ described("legacy_key_types", "legacy_key_types") }}>
+      <legend>{{ _("Exception: keys below the crypto floor") }}</legend>
+      <p id="legacy_key_types-hint">{{ _("These keys are too weak for new certificates. Allow them only for clients that cannot do better. The profile is then shown in red, and the exception is written to the audit log with your reason.") }}</p>
+      {{- error("legacy_key_types", "legacy_key_types") }}
+      {{ checks("legacy_key_types", labels.KEY_TYPE_LABELS.items()|selectattr(0, "in", known.LEGACY_KEY_TYPES), content.legacy_key_types or []) }}
+      <div class="field">
+        <label for="legacy_reason">{{ _("Reason") }}</label>
+        <textarea id="legacy_reason" name="legacy_reason" rows="2" maxlength="2000"{{ described("legacy_reason", "legacy_reason") }}>{{ content.legacy_reason }}</textarea>
+        {{- error("legacy_reason", "legacy_reason") }}
+        <p id="legacy_reason-hint" class="hint">{{ _("Required if you allow one of these keys: which clients need it, and until when.") }}</p>
+      </div>
+    </fieldset>
+  </section>
+
+  <section class="panel" aria-labelledby="use-heading">
+    <h2 id="use-heading">{{ _("Purposes and key usage") }}</h2>
+    <fieldset class="field"{{ described("extended_key_usage", "extended_key_usage", False) }}>
+      <legend>{{ _("Purposes") }}</legend>
+      {{- error("extended_key_usage", "extended_key_usage") }}
+      {{ checks("extended_key_usage", labels.PURPOSE_LABELS.items(), content.extended_key_usage) }}
+    </fieldset>
+    <fieldset class="field"{{ described("key_usage", "key_usage") }}>
+      <legend>{{ _("Key usage") }}</legend>
+      {{- error("key_usage", "key_usage") }}
+      {{ checks("key_usage", labels.KEY_USAGE_LABELS.items(), content.key_usage) }}
+      <p id="key_usage-hint" class="hint">{{ _("Each certificate only gets the usages that its key can have.") }}</p>
+    </fieldset>
+  </section>
+
+  <section class="panel" aria-labelledby="subject-heading">
+    <h2 id="subject-heading">{{ _("Subject") }}</h2>
+    {{- error("subject", "subject") }}
+    {%- for attribute, label in labels.SUBJECT_LABELS.items() %}
+    {%- set wanted = (content.subject or {}).get(attribute, {"rule": "forbidden", "value": ""}) %}
+    {%- set id = "subject-" ~ attribute %}
+    <fieldset class="field pair">
+      <legend>{{ label }}</legend>
+      <div>
+        <label for="{{ id }}-rule">{{ _("Rule") }}</label>
+        <select id="{{ id }}-rule" name="{{ id }}-rule">{{ rules(id, known.SUBJECT_RULES, wanted.rule) }}</select>
+      </div>
+      <div>
+        <label for="{{ id }}-value">{{ _("Value, if fixed") }}</label>
+        <input id="{{ id }}-value" name="{{ id }}-value" value="{{ wanted.value }}" maxlength="{{ known.SUBJECT_ATTRIBUTES[attribute] }}" autocomplete="off"{{ described(id ~ "-value", "subject." ~ attribute, False) }}>
+        {{- error(id ~ "-value", "subject." ~ attribute) }}
+      </div>
+    </fieldset>
+    {%- endfor %}
+  </section>
+
+  <section class="panel" aria-labelledby="san-heading">
+    <h2 id="san-heading">{{ _("Alternative names") }}</h2>
+    {{- error("san", "san") }}
+    <div class="filters">
+      {%- for kind, label in labels.SAN_LABELS.items() %}
+      <div class="field">
+        <label for="san-{{ kind }}">{{ label }}</label>
+        <select id="san-{{ kind }}" name="san-{{ kind }}">{{ rules("san", known.SAN_RULES, (content.san or {}).get(kind, "forbidden")) }}</select>
+      </div>
+      {%- endfor %}
+    </div>
+    <div class="check">
+      <input id="wildcards" name="wildcards" type="checkbox" value="1"{% if content.wildcards %} checked{% endif %}>
+      <label for="wildcards">{{ _("Allow wildcard names, such as *.example.org") }}</label>
+    </div>
+    <div class="field">
+      <label for="domains">{{ _("Domains") }}</label>
+      <textarea id="domains" name="domains" rows="3" spellcheck="false"{{ described("domains", "domains") }}>{{ (content.domains or [])|join("\n") }}</textarea>
+      {{- error("domains", "domains") }}
+      <p id="domains-hint" class="hint">{{ _("One per line. DNS names and e-mail addresses must be in one of them or in their subdomains. Leave empty for any domain.") }}</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="validity-heading">
+    <h2 id="validity-heading">{{ _("Validity") }}</h2>
+    <div class="filters">
+      <div class="field">
+        <label for="max_days">{{ _("Longest validity, in days") }}</label>
+        <input id="max_days" name="max_days" type="number" min="1" max="{{ known.MAX_DAYS }}" value="{{ content.max_days }}" required{{ described("max_days", "max_days", False) }}>
+        {{- error("max_days", "max_days") }}
+      </div>
+      <div class="field">
+        <label for="default_days">{{ _("Usual validity, in days") }}</label>
+        <input id="default_days" name="default_days" type="number" min="1" max="{{ known.MAX_DAYS }}" value="{{ content.default_days }}" required{{ described("default_days", "default_days", False) }}>
+        {{- error("default_days", "default_days") }}
+      </div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button type="submit" class="button">{{ _("Save as a new version") if profile else _("Create the profile") }}</button>
+    <a href="{{ url_for('profiles.show', name=profile.name) if profile else url_for('profiles.index') }}">{{ _("Cancel") }}</a>
+  </div>
+</form>
+{% endblock %}

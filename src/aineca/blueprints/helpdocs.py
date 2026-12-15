@@ -23,6 +23,7 @@ SECTION_FOR_BLUEPRINT = {
     "public": "portal",
     "ra": "ra",
     "ca": "ca",
+    "profiles": "ca",
     "admin": "admin",
     "audit": "admin",
     "users": "admin",
