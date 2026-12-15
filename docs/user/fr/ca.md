@@ -10,13 +10,72 @@ l'autre hiérarchie.
 AINECA n'accepte que des clés robustes pour ses AC : courbe elliptique P-384 ou
 plus, RSA 3072 bits ou plus, ou ML-DSA (post-quantique).
 
-Fonctions prévues :
+Les pages [Certification](/ca/) demandent le rôle d'administrateur d'AC. Elles
+présentent les AC et les profils de certificat. Les AC elles-mêmes sont créées
+en ligne de commande, lors d'une cérémonie de clés (voir plus bas). Les
+cérémonies avec dépositaires de clés sont prévues.
 
-- la gestion des AC depuis cette page ; en attendant, les cérémonies de clés
-  ci-dessous se font en ligne de commande ;
-- les profils de certificats : modèles, éditeur de formulaire avec validation, et
-  versions ;
-- les cérémonies de clés avec les dépositaires de clés.
+## Autorités
+
+Après une cérémonie, importez le certificat de chaque AC avec
+[Importer un certificat d'AC](/ca/import) : la racine d'abord, puis les AC
+subordonnées. AINECA vérifie le certificat, sa signature, son émetteur et la
+robustesse de sa clé.
+
+Recopiez dans le formulaire le `certificate sha256` du procès-verbal de la
+cérémonie : si le fichier a été remplacé en chemin, l'import est refusé.
+N'importez que des certificats, jamais une clé privée.
+
+La page d'une AC montre ses empreintes et sa validité, et permet de télécharger
+son certificat. **Retirer** fait oublier à AINECA une AC importée par erreur,
+tant qu'aucune autre AC ni aucune version de profil ne l'utilise. La clé de l'AC
+n'est pas détruite et son certificat reste valable.
+
+## Profils de certificat
+
+Un profil dit ce qu'un certificat peut contenir, pour combien de temps, et
+quelle AC l'émet. Les demandes et l'émission selon ces profils arrivent avec la
+prochaine version d'AINECA.
+
+1. Ouvrez [Profils de certificat](/ca/profiles/), puis **Créer un profil**.
+2. Choisissez un modèle : serveur TLS, client TLS, messagerie (S/MIME) ou
+   signature de code. Il préremplit le formulaire, et vous pouvez tout modifier.
+3. Choisissez l'AC émettrice. Il y en a une par hiérarchie : l'AC
+   post-quantique certifie les clés ML-DSA, l'AC classique toutes les autres.
+   Une racine ne peut pas être choisie, car elle ne certifie que des AC.
+4. Pour chaque champ du sujet et chaque type de nom alternatif, indiquez s'il
+   est interdit, facultatif ou obligatoire. Un champ du sujet peut aussi avoir
+   une valeur fixe, comme le nom de votre organisation.
+5. Sous **Domaines**, listez les domaines auxquels doivent appartenir les noms
+   DNS et les adresses e-mail. Une liste vide accepte tous les domaines.
+
+Les certificats sont valables 1825 jours (cinq ans) au maximum.
+
+### Versions
+
+Chaque modification crée une nouvelle version, et les versions précédentes sont
+conservées telles quelles. La page d'un profil les liste, avec leur date et leur
+auteur. Depuis une version antérieure, **Créer une nouvelle version à partir de
+celle-ci** en reprend le contenu.
+
+Si quelqu'un d'autre modifie le profil pendant votre saisie, votre modification
+est refusée au lieu d'écraser la sienne.
+
+Un profil ne peut pas être supprimé. **Désactivez**-le, et plus rien ne peut
+être émis selon lui.
+
+### Clés sous le plancher cryptographique
+
+Par défaut, un profil n'accepte que des clés robustes : courbe elliptique P-384
+ou plus, RSA 3072 bits ou plus, ou ML-DSA. Certains clients ne savent pas
+produire de telles clés. Pour eux, un profil peut faire une exception pour les
+clés EC P-256 ou RSA 2048, et pour rien de plus faible.
+
+L'exception demande un motif. Le profil est alors affiché en rouge, et le
+[journal d'audit](/admin/audit/) inscrit l'exception sous le nom
+`profile.legacy.allow`, avec votre nom et le motif. Il inscrit
+`profile.legacy.withdraw` quand vous la retirez. Les clés d'AINECA elle-même
+n'ont jamais d'exception.
 
 ## Magasins de clés
 
@@ -110,6 +169,9 @@ dans le journal d'audit.
 
 De retour en ligne, importez le journal d'événements de clés de la machine
 racine depuis [Importer un journal d'événements de clés](/admin/audit/import).
+
+Importez ensuite les deux certificats, `root-p384.pem` d'abord, comme expliqué
+plus haut sous **Autorités**.
 
 Refaites la cérémonie avec des clés `ml-dsa-87`, dans leur propre magasin
 racine, pour la hiérarchie post-quantique. `aineca-signer list-keys <magasin>`

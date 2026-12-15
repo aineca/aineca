@@ -1,0 +1,343 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""REST API for the certification authorities and the certificate profiles."""
+
+from __future__ import annotations
+
+from typing import Any, NoReturn
+
+import marshmallow as ma
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+from flask.views import MethodView
+from flask_smorest import Blueprint as ApiBlueprint
+from flask_smorest import abort
+from sqlalchemy import select
+
+from aineca import authorities as cas
+from aineca import profiles as rules
+from aineca.auth import current_actor
+from aineca.db import get_session
+from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
+from aineca.profiles import store, templates
+
+authorities = ApiBlueprint(
+    "authorities-api",
+    __name__,
+    url_prefix="/api/v1/authorities",
+    description="The certification authorities, known by their certificates.",
+)
+profiles = ApiBlueprint(
+    "profiles-api",
+    __name__,
+    url_prefix="/api/v1/profiles",
+    description="Certificate profiles and their versions.",
+)
+
+
+def _pem(ca: CertificateAuthority) -> str:
+    certificate = x509.load_der_x509_certificate(ca.certificate)
+    return certificate.public_bytes(serialization.Encoding.PEM).decode()
+
+
+class AuthoritySchema(ma.Schema):
+    """A CA."""
+
+    name = ma.fields.String(required=True)
+    subject = ma.fields.String(required=True)
+    parent = ma.fields.Function(
+        lambda ca: ca.parent.name if ca.parent else None,
+        metadata={"description": "The issuer's name; null for a root"},
+    )
+    hierarchy = ma.fields.String(required=True, metadata={"description": "classical or ml-dsa"})
+    algorithm = ma.fields.String(required=True)
+    serial = ma.fields.String(required=True, metadata={"description": "Hexadecimal"})
+    sha256 = ma.fields.Function(
+        lambda ca: ca.fingerprint.hex(), metadata={"description": "The certificate's fingerprint"}
+    )
+    public_key_sha256 = ma.fields.Function(lambda ca: ca.public_key_sha256.hex())
+    not_before = ma.fields.AwareDateTime(required=True)
+    not_after = ma.fields.AwareDateTime(required=True)
+    certificate = ma.fields.Function(_pem, metadata={"description": "PEM"})
+
+
+class NewAuthoritySchema(ma.Schema):
+    """A CA to import."""
+
+    name = ma.fields.String(required=True)
+    certificate = ma.fields.String(required=True, metadata={"description": "PEM"})
+    sha256 = ma.fields.String(
+        load_default="",
+        metadata={"description": "The expected fingerprint, from the ceremony record"},
+    )
+
+
+def _authority(name: str) -> CertificateAuthority:
+    ca = cas.find(get_session(), name)
+    if ca is None:
+        abort(404, message="no such CA")
+    return ca  # type: ignore[return-value]
+
+
+@authorities.route("")
+class Authorities(MethodView):
+    """The CAs."""
+
+    @authorities.response(200, AuthoritySchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[CertificateAuthority]:
+        """List the CAs, each after its issuer."""
+        return cas.list_all(get_session())
+
+    @authorities.arguments(NewAuthoritySchema)  # type: ignore[untyped-decorator]
+    @authorities.response(201, AuthoritySchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any]) -> CertificateAuthority:
+        """Import a CA's certificate, the root first."""
+        session = get_session()
+        try:
+            ca = cas.import_certificate(
+                session,
+                actor=current_actor(),
+                name=data["name"],
+                data=data["certificate"].encode(),
+                expected_sha256=data["sha256"],
+            )
+        except cas.AuthorityError as exc:
+            session.rollback()
+            abort(409 if exc.code in {"exists", "known"} else 422, message=str(exc))
+        session.commit()
+        return ca
+
+
+@authorities.route("/<name>")
+class Authority(MethodView):
+    """One CA."""
+
+    @authorities.response(200, AuthoritySchema)  # type: ignore[untyped-decorator]
+    def get(self, name: str) -> CertificateAuthority:
+        """Return a CA."""
+        return _authority(name)
+
+    @authorities.response(204)  # type: ignore[untyped-decorator]
+    def delete(self, name: str) -> None:
+        """Forget a CA imported by mistake, if nothing uses it."""
+        session = get_session()
+        try:
+            cas.remove(session, _authority(name), actor=current_actor())
+        except cas.AuthorityError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        session.commit()
+
+
+def _choices(values: Any, description: str = "") -> ma.fields.Field[Any]:
+    return ma.fields.List(
+        ma.fields.String(validate=ma.validate.OneOf(tuple(values))),
+        load_default=list,
+        metadata={"description": description} if description else {},
+    )
+
+
+class SubjectRuleSchema(ma.Schema):
+    """What a subject attribute must be."""
+
+    rule = ma.fields.String(required=True, validate=ma.validate.OneOf(rules.SUBJECT_RULES))
+    value = ma.fields.String(
+        load_default="", metadata={"description": "The value, when the rule is fixed"}
+    )
+
+
+class ProfileContentSchema(ma.Schema):
+    """What a profile says."""
+
+    title = ma.fields.String(required=True)
+    description = ma.fields.String(load_default="")
+    authorities = ma.fields.Dict(
+        keys=ma.fields.String(validate=ma.validate.OneOf(rules.HIERARCHIES)),
+        values=ma.fields.String(),
+        load_default=dict,
+        metadata={"description": "The issuing CA's name for each hierarchy"},
+    )
+    key_types = _choices(rules.KEY_TYPES, "Key types allowed, on the crypto floor")
+    legacy_key_types = _choices(
+        rules.LEGACY_KEY_TYPES, "Exception: key types allowed below the crypto floor"
+    )
+    legacy_reason = ma.fields.String(
+        load_default="", metadata={"description": "Required with legacy_key_types"}
+    )
+    key_usage = _choices(rules.KEY_USAGES)
+    extended_key_usage = _choices(rules.EXTENDED_KEY_USAGES)
+    subject = ma.fields.Dict(
+        keys=ma.fields.String(validate=ma.validate.OneOf(tuple(rules.SUBJECT_ATTRIBUTES))),
+        values=ma.fields.Nested(SubjectRuleSchema),
+        load_default=dict,
+        metadata={"description": "Attributes left out are forbidden"},
+    )
+    san = ma.fields.Dict(
+        keys=ma.fields.String(validate=ma.validate.OneOf(rules.SAN_TYPES)),
+        values=ma.fields.String(validate=ma.validate.OneOf(rules.SAN_RULES)),
+        load_default=dict,
+        metadata={"description": "Kinds of alternative names left out are forbidden"},
+    )
+    domains = ma.fields.List(
+        ma.fields.String(),
+        load_default=list,
+        metadata={"description": "Domains that DNS names and e-mail addresses must be in"},
+    )
+    wildcards = ma.fields.Boolean(load_default=False)
+    max_days = ma.fields.Integer(required=True, strict=True)
+    default_days = ma.fields.Integer(required=True, strict=True)
+
+
+class NewProfileSchema(ma.Schema):
+    """A new profile."""
+
+    name = ma.fields.String(required=True)
+    content = ma.fields.Nested(ProfileContentSchema, required=True)
+
+
+class ProfileChangeSchema(ma.Schema):
+    """A profile's new content."""
+
+    base_version = ma.fields.Integer(
+        required=True,
+        strict=True,
+        metadata={"description": "The version this change starts from"},
+    )
+    content = ma.fields.Nested(ProfileContentSchema, required=True)
+
+
+class ProfileStateSchema(ma.Schema):
+    """Whether certificates may be issued under the profile."""
+
+    active = ma.fields.Boolean(required=True)
+
+
+class ProfileSchema(ma.Schema):
+    """A profile, as it is now."""
+
+    name = ma.fields.String(required=True)
+    active = ma.fields.Boolean(required=True)
+    version = ma.fields.Integer(required=True)
+    legacy = ma.fields.Function(
+        lambda p: bool(p.current.content["legacy_key_types"]),
+        metadata={"description": "Whether it allows keys below the crypto floor"},
+    )
+    content = ma.fields.Function(lambda p: p.current.content)
+    created = ma.fields.AwareDateTime(required=True)
+
+
+class ProfileVersionSchema(ma.Schema):
+    """A version of a profile."""
+
+    number = ma.fields.Integer(required=True)
+    author = ma.fields.String(required=True)
+    created = ma.fields.AwareDateTime(required=True)
+    content = ma.fields.Dict(required=True)
+
+
+def _profile(name: str) -> Profile:
+    profile = store.find(get_session(), name)
+    if profile is None:
+        abort(404, message="no such profile")
+    return profile  # type: ignore[return-value]
+
+
+def _refuse(error: rules.ProfileError) -> NoReturn:
+    get_session().rollback()
+    fields: dict[str, list[str]] = {}
+    for problem in error.problems:
+        fields.setdefault(problem.field, []).append(problem.message)
+    status = 409 if any(p.code == "exists" for p in error.problems) else 422
+    abort(status, message="the profile is refused", errors=fields)
+    raise AssertionError  # abort() raised
+
+
+@profiles.route("")
+class Profiles(MethodView):
+    """The profiles."""
+
+    @profiles.response(200, ProfileSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[Profile]:
+        """List the profiles."""
+        return list(get_session().scalars(select(Profile).order_by(Profile.name)))
+
+    @profiles.arguments(NewProfileSchema)  # type: ignore[untyped-decorator]
+    @profiles.response(201, ProfileSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any]) -> Profile:
+        """Create a profile."""
+        session = get_session()
+        try:
+            profile = store.create(session, actor=current_actor(), **data)
+        except rules.ProfileError as exc:
+            _refuse(exc)
+        session.commit()
+        return profile
+
+
+TemplatesSchema = ma.Schema.from_dict(
+    {name: ma.fields.Nested(ProfileContentSchema) for name in templates.TEMPLATES},
+    name="ProfileTemplatesSchema",
+)
+
+
+@profiles.route("/templates")
+class ProfileTemplates(MethodView):
+    """Starting points for new profiles."""
+
+    @profiles.response(200, TemplatesSchema)  # type: ignore[untyped-decorator]
+    def get(self) -> Any:
+        """Return each template's content, for both hierarchies."""
+        return {name: templates.content(name, rules.HIERARCHIES) for name in templates.TEMPLATES}
+
+
+@profiles.route("/<name>")
+class ProfileItem(MethodView):
+    """One profile."""
+
+    @profiles.response(200, ProfileSchema)  # type: ignore[untyped-decorator]
+    def get(self, name: str) -> Profile:
+        """Return a profile, as it is now."""
+        return _profile(name)
+
+    @profiles.arguments(ProfileChangeSchema)  # type: ignore[untyped-decorator]
+    @profiles.response(200, ProfileSchema)  # type: ignore[untyped-decorator]
+    def put(self, data: dict[str, Any], name: str) -> Profile:
+        """Replace a profile's content, as a new version."""
+        session = get_session()
+        profile = _profile(name)
+        try:
+            store.update(
+                session,
+                profile,
+                actor=current_actor(),
+                base=data["base_version"],
+                content=data["content"],
+            )
+        except rules.ProfileError as exc:
+            _refuse(exc)
+        except store.StaleVersionError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        except store.UnchangedError:
+            session.rollback()
+            return _profile(name)
+        session.commit()
+        return profile
+
+    @profiles.arguments(ProfileStateSchema)  # type: ignore[untyped-decorator]
+    @profiles.response(200, ProfileSchema)  # type: ignore[untyped-decorator]
+    def patch(self, data: dict[str, Any], name: str) -> Profile:
+        """Enable or disable a profile."""
+        profile = _profile(name)
+        store.set_active(get_session(), profile, actor=current_actor(), active=data["active"])
+        get_session().commit()
+        return profile
+
+
+@profiles.route("/<name>/versions")
+class ProfileVersions(MethodView):
+    """A profile's versions."""
+
+    @profiles.response(200, ProfileVersionSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self, name: str) -> list[ProfileVersion]:
+        """List a profile's versions, the last one first."""
+        return _profile(name).versions

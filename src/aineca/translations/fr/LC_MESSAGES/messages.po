@@ -25,6 +25,13 @@ msgid "%(heading)s:"
 msgstr "%(heading)s :"
 
 #, python-format
+msgid "%(num)d day"
+msgid_plural "%(num)d days"
+msgstr[0] "%(num)d jour"
+msgstr[1] "%(num)d jours"
+msgstr[2] "%(num)d jours"
+
+#, python-format
 msgid ""
 "%(num)d line was written before key event logs were chained, so it could "
 "not be checked."
@@ -45,11 +52,32 @@ msgstr[2] ""
 msgid "%(prog)s: error: %(message)s\n"
 msgstr "%(prog)s : erreur : %(message)s\n"
 
+msgid "A CA never certifies a key of the other hierarchy."
+msgstr "Une AC ne certifie jamais une clé de l'autre hiérarchie."
+
 msgid "A P-384 root key:"
 msgstr "Une clé racine P-384 :"
 
+msgid "A country is two capital letters, such as FR."
+msgstr "Un pays s'écrit en deux lettres majuscules, comme FR."
+
 msgid "A home page that administrators write in Markdown"
 msgstr "Une page d'accueil rédigée en Markdown par les administrateurs"
+
+msgid ""
+"A name has 1 to 64 lower-case letters, digits, dots, dashes or "
+"underscores, and starts with a letter or a digit."
+msgstr ""
+"Un nom compte de 1 à 64 lettres minuscules, chiffres, points, tirets ou "
+"tirets bas, et commence par une lettre ou un chiffre."
+
+msgid ""
+"A profile says what a certificate may contain, for how long, and which CA"
+" issues it. Each change makes a new version; earlier versions are kept."
+msgstr ""
+"Un profil dit ce qu'un certificat peut contenir, pour combien de temps, "
+"et quelle AC l'émet. Chaque modification crée une nouvelle version ; les "
+"versions précédentes sont conservées."
 
 msgid ""
 "A registered client certificate authenticates calls to the REST API and "
@@ -63,8 +91,14 @@ msgstr ""
 msgid "A role: admin, ca, ra or auditor; repeat for more."
 msgstr "Un rôle : admin, ca, ra ou auditor ; à répéter pour en donner plusieurs."
 
+msgid "A root only certifies CAs: choose a subordinate CA."
+msgstr "Une racine ne certifie que des AC : choisissez une AC subordonnée."
+
 msgid "A root valid for 25 years:"
 msgstr "Une racine valable 25 ans :"
+
+msgid "A server certificate needs DNS names or IP addresses."
+msgstr "Un certificat de serveur a besoin de noms DNS ou d'adresses IP."
 
 msgid ""
 "A token lets a script use the REST API with your roles. Keep it secret, "
@@ -82,6 +116,17 @@ msgstr ""
 
 msgid "ACME, for web servers"
 msgstr "ACME, pour les serveurs web"
+
+msgid ""
+"AINECA can forget this CA as long as no other CA and no profile version "
+"uses it. Its key is not destroyed, and its certificate stays valid."
+msgstr ""
+"AINECA peut oublier cette AC tant qu'aucune autre AC ni aucune version de"
+" profil ne l'utilise. Sa clé n'est pas détruite et son certificat reste "
+"valable."
+
+msgid "AINECA does not know the CA that signed this certificate. Import it first."
+msgstr "AINECA ne connaît pas l'AC qui a signé ce certificat. Importez-la d'abord."
 
 msgid ""
 "AINECA is free software under the GNU General Public License, version 3 "
@@ -189,11 +234,23 @@ msgstr "Tous les comptes"
 msgid "All help topics"
 msgstr "Toutes les rubriques d'aide"
 
+msgid "Allow at least one key type."
+msgstr "Autorisez au moins un type de clé."
+
+msgid "Allow at least one subject field or alternative name."
+msgstr "Autorisez au moins un champ du sujet ou un nom alternatif."
+
 msgid "Allow or refuse sign-in."
 msgstr "Autoriser ou refuser la connexion."
 
 msgid "Allow the aineca-signer role:"
 msgstr "Autoriser le rôle aineca-signer :"
+
+msgid "Allow wildcard names, such as *.example.org"
+msgstr "Autoriser les noms génériques, comme *.example.org"
+
+msgid "Alternative names"
+msgstr "Noms alternatifs"
 
 msgid "An ML-DSA-87 root key, for the post-quantum hierarchy:"
 msgstr "Une clé racine ML-DSA-87, pour la hiérarchie post-quantique :"
@@ -203,6 +260,9 @@ msgstr "Un opérateur d'AE qui est aussi auditeur, avec un nom :"
 
 msgid "An e-mail address."
 msgstr "Une adresse électronique."
+
+msgid "An e-mail certificate needs e-mail addresses."
+msgstr "Un certificat de messagerie a besoin d'adresses e-mail."
 
 msgid ""
 "An offline root machine records its key ceremonies in a key event log. "
@@ -261,6 +321,12 @@ msgstr "Application d'authentification"
 msgid "Authenticator application added."
 msgstr "Application d'authentification ajoutée."
 
+msgid "Author"
+msgstr "Auteur"
+
+msgid "Authorities"
+msgstr "Autorités"
+
 msgid "Back to my account"
 msgstr "Retour à mon compte"
 
@@ -270,30 +336,53 @@ msgstr "Retour au compte"
 msgid "Back to the portal"
 msgstr "Retour au portail"
 
+msgid "Back to the profile"
+msgstr "Retour au profil"
+
 msgid "Bring the schema up to date after an upgrade:"
 msgstr "Mettre le schéma à jour après une mise à jour :"
+
+#, python-format
+msgid "CA %(name)s"
+msgstr "AC %(name)s"
 
 msgid "CA administrator"
 msgstr "Administrateur d'AC"
 
+msgid "CA imported. Compare its fingerprint with the ceremony record."
+msgstr "AC importée. Comparez son empreinte avec le procès-verbal de la cérémonie."
+
+msgid "CA removed from AINECA. Its key and its certificate still exist."
+msgstr "AC retirée d'AINECA. Sa clé et son certificat existent toujours."
+
 msgid ""
-"CA administrators manage the hierarchy of certification authorities and "
-"the profiles that certificates are issued under."
+"CAs are created in a key ceremony, on the command line. Import their "
+"certificates here, the root first, so that profiles can issue from them."
 msgstr ""
-"Les administrateurs d'AC gèrent la hiérarchie des autorités de "
-"certification et les profils selon lesquels les certificats sont émis."
+"Les AC sont créées lors d'une cérémonie de clés, en ligne de commande. "
+"Importez ici leurs certificats, la racine d'abord, pour que les profils "
+"puissent les utiliser."
 
 msgid "COMMAND [ARGS]..."
 msgstr "COMMANDE [ARGUMENTS]..."
 
+msgid "Cancel"
+msgstr "Annuler"
+
 msgid "Cancelled"
 msgstr "Annulée"
+
+msgid "Certificate SHA-256"
+msgstr "SHA-256 du certificat"
+
+msgid "Certificate file"
+msgstr "Fichier du certificat"
 
 msgid "Certificate file (PEM)"
 msgstr "Fichier du certificat (PEM)"
 
-msgid "Certificate profiles with validation and versioning"
-msgstr "Profils de certificats, avec validation et gestion des versions"
+msgid "Certificate profiles"
+msgstr "Profils de certificat"
 
 msgid "Certificate registered."
 msgstr "Certificat enregistré."
@@ -318,11 +407,18 @@ msgstr ""
 msgid "Chain status"
 msgstr "État de la chaîne"
 
+msgid "Change"
+msgstr "Modifier"
+
 msgid "Change an account's roles or state."
 msgstr "Changer les rôles ou l'état d'un compte."
 
 msgid "Change the password"
 msgstr "Changer le mot de passe"
+
+#, python-format
+msgid "Change the profile %(name)s"
+msgstr "Modifier le profil %(name)s"
 
 msgid "Check the whole chain:"
 msgstr "Vérifier toute la chaîne :"
@@ -353,14 +449,36 @@ msgstr ""
 "Vérifie et approuve les demandes de certificat, et révoque les "
 "certificats."
 
+msgid "Choose a certificate file, or paste the certificate."
+msgstr "Choisissez un fichier de certificat, ou collez le certificat."
+
 msgid "Choose a key event log file."
 msgstr "Choisissez un fichier de journal d'événements de clés."
+
+msgid "Choose at least one purpose."
+msgstr "Choisissez au moins un usage."
+
+msgid "Choose from 1 day to the longest validity."
+msgstr "Choisissez de 1 jour à la durée maximale."
+
+#, python-format
+msgid "Choose from 1 to %(days)s days."
+msgstr "Choisissez de 1 à %(days)s jours."
+
+msgid "Classical hierarchy"
+msgstr "Hiérarchie classique"
 
 msgid "Client certificates"
 msgstr "Certificats clients"
 
+msgid "Code signing"
+msgstr "Signature de code"
+
 msgid "Commands"
 msgstr "Commandes"
+
+msgid "Common name (CN)"
+msgstr "Nom commun (CN)"
 
 msgid ""
 "Compare the audit key fingerprints with the ones written down at the key "
@@ -375,8 +493,17 @@ msgstr "Confirmer"
 msgid "Confirming a new application replaces the current one."
 msgstr "Confirmer une nouvelle application remplace l'actuelle."
 
+msgid "Content commitment (non-repudiation)"
+msgstr "Engagement sur le contenu (non-répudiation)"
+
 msgid "Continue"
 msgstr "Continuer"
+
+msgid "Country (C)"
+msgstr "Pays (C)"
+
+msgid "Create a profile"
+msgstr "Créer un profil"
 
 msgid ""
 "Create a software key store declared in aineca.toml; asks for its "
@@ -400,6 +527,9 @@ msgstr "Créer le compte"
 msgid "Create the first administrator:"
 msgstr "Créer le premier administrateur :"
 
+msgid "Create the profile"
+msgstr "Créer le profil"
+
 msgid "Create the store root-p384:"
 msgstr "Créer le magasin root-p384 :"
 
@@ -409,17 +539,26 @@ msgstr "Créé le"
 msgid "Current password"
 msgstr "Mot de passe actuel"
 
+msgid "DNS names"
+msgstr "Noms DNS"
+
 msgid "Dark theme"
 msgstr "Thème sombre"
 
 msgid "Database schema migrations (Alembic)."
 msgstr "Migrations du schéma de la base de données (Alembic)."
 
+msgid "Date"
+msgstr "Date"
+
 msgid "Demo job"
 msgstr "Tâche de démonstration"
 
 msgid "Demo mode."
 msgstr "Mode démo."
+
+msgid "Description"
+msgstr "Description"
 
 msgid "Destroy a key for good, after typing its identifier to confirm."
 msgstr ""
@@ -446,8 +585,32 @@ msgstr[0] "Vouliez-vous dire {possibility} ?"
 msgstr[1] "(Vouliez-vous dire l'un de : {possibilities} ?)"
 msgstr[2] "(Vouliez-vous dire l'un de : {possibilities} ?)"
 
+msgid "Digital signature"
+msgstr "Signature numérique"
+
+msgid "Disable"
+msgstr "Désactiver"
+
+msgid "Domains"
+msgstr "Domaines"
+
+msgid "Download the certificate (DER)"
+msgstr "Télécharger le certificat (DER)"
+
+msgid "Download the certificate (PEM)"
+msgstr "Télécharger le certificat (PEM)"
+
 msgid "E-mail"
 msgstr "Courriel"
+
+msgid "E-mail (S/MIME)"
+msgstr "Messagerie (S/MIME)"
+
+msgid "E-mail addresses"
+msgstr "Adresses e-mail"
+
+msgid "E-mail protection (S/MIME)"
+msgstr "Protection de la messagerie (S/MIME)"
 
 msgid "EST, for devices with client certificates"
 msgstr "EST, pour les équipements disposant d'un certificat client"
@@ -461,12 +624,25 @@ msgstr ""
 "puis un second facteur. Un administrateur crée le compte ; son titulaire "
 "le configure depuis un lien à usage unique."
 
+msgid "Each certificate only gets the usages that its key can have."
+msgstr "Chaque certificat ne reçoit que les utilisations possibles pour sa clé."
+
 msgid ""
 "Each checkpoint is signed by the audit key in the signer and fixes the "
 "chain up to one entry."
 msgstr ""
 "Chaque point de contrôle est signé par la clé d'audit du service de "
 "signature et fige la chaîne jusqu'à une entrée."
+
+msgid ""
+"Each key type allowed needs a usage that suits it. Digital signature "
+"suits them all."
+msgstr ""
+"Chaque type de clé autorisé a besoin d'une utilisation qui lui convient. "
+"La signature numérique convient à tous."
+
+msgid "Enable"
+msgstr "Activer"
 
 msgid "Enrolment protocols"
 msgstr "Protocoles d'inscription"
@@ -514,7 +690,13 @@ msgstr ""
 msgid "Examples"
 msgstr "Exemples"
 
+msgid "Exception: keys below the crypto floor"
+msgstr "Exception : clés sous le plancher cryptographique"
+
 msgid "Expires"
+msgstr "Expire le"
+
+msgid "Expires on"
 msgstr "Expire le"
 
 msgid "FILE"
@@ -532,8 +714,14 @@ msgstr "Fichier"
 msgid "Filter"
 msgstr "Filtrer"
 
+msgid "Fingerprint in the ceremony record (SHA-256)"
+msgstr "Empreinte au procès-verbal de la cérémonie (SHA-256)"
+
 msgid "Finished"
 msgstr "Terminée"
+
+msgid "Fixed value"
+msgstr "Valeur fixe"
 
 msgid ""
 "For this change, sign in again: your last sign-in is more than 15 minutes"
@@ -542,12 +730,21 @@ msgstr ""
 "Pour cette modification, reconnectez-vous : votre dernière connexion date"
 " de plus de 15 minutes."
 
+msgid "General"
+msgstr "Général"
+
 msgid ""
 "Generate a key in a store; prints its identifier and public key "
 "fingerprint."
 msgstr ""
 "Générer une clé dans un magasin ; affiche son identifiant et l'empreinte "
 "de sa clé publique."
+
+msgid "Give the fixed value."
+msgstr "Indiquez la valeur fixe."
+
+msgid "Give the profile a title."
+msgstr "Donnez un titre au profil."
 
 #, python-format
 msgid "Give the token a name, and a lifetime from 1 to %(num)d days."
@@ -578,11 +775,34 @@ msgstr "Empreinte"
 msgid "Help"
 msgstr "Aide"
 
+msgid "Hierarchy"
+msgstr "Hiérarchie"
+
+msgid ""
+"How AINECA will call this CA, such as issuing-p384. It cannot be changed "
+"later. Lower-case letters, digits, dots, dashes and underscores."
+msgstr ""
+"Le nom qu'AINECA donnera à cette AC, comme issuing-p384. Il ne peut pas "
+"être modifié ensuite. Lettres minuscules, chiffres, points, tirets et "
+"tirets bas."
+
+msgid "How to run a key ceremony"
+msgstr "Mener une cérémonie de clés"
+
+msgid "IP addresses"
+msgstr "Adresses IP"
+
 msgid "Import"
 msgstr "Importer"
 
+msgid "Import a CA certificate"
+msgstr "Importer un certificat d'AC"
+
 msgid "Import a key event log"
 msgstr "Importer un journal d'événements de clés"
+
+msgid "Imported by mistake?"
+msgstr "Importée par erreur ?"
 
 #, python-brace-format
 msgid "Invalid value for {param_hint}: {message}"
@@ -591,6 +811,12 @@ msgstr "Valeur invalide pour {param_hint} : {message}"
 #, python-brace-format
 msgid "Invalid value: {message}"
 msgstr "Valeur invalide : {message}"
+
+msgid "Issued by"
+msgstr "Émise par"
+
+msgid "Issuing CA"
+msgstr "AC émettrice"
 
 #, python-format
 msgid "Job %(id)s"
@@ -602,11 +828,26 @@ msgstr "CLÉ"
 msgid "Key"
 msgstr "Clé"
 
-msgid "Key ceremonies"
-msgstr "Cérémonies de clés"
+msgid "Key agreement (EC keys only)"
+msgstr "Accord de clé (clés EC seulement)"
+
+msgid "Key encipherment (RSA keys only)"
+msgstr "Chiffrement de clé (clés RSA seulement)"
 
 msgid "Key event log (key-events.jsonl)"
 msgstr "Journal d'événements de clés (key-events.jsonl)"
+
+msgid "Key types"
+msgstr "Types de clé"
+
+msgid "Key types allowed"
+msgstr "Types de clé autorisés"
+
+msgid "Key usage"
+msgstr "Utilisation de la clé"
+
+msgid "Keys"
+msgstr "Clés"
 
 msgid ""
 "Keys may be stored without a passphrase and certificates issued here must"
@@ -666,11 +907,20 @@ msgstr "Lister les comptes, leurs rôles et leur état."
 msgid "List the keys of the store issuing:"
 msgstr "Lister les clés du magasin issuing :"
 
+msgid "Locality (L)"
+msgstr "Localité (L)"
+
 msgid "Log imported"
 msgstr "Journal importé"
 
 msgid "Log refused"
 msgstr "Journal refusé"
+
+msgid "Longest validity"
+msgstr "Durée maximale"
+
+msgid "Longest validity, in days"
+msgstr "Durée maximale, en jours"
 
 msgid "Lost factor"
 msgstr "Facteur perdu"
@@ -731,6 +981,9 @@ msgstr "Nouveau mot de passe, à nouveau"
 msgid "Next entry"
 msgstr "Entrée suivante"
 
+msgid "No CA yet."
+msgstr "Aucune AC pour l'instant."
+
 msgid ""
 "No audit key is configured, so the chain is not signed: see the "
 "administration help page."
@@ -749,6 +1002,14 @@ msgstr "Aucun point de contrôle pour l'instant."
 msgid "No entry matches."
 msgstr "Aucune entrée ne correspond."
 
+msgid "No key type allowed belongs to this hierarchy: choose no CA for it."
+msgstr ""
+"Aucun type de clé autorisé n'appartient à cette hiérarchie : n'y "
+"choisissez pas d'AC."
+
+msgid "No profile yet."
+msgstr "Aucun profil pour l'instant."
+
 msgid "No readable certificate was given."
 msgstr "Aucun certificat lisible n'a été fourni."
 
@@ -766,6 +1027,9 @@ msgstr "Option {name!r} inconnue."
 msgid "No."
 msgstr "N°"
 
+msgid "None"
+msgstr "Aucune"
+
 msgid ""
 "None of your second factors can be used here. Ask an administrator to "
 "reset your account."
@@ -776,6 +1040,12 @@ msgstr ""
 msgid "None."
 msgstr "Aucun."
 
+msgid "Not allowed"
+msgstr "Interdit"
+
+msgid "Nothing had changed: no version was added."
+msgstr "Rien n'avait changé : aucune version n'a été ajoutée."
+
 #, python-format
 msgid ""
 "Nothing was imported: the log does not verify (%(reason)s). Keep the file"
@@ -783,6 +1053,9 @@ msgid ""
 msgstr ""
 "Rien n'a été importé : le journal ne se vérifie pas (%(reason)s). "
 "Conservez le fichier et la machine hors ligne en l'état, et signalez-le."
+
+msgid "Nothing was saved. Please correct:"
+msgstr "Rien n'a été enregistré. À corriger :"
 
 msgid "Older checkpoints"
 msgstr "Points de contrôle plus anciens"
@@ -794,6 +1067,14 @@ msgid "On the offline root machine, with the key event log on a USB key:"
 msgstr ""
 "Sur la machine racine hors ligne, avec le journal d'événements de clés "
 "sur une clé USB :"
+
+msgid ""
+"One per line. DNS names and e-mail addresses must be in one of them or in"
+" their subdomains. Leave empty for any domain."
+msgstr ""
+"Un par ligne. Les noms DNS et les adresses e-mail doivent appartenir à "
+"l'un d'eux ou à leurs sous-domaines. Laissez vide pour accepter tous les "
+"domaines."
 
 msgid "Only if entries are waiting, as the timer does:"
 msgstr "Seulement si des entrées attendent, comme le fait le minuteur :"
@@ -811,17 +1092,40 @@ msgstr[0] "L'option {name!r} demande un argument."
 msgstr[1] "L'option {name!r} demande {nargs} arguments."
 msgstr[2] "L'option {name!r} demande {nargs} arguments."
 
+msgid "Optional"
+msgstr "Facultatif"
+
+msgid ""
+"Optional, but recommended: if the file was replaced on the way, the "
+"import is refused. The ceremony printed it as “certificate sha256”."
+msgstr ""
+"Facultative mais recommandée : si le fichier a été remplacé en chemin, "
+"l'import est refusé. La cérémonie l'a affichée sous le nom « certificate "
+"sha256 »."
+
 msgid "Options"
 msgstr "Options"
 
+msgid "Or paste the certificate (PEM)"
+msgstr "Ou collez le certificat (PEM)"
+
 msgid "Or type this key into it:"
 msgstr "Ou saisissez-y cette clé :"
+
+msgid "Organisation (O)"
+msgstr "Organisation (O)"
+
+msgid "Organisational unit (OU)"
+msgstr "Unité organisationnelle (OU)"
 
 msgid "Outcome"
 msgstr "Résultat"
 
 msgid "PEM file to write"
 msgstr "fichier PEM à écrire"
+
+msgid "PEM or DER. Never the private key."
+msgstr "PEM ou DER. Jamais la clé privée."
 
 msgid "Password"
 msgstr "Mot de passe"
@@ -836,11 +1140,19 @@ msgstr ""
 "Mot de passe, seconds facteurs, jetons d'API et certificats clients "
 "retirés ; toutes les sessions du compte sont closes."
 
+msgid "People, devices or programs that prove who they are to a server."
+msgstr ""
+"Personnes, appareils ou programmes qui prouvent leur identité à un "
+"serveur."
+
 msgid "Planned"
 msgstr "Prévu"
 
 msgid "Portal"
 msgstr "Portail"
+
+msgid "Post-quantum hierarchy"
+msgstr "Hiérarchie post-quantique"
 
 msgid "Previous entry"
 msgstr "Entrée précédente"
@@ -850,6 +1162,19 @@ msgstr "Empreinte précédente"
 
 msgid "Problems"
 msgstr "Problèmes"
+
+#, python-format
+msgid "Profile %(name)s"
+msgstr "Profil %(name)s"
+
+msgid "Profile created."
+msgstr "Profil créé."
+
+msgid "Profile disabled."
+msgstr "Profil désactivé."
+
+msgid "Profile enabled."
+msgstr "Profil activé."
 
 msgid "Progress"
 msgstr "Avancement"
@@ -862,6 +1187,12 @@ msgstr "SHA-256 de la clé publique"
 
 msgid "Public portal"
 msgstr "Portail public"
+
+msgid "Purposes"
+msgstr "Usages"
+
+msgid "Purposes and key usage"
+msgstr "Usages et utilisation de la clé"
 
 msgid "QR code for your authenticator application"
 msgstr "Code QR pour votre application d'authentification"
@@ -893,6 +1224,13 @@ msgid ""
 msgstr ""
 "Lit et vérifie le journal d'audit et la liste des comptes, sans rien "
 "modifier."
+
+msgid "Reason"
+msgstr "Motif"
+
+#, python-format
+msgid "Reason: %(reason)s"
+msgstr "Motif : %(reason)s"
 
 msgid "Recompute the chain and check every checkpoint; exit 1 on a problem."
 msgstr ""
@@ -945,6 +1283,16 @@ msgstr "Retiré."
 msgid "Replace the authenticator application"
 msgstr "Remplacer l'application d'authentification"
 
+msgid "Required"
+msgstr "Obligatoire"
+
+msgid ""
+"Required if you allow one of these keys: which clients need it, and until"
+" when."
+msgstr ""
+"Obligatoire si vous autorisez une de ces clés : quels clients en ont "
+"besoin, et jusqu'à quand."
+
 msgid "Reset and make a setup link"
 msgstr "Réinitialiser et créer un lien de configuration"
 
@@ -958,8 +1306,8 @@ msgstr "Révoquer %(name)s"
 msgid "Roles"
 msgstr "Rôles"
 
-msgid "Root and subordinate CAs, including an offline root"
-msgstr "AC racines et subordonnées, y compris une racine hors ligne"
+msgid "Rule"
+msgstr "Règle"
 
 msgid ""
 "Run AINECA's background jobs (everything except signing) until stopped. "
@@ -998,8 +1346,24 @@ msgstr "SHA-256"
 msgid "Save"
 msgstr "Enregistrer"
 
+msgid "Save as a new version"
+msgstr "Enregistrer comme nouvelle version"
+
+#, python-format
+msgid "Saved as version %(number)s."
+msgstr "Enregistré en version %(number)s."
+
+#, python-format
+msgid "Saved by %(author)s on"
+msgstr "Enregistrée par %(author)s le"
+
 msgid "Saved."
 msgstr "Enregistré."
+
+msgid "Say why keys below the crypto floor are needed."
+msgstr ""
+"Expliquez pourquoi des clés sous le plancher cryptographique sont "
+"nécessaires."
 
 msgid "Scan this code with your authenticator application:"
 msgstr "Scannez ce code avec votre application d'authentification :"
@@ -1031,6 +1395,9 @@ msgstr "Voir combien d'entrées attendent un point de contrôle :"
 
 msgid "Self-sign a root CA certificate with a key of the store."
 msgstr "Auto-signer un certificat d'AC racine avec une clé du magasin."
+
+msgid "Serial number"
+msgstr "Numéro de série"
 
 msgid "Sessions"
 msgstr "Sessions"
@@ -1099,11 +1466,17 @@ msgstr "Connecté avec"
 msgid "Signed up to entry"
 msgstr "Signée jusqu'à l'entrée"
 
+msgid "Signing and encrypting e-mail."
+msgstr "Signer et chiffrer les e-mails."
+
 #, python-format
 msgid "Signing in as %(name)s. Confirm with one of your second factors."
 msgstr ""
 "Connexion en tant que %(name)s. Confirmez avec l'un de vos seconds "
 "facteurs."
+
+msgid "Signing programs and scripts."
+msgstr "Signer des programmes et des scripts."
 
 msgid "Six-digit code"
 msgstr "Code à six chiffres"
@@ -1111,17 +1484,41 @@ msgstr "Code à six chiffres"
 msgid "Skip to main content"
 msgstr "Aller au contenu principal"
 
+msgid ""
+"Some keys this profile allows belong to a hierarchy without an issuing "
+"CA: certificates cannot be issued for them yet. Choose a CA in the "
+"profile."
+msgstr ""
+"Des clés autorisées par ce profil relèvent d'une hiérarchie sans AC "
+"émettrice : aucun certificat ne peut encore être émis pour elles. "
+"Choisissez une AC dans le profil."
+
+msgid ""
+"Someone else changed this profile while you were editing it. Nothing was "
+"saved. Open the profile in another tab, compare, then start again from "
+"its new version."
+msgstr ""
+"Quelqu'un d'autre a modifié ce profil pendant votre saisie. Rien n'a été "
+"enregistré. Ouvrez le profil dans un autre onglet, comparez, puis "
+"repartez de sa nouvelle version."
+
 msgid "Something went wrong. Please try again later."
 msgstr "Une erreur est survenue. Veuillez réessayer plus tard."
 
 msgid "Start a demo job"
 msgstr "Lancer une tâche de démonstration"
 
+msgid "Start a new version from this one"
+msgstr "Créer une nouvelle version à partir de celle-ci"
+
 msgid "Start again"
 msgstr "Recommencer"
 
 msgid "State"
 msgstr "État"
+
+msgid "State or province (ST)"
+msgstr "État ou province (ST)"
 
 msgid "Step 1 of 2"
 msgstr "Étape 1 sur 2"
@@ -1136,14 +1533,26 @@ msgstr ""
 msgid "Stopped"
 msgstr "Arrêtée"
 
+msgid "Subject"
+msgstr "Sujet"
+
 msgid "TEXT"
 msgstr "TEXTE"
+
+msgid "TLS client"
+msgstr "Client TLS"
+
+msgid "TLS server"
+msgstr "Serveur TLS"
 
 msgid "Target"
 msgstr "Cible"
 
 msgid "Target contains"
 msgstr "La cible contient"
+
+msgid "The CA that signed this certificate may not certify other CAs."
+msgstr "L'AC qui a signé ce certificat n'a pas le droit de certifier d'autres AC."
 
 msgid "The account may sign in"
 msgstr "Le compte peut se connecter"
@@ -1157,8 +1566,23 @@ msgstr "La chaîne d'audit se vérifie"
 msgid "The audit chain: status, verification, checkpoints."
 msgstr "La chaîne d'audit : état, vérification, points de contrôle."
 
+msgid ""
+"The certificate does not have the fingerprint you gave. Check the "
+"ceremony record: the file may have been replaced."
+msgstr ""
+"Le certificat n'a pas l'empreinte indiquée. Vérifiez le procès-verbal de "
+"la cérémonie : le fichier a peut-être été remplacé."
+
+msgid "The certificate's signature does not verify."
+msgstr "La signature du certificat n'est pas valide."
+
 msgid "The current password is wrong."
 msgstr "Le mot de passe actuel est faux."
+
+msgid "The file holds several certificates. Import them one by one, root first."
+msgstr ""
+"Le fichier contient plusieurs certificats. Importez-les un par un, la "
+"racine d'abord."
 
 msgid "The file is larger than 1 MiB."
 msgstr "Le fichier dépasse 1 Mio."
@@ -1185,6 +1609,13 @@ msgstr ""
 "et réessayez. Si cela se reproduit, votre navigateur ne garde peut-être "
 "pas le cookie de session d'AINECA : AINECA doit être ouvert en HTTPS, à "
 "l'adresse %(address)s."
+
+msgid ""
+"The key in the request decides the hierarchy: the post-quantum CA "
+"certifies ML-DSA keys, the classical CA all the others."
+msgstr ""
+"La clé de la demande détermine la hiérarchie : l'AC post-quantique "
+"certifie les clés ML-DSA, l'AC classique toutes les autres."
 
 msgid "The name shown."
 msgstr "Le nom affiché."
@@ -1239,6 +1670,37 @@ msgstr "Les deux mots de passe diffèrent."
 msgid "The user name or the password is wrong."
 msgstr "Le nom d'utilisateur ou le mot de passe est faux."
 
+msgid ""
+"These keys are too weak for new certificates. Allow them only for clients"
+" that cannot do better. The profile is then shown in red, and the "
+"exception is written to the audit log with your reason."
+msgstr ""
+"Ces clés sont trop faibles pour de nouveaux certificats. Ne les autorisez"
+" que pour des clients qui ne peuvent pas faire mieux. Le profil est alors"
+" affiché en rouge, et l'exception est inscrite au journal d'audit avec "
+"votre motif."
+
+msgid "This CA cannot be removed: another CA or a profile version uses it."
+msgstr ""
+"Cette AC ne peut pas être retirée : une autre AC ou une version de profil"
+" l'utilise."
+
+msgid "This CA does not exist in this hierarchy."
+msgstr "Cette AC n'existe pas dans cette hiérarchie."
+
+msgid "This CA has already been imported."
+msgstr "Cette AC a déjà été importée."
+
+msgid "This CA has expired."
+msgstr "Cette AC a expiré."
+
+msgid ""
+"This CA is too weak: AINECA accepts EC P-384 or larger, RSA 3072 bits or "
+"larger, or ML-DSA, signed with SHA-256 or stronger."
+msgstr ""
+"Cette AC est trop faible : AINECA accepte EC P-384 ou plus, RSA 3072 bits"
+" ou plus, ou ML-DSA, avec une signature SHA-256 ou plus forte."
+
 msgid "This account is locked after too many failed sign-ins. Try again later."
 msgstr ""
 "Ce compte est verrouillé après trop d'échecs de connexion. Réessayez plus"
@@ -1256,6 +1718,9 @@ msgstr ""
 "Ce navigateur ne sait pas utiliser les clés de sécurité. Utilisez un "
 "autre facteur ou un autre navigateur."
 
+msgid "This certificate has expired."
+msgstr "Ce certificat a expiré."
+
 msgid "This certificate is already registered."
 msgstr "Ce certificat est déjà enregistré."
 
@@ -1269,11 +1734,33 @@ msgid "This code is wrong. Check the time on your phone."
 msgstr "Ce code est faux. Vérifiez l'heure de votre téléphone."
 
 msgid ""
+"This file holds a private key. Nothing was kept, but the key has "
+"travelled: import only the certificate, and consider replacing the key."
+msgstr ""
+"Ce fichier contient une clé privée. Rien n'a été conservé, mais la clé a "
+"circulé : n'importez que le certificat, et envisagez de remplacer la clé."
+
+#, python-format
+msgid "This is an earlier version. The profile is now at version %(number)s."
+msgstr ""
+"Ceci est une version antérieure. Le profil en est maintenant à la version"
+" %(number)s."
+
+msgid "This is not a CA certificate."
+msgstr "Ce n'est pas un certificat d'AC."
+
+msgid "This is not a certificate in PEM or DER format."
+msgstr "Ce n'est pas un certificat au format PEM ou DER."
+
+msgid ""
 "This job runs on the job queue and reports its progress, the way "
 "certificate signing will."
 msgstr ""
 "Cette tâche s'exécute dans la file de tâches et indique son avancement, "
 "comme le fera la signature des certificats."
+
+msgid "This name is taken."
+msgstr "Ce nom est déjà pris."
 
 msgid "This page does not exist."
 msgstr "Cette page n'existe pas."
@@ -1281,14 +1768,30 @@ msgstr "Cette page n'existe pas."
 msgid "This part of AINECA is not available yet."
 msgstr "Cette partie d'AINECA n'est pas encore disponible."
 
+#, python-format
+msgid "This profile accepts weak keys: %(keys)s."
+msgstr "Ce profil accepte des clés faibles : %(keys)s."
+
+msgid "This purpose needs the digital signature usage."
+msgstr "Cet usage nécessite la signature numérique."
+
+msgid "This text is too long."
+msgstr "Ce texte est trop long."
+
 msgid "This took too long. Start again."
 msgstr "Cela a pris trop de temps. Recommencez."
 
 msgid "This user name is taken."
 msgstr "Ce nom d'utilisateur est déjà pris."
 
+msgid "This value is unknown or not allowed."
+msgstr "Cette valeur est inconnue ou interdite."
+
 msgid "Time"
 msgstr "Date"
+
+msgid "Title"
+msgstr "Titre"
 
 msgid "Token revoked."
 msgstr "Jeton révoqué."
@@ -1311,6 +1814,9 @@ msgstr "Essayez « {command} {option} » pour l'aide."
 msgid "Type the code the application shows:"
 msgstr "Saisissez le code affiché par l'application :"
 
+msgid "URIs"
+msgstr "URI"
+
 msgid "USERNAME"
 msgstr "UTILISATEUR"
 
@@ -1331,11 +1837,37 @@ msgstr "Utilisation :"
 msgid "Use my security key"
 msgstr "Utiliser ma clé de sécurité"
 
+msgid ""
+"Used by the API and the audit log, such as web-server. It cannot be "
+"changed later. Lower-case letters, digits, dots, dashes and underscores."
+msgstr ""
+"Utilisé par l'API et le journal d'audit, comme web-server. Il ne peut pas"
+" être modifié ensuite. Lettres minuscules, chiffres, points, tirets et "
+"tirets bas."
+
 msgid "User name"
 msgstr "Nom d'utilisateur"
 
 msgid "Users and roles"
 msgstr "Utilisateurs et rôles"
+
+msgid "Usual validity"
+msgstr "Durée habituelle"
+
+msgid "Usual validity, in days"
+msgstr "Durée habituelle, en jours"
+
+msgid "Valid from"
+msgstr "Valable à partir du"
+
+msgid "Valid until"
+msgstr "Valable jusqu'au"
+
+msgid "Validity"
+msgstr "Validité"
+
+msgid "Value, if fixed"
+msgstr "Valeur, si elle est fixe"
 
 msgid "Verify the chain"
 msgstr "Vérifier la chaîne"
@@ -1343,8 +1875,17 @@ msgstr "Vérifier la chaîne"
 msgid "Verify the chain, for a monitoring check:"
 msgstr "Vérifier la chaîne, pour une sonde de supervision :"
 
+msgid "Version"
+msgstr "Version"
+
+msgid "Versions"
+msgstr "Versions"
+
 msgid "Waiting in the queue"
 msgstr "En attente dans la file"
+
+msgid "Web servers and other services reached over TLS."
+msgstr "Serveurs web et autres services joints par TLS."
 
 #, python-format
 msgid ""
@@ -1353,6 +1894,13 @@ msgid ""
 msgstr ""
 "Bienvenue, %(name)s. Choisissez un mot de passe, puis ajoutez un second "
 "facteur : une clé de sécurité ou une application d'authentification."
+
+msgid ""
+"What are the certificates for? The template fills the form in; you can "
+"change everything afterwards."
+msgstr ""
+"À quoi serviront les certificats ? Le modèle préremplit le formulaire ; "
+"vous pouvez ensuite tout modifier."
 
 msgid "What the token is for"
 msgstr "Usage du jeton"
@@ -1366,6 +1914,12 @@ msgstr ""
 "moyen d'authentification a pu fuiter : retirer le mot de passe, les "
 "seconds facteurs, les jetons d'API et les certificats clients, clore "
 "toutes les sessions, et créer un nouveau lien de configuration."
+
+msgid "Wildcard names"
+msgstr "Noms génériques"
+
+msgid "Write one domain per line, such as example.org, 100 at most."
+msgstr "Écrivez un domaine par ligne, comme example.org, 100 au maximum."
 
 msgid "YEARS"
 msgstr "ANS"
@@ -1413,6 +1967,9 @@ msgstr "tous"
 msgid "argument %(argument_name)s: %(message)s"
 msgstr "argument %(argument_name)s : %(message)s"
 
+msgid "below the crypto floor"
+msgstr "sous le plancher cryptographique"
+
 msgid "command"
 msgstr "commande"
 
@@ -1459,6 +2016,9 @@ msgstr "valeur %(type)s invalide : %(value)r"
 msgid "invalid choice: %(value)r (choose from %(choices)s)"
 msgstr "choix invalide : %(value)r (choisir parmi %(choices)s)"
 
+msgid "itself (root)"
+msgstr "elle-même (racine)"
+
 msgid "key"
 msgstr "clé"
 
@@ -1476,6 +2036,9 @@ msgstr "jamais"
 
 msgid "no"
 msgstr "non"
+
+msgid "no issuing CA"
+msgstr "aucune AC émettrice"
 
 msgid "none yet"
 msgstr "aucun pour l'instant"
@@ -1502,6 +2065,9 @@ msgstr "options"
 
 msgid "positional arguments"
 msgstr "arguments positionnels"
+
+msgid "ready"
+msgstr "prêt"
 
 msgid "refused"
 msgstr "refusé"
@@ -1556,6 +2122,10 @@ msgstr "utilisation : "
 #, python-format
 msgid "validity in years, default %(default)s"
 msgstr "validité en années, %(default)s par défaut"
+
+#, python-format
+msgid "version %(number)s"
+msgstr "version %(number)s"
 
 msgid "waiting for setup"
 msgstr "en attente de configuration"

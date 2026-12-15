@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ from flask import Flask
 from playwright.sync_api import Browser, Page
 
 from tests.browser import PLACEHOLDER_PAGES
+from tests.pki import make_ca
 
 AXE = Path(__file__).parent / "vendor" / "axe.min.js"
 WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]
@@ -18,6 +20,10 @@ PAGES = [
     *PLACEHOLDER_PAGES,
     "/help/ca",
     "/help/admin",
+    "/ca/import",
+    "/ca/profiles/",
+    "/ca/profiles/new",
+    "/ca/profiles/new?template=tls-server",
     "/admin/demo-job",
     "/admin/audit/checkpoints",
     "/admin/audit/import",
@@ -70,7 +76,7 @@ def anonymous_page(request: pytest.FixtureRequest, browser: Browser) -> Any:
 @pytest.mark.parametrize("lang", ["en", "fr"])
 @pytest.mark.parametrize("path", PAGES)
 def test_no_wcag_violations(themed_page: Page, live_server: str, path: str, lang: str) -> None:
-    themed_page.goto(f"{live_server}{path}?lang={lang}")
+    themed_page.goto(f"{live_server}{path}{'&' if '?' in path else '?'}lang={lang}")
     violations = _violations(themed_page)
     assert not violations, _describe(violations)
 
@@ -141,3 +147,49 @@ def test_sign_in_and_setup_pages(
     anonymous_page.locator("form button[type=submit]").click()
     anonymous_page.wait_for_url("**/factor")
     _check(anonymous_page)
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_authority_and_legacy_profile_pages(
+    themed_page: Page, live_app: Flask, live_server: str, lang: str
+) -> None:
+    """A CA, the red pages of a legacy profile, and the form with its errors."""
+    from aineca import authorities
+    from aineca.db import get_session
+    from aineca.profiles import store, templates
+
+    tag = uuid.uuid4().hex[:8]
+    with live_app.app_context():
+        session = get_session()
+        root = make_ca(f"Root {tag}")
+        for name, ca in ((f"r-{tag}", root), (f"i-{tag}", make_ca(f"Issuing {tag}", root))):
+            authorities.import_certificate(session, actor="a11y", name=name, data=ca.pem)
+        content = {
+            **templates.content("email"),
+            "title": "Mail",
+            "authorities": {"classical": f"i-{tag}"},
+            "legacy_key_types": ["rsa-2048"],
+            "legacy_reason": "Old smart cards",
+        }
+        store.create(session, actor="a11y", name=f"mail-{tag}", content=content)
+        session.commit()
+    for path in (
+        "/ca/",
+        f"/ca/authorities/i-{tag}",
+        "/ca/profiles/",
+        f"/ca/profiles/mail-{tag}",
+        f"/ca/profiles/mail-{tag}/versions/1",
+        f"/ca/profiles/mail-{tag}/edit",
+    ):
+        themed_page.goto(f"{live_server}{path}?lang={lang}")
+        _check(themed_page)
+    themed_page.fill("#legacy_reason", "")
+    themed_page.fill("#subject-C-value", "france"[:2])
+    themed_page.select_option("#subject-C-rule", "fixed")
+    themed_page.locator("main form button[type=submit]").click()
+    themed_page.locator(".report--error").wait_for()
+    _check(themed_page)
+    themed_page.set_viewport_size({"width": 320, "height": 640})
+    _check(themed_page)
+    width = themed_page.evaluate("document.documentElement.scrollWidth")
+    assert width <= 320, "the form scrolls sideways"

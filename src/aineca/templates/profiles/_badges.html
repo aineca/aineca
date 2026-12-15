@@ -1,0 +1,4 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- if not profile.active %}<span class="badge">{{ _("disabled") }}</span>{% endif %}
+{%- if spec.legacy_key_types %} <span class="badge badge--danger">{{ _("below the crypto floor") }}</span>{% endif %}
+{%- if spec.missing_authorities %} <span class="badge">{{ _("no issuing CA") }}</span>{% endif -%}

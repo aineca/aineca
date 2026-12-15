@@ -40,6 +40,9 @@ PUBLIC_BLUEPRINTS: Final = frozenset(
 BLUEPRINT_PERMISSIONS: Final = {
     "ra": "ra.access",
     "ca": "ca.access",
+    "profiles": "ca.access",
+    "authorities-api": "ca.access",
+    "profiles-api": "ca.access",
     "audit": "audit.read",
     "audit-log": "audit.read",
     "users": "users.read",

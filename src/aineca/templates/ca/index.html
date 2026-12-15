@@ -1,0 +1,42 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Certification authority") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Certification authority") }}</h1>
+{% include "ca/_nav.html" %}
+{%- if request.args.get("done") == "removed" %}
+<p class="status-message" role="status">{{ _("CA removed from AINECA. Its key and its certificate still exist.") }}</p>
+{%- endif %}
+<p class="lead">{{ _("CAs are created in a key ceremony, on the command line. Import their certificates here, the root first, so that profiles can issue from them.") }}</p>
+<p class="actions"><a class="button" href="{{ url_for('ca.import_ca') }}">{{ _("Import a CA certificate") }}</a> <a href="{{ url_for('help.show', page='ca') }}">{{ _("How to run a key ceremony") }}</a></p>
+{%- for label, authorities in groups %}
+<h2 id="group-{{ loop.index }}">{{ label }}</h2>
+{%- if authorities %}
+<table class="data-table" aria-labelledby="group-{{ loop.index }}">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Name") }}</th>
+      <th scope="col">{{ _("Subject") }}</th>
+      <th scope="col">{{ _("Issued by") }}</th>
+      <th scope="col">{{ _("Key") }}</th>
+      <th scope="col">{{ _("Expires on") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for ca in authorities %}
+    <tr>
+      <td data-label="{{ _('Name') }}"><a href="{{ url_for('ca.show', name=ca.name) }}">{{ ca.name }}</a></td>
+      <td data-label="{{ _('Subject') }}" class="break">{{ ca.subject }}</td>
+      <td data-label="{{ _('Issued by') }}">{{ ca.parent.name if ca.parent else _("itself (root)") }}</td>
+      <td data-label="{{ _('Key') }}">{{ key_labels[ca.algorithm] }}</td>
+      <td data-label="{{ _('Expires on') }}">{% include "ca/_expiry.html" %}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- else %}
+<p>{{ _("No CA yet.") }}</p>
+{%- endif %}
+{%- endfor %}
+{% endblock %}

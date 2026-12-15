@@ -1,0 +1,13 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Create a profile") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Create a profile") }}</h1>
+{% include "ca/_nav.html" %}
+<p class="lead">{{ _("What are the certificates for? The template fills the form in; you can change everything afterwards.") }}</p>
+<ul class="plain-list">
+  {%- for name, (label, summary) in labels.TEMPLATE_LABELS.items() %}
+  <li><a href="{{ url_for('profiles.create', template=name) }}">{{ label }}</a>: {{ summary }}</li>
+  {%- endfor %}
+</ul>
+{% endblock %}

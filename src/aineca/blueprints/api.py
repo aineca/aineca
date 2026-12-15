@@ -13,7 +13,7 @@ from flask_smorest import Api
 from flask_smorest import Blueprint as ApiBlueprint
 
 from aineca import __version__, db, jobs
-from aineca.blueprints import api_audit, api_users
+from aineca.blueprints import api_audit, api_ca, api_users
 from aineca.blueprints._placeholder import placeholder
 from aineca.security import csrf
 
@@ -113,11 +113,19 @@ def init_app(app: Flask) -> Api:
     api = Api(app)
     api.register_blueprint(health)
     api.register_blueprint(api_audit.blp)
+    api.register_blueprint(api_ca.authorities)
+    api.register_blueprint(api_ca.profiles)
     api.register_blueprint(api_users.blp)
     api.register_blueprint(api_users.me)
     # The API authenticates with client certificates or tokens, never with the
     # session cookie (aineca.auth ignores it there), so CSRF cannot apply.
     csrf.exempt(health)
-    for blueprint in (api_audit.blp, api_users.blp, api_users.me):
+    for blueprint in (
+        api_audit.blp,
+        api_ca.authorities,
+        api_ca.profiles,
+        api_users.blp,
+        api_users.me,
+    ):
         csrf.exempt(blueprint)
     return api

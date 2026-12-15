@@ -44,6 +44,7 @@ Statuses:
 | [0026](0026-audit-chain.md) | Audit chain, signed checkpoints and syslog copy | Proposed |
 | [0027](0027-accounts-sign-in-and-roles.md) | Accounts, sign-in and roles in phase 1 | Proposed |
 | [0028](0028-command-line-help-and-completion.md) | Command-line help and shell completion | Proposed |
+| [0029](0029-authorities-and-certificate-profiles.md) | Authorities and certificate profiles in phase 1 | Proposed |
 
 ## Runtime dependencies
 

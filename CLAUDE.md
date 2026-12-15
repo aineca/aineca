@@ -93,7 +93,8 @@ pre-commit run --all-files                 # all of the above that is fast
 
 Tests that need PostgreSQL and Valkey read `TEST_DATABASE_URL` and
 `TEST_REDIS_URL`; with `TEST_REQUIRE_SERVICES=1` (CI) a missing service is a
-failure, not a skip. Environment variables starting with `AINECA_` are
+failure, not a skip. The certificate lint tests read the path of zlint from
+`TEST_ZLINT`. Environment variables starting with `AINECA_` are
 application settings: unknown ones make the app refuse to start, so do not
 invent new `AINECA_*` variables without adding the setting.
 

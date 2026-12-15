@@ -9,12 +9,70 @@ A CA never certifies a key of the other hierarchy.
 AINECA only accepts strong keys for its CAs: elliptic curve P-384 or larger,
 RSA 3072 bits or larger, or ML-DSA (post-quantum).
 
-Planned features:
+The [Certification](/ca/) pages need the CA administrator role. They list the
+CAs and the certificate profiles. The CAs themselves are created on the command
+line, in a key ceremony (see below). Key ceremonies with key custodians
+are planned.
 
-- managing CAs from this page; until then, the key ceremonies below run on
-  the command line;
-- certificate profiles: templates, a form editor with validation, and versions;
-- key ceremonies with key custodians.
+## Authorities
+
+After a ceremony, import the certificate of each CA with
+[Import a CA certificate](/ca/import), the root first, then the subordinate
+CAs. AINECA checks the certificate, its signature, its issuer and the strength
+of its key.
+
+Copy the `certificate sha256` from the ceremony record into the form: if the
+file was replaced on the way, the import is refused. Only import certificates,
+never a private key.
+
+The page of a CA shows its fingerprints and validity, and offers its
+certificate for download. **Remove** makes AINECA forget a CA imported by
+mistake, as long as no other CA and no profile version uses it. The CA's key
+is not destroyed and its certificate stays valid.
+
+## Certificate profiles
+
+A profile says what a certificate may contain, for how long, and which CA
+issues it. Requests and issuance under these profiles come with the next
+version of AINECA.
+
+1. Open [Certificate profiles](/ca/profiles/), then **Create a profile**.
+2. Choose a template: TLS server, TLS client, e-mail (S/MIME) or code signing.
+   It fills the form in, and you can change everything.
+3. Choose the issuing CA. There is one per hierarchy: the post-quantum CA
+   certifies ML-DSA keys, the classical CA all the others. A root cannot be
+   chosen, since it only certifies CAs.
+4. For each field of the subject and each kind of alternative name, say whether
+   it is not allowed, optional or required. A subject field can also have a
+   fixed value, such as your organisation's name.
+5. Under **Domains**, list the domains that DNS names and e-mail addresses must
+   belong to. An empty list accepts any domain.
+
+Certificates are valid for at most 1825 days (five years).
+
+### Versions
+
+Each change makes a new version, and earlier versions are kept as they were.
+The page of a profile lists them, with their date and author. From an earlier
+version, **Start a new version from this one** brings its content back.
+
+If someone else changes the profile while you are editing it, your change is
+refused instead of overwriting theirs.
+
+A profile cannot be deleted. **Disable** it, and nothing can be issued under it
+any more.
+
+### Keys below the crypto floor
+
+By default a profile only accepts strong keys: elliptic curve P-384 or larger,
+RSA 3072 bits or larger, or ML-DSA. Some clients cannot make such keys. For
+them, a profile can make an exception for EC P-256 or RSA 2048 keys, and for
+nothing weaker.
+
+The exception needs a reason. The profile is then shown in red, and the
+[audit log](/admin/audit/) records the exception as `profile.legacy.allow`,
+with your name and the reason. It records `profile.legacy.withdraw` when you
+remove it. The keys of AINECA itself never have an exception.
 
 ## Key stores
 
@@ -102,6 +160,9 @@ audit log afterwards.
 
 Back online, import the root machine's key event log from
 [Import a key event log](/admin/audit/import).
+
+Then import both certificates, `root-p384.pem` first, as explained under
+**Authorities** above.
 
 Repeat the ceremony with `ml-dsa-87` keys, in their own root store, for the
 post-quantum hierarchy. `aineca-signer list-keys <store>` lists a store's keys.

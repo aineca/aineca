@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Certification authorities and certificate profiles (ADR 0029).
+
+Only certificates are here: a CA's private key stays in a key store, which
+the signer alone opens. Profile versions are never changed nor deleted; the
+database refuses it.
+"""
+
+from __future__ import annotations
+
+import datetime
+from typing import Any
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import DateTime
+
+from aineca.cryptofloor import KeyAlgorithm, hierarchy
+from aineca.models import Base
+
+_NAME_CHECK = "name ~ '^[a-z0-9][a-z0-9._-]{0,63}$'"
+
+
+class CertificateAuthority(Base):
+    """A root or subordinate CA, known by its certificate."""
+
+    __tablename__ = "certificate_authorities"
+    __table_args__ = (CheckConstraint(_NAME_CHECK, name="name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, unique=True)
+    # None for a root.
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("certificate_authorities.id"), index=True
+    )
+    certificate: Mapped[bytes] = mapped_column(LargeBinary)  # DER
+    fingerprint: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)  # SHA-256
+    # SHA-256 of the SubjectPublicKeyInfo: what the signer finds the key by.
+    public_key_sha256: Mapped[bytes] = mapped_column(LargeBinary(32))
+    subject: Mapped[str] = mapped_column(Text)
+    serial: Mapped[str] = mapped_column(Text)  # hexadecimal
+    algorithm: Mapped[str] = mapped_column(Text)
+    path_length: Mapped[int | None] = mapped_column(Integer)
+    not_before: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    not_after: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    created: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    parent: Mapped[CertificateAuthority | None] = relationship(
+        remote_side="CertificateAuthority.id"
+    )
+
+    @property
+    def hierarchy(self) -> str:
+        """``classical`` or ``ml-dsa`` (ADR 0002)."""
+        return hierarchy(KeyAlgorithm(self.algorithm))
+
+    @property
+    def is_root(self) -> bool:
+        """Whether the certificate is self-signed."""
+        return self.parent_id is None
+
+    @property
+    def expired(self) -> bool:
+        """Whether the certificate is past its validity."""
+        return self.not_after <= datetime.datetime.now(datetime.UTC)
+
+
+class ProfileVersion(Base):
+    """What a profile said from one change to the next."""
+
+    __tablename__ = "profile_versions"
+    __table_args__ = (UniqueConstraint("profile_id", "number"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"))
+    number: Mapped[int] = mapped_column(Integer)
+    # As made by ProfileSpec.content in aineca.profiles.
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    author: Mapped[str] = mapped_column(Text)
+    created: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Profile(Base):
+    """A certificate profile: a name, and versions of its content."""
+
+    __tablename__ = "profiles"
+    __table_args__ = (CheckConstraint(_NAME_CHECK, name="name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # The number of the version in force, always the last one.
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    versions: Mapped[list[ProfileVersion]] = relationship(
+        order_by=ProfileVersion.number.desc(), viewonly=True
+    )
+    current: Mapped[ProfileVersion] = relationship(
+        primaryjoin="and_(Profile.id == ProfileVersion.profile_id, "
+        "Profile.version == ProfileVersion.number)",
+        viewonly=True,
+        uselist=False,
+        lazy="selectin",
+    )
