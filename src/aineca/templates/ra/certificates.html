@@ -1,0 +1,25 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Certificates") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Certificates") }}</h1>
+{% include "ra/_nav.html" %}
+<form class="filters" method="get" action="{{ url_for('ra.certificates') }}" role="search">
+  <div class="field">
+    <label for="q">{{ _("Name, serial number or subscriber") }}</label>
+    <input id="q" name="q" type="search" value="{{ text }}" maxlength="200">
+  </div>
+  <button type="submit" class="button button--secondary">{{ _("Search") }}</button>
+</form>
+{%- if certificates %}
+{%- with officer=True %}
+{% include "registration/_certificates.html" %}
+{%- endwith %}
+{%- if older %}
+<p><a href="{{ url_for('ra.certificates', q=text or none, before=older) }}">{{ _("Older certificates") }}</a></p>
+{%- endif %}
+{%- else %}
+<p>{{ _("No certificate.") }}</p>
+{%- endif %}
+{% endblock %}

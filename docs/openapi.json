@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev3"
+    "version": "0.1.0.dev4"
   },
   "security": [
     {
@@ -107,6 +107,1214 @@
         ],
         "additionalProperties": false
       },
+      "User": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "roles": {
+            "readOnly": true,
+            "type": "array",
+            "description": "Roles"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "set_up": {
+            "readOnly": true,
+            "type": "boolean",
+            "description": "Whether the owner has set the account up"
+          },
+          "webauthn_credentials": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "totp": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "active",
+          "created",
+          "display_name",
+          "email",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "via": {
+            "type": "string",
+            "description": "token or certificate"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "permissions",
+          "user",
+          "via"
+        ],
+        "additionalProperties": false
+      },
+      "Token": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "created",
+          "expires",
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "MyProfile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "content": {
+            "readOnly": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "san": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Request": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "subscriber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "profile": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "profile_version": {
+            "readOnly": true,
+            "type": "integer",
+            "description": "The version approved, or the one now in force"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "issued",
+              "rejected",
+              "cancelled",
+              "failed"
+            ]
+          },
+          "identity": {
+            "$ref": "#/components/schemas/Identity"
+          },
+          "key_type": {
+            "type": "string"
+          },
+          "public_key_sha256": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvals_required": {
+            "type": "integer",
+            "description": "How many officers must approve it"
+          },
+          "approvals_given": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decision_reason": {
+            "type": "string"
+          },
+          "self_approved": {
+            "type": "boolean"
+          },
+          "certificate": {
+            "readOnly": true,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The certificate's id, once issued"
+          }
+        },
+        "required": [
+          "approvals_required",
+          "comment",
+          "created",
+          "days",
+          "decision_reason",
+          "id",
+          "key_type",
+          "self_approved",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "NewRequest": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string"
+          },
+          "csr": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "PKCS#10 in PEM"
+          },
+          "names": {
+            "type": "object",
+            "description": "Alternative names besides those in the request",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "description": "The profile's usual validity by default"
+          },
+          "comment": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "csr",
+          "profile"
+        ],
+        "additionalProperties": false
+      },
+      "Certificate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "request": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "subscriber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "authority": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Hexadecimal"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "sha256": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "valid, expired or revoked"
+          },
+          "not_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revocation_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "certificate": {
+            "readOnly": true,
+            "type": "string",
+            "description": "PEM"
+          }
+        },
+        "required": [
+          "id",
+          "not_after",
+          "not_before",
+          "serial",
+          "state",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "CertificateChain": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "request": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "subscriber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "authority": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Hexadecimal"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "sha256": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "valid, expired or revoked"
+          },
+          "not_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revocation_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "certificate": {
+            "readOnly": true,
+            "type": "string",
+            "description": "PEM"
+          },
+          "chain": {
+            "readOnly": true,
+            "type": "string",
+            "description": "PEM: the certificate, then its CAs without the root"
+          }
+        },
+        "required": [
+          "id",
+          "not_after",
+          "not_before",
+          "serial",
+          "state",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "GivenApproval": {
+        "type": "object",
+        "properties": {
+          "officer": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "created",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "OfficerRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "subscriber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "profile": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "profile_version": {
+            "readOnly": true,
+            "type": "integer",
+            "description": "The version approved, or the one now in force"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "issued",
+              "rejected",
+              "cancelled",
+              "failed"
+            ]
+          },
+          "identity": {
+            "$ref": "#/components/schemas/Identity"
+          },
+          "key_type": {
+            "type": "string"
+          },
+          "public_key_sha256": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvals_required": {
+            "type": "integer",
+            "description": "How many officers must approve it"
+          },
+          "approvals_given": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decision_reason": {
+            "type": "string"
+          },
+          "self_approved": {
+            "type": "boolean"
+          },
+          "certificate": {
+            "readOnly": true,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The certificate's id, once issued"
+          },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GivenApproval"
+            }
+          },
+          "decided_by": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure": {
+            "type": "string",
+            "description": "Why the signer did not issue"
+          }
+        },
+        "required": [
+          "approvals_required",
+          "comment",
+          "created",
+          "days",
+          "decision_reason",
+          "failure",
+          "id",
+          "key_type",
+          "self_approved",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Approval": {
+        "type": "object",
+        "properties": {
+          "profile_version": {
+            "type": "integer",
+            "description": "The profile version the decision is based on"
+          },
+          "reason": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "profile_version"
+        ],
+        "additionalProperties": false
+      },
+      "Rejection": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "The subscriber reads it"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "Revocation": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "unspecified",
+              "key_compromise",
+              "affiliation_changed",
+              "superseded",
+              "cessation_of_operation",
+              "privilege_withdrawn"
+            ]
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "Subscriber": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "manageable": {
+            "readOnly": true,
+            "type": "boolean",
+            "description": "False if the account has other roles"
+          },
+          "profiles": {
+            "readOnly": true,
+            "type": "array",
+            "description": "Only those you are attached to"
+          }
+        },
+        "required": [
+          "active",
+          "display_name",
+          "email",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "NewSubscriber": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "default": ""
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "SubscriberSetup": {
+        "type": "object",
+        "properties": {
+          "subscriber": {
+            "$ref": "#/components/schemas/Subscriber"
+          },
+          "setup_link": {
+            "type": "string",
+            "description": "Works once, for 72 hours"
+          }
+        },
+        "required": [
+          "setup_link",
+          "subscriber"
+        ],
+        "additionalProperties": false
+      },
+      "SubscriberChange": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Authority": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "parent": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The issuer's name; null for a root"
+          },
+          "hierarchy": {
+            "type": "string",
+            "description": "classical or ml-dsa"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Hexadecimal"
+          },
+          "sha256": {
+            "readOnly": true,
+            "type": "string",
+            "description": "The certificate's fingerprint"
+          },
+          "public_key_sha256": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "not_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "certificate": {
+            "readOnly": true,
+            "type": "string",
+            "description": "PEM"
+          }
+        },
+        "required": [
+          "algorithm",
+          "hierarchy",
+          "name",
+          "not_after",
+          "not_before",
+          "serial",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "NewAuthority": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "certificate": {
+            "type": "string",
+            "description": "PEM"
+          },
+          "sha256": {
+            "type": "string",
+            "default": "",
+            "description": "The expected fingerprint, from the ceremony record"
+          }
+        },
+        "required": [
+          "certificate",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "legacy": {
+            "readOnly": true,
+            "type": "boolean",
+            "description": "Whether it allows keys below the crypto floor"
+          },
+          "content": {
+            "readOnly": true,
+            "type": "object"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "active",
+          "created",
+          "name",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "SubjectRule": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "forbidden",
+              "optional",
+              "required",
+              "fixed"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "default": "",
+            "description": "The value, when the rule is fixed"
+          }
+        },
+        "required": [
+          "rule"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileContent": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "authorities": {
+            "type": "object",
+            "description": "The issuing CA's name for each hierarchy",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "key_types": {
+            "type": "array",
+            "description": "Key types allowed, on the crypto floor",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ec-p384",
+                "ec-p521",
+                "rsa-3072",
+                "rsa-4096",
+                "ml-dsa-44",
+                "ml-dsa-65",
+                "ml-dsa-87"
+              ]
+            }
+          },
+          "legacy_key_types": {
+            "type": "array",
+            "description": "Exception: key types allowed below the crypto floor",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ec-p256",
+                "rsa-2048"
+              ]
+            }
+          },
+          "legacy_reason": {
+            "type": "string",
+            "default": "",
+            "description": "Required with legacy_key_types"
+          },
+          "key_usage": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "digital_signature",
+                "content_commitment",
+                "key_encipherment",
+                "key_agreement"
+              ]
+            }
+          },
+          "extended_key_usage": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "server_auth",
+                "client_auth",
+                "email_protection",
+                "code_signing"
+              ]
+            }
+          },
+          "subject": {
+            "type": "object",
+            "description": "Attributes left out are forbidden",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SubjectRule"
+            }
+          },
+          "san": {
+            "type": "object",
+            "description": "Kinds of alternative names left out are forbidden",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "forbidden",
+                "optional",
+                "required"
+              ]
+            }
+          },
+          "domains": {
+            "type": "array",
+            "description": "Domains that DNS names and e-mail addresses must be in",
+            "items": {
+              "type": "string"
+            }
+          },
+          "wildcards": {
+            "type": "boolean",
+            "default": false
+          },
+          "self_approval": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether an officer may approve their own requests"
+          },
+          "max_days": {
+            "type": "integer"
+          },
+          "default_days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "default_days",
+          "max_days",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "NewProfile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/ProfileContent"
+          }
+        },
+        "required": [
+          "content",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileTemplates": {
+        "type": "object",
+        "properties": {
+          "tls-server": {
+            "$ref": "#/components/schemas/ProfileContent"
+          },
+          "tls-client": {
+            "$ref": "#/components/schemas/ProfileContent"
+          },
+          "email": {
+            "$ref": "#/components/schemas/ProfileContent"
+          },
+          "code-signing": {
+            "$ref": "#/components/schemas/ProfileContent"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProfileChange": {
+        "type": "object",
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "description": "The version this change starts from"
+          },
+          "content": {
+            "$ref": "#/components/schemas/ProfileContent"
+          }
+        },
+        "required": [
+          "base_version",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileState": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileVersion": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "author",
+          "content",
+          "created",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "ApprovalRule": {
+        "type": "object",
+        "properties": {
+          "approvals": {
+            "type": "integer",
+            "description": "How many officers approve each request"
+          },
+          "officers": {
+            "type": "array",
+            "description": "User names of those attached to this very profile",
+            "items": {
+              "type": "string"
+            }
+          },
+          "every_profile": {
+            "type": "array",
+            "readOnly": true,
+            "description": "User names of those attached to every profile",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "approvals",
+          "officers"
+        ],
+        "additionalProperties": false
+      },
+      "Officer": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "every_profile": {
+            "readOnly": true,
+            "type": "boolean",
+            "description": "Later ones included"
+          },
+          "profiles": {
+            "readOnly": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "active",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "OfficerChange": {
+        "type": "object",
+        "properties": {
+          "every_profile": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "every_profile"
+        ],
+        "additionalProperties": false
+      },
+      "NewUser": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "default": ""
+          },
+          "roles": {
+            "type": "array",
+            "description": "admin, ca, ra, auditor or subscriber",
+            "items": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "ca",
+                "ra",
+                "auditor",
+                "subscriber"
+              ]
+            }
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "Setup": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "setup_link": {
+            "type": "string",
+            "description": "Give it to the owner; it works once, for 72 hours"
+          }
+        },
+        "required": [
+          "setup_link",
+          "user"
+        ],
+        "additionalProperties": false
+      },
+      "UserChange": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "description": "admin, ca, ra, auditor or subscriber",
+            "items": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "ca",
+                "ra",
+                "auditor",
+                "subscriber"
+              ]
+            }
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "Entry": {
         "type": "object",
         "properties": {
@@ -138,10 +1346,12 @@
           },
           "hash": {
             "readOnly": true,
+            "type": "string",
             "description": "SHA-256, hex"
           },
           "prev_hash": {
-            "readOnly": true
+            "readOnly": true,
+            "type": "string"
           }
         },
         "required": [
@@ -163,7 +1373,8 @@
             "description": "Last entry covered"
           },
           "entry_hash": {
-            "readOnly": true
+            "readOnly": true,
+            "type": "string"
           },
           "time": {
             "type": "string",
@@ -182,18 +1393,22 @@
             "type": "string"
           },
           "public_key_sha256": {
-            "readOnly": true
+            "readOnly": true,
+            "type": "string"
           },
           "public_key": {
             "readOnly": true,
+            "type": "string",
             "description": "DER SPKI, hex"
           },
           "statement": {
             "readOnly": true,
+            "type": "string",
             "description": "Signed bytes, hex"
           },
           "signature": {
-            "readOnly": true
+            "readOnly": true,
+            "type": "string"
           }
         },
         "required": [
@@ -345,529 +1560,6 @@
           "unchained"
         ],
         "additionalProperties": false
-      },
-      "Authority": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string"
-          },
-          "parent": {
-            "readOnly": true,
-            "description": "The issuer's name; null for a root"
-          },
-          "hierarchy": {
-            "type": "string",
-            "description": "classical or ml-dsa"
-          },
-          "algorithm": {
-            "type": "string"
-          },
-          "serial": {
-            "type": "string",
-            "description": "Hexadecimal"
-          },
-          "sha256": {
-            "readOnly": true,
-            "description": "The certificate's fingerprint"
-          },
-          "public_key_sha256": {
-            "readOnly": true
-          },
-          "not_before": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "not_after": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "certificate": {
-            "readOnly": true,
-            "description": "PEM"
-          }
-        },
-        "required": [
-          "algorithm",
-          "hierarchy",
-          "name",
-          "not_after",
-          "not_before",
-          "serial",
-          "subject"
-        ],
-        "additionalProperties": false
-      },
-      "NewAuthority": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "certificate": {
-            "type": "string",
-            "description": "PEM"
-          },
-          "sha256": {
-            "type": "string",
-            "default": "",
-            "description": "The expected fingerprint, from the ceremony record"
-          }
-        },
-        "required": [
-          "certificate",
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "Profile": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "active": {
-            "type": "boolean"
-          },
-          "version": {
-            "type": "integer"
-          },
-          "legacy": {
-            "readOnly": true,
-            "description": "Whether it allows keys below the crypto floor"
-          },
-          "content": {
-            "readOnly": true
-          },
-          "created": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "active",
-          "created",
-          "name",
-          "version"
-        ],
-        "additionalProperties": false
-      },
-      "SubjectRule": {
-        "type": "object",
-        "properties": {
-          "rule": {
-            "type": "string",
-            "enum": [
-              "forbidden",
-              "optional",
-              "required",
-              "fixed"
-            ]
-          },
-          "value": {
-            "type": "string",
-            "default": "",
-            "description": "The value, when the rule is fixed"
-          }
-        },
-        "required": [
-          "rule"
-        ],
-        "additionalProperties": false
-      },
-      "ProfileContent": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string",
-            "default": ""
-          },
-          "authorities": {
-            "type": "object",
-            "description": "The issuing CA's name for each hierarchy",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "key_types": {
-            "type": "array",
-            "description": "Key types allowed, on the crypto floor",
-            "items": {
-              "type": "string",
-              "enum": [
-                "ec-p384",
-                "ec-p521",
-                "rsa-3072",
-                "rsa-4096",
-                "ml-dsa-44",
-                "ml-dsa-65",
-                "ml-dsa-87"
-              ]
-            }
-          },
-          "legacy_key_types": {
-            "type": "array",
-            "description": "Exception: key types allowed below the crypto floor",
-            "items": {
-              "type": "string",
-              "enum": [
-                "ec-p256",
-                "rsa-2048"
-              ]
-            }
-          },
-          "legacy_reason": {
-            "type": "string",
-            "default": "",
-            "description": "Required with legacy_key_types"
-          },
-          "key_usage": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "digital_signature",
-                "content_commitment",
-                "key_encipherment",
-                "key_agreement"
-              ]
-            }
-          },
-          "extended_key_usage": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "server_auth",
-                "client_auth",
-                "email_protection",
-                "code_signing"
-              ]
-            }
-          },
-          "subject": {
-            "type": "object",
-            "description": "Attributes left out are forbidden",
-            "additionalProperties": {
-              "$ref": "#/components/schemas/SubjectRule"
-            }
-          },
-          "san": {
-            "type": "object",
-            "description": "Kinds of alternative names left out are forbidden",
-            "additionalProperties": {
-              "type": "string",
-              "enum": [
-                "forbidden",
-                "optional",
-                "required"
-              ]
-            }
-          },
-          "domains": {
-            "type": "array",
-            "description": "Domains that DNS names and e-mail addresses must be in",
-            "items": {
-              "type": "string"
-            }
-          },
-          "wildcards": {
-            "type": "boolean",
-            "default": false
-          },
-          "max_days": {
-            "type": "integer"
-          },
-          "default_days": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "default_days",
-          "max_days",
-          "title"
-        ],
-        "additionalProperties": false
-      },
-      "NewProfile": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "content": {
-            "$ref": "#/components/schemas/ProfileContent"
-          }
-        },
-        "required": [
-          "content",
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "ProfileTemplates": {
-        "type": "object",
-        "properties": {
-          "tls-server": {
-            "$ref": "#/components/schemas/ProfileContent"
-          },
-          "tls-client": {
-            "$ref": "#/components/schemas/ProfileContent"
-          },
-          "email": {
-            "$ref": "#/components/schemas/ProfileContent"
-          },
-          "code-signing": {
-            "$ref": "#/components/schemas/ProfileContent"
-          }
-        },
-        "additionalProperties": false
-      },
-      "ProfileChange": {
-        "type": "object",
-        "properties": {
-          "base_version": {
-            "type": "integer",
-            "description": "The version this change starts from"
-          },
-          "content": {
-            "$ref": "#/components/schemas/ProfileContent"
-          }
-        },
-        "required": [
-          "base_version",
-          "content"
-        ],
-        "additionalProperties": false
-      },
-      "ProfileState": {
-        "type": "object",
-        "properties": {
-          "active": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "active"
-        ],
-        "additionalProperties": false
-      },
-      "ProfileVersion": {
-        "type": "object",
-        "properties": {
-          "number": {
-            "type": "integer"
-          },
-          "author": {
-            "type": "string"
-          },
-          "created": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "content": {
-            "type": "object",
-            "additionalProperties": {}
-          }
-        },
-        "required": [
-          "author",
-          "content",
-          "created",
-          "number"
-        ],
-        "additionalProperties": false
-      },
-      "User": {
-        "type": "object",
-        "properties": {
-          "username": {
-            "type": "string"
-          },
-          "display_name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "roles": {
-            "readOnly": true,
-            "description": "Roles"
-          },
-          "active": {
-            "type": "boolean"
-          },
-          "set_up": {
-            "readOnly": true,
-            "description": "Whether the owner has set the account up"
-          },
-          "webauthn_credentials": {
-            "readOnly": true
-          },
-          "totp": {
-            "readOnly": true
-          },
-          "created": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "last_login": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "active",
-          "created",
-          "display_name",
-          "email",
-          "username"
-        ],
-        "additionalProperties": false
-      },
-      "NewUser": {
-        "type": "object",
-        "properties": {
-          "username": {
-            "type": "string"
-          },
-          "display_name": {
-            "type": "string",
-            "default": ""
-          },
-          "email": {
-            "type": "string",
-            "default": ""
-          },
-          "roles": {
-            "type": "array",
-            "description": "admin, ca, ra or auditor",
-            "items": {
-              "type": "string",
-              "enum": [
-                "admin",
-                "ca",
-                "ra",
-                "auditor"
-              ]
-            }
-          }
-        },
-        "required": [
-          "username"
-        ],
-        "additionalProperties": false
-      },
-      "Setup": {
-        "type": "object",
-        "properties": {
-          "user": {
-            "$ref": "#/components/schemas/User"
-          },
-          "setup_link": {
-            "type": "string",
-            "description": "Give it to the owner; it works once, for 72 hours"
-          }
-        },
-        "required": [
-          "setup_link",
-          "user"
-        ],
-        "additionalProperties": false
-      },
-      "UserChange": {
-        "type": "object",
-        "properties": {
-          "display_name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "roles": {
-            "type": "array",
-            "description": "admin, ca, ra or auditor",
-            "items": {
-              "type": "string",
-              "enum": [
-                "admin",
-                "ca",
-                "ra",
-                "auditor"
-              ]
-            }
-          },
-          "active": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
-      "Me": {
-        "type": "object",
-        "properties": {
-          "user": {
-            "$ref": "#/components/schemas/User"
-          },
-          "via": {
-            "type": "string",
-            "description": "token or certificate"
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "permissions",
-          "user",
-          "via"
-        ],
-        "additionalProperties": false
-      },
-      "Token": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "created": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "expires": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "last_used": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "created",
-          "expires",
-          "id",
-          "name"
-        ],
-        "additionalProperties": false
       }
     },
     "responses": {
@@ -928,84 +1620,32 @@
         "security": []
       }
     },
-    "/api/v1/audit/entries": {
+    "/api/v1/me": {
       "get": {
-        "parameters": [
-          {
-            "in": "query",
-            "name": "action",
-            "description": "Actions starting with this",
-            "schema": {
-              "type": "string",
-              "default": ""
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "actor",
-            "description": "Actors containing this",
-            "schema": {
-              "type": "string",
-              "default": ""
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "target",
-            "description": "Targets containing this",
-            "schema": {
-              "type": "string",
-              "default": ""
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "outcome",
-            "schema": {
-              "type": "string",
-              "default": "",
-              "enum": [
-                "",
-                "done",
-                "failed",
-                "refused",
-                "requested"
-              ]
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "before",
-            "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "default": null,
-              "minimum": 1
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "type": "integer",
-              "default": 50,
-              "minimum": 1,
-              "maximum": 500
-            },
-            "required": false
-          }
-        ],
         "responses": {
-          "422": {
-            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
           },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return the caller's account and what it may do.",
+        "tags": [
+          "me-api"
+        ]
+      }
+    },
+    "/api/v1/me/tokens": {
+      "get": {
+        "responses": {
           "200": {
             "description": "OK",
             "content": {
@@ -1013,7 +1653,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Entry"
+                    "$ref": "#/components/schemas/Token"
                   }
                 }
               }
@@ -1023,38 +1663,31 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List entries, newest first; page with ``before``.",
+        "summary": "List the caller's tokens.",
         "tags": [
-          "audit-log"
+          "me-api"
         ]
       }
     },
-    "/api/v1/audit/entries/{seq}": {
-      "get": {
+    "/api/v1/me/tokens/{token_id}": {
+      "delete": {
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Entry"
-                }
-              }
-            }
+          "204": {
+            "description": "No Content"
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Return one entry.",
+        "summary": "Revoke a token, such as the one making this call.",
         "tags": [
-          "audit-log"
+          "me-api"
         ]
       },
       "parameters": [
         {
           "in": "path",
-          "name": "seq",
+          "name": "token_id",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1063,7 +1696,7 @@
         }
       ]
     },
-    "/api/v1/audit/status": {
+    "/api/v1/my/profiles": {
       "get": {
         "responses": {
           "200": {
@@ -1071,7 +1704,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Status"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyProfile"
+                  }
                 }
               }
             }
@@ -1080,25 +1716,21 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Count the entries and return the latest checkpoint.",
+        "summary": "List the profiles the caller may request certificates under.",
         "tags": [
-          "audit-log"
+          "my-api"
         ]
       }
     },
-    "/api/v1/audit/checkpoints": {
+    "/api/v1/my/requests": {
       "get": {
         "parameters": [
           {
             "in": "query",
             "name": "before",
+            "description": "Only ids smaller than this one",
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "default": null,
-              "minimum": 1
+              "type": "integer"
             },
             "required": false
           },
@@ -1110,6 +1742,24 @@
               "default": 50,
               "minimum": 1,
               "maximum": 500
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "default": "",
+              "enum": [
+                "",
+                "pending",
+                "approved",
+                "issued",
+                "rejected",
+                "cancelled",
+                "failed"
+              ]
             },
             "required": false
           }
@@ -1125,7 +1775,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Checkpoint"
+                    "$ref": "#/components/schemas/Request"
                   }
                 }
               }
@@ -1135,71 +1785,22 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List checkpoints, newest first.",
+        "summary": "List the caller's requests, the newest first.",
         "tags": [
-          "audit-log"
+          "my-api"
         ]
       },
       "post": {
         "responses": {
-          "409": {
-            "description": "No audit key is configured"
-          },
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Job"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Ask the audit key's signer to sign a checkpoint now.",
-        "tags": [
-          "audit-log"
-        ]
-      }
-    },
-    "/api/v1/audit/verifications": {
-      "post": {
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Report"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Recompute every hash and check every checkpoint (recorded in the chain).",
-        "tags": [
-          "audit-log"
-        ]
-      }
-    },
-    "/api/v1/audit/imports": {
-      "post": {
-        "responses": {
           "422": {
-            "description": "The log does not verify; nothing was imported"
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
           },
           "201": {
             "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportResult"
+                  "$ref": "#/components/schemas/Request"
                 }
               }
             }
@@ -1211,18 +1812,706 @@
         "requestBody": {
           "required": true,
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ImportFile"
+                "$ref": "#/components/schemas/NewRequest"
               }
             }
           }
         },
-        "summary": "Add an offline machine's key event log to the chain.",
+        "summary": "File a certificate request.",
         "tags": [
-          "audit-log"
+          "my-api"
         ]
       }
+    },
+    "/api/v1/my/requests/{number}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Request"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a request, to follow its state.",
+        "tags": [
+          "my-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/my/requests/{number}/withdrawal": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Request"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Withdraw a request before it is approved.",
+        "tags": [
+          "my-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/my/certificates": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "description": "Only ids smaller than this one",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Certificate"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the caller's certificates, the newest first.",
+        "tags": [
+          "my-api"
+        ]
+      }
+    },
+    "/api/v1/my/certificates/{number}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateChain"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a certificate and its chain.",
+        "tags": [
+          "my-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/registration/requests": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "description": "Only ids smaller than this one",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "default": "",
+              "enum": [
+                "",
+                "pending",
+                "approved",
+                "issued",
+                "rejected",
+                "cancelled",
+                "failed"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfficerRequest"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the requests under your profiles, the newest first.",
+        "tags": [
+          "registration-api"
+        ]
+      }
+    },
+    "/api/v1/registration/requests/{number}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficerRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a request.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/registration/requests/{number}/approval": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficerRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          }
+        },
+        "summary": "Approve a request; after the last approval, the signer issues the certificate.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/registration/requests/{number}/signing": {
+      "post": {
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficerRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Send an approved request again; it is never issued twice.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/registration/requests/{number}/rejection": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficerRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rejection"
+              }
+            }
+          }
+        },
+        "summary": "Reject a request.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/registration/certificates": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "description": "Only ids smaller than this one",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "text",
+            "description": "In the subject, serial number or user name",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Certificate"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the certificates under your profiles, the newest first.",
+        "tags": [
+          "registration-api"
+        ]
+      }
+    },
+    "/api/v1/registration/certificates/{number}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateChain"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a certificate and its chain.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/registration/certificates/{number}/revocation": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revocation"
+              }
+            }
+          }
+        },
+        "summary": "Revoke a certificate for good. CRLs and OCSP do not publish it yet.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/subscribers": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Subscriber"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the subscribers.",
+        "tags": [
+          "subscribers-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberSetup"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSubscriber"
+              }
+            }
+          }
+        },
+        "summary": "Create a subscriber's account; its owner sets it up from the link returned.",
+        "tags": [
+          "subscribers-api"
+        ]
+      }
+    },
+    "/api/v1/subscribers/{username}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscriber"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a subscriber.",
+        "tags": [
+          "subscribers-api"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscriber"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriberChange"
+              }
+            }
+          }
+        },
+        "summary": "Change a subscriber's profiles (among yours), names or state.",
+        "tags": [
+          "subscribers-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "username",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/subscribers/{username}/reset": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberSetup"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Remove the password and second factors, and return a new setup link.",
+        "tags": [
+          "subscribers-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "username",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
     },
     "/api/v1/authorities": {
       "get": {
@@ -1554,6 +2843,147 @@
         }
       ]
     },
+    "/api/v1/profiles/{name}/approval": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRule"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a profile's officers and the approvals it asks for.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRule"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRule"
+              }
+            }
+          }
+        },
+        "summary": "Set a profile's officers and the approvals it asks for.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/officers": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Officer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the registration officers.",
+        "tags": [
+          "officers-api"
+        ]
+      }
+    },
+    "/api/v1/officers/{username}": {
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Officer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficerChange"
+              }
+            }
+          }
+        },
+        "summary": "Attach an officer to every profile, or stop.",
+        "tags": [
+          "officers-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "username",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
     "/api/v1/users": {
       "get": {
         "responses": {
@@ -1716,32 +3146,84 @@
         }
       ]
     },
-    "/api/v1/me": {
+    "/api/v1/audit/entries": {
       "get": {
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Me"
-                }
-              }
-            }
+        "parameters": [
+          {
+            "in": "query",
+            "name": "action",
+            "description": "Actions starting with this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
           },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
+          {
+            "in": "query",
+            "name": "actor",
+            "description": "Actors containing this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "description": "Targets containing this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "type": "string",
+              "default": "",
+              "enum": [
+                "",
+                "done",
+                "failed",
+                "refused",
+                "requested"
+              ]
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
           }
-        },
-        "summary": "Return the caller's account and what it may do.",
-        "tags": [
-          "me-api"
-        ]
-      }
-    },
-    "/api/v1/me/tokens": {
-      "get": {
+        ],
         "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -1749,7 +3231,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Token"
+                    "$ref": "#/components/schemas/Entry"
                   }
                 }
               }
@@ -1759,31 +3241,38 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List the caller's tokens.",
+        "summary": "List entries, newest first; page with ``before``.",
         "tags": [
-          "me-api"
+          "audit-log"
         ]
       }
     },
-    "/api/v1/me/tokens/{token_id}": {
-      "delete": {
+    "/api/v1/audit/entries/{seq}": {
+      "get": {
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Revoke a token, such as the one making this call.",
+        "summary": "Return one entry.",
         "tags": [
-          "me-api"
+          "audit-log"
         ]
       },
       "parameters": [
         {
           "in": "path",
-          "name": "token_id",
+          "name": "seq",
           "required": true,
           "schema": {
             "type": "integer",
@@ -1791,6 +3280,167 @@
           }
         }
       ]
+    },
+    "/api/v1/audit/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Count the entries and return the latest checkpoint.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/checkpoints": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Checkpoint"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List checkpoints, newest first.",
+        "tags": [
+          "audit-log"
+        ]
+      },
+      "post": {
+        "responses": {
+          "409": {
+            "description": "No audit key is configured"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Ask the audit key's signer to sign a checkpoint now.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/verifications": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Recompute every hash and check every checkpoint (recorded in the chain).",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/imports": {
+      "post": {
+        "responses": {
+          "422": {
+            "description": "The log does not verify; nothing was imported"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFile"
+              }
+            }
+          }
+        },
+        "summary": "Add an offline machine's key event log to the chain.",
+        "tags": [
+          "audit-log"
+        ]
+      }
     }
   },
   "tags": [
@@ -1799,8 +3449,20 @@
       "description": "Service health, including the database and the job queue."
     },
     {
-      "name": "audit-log",
-      "description": "The audit chain: entries, signed checkpoints, verification and import."
+      "name": "me-api",
+      "description": "The account behind the token or certificate."
+    },
+    {
+      "name": "my-api",
+      "description": "The caller's own certificate requests and certificates (subscribers)."
+    },
+    {
+      "name": "registration-api",
+      "description": "Deciding on requests and revoking certificates (registration officers)."
+    },
+    {
+      "name": "subscribers-api",
+      "description": "Subscribers' accounts (registration officers)."
     },
     {
       "name": "authorities-api",
@@ -1811,12 +3473,16 @@
       "description": "Certificate profiles and their versions."
     },
     {
+      "name": "officers-api",
+      "description": "Registration officers and the profiles they decide under (CA administrators)."
+    },
+    {
       "name": "users-api",
       "description": "Accounts and their roles."
     },
     {
-      "name": "me-api",
-      "description": "The account behind the token or certificate."
+      "name": "audit-log",
+      "description": "The audit chain: entries, signed checkpoints, verification and import."
     }
   ],
   "openapi": "3.1.0"

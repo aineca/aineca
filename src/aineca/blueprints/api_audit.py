@@ -15,6 +15,7 @@ from flask_smorest.fields import Upload
 from aineca import audit
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, request_checkpoint
 from aineca.auth import current_actor, require
+from aineca.blueprints._api_fields import computed
 from aineca.db import get_session
 
 blp = ApiBlueprint(
@@ -44,10 +45,8 @@ class EntrySchema(ma.Schema):
     )
     target = ma.fields.String(required=True)
     details = ma.fields.Dict(required=True)
-    hash = ma.fields.Function(
-        lambda entry: entry.hash.hex(), metadata={"description": "SHA-256, hex"}
-    )
-    prev_hash = ma.fields.Function(lambda entry: entry.prev_hash.hex())
+    hash = computed("string", lambda entry: entry.hash.hex(), "SHA-256, hex")
+    prev_hash = computed("string", lambda entry: entry.prev_hash.hex())
 
 
 class EntryQuerySchema(ma.Schema):
@@ -69,20 +68,16 @@ class CheckpointSchema(ma.Schema):
     """One signed checkpoint."""
 
     seq = ma.fields.Integer(required=True, metadata={"description": "Last entry covered"})
-    entry_hash = ma.fields.Function(lambda c: c.entry_hash.hex())
+    entry_hash = computed("string", lambda c: c.entry_hash.hex())
     time = ma.fields.AwareDateTime(required=True)
     key_store = ma.fields.String(required=True)
     key_id = ma.fields.String(required=True)
     algorithm = ma.fields.String(required=True)
     mechanism = ma.fields.String(required=True)
-    public_key_sha256 = ma.fields.Function(lambda c: hashlib.sha256(c.public_key).hexdigest())
-    public_key = ma.fields.Function(
-        lambda c: c.public_key.hex(), metadata={"description": "DER SPKI, hex"}
-    )
-    statement = ma.fields.Function(
-        lambda c: c.statement.hex(), metadata={"description": "Signed bytes, hex"}
-    )
-    signature = ma.fields.Function(lambda c: c.signature.hex())
+    public_key_sha256 = computed("string", lambda c: hashlib.sha256(c.public_key).hexdigest())
+    public_key = computed("string", lambda c: c.public_key.hex(), "DER SPKI, hex")
+    statement = computed("string", lambda c: c.statement.hex(), "Signed bytes, hex")
+    signature = computed("string", lambda c: c.signature.hex())
 
 
 class CheckpointQuerySchema(ma.Schema):

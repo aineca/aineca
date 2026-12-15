@@ -1,0 +1,115 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% from "registration/_macros.html" import names, status %}
+{% block title %}{{ _("Request %(number)s", number=req.id) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Request %(number)s", number=req.id) }}</h1>
+{% include "ra/_nav.html" %}
+{%- set messages = {"approved": _("Request approved and sent to the signer."), "recorded": _("Your approval is recorded. The request still needs others."), "rejected": _("Request rejected."), "sent": _("Sent to the signer again.")} %}
+{%- if request.args.get("done") in messages %}
+<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
+{%- elif request.args.get("done") == "not-sent" and req.status == "approved" %}
+<div class="report report--error" role="alert"><p>{{ _("The request is approved, but the signer's queue cannot be reached. Send it again once Valkey and the signer run.") }}</p></div>
+{%- endif %}
+{% include "auth/_error.html" %}
+{%- with officer=True %}
+{% include "registration/_progress.html" %}
+{%- endwith %}
+{%- if assessment %}
+{%- if problems %}
+<div class="report report--error" role="alert">
+  <h2>{{ _("The profile does not allow this request any more") }}</h2>
+  <ul>
+    {%- for text in problems %}
+    <li>{{ text }}</li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- endif %}
+{%- if assessment.spec.legacy_key_types and req.key_type in assessment.spec.legacy_key_types|map("string") %}
+<div class="danger"><p>{{ _("This key is below the crypto floor. The profile allows it as an exception.") }}</p></div>
+{%- endif %}
+{%- endif %}
+<h2>{{ _("What the certificate will say") if assessment else _("What was asked for") }}</h2>
+<dl class="facts">
+  {{- names(assessment.identity.content() if assessment and assessment.identity else req.identity, labels) }}
+  <dt>{{ _("Key") }}</dt><dd>{{ req.key_type|pki_key_type }}</dd>
+  <dt>{{ _("Public key SHA-256") }}</dt><dd><code class="hash">{{ req.public_key_sha256.hex() }}</code></dd>
+  <dt>{{ _("Validity") }}</dt><dd>{{ ngettext("%(num)d day", "%(num)d days", req.days) }}</dd>
+  <dt>{{ _("Profile") }}</dt><dd>{{ req.profile.name }}, {{ _("version %(number)s", number=req.version.number) }}</dd>
+  {%- set authority = assessment.authority if assessment else req.authority %}
+  {%- if authority %}
+  <dt>{{ _("Issuing CA") }}</dt><dd>{{ authority.name }}</dd>
+  {%- endif %}
+</dl>
+<h2>{{ _("Who asks") }}</h2>
+<dl class="facts">
+  <dt>{{ _("Subscriber") }}</dt><dd><a href="{{ url_for('subscribers.show', username=req.requester.username) }}">{{ req.requester.label }}</a> ({{ req.requester.username }})</dd>
+  {%- if req.requester.email %}
+  <dt>{{ _("E-mail") }}</dt><dd>{{ req.requester.email }}</dd>
+  {%- endif %}
+  <dt>{{ _("Filed") }}</dt><dd>{{ utc(req.created) }}</dd>
+  {%- if req.comment %}
+  <dt>{{ _("Comment") }}</dt><dd class="reason">{{ req.comment }}</dd>
+  {%- endif %}
+</dl>
+{%- if same_key %}
+<section class="panel" aria-labelledby="same-heading">
+  <h2 id="same-heading">{{ _("Other requests with the same key") }}</h2>
+  <p>{{ _("Normal for a renewal. If another subscriber made them, ask why.") }}</p>
+  <ul class="plain-list">
+    {%- for other in same_key %}
+    <li><a href="{{ url_for('ra.show_request', number=other.id) }}">{{ _("Request %(number)s", number=other.id) }}</a>, {{ other.requester.username }}, {{ status(other, labels) }}</li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- if assessment %}
+<h2>{{ _("Decision") }}</h2>
+{%- if not decides %}
+<div class="notice"><p>{{ _("You were not attached to this profile when the request was filed: the officers who were must decide.") }}</p></div>
+{%- else %}
+{%- if approved and req.status == "pending" %}
+<div class="notice"><p>{{ _("You approved this request. Another registration officer must approve it too.") }}</p></div>
+{%- elif not problems %}
+{%- if own and (req.approvals_required > 1 or not assessment.spec.self_approval) %}
+<div class="notice"><p>{{ _("This is your own request: another registration officer must approve it.") }}</p></div>
+{%- else %}
+<form class="panel" method="post" action="{{ url_for('ra.approve', number=req.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="version" value="{{ req.version.number }}">
+  {%- if own %}
+  <div class="notice"><p>{{ _("This is your own request. The profile lets you approve it, and the audit log will say so.") }}</p></div>
+  {%- endif %}
+  <p>{{ _("Check that the subscriber is who they claim to be, and controls the names above. AINECA only checks them against the profile.") }}</p>
+  <div class="field">
+    <label for="note">{{ _("Note, such as how you checked") }}</label>
+    <textarea id="note" name="reason" rows="2" maxlength="2000" aria-describedby="note-hint"></textarea>
+    <p id="note-hint" class="hint">{{ _("Optional. The subscriber can read it.") }}</p>
+  </div>
+  <button type="submit" class="button">{{ _("Approve and issue") if req.approvals_required == 1 or (req.status == "pending" and req.approvals|length + 1 >= req.approvals_required) else _("Approve") }}</button>
+</form>
+{%- endif %}
+{%- endif %}
+<form class="panel" method="post" action="{{ url_for('ra.reject', number=req.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="reason">{{ _("Reason for rejecting") }}</label>
+    <textarea id="reason" name="reason" rows="2" maxlength="2000" aria-describedby="reason-hint" required></textarea>
+    <p id="reason-hint" class="hint">{{ _("The subscriber reads it.") }}</p>
+  </div>
+  <button type="submit" class="button button--secondary">{{ _("Reject") }}</button>
+</form>
+{%- endif %}
+{%- elif req.status == "approved" %}
+<section class="panel" aria-labelledby="again-heading">
+  <h2 id="again-heading">{{ _("Nothing happens?") }}</h2>
+  <p>{{ _("If the signer or Valkey was stopped meanwhile, send the request again. It is never issued twice.") }}</p>
+  <form method="post" action="{{ url_for('ra.send', number=req.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Send to the signer again") }}</button>
+  </form>
+</section>
+{%- endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- macro names(identity, labels) -%}
+{%- for attribute, value in identity.subject.items() %}
+<dt>{{ labels.SUBJECT_LABELS[attribute] }}</dt><dd>{{ value }}</dd>
+{%- endfor %}
+{%- for kind, values in identity.san.items() %}
+<dt>{{ labels.SAN_LABELS[kind] }}</dt><dd>{{ values|join(", ") }}</dd>
+{%- endfor %}
+{%- endmacro -%}
+{%- macro short(identity) -%}
+{{ identity.subject.get("CN") or (identity.san.values()|map("first")|first) or identity.subject.values()|first }}
+{%- endmacro -%}
+{%- macro status(req, labels) -%}
+<span class="outcome{% if req.status in ('failed', 'rejected') %} outcome--refused{% endif %}">{{ labels.STATUS_LABELS[req.status] }}</span>
+{%- endmacro -%}
+{%- macro state(certificate, labels) -%}
+<span class="badge{% if certificate.state == 'revoked' %} badge--danger{% endif %}">{{ labels.STATE_LABELS[certificate.state] }}</span>
+{%- endmacro -%}

@@ -1,0 +1,28 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+<section class="panel" aria-labelledby="approval-heading">
+  <h2 id="approval-heading">{{ _("Who approves requests") }}</h2>
+  {%- if not enough %}
+  <div class="notice"><p>{{ _("This profile has fewer active officers than it needs approvals: nobody can request a certificate under it. Attach officers below.") }}</p></div>
+  {%- endif %}
+  <form method="post" action="{{ url_for('profiles.set_approval', name=profile.name) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="approvals">{{ _("Approvals needed for each request") }}</label>
+      <input id="approvals" name="approvals" type="number" min="1" max="{{ [officers|length, 1]|max }}" value="{{ approvals }}" required aria-describedby="approvals-hint">
+      <p id="approvals-hint" class="hint">{{ _("Each one from a different officer, never the requester when there are several.") }}</p>
+    </div>
+    <fieldset class="field">
+      <legend>{{ _("Registration officers") }}</legend>
+      {%- for officer in officers %}
+      <div class="check">
+        <input id="officer-{{ officer.username }}" name="officers" type="checkbox" value="{{ officer.username }}"{% if officer.id in chosen %} checked{% endif %}>
+        <label for="officer-{{ officer.username }}">{{ officer.label }}{% if officer.display_name %} ({{ officer.username }}){% endif %}{% if officer.id in every %}, {{ _("attached to every profile already") }}{% endif %}{% if not officer.active %}, {{ _("disabled") }}{% endif %}</label>
+      </div>
+      {%- else %}
+      <p>{{ _("There is no registration officer yet: an administrator gives this role to an account.") }}</p>
+      {%- endfor %}
+    </fieldset>
+    <p>{{ _("Requests already filed keep the officers and the number of approvals they had.") }} <a href="{{ url_for('officers.index') }}">{{ _("Attach an officer to every profile") }}</a></p>
+    <button type="submit" class="button">{{ _("Save the approval rule") }}</button>
+  </form>
+</section>

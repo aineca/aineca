@@ -286,9 +286,10 @@ de contrôle, s'il y en a.
    ```
 
 Le service de signature se connecte à PostgreSQL sous son propre rôle,
-`aineca-signer`, sans mot de passe. Il peut lire et ajouter des entrées
-d'audit et des points de contrôle, et rien d'autre : pas les comptes, par
-exemple. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
+`aineca-signer`, sans mot de passe. Il peut ajouter des entrées d'audit et des
+points de contrôle, lire les demandes approuvées avec leur profil et leur AC, et
+ajouter des certificats. Il ne peut ni lire les comptes, ni approuver une
+demande. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
 et `aineca-manage db upgrade` renouvelle ses droits. Pour une base sur une
 autre machine, créez-y un rôle, lancez
 `sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url`.

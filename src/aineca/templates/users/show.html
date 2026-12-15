@@ -36,9 +36,11 @@
     {%- with selected=user.role_names, disabled=not manage %}
     {% include "users/_role_fields.html" %}
     {%- endwith %}
-    <div class="field check">
+    <div class="field">
+      <div class="check">
       <input id="active" name="active" type="checkbox" value="1"{% if user.active %} checked{% endif %}{% if not manage %} disabled{% endif %}>
       <label for="active">{{ _("The account may sign in") }}</label>
+      </div>
     </div>
     {%- if manage %}
     <button type="submit" class="button">{{ _("Save") }}</button>

@@ -1,0 +1,30 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- from "audit/_time.html" import utc -%}
+{%- from "registration/_macros.html" import short, state -%}
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("Certificates") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Certificate") }}</th>
+      {%- if officer %}
+      <th scope="col">{{ _("Subscriber") }}</th>
+      {%- endif %}
+      <th scope="col">{{ _("Issuing CA") }}</th>
+      <th scope="col">{{ _("Valid until") }}</th>
+      <th scope="col">{{ _("State") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for certificate in certificates %}
+    <tr>
+      <td data-label="{{ _('Certificate') }}" class="break"><a href="{{ url_for('ra.show_certificate' if officer else 'my.show', number=certificate.id) }}">{{ short(certificate.request.identity) }}</a></td>
+      {%- if officer %}
+      <td data-label="{{ _('Subscriber') }}">{{ certificate.owner.username }}</td>
+      {%- endif %}
+      <td data-label="{{ _('Issuing CA') }}">{{ certificate.authority.name }}</td>
+      <td data-label="{{ _('Valid until') }}">{{ utc(certificate.not_after) }}</td>
+      <td data-label="{{ _('State') }}">{{ state(certificate, labels) }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>

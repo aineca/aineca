@@ -1,0 +1,32 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- from "audit/_time.html" import utc -%}
+{%- from "registration/_macros.html" import short, status -%}
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("Requests") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Request") }}</th>
+      <th scope="col">{{ _("For") }}</th>
+      {%- if officer %}
+      <th scope="col">{{ _("Subscriber") }}</th>
+      {%- endif %}
+      <th scope="col">{{ _("Profile") }}</th>
+      <th scope="col">{{ _("Filed") }}</th>
+      <th scope="col">{{ _("State") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for req in requests %}
+    <tr>
+      <td data-label="{{ _('Request') }}"><a href="{{ url_for('ra.show_request' if officer else 'my.show_request', number=req.id) }}">{{ _("Request %(number)s", number=req.id) }}</a></td>
+      <td data-label="{{ _('For') }}" class="break">{{ short(req.identity) }}</td>
+      {%- if officer %}
+      <td data-label="{{ _('Subscriber') }}">{{ req.requester.username }}</td>
+      {%- endif %}
+      <td data-label="{{ _('Profile') }}">{{ req.profile.name }}</td>
+      <td data-label="{{ _('Filed') }}">{{ utc(req.created) }}</td>
+      <td data-label="{{ _('State') }}">{{ status(req, labels) }}{% if req.status == "pending" and req.approvals_required > 1 %}, {{ _("%(given)s of %(needed)s approvals", given=req.approvals|length, needed=req.approvals_required) }}{% endif %}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>

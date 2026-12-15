@@ -1,0 +1,35 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Registration authority") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Registration authority") }}</h1>
+{% include "ra/_nav.html" %}
+{%- if not attached %}
+<div class="notice"><p>{{ _("You are not attached to any certificate profile: a CA administrator does it. Until then, you see no request.") }}</p></div>
+{%- endif %}
+<form class="filters" method="get" action="{{ url_for('ra.index') }}">
+  <div class="field">
+    <label for="status">{{ _("State") }}</label>
+    <select id="status" name="status">
+      {%- for value, label in labels.STATUS_LABELS.items() %}
+      <option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>
+      {%- endfor %}
+      <option value="all"{% if status == "all" %} selected{% endif %}>{{ _("All") }}</option>
+    </select>
+  </div>
+  <button type="submit" class="button button--secondary">{{ _("Filter") }}</button>
+</form>
+{%- if requests %}
+{%- with officer=True %}
+{% include "registration/_requests.html" %}
+{%- endwith %}
+{%- if older %}
+<p><a href="{{ url_for('ra.index', status=status, before=older) }}">{{ _("Older requests") }}</a></p>
+{%- endif %}
+{%- elif status == "pending" %}
+<p>{{ _("No request is waiting for approval.") }}</p>
+{%- else %}
+<p>{{ _("No request.") }}</p>
+{%- endif %}
+{% endblock %}

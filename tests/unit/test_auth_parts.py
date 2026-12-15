@@ -140,8 +140,8 @@ def test_session_lengths_must_be_positive() -> None:
 
 
 def test_role_permissions() -> None:
-    """The table Max validates (ADR 0027): change both together."""
-    assert set(ROLES) == {"admin", "ca", "ra", "auditor"}
+    """The table Max validates (ADR 0027, then the subscriber role of step 7)."""
+    assert set(ROLES) == {"admin", "ca", "ra", "auditor", "subscriber"}
     assert permissions_of(["admin"]) == {
         "users.read",
         "users.manage",
@@ -158,7 +158,8 @@ def test_role_permissions() -> None:
         "audit.checkpoint",
         "audit.import",
     }
-    assert permissions_of(["ra"]) == {"ra.access"}
+    assert permissions_of(["ra"]) == {"ra.access", "subscribers.manage"}
+    assert permissions_of(["subscriber"]) == {"certificates.own"}
     assert permissions_of(["auditor"]) == {
         "users.read",
         "audit.read",

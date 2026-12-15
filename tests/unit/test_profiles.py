@@ -165,6 +165,6 @@ def test_every_problem_has_a_translated_message() -> None:
     source = inspect.getsource(profiles) + inspect.getsource(store)
     codes = set(re.findall(r'yield f?"[^"]+", "([a-z-]+)"', source))
     codes |= set(re.findall(r'found = \("([a-z-]+)"', source))
-    codes |= set(re.findall(r'Problem\("name", "([a-z-]+)"', source))
+    codes |= set(re.findall(r'Problem\(\s*"(?:name|self_approval)",\s*"([a-z-]+)"', source))
     assert len(codes) > 20
     assert codes == set(PROBLEM_LABELS)

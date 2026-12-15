@@ -17,20 +17,26 @@ ADMIN: Final = "admin"
 CA: Final = "ca"
 RA: Final = "ra"
 AUDITOR: Final = "auditor"
-ROLES: Final = (ADMIN, CA, RA, AUDITOR)
+SUBSCRIBER: Final = "subscriber"
+ROLES: Final = (ADMIN, CA, RA, AUDITOR, SUBSCRIBER)
 
 ROLE_LABELS: Final[dict[str, LazyString]] = {
     ADMIN: _l("Administrator"),
     CA: _l("CA administrator"),
     RA: _l("RA officer"),
     AUDITOR: _l("Auditor"),
+    SUBSCRIBER: _l("Subscriber"),
 }
 
 ROLE_SUMMARIES: Final[dict[str, LazyString]] = {
     ADMIN: _l("Manages accounts and roles, and the settings of AINECA itself."),
     CA: _l("Manages the certification authorities, their keys and profiles."),
-    RA: _l("Checks and approves certificate requests, and revokes certificates."),
+    RA: _l(
+        "Checks and approves certificate requests, revokes certificates, and manages "
+        "the subscribers' accounts."
+    ),
     AUDITOR: _l("Reads and verifies the audit log and the list of accounts, and changes nothing."),
+    SUBSCRIBER: _l("Requests certificates and downloads them."),
 }
 
 PERMISSIONS: Final[dict[str, frozenset[str]]] = {
@@ -45,6 +51,9 @@ PERMISSIONS: Final[dict[str, frozenset[str]]] = {
     # Certification and registration authorities
     "ca.access": frozenset({CA}),
     "ra.access": frozenset({RA}),
+    "subscribers.manage": frozenset({RA}),
+    # One's own requests and certificates
+    "certificates.own": frozenset({SUBSCRIBER}),
     # The demo job page, in demo mode
     "demo.run": frozenset({ADMIN}),
 }

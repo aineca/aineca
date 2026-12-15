@@ -1,0 +1,31 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- from "audit/_time.html" import utc -%}
+{%- from "registration/_macros.html" import names, state -%}
+{%- if certificate.state == "revoked" %}
+<section class="danger" aria-labelledby="revoked-heading">
+  <h2 id="revoked-heading">{{ _("This certificate is revoked") }}</h2>
+  <p>{{ _("Since %(time)s. Reason: %(reason)s.", time=utc(certificate.revoked_at), reason=labels.REVOCATION_LABELS[certificate.revocation_reason]) }}</p>
+  <p>{{ _("AINECA does not publish revocations yet (CRL and OCSP): programs that check this certificate still accept it.") }}</p>
+</section>
+{%- endif %}
+<dl class="facts">
+  <dt>{{ _("State") }}</dt><dd>{{ state(certificate, labels) }}</dd>
+  {{- names(certificate.request.identity, labels) }}
+  {%- if officer %}
+  <dt>{{ _("Subscriber") }}</dt><dd><a href="{{ url_for('subscribers.show', username=certificate.owner.username) }}">{{ certificate.owner.label }}</a></dd>
+  {%- endif %}
+  <dt>{{ _("Issuing CA") }}</dt><dd>{{ certificate.authority.subject }}</dd>
+  <dt>{{ _("Profile") }}</dt><dd>{{ certificate.request.profile.name }}, {{ _("version %(number)s", number=certificate.profile_version.number) }}</dd>
+  <dt>{{ _("Key") }}</dt><dd>{{ certificate.request.key_type|pki_key_type }}</dd>
+  <dt>{{ _("Valid from") }}</dt><dd>{{ utc(certificate.not_before) }}</dd>
+  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(certificate.not_after) }}</dd>
+  <dt>{{ _("Serial number") }}</dt><dd><code class="hash">{{ certificate.serial }}</code></dd>
+  <dt>{{ _("Certificate SHA-256") }}</dt><dd><code class="hash">{{ certificate.fingerprint.hex() }}</code></dd>
+</dl>
+{%- set endpoint = "ra.download" if officer else "my.download" %}
+<ul class="plain-list">
+  <li><a href="{{ url_for(endpoint, number=certificate.id, form='chain') }}">{{ _("Download the certificate and its chain (PEM)") }}</a></li>
+  <li><a href="{{ url_for(endpoint, number=certificate.id, form='pem') }}">{{ _("Download the certificate (PEM)") }}</a></li>
+  <li><a href="{{ url_for(endpoint, number=certificate.id, form='crt') }}">{{ _("Download the certificate (DER)") }}</a></li>
+  <li><a href="{{ url_for('ra.show_request' if officer else 'my.show_request', number=certificate.request_id) }}">{{ _("See the request") }}</a></li>
+</ul>

@@ -1,0 +1,80 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Request a certificate: %(title)s", title=spec.title) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Request a certificate: %(title)s", title=spec.title) }}</h1>
+<p><a href="{{ url_for('my.index') }}">{{ _("My certificates") }}</a></p>
+{%- if errors %}
+<div class="report report--error" role="alert">
+  <h2>{{ _("The request was not filed. Please correct:") }}</h2>
+  <ul>
+    {%- for text in errors %}
+    <li>{{ text }}</li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- endif %}
+{%- if spec.description %}
+<p class="reason">{{ spec.description }}</p>
+{%- endif %}
+<section class="panel" aria-labelledby="rules-heading">
+  <h2 id="rules-heading">{{ _("What this profile accepts") }}</h2>
+  <dl class="facts">
+    <dt>{{ _("Key types") }}</dt><dd>{{ (spec.key_types + spec.legacy_key_types)|map("pki_key_type")|join(", ") }}</dd>
+    {%- for attribute, label in labels.SUBJECT_LABELS.items() if attribute in spec.subject %}
+    <dt>{{ label }}</dt><dd>{{ labels.RULE_LABELS[spec.subject[attribute].rule] }}{% if spec.subject[attribute].value %}: {{ spec.subject[attribute].value }}{% endif %}</dd>
+    {%- endfor %}
+    {%- for kind, label in labels.SAN_LABELS.items() if kind in spec.san %}
+    <dt>{{ label }}</dt><dd>{{ labels.RULE_LABELS[spec.san[kind]] }}</dd>
+    {%- endfor %}
+    {%- if spec.domains %}
+    <dt>{{ _("Domains") }}</dt><dd>{{ spec.domains|join(", ") }}</dd>
+    {%- endif %}
+  </dl>
+</section>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('my.create') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="profile" value="{{ profile.name }}">
+  <section class="panel" aria-labelledby="csr-heading">
+    <h2 id="csr-heading">{{ _("Certificate request (PKCS#10)") }}</h2>
+    <p>{{ _("Make the key and the request on your machine, and send the request only. The key never leaves it.") }} <a href="{{ url_for('help.show', page='portal') }}">{{ _("How to make a request") }}</a></p>
+    <div class="field">
+      <label for="file">{{ _("Request file") }}</label>
+      <input id="file" name="file" type="file" accept=".csr,.req,.p10,.pem,.der">
+    </div>
+    <div class="field">
+      <label for="csr">{{ _("Or paste the request (PEM)") }}</label>
+      <textarea id="csr" name="csr" class="code" rows="8" spellcheck="false" autocomplete="off">{{ form.csr }}</textarea>
+    </div>
+  </section>
+  {%- if spec.san %}
+  <section class="panel" aria-labelledby="names-heading">
+    <h2 id="names-heading">{{ _("Alternative names") }}</h2>
+    <p id="names-hint">{{ _("Only those that are not in the request already, one per line.") }}</p>
+    {%- for kind, label in labels.SAN_LABELS.items() if kind in spec.san %}
+    <div class="field">
+      <label for="san-{{ kind }}">{{ label }}</label>
+      <textarea id="san-{{ kind }}" name="san-{{ kind }}" rows="2" spellcheck="false" autocomplete="off" aria-describedby="names-hint">{{ form["san-" ~ kind] }}</textarea>
+    </div>
+    {%- endfor %}
+  </section>
+  {%- endif %}
+  <section class="panel" aria-labelledby="more-heading">
+    <h2 id="more-heading">{{ _("Validity and comment") }}</h2>
+    <div class="field">
+      <label for="days">{{ _("Validity, in days") }}</label>
+      <input id="days" name="days" type="number" min="1" max="{{ spec.max_days }}" value="{{ form.days or spec.default_days }}" aria-describedby="days-hint" required>
+      <p id="days-hint" class="hint">{{ ngettext("%(num)d day at most.", "%(num)d days at most.", spec.max_days) }}</p>
+    </div>
+    <div class="field">
+      <label for="comment">{{ _("Comment for the registration officer") }}</label>
+      <textarea id="comment" name="comment" rows="3" maxlength="2000" aria-describedby="comment-hint">{{ form.comment }}</textarea>
+      <p id="comment-hint" class="hint">{{ _("Optional: what the certificate is for, or who can confirm it.") }}</p>
+    </div>
+  </section>
+  <div class="actions">
+    <button type="submit" class="button">{{ _("File the request") }}</button>
+    <a href="{{ url_for('my.index') }}">{{ _("Cancel") }}</a>
+  </div>
+</form>
+{% endblock %}

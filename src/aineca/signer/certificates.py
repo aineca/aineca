@@ -33,6 +33,8 @@ from cryptography.hazmat.primitives.asymmetric.types import (
 
 from aineca.cryptofloor import KeyAlgorithm, hierarchy, key_algorithm
 from aineca.keystore import KeyHandle, KeyStore, SignatureMechanism
+from aineca.profiles import KeyRefusedError, ProfileSpec, check_key, usage_extensions
+from aineca.profiles.identity import Identity
 
 MAX_ROOT_YEARS = 30
 MAX_SUBORDINATE_YEARS = 15
@@ -293,15 +295,17 @@ def create_request(
     return result
 
 
-def _check_issuer(issuer: x509.Certificate) -> None:
-    """Refuse an issuer that may not certify a subordinate CA now.
+def _check_issuer(issuer: x509.Certificate, *, for_ca: bool) -> None:
+    """Refuse an issuer that may not certify now.
 
     Args:
         issuer: The issuer's certificate.
+        for_ca: Whether it is to certify a subordinate CA.
 
     Raises:
         CertificateError: If it is not a CA, may not sign certificates, has a
-            path length of 0, or is outside its validity.
+            path length of 0 but is to certify a CA, or is outside its
+            validity.
     """
     try:
         constraints = issuer.extensions.get_extension_for_class(x509.BasicConstraints).value
@@ -310,11 +314,19 @@ def _check_issuer(issuer: x509.Certificate) -> None:
         raise CertificateError("the issuer certificate is not a CA certificate") from None
     if not constraints.ca or not usage.key_cert_sign:
         raise CertificateError("the issuer certificate is not a CA certificate")
-    if constraints.path_length == 0:
+    if for_ca and constraints.path_length == 0:
         raise CertificateError("the issuer may not certify subordinate CAs (path length 0)")
     now = _now()
     if not issuer.not_valid_before_utc <= now <= issuer.not_valid_after_utc:
         raise CertificateError("the issuer certificate is not valid now")
+
+
+def _authority_key_identifier(issuer: x509.Certificate) -> x509.AuthorityKeyIdentifier:
+    try:
+        found = issuer.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+    except x509.ExtensionNotFound:
+        raise CertificateError("the issuer certificate has no subject key identifier") from None
+    return x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(found)
 
 
 def sign_subordinate(
@@ -348,7 +360,7 @@ def sign_subordinate(
     issuer_public = _spki(store, issuer_key)
     if issuer.public_key() != issuer_public:
         raise CertificateError("the issuer certificate does not match the issuer key")
-    _check_issuer(issuer)
+    _check_issuer(issuer, for_ca=True)
     if not request.is_signature_valid:
         raise CertificateError("the request's signature does not verify")
     public = _held_public_key(request.public_key())
@@ -361,10 +373,6 @@ def sign_subordinate(
     end = _years(start, years)
     if end > issuer.not_valid_after_utc:
         raise CertificateError("the subordinate CA would outlive its issuer")
-    try:
-        issuer_ski = issuer.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
-    except x509.ExtensionNotFound:
-        raise CertificateError("the issuer certificate has no subject key identifier") from None
     builder = (
         x509.CertificateBuilder()
         .subject_name(request.subject)
@@ -376,11 +384,76 @@ def sign_subordinate(
         .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
         .add_extension(_ca_key_usage(), critical=True)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
-        .add_extension(
-            x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(issuer_ski),
-            critical=False,
-        )
+        .add_extension(_authority_key_identifier(issuer), critical=False)
     )
+    certificate = _certificate_signed_by(store, issuer_key, builder)
+    certificate.verify_directly_issued_by(issuer)
+    return certificate
+
+
+def issue(
+    store: KeyStore,
+    issuer_key: KeyHandle,
+    issuer: x509.Certificate,
+    spec: ProfileSpec,
+    public_key: CertificatePublicKeyTypes,
+    *,
+    identity: Identity,
+    days: int,
+) -> x509.Certificate:
+    """Issue an end-entity certificate under a profile.
+
+    Args:
+        store: The open key store holding the issuer's key.
+        issuer_key: The issuer's key.
+        issuer: The issuer's certificate.
+        spec: The profile.
+        public_key: The key to certify.
+        identity: Who the certificate names, checked against the profile.
+        days: Validity in days.
+
+    Returns:
+        The verified certificate.
+
+    Raises:
+        CertificateError: If the issuer, the key or the validity is refused.
+    """
+    if not 1 <= days <= spec.max_days:
+        raise CertificateError(f"the profile allows 1 to {spec.max_days} days")
+    if issuer.public_key() != _spki(store, issuer_key):
+        raise CertificateError("the issuer certificate does not match the issuer key")
+    _check_issuer(issuer, for_ca=False)
+    try:
+        key_type = check_key(spec, public_key)
+        usages = usage_extensions(spec, public_key)
+    except KeyRefusedError as exc:
+        raise CertificateError(str(exc)) from None
+    if hierarchy(key_type) != hierarchy(issuer_key.algorithm):
+        raise CertificateError(
+            f"a {hierarchy(issuer_key.algorithm)} CA cannot certify a {key_type} key"
+        )
+    start = _now()
+    end = start + datetime.timedelta(days=days)
+    if end > issuer.not_valid_after_utc:
+        raise CertificateError("the certificate would outlive its issuer")
+    subject = identity.name()
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer.subject)
+        .public_key(public_key)
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(start)
+        .not_valid_after(end)
+        .add_extension(_authority_key_identifier(issuer), critical=False)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(public_key), critical=False)
+    )
+    for extension, critical in usages:
+        builder = builder.add_extension(extension, critical)
+    names = identity.alternative_names()
+    if names is not None:
+        # Critical when it is the only name (RFC 5280, 4.2.1.6).
+        builder = builder.add_extension(names, critical=not subject.rdns)
     certificate = _certificate_signed_by(store, issuer_key, builder)
     certificate.verify_directly_issued_by(issuer)
     return certificate

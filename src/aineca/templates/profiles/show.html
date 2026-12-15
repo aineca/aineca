@@ -5,11 +5,12 @@
 {% block content %}
 <h1>{{ spec.title }}</h1>
 {% include "ca/_nav.html" %}
-{%- set messages = {"created": _("Profile created."), "saved": _("Saved as version %(number)s.", number=profile.version), "unchanged": _("Nothing had changed: no version was added."), "enabled": _("Profile enabled."), "disabled": _("Profile disabled.")} %}
+{%- set messages = {"created": _("Profile created."), "saved": _("Saved as version %(number)s.", number=profile.version), "unchanged": _("Nothing had changed: no version was added."), "enabled": _("Profile enabled."), "disabled": _("Profile disabled."), "approval": _("Approval rule saved.")} %}
 {%- if request.args.get("done") in messages %}
 <p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
 {%- endif %}
 <p><code>{{ profile.name }}</code>, {{ _("version %(number)s", number=profile.version) }} {% include "profiles/_badges.html" %}</p>
+{% include "auth/_error.html" %}
 {%- if spec.missing_authorities %}
 <div class="notice"><p>{{ _("Some keys this profile allows belong to a hierarchy without an issuing CA: certificates cannot be issued for them yet. Choose a CA in the profile.") }}</p></div>
 {%- endif %}
@@ -22,6 +23,7 @@
     <button type="submit" class="button button--secondary">{{ _("Disable") if profile.active else _("Enable") }}</button>
   </form>
 </div>
+{% include "profiles/_approval.html" %}
 <h2 id="versions-heading">{{ _("Versions") }}</h2>
 <table class="data-table" aria-labelledby="versions-heading">
   <thead>

@@ -1,0 +1,9 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Setup link") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Setup link for %(name)s", name=user.username) }}</h1>
+{% include "ra/_nav.html" %}
+{% include "users/_setup_link.html" %}
+<p><a href="{{ url_for('subscribers.show', username=user.username) }}">{{ _("Back to the subscriber") }}</a></p>
+{% endblock %}

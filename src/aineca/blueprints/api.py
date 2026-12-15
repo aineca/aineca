@@ -6,18 +6,17 @@ from __future__ import annotations
 from typing import Any
 
 import marshmallow as ma
-from flask import Blueprint, Flask
+from flask import Blueprint, Flask, current_app, render_template
 from flask.views import MethodView
-from flask_babel import lazy_gettext as _l
 from flask_smorest import Api
 from flask_smorest import Blueprint as ApiBlueprint
 
 from aineca import __version__, db, jobs
-from aineca.blueprints import api_audit, api_ca, api_users
-from aineca.blueprints._placeholder import placeholder
+from aineca.blueprints import _api_reference, api_audit, api_ca, api_ra, api_users
 from aineca.security import csrf
 
 bp = Blueprint("api", __name__, url_prefix="/api")
+EXTENSION = "aineca.api"
 
 health = ApiBlueprint(
     "health",
@@ -29,23 +28,20 @@ health = ApiBlueprint(
 
 @bp.get("/")
 def index() -> str:
-    """Show the API's placeholder page.
+    """Show the API's reference, made from its specification.
 
     Returns:
         The page.
     """
-    return placeholder(
-        _l("REST API"),
-        _l(
-            "Everything the web pages do will also be available through a REST "
-            "API, described by an OpenAPI 3.1 specification."
-        ),
-        [
-            _l("OpenAPI specification at /api/openapi.json"),
-            _l("Authentication with client certificates or tokens"),
-            _l("Certificate requests, issuance and revocation"),
-        ],
-    )
+    return render_template("api/index.html", groups=_api_reference.groups(_spec()))
+
+
+def _spec() -> dict[str, Any]:
+    api: Api = current_app.extensions[EXTENSION]
+    if api.spec is None:  # pragma: no cover (set by init_app)
+        raise RuntimeError("the API is not initialised")
+    spec: dict[str, Any] = api.spec.to_dict()
+    return spec
 
 
 class HealthSchema(ma.Schema):
@@ -111,21 +107,21 @@ def init_app(app: Flask) -> Api:
     )
     app.register_blueprint(bp)
     api = Api(app)
-    api.register_blueprint(health)
-    api.register_blueprint(api_audit.blp)
-    api.register_blueprint(api_ca.authorities)
-    api.register_blueprint(api_ca.profiles)
-    api.register_blueprint(api_users.blp)
-    api.register_blueprint(api_users.me)
-    # The API authenticates with client certificates or tokens, never with the
-    # session cookie (aineca.auth ignores it there), so CSRF cannot apply.
-    csrf.exempt(health)
     for blueprint in (
-        api_audit.blp,
+        health,
+        api_users.me,
+        api_ra.my,
+        api_ra.registry,
+        api_ra.people,
         api_ca.authorities,
         api_ca.profiles,
+        api_ca.people,
         api_users.blp,
-        api_users.me,
+        api_audit.blp,
     ):
+        api.register_blueprint(blueprint)
+        # The API authenticates with client certificates or tokens, never with the
+        # session cookie (aineca.auth ignores it there), so CSRF cannot apply.
         csrf.exempt(blueprint)
+    app.extensions[EXTENSION] = api
     return api

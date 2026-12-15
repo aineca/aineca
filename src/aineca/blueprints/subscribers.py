@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Subscribers' accounts, for registration officers."""
+
+from __future__ import annotations
+
+from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask_babel import gettext as _
+from werkzeug.wrappers import Response
+
+from aineca import officers, subscribers
+from aineca.auth import accounts, current_actor, current_user, flows
+from aineca.db import get_session
+from aineca.models.auth import User
+from aineca.models.pki import Profile
+from aineca.profiles import store
+
+bp = Blueprint("subscribers", __name__, url_prefix="/ra/subscribers")
+
+
+def _message(error: accounts.AccountError) -> str:
+    messages = {
+        "username": _(
+            "A user name has 1 to 64 lower-case letters, digits, dots, dashes or "
+            "underscores, and starts with a letter or a digit."
+        ),
+        "exists": _("This user name is taken."),
+        "profile": _("This profile does not exist, or you are not attached to it."),
+        "self": _("You cannot disable your own account."),
+    }
+    return str(messages[error.code])
+
+
+def _load(username: str) -> User:
+    user = subscribers.find(get_session(), username)
+    if user is None:
+        abort(404)
+    return user
+
+
+def _officer() -> User:
+    user = current_user()
+    if user is None:  # enforce() refused anonymous requests already
+        abort(401)
+    return user
+
+
+def _choices() -> list[tuple[Profile, str]]:
+    found = officers.profiles_of(get_session(), _officer())
+    return [(p, store.spec_of(p.current).title) for p in found]
+
+
+@bp.get("/")
+def index() -> str:
+    """List the subscribers.
+
+    Returns:
+        The page.
+    """
+    return render_template("subscribers/index.html", users=subscribers.list_all(get_session()))
+
+
+@bp.route("/new", methods=["GET", "POST"])
+def create() -> str | tuple[str, int]:
+    """Create a subscriber's account and show its setup link.
+
+    Returns:
+        The form, or the page with the setup link.
+    """
+    form = {k: request.form.get(k, "") for k in ("username", "display_name", "email")}
+    chosen = request.form.getlist("profiles")
+    if request.method == "GET":
+        return render_template("subscribers/new.html", form=form, chosen=chosen, choices=_choices())
+    session = get_session()
+    try:
+        user, secret = subscribers.create(
+            session, actor=current_actor(), officer=_officer(), profiles=chosen, **form
+        )
+    except accounts.AccountError as exc:
+        session.rollback()
+        page = render_template(
+            "subscribers/new.html",
+            form=form,
+            chosen=chosen,
+            choices=_choices(),
+            error=_message(exc),
+        )
+        return page, 400
+    session.commit()
+    return render_template(
+        "subscribers/setup_link.html", user=user, link=flows.setup_link(secret), created=True
+    )
+
+
+def _page(username: str, error: str = "") -> str:
+    user = _load(username)
+    return render_template(
+        "subscribers/show.html",
+        user=user,
+        error=error,
+        manageable=subscribers.manageable(user),
+        chosen=[p.name for p in subscribers.profiles_of(get_session(), user)],
+        choices=_choices(),
+    )
+
+
+@bp.get("/<username>")
+def show(username: str) -> str:
+    """Show a subscriber.
+
+    Args:
+        username: The user name.
+
+    Returns:
+        The page.
+    """
+    return _page(username)
+
+
+@bp.post("/<username>")
+def update(username: str) -> Response | tuple[str, int]:
+    """Change a subscriber's name, e-mail address or state.
+
+    Args:
+        username: The user name.
+
+    Returns:
+        A redirect to the subscriber, or the page with an error.
+    """
+    session = get_session()
+    try:
+        subscribers.update(
+            session,
+            _load(username),
+            actor=current_actor(),
+            acting_user=current_user(),
+            display_name=request.form.get("display_name", ""),
+            email=request.form.get("email", ""),
+            active=request.form.get("active") == "1",
+        )
+    except accounts.AccountError as exc:
+        session.rollback()
+        return _page(username, _message(exc)), 400
+    except subscribers.NotManageableError:
+        session.rollback()
+        abort(403)
+    session.commit()
+    return redirect(url_for("subscribers.show", username=username, done="saved"), code=303)
+
+
+@bp.post("/<username>/profiles")
+def set_profiles(username: str) -> Response | tuple[str, int]:
+    """Choose the profiles a subscriber may use.
+
+    Args:
+        username: The user name.
+
+    Returns:
+        A redirect to the subscriber, or the page with an error.
+    """
+    session = get_session()
+    names = request.form.getlist("profiles")
+    try:
+        subscribers.set_profiles(
+            session, _load(username), actor=current_actor(), officer=_officer(), names=names
+        )
+    except accounts.AccountError as exc:
+        session.rollback()
+        return _page(username, _message(exc)), 400
+    session.commit()
+    return redirect(url_for("subscribers.show", username=username, done="saved"), code=303)
+
+
+@bp.post("/<username>/reset")
+def reset(username: str) -> str:
+    """Remove a subscriber's credentials, and show a new setup link.
+
+    Args:
+        username: The user name.
+
+    Returns:
+        The page with the setup link.
+    """
+    session = get_session()
+    user = _load(username)
+    try:
+        secret = subscribers.reset(session, user, actor=current_actor())
+    except subscribers.NotManageableError:
+        session.rollback()
+        abort(403)
+    session.commit()
+    return render_template(
+        "subscribers/setup_link.html", user=user, link=flows.setup_link(secret), created=False
+    )

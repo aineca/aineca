@@ -33,8 +33,7 @@ is not destroyed and its certificate stays valid.
 ## Certificate profiles
 
 A profile says what a certificate may contain, for how long, and which CA
-issues it. Requests and issuance under these profiles come with the next
-version of AINECA.
+issues it. [Registration officers](ra) choose which subscribers may use it.
 
 1. Open [Certificate profiles](/ca/profiles/), then **Create a profile**.
 2. Choose a template: TLS server, TLS client, e-mail (S/MIME) or code signing.
@@ -61,6 +60,36 @@ refused instead of overwriting theirs.
 
 A profile cannot be deleted. **Disable** it, and nothing can be issued under it
 any more.
+
+### Who approves requests
+
+Under **Who approves requests**, the page of a profile says which RA officers
+decide, and how many of them must approve each request: one by default. An
+officer only sees the requests of the profiles they are attached to. A new
+profile has no officer of its own, and nobody can request a certificate under it
+until you attach one.
+
+[Registration officers](/ca/officers/) lists every officer with their profiles,
+and lets you attach one to every profile, later ones included.
+
+- Each approval comes from a different officer, and never from the requester when
+  several are needed.
+- A profile cannot need more approvals than it has active officers. A change that
+  would break this is refused.
+- Requests already filed keep the officers and the number of approvals they had.
+  To stop an officer at once, an administrator disables the account or removes
+  its role.
+- These settings are not part of the profile's versions. The audit log records
+  each change, before and after, as `profile.approval`,
+  `officer.every-profile.allow` or `officer.every-profile.withdraw`.
+
+### Officers approving their own requests
+
+Normally an officer cannot approve their own request. The box under **Approval**,
+in the profile's form, allows it for one profile, for example when there is only
+one officer. It is only possible when one approval is enough. Nobody
+else then checks these requests, so the profile shows a yellow warning. The audit
+log records `profile.self-approval.allow` or `profile.self-approval.withdraw`.
 
 ### Keys below the crypto floor
 

@@ -26,6 +26,6 @@ class Base(DeclarativeBase):
 
 
 # Registered on Base.metadata by import, for Alembic and the tests.
-from aineca.models import audit, auth, pki  # noqa: E402
+from aineca.models import audit, auth, pki, ra  # noqa: E402
 
-__all__ = ["NAMING_CONVENTION", "Base", "audit", "auth", "pki"]
+__all__ = ["NAMING_CONVENTION", "Base", "audit", "auth", "pki", "ra"]

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Jobs the signer runs, each on :data:`aineca.signer.ALLOWED_FUNCTIONS`.
 
-A job takes no key from its caller: it uses the store the signer serves and
-the keys its configuration names.
+A job takes no key from its caller: it uses the store the signer serves, and
+the key its configuration or the request's CA names.
 """
 
 from __future__ import annotations
@@ -11,16 +11,23 @@ import hashlib
 import logging
 from typing import Any
 
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
 from flask import current_app
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from aineca import audit
 from aineca.audit.chain import checkpoint_statement, entry_hash, format_time, now
+from aineca.cryptofloor import hierarchy
 from aineca.db import get_engine
-from aineca.keystore import KeyStoreError, default_mechanism
+from aineca.keystore import KeyHandle, KeyStore, KeyStoreError, default_mechanism
 from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditHead
-from aineca.signer import service
+from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
+from aineca.models.ra import Certificate, CertificateRequest, RequestApproval, RequestOfficer
+from aineca.profiles import ProfileError, parse
+from aineca.profiles.identity import check, load_csr
+from aineca.signer import certificates, service
 
 log = logging.getLogger("aineca.signer")
 
@@ -137,3 +144,170 @@ def sign_audit_checkpoint() -> dict[str, Any] | None:
         session.commit()
         log.info("audit checkpoint signed up to entry %d", head.seq)
         return {"seq": head.seq, "hash": head.hash.hex()}
+
+
+class IssuanceError(RuntimeError):
+    """The signer refuses to issue: the message says why."""
+
+
+def _key_of(store: KeyStore, authority: CertificateAuthority) -> KeyHandle:
+    for key in store.list_keys():
+        if hashlib.sha256(store.public_key(key)).digest() == authority.public_key_sha256:
+            return key
+    raise IssuanceError(f"key store {store.name} does not hold the key of CA {authority.name}")
+
+
+def _check_approvals(session: Session, request: CertificateRequest, *, self_approval: bool) -> None:
+    """Count the approvals again, one per officer who could give one.
+
+    Raises:
+        IssuanceError: If there are not enough, or one does not count.
+    """
+    approvals = select(RequestApproval.officer_id).where(
+        RequestApproval.request_id == request.id, RequestApproval.round == request.round
+    )
+    allowed = select(RequestOfficer.user_id).where(RequestOfficer.request_id == request.id)
+    given = set(session.scalars(approvals))
+    if request.requester_id in {*given, request.decided_by_id} and (
+        request.approvals_required > 1 or not self_approval
+    ):
+        raise IssuanceError("the requester approved their own request")
+    if not given <= set(session.scalars(allowed)):
+        raise IssuanceError("someone who could not decide on the request approved it")
+    if len(given) < max(request.approvals_required, 1):
+        raise IssuanceError(f"{len(given)} of {request.approvals_required} approvals")
+
+
+def _issue(
+    session: Session, store: KeyStore, request: CertificateRequest
+) -> tuple[x509.Certificate, dict[str, Any]]:
+    """Check an approved request from scratch, and sign its certificate.
+
+    Nothing the web application concluded is taken for granted: the request is
+    read again from its PKCS#10, under the exact profile version approved.
+
+    Args:
+        session: The database session.
+        store: The store this signer serves.
+        request: The approved request.
+
+    Returns:
+        The certificate, and details for the audit log.
+
+    Raises:
+        IssuanceError: If the approval does not hold.
+        ProfileError: If the profile does not allow the request.
+        CertificateError: If the certificate cannot be made.
+        KeyStoreError: If the key store fails.
+    """
+    version = session.get(ProfileVersion, request.profile_version_id)
+    profile = session.get(Profile, request.profile_id)
+    authority = session.get(CertificateAuthority, request.authority_id)
+    if version is None or profile is None or authority is None:
+        raise IssuanceError("the approval names no profile version or no CA")
+    if version.profile_id != profile.id:
+        raise IssuanceError("the approved version belongs to another profile")
+    if not profile.active:
+        raise IssuanceError("the profile is disabled")
+    spec = parse(version.content)
+    if request.decided_by_id is None:
+        raise IssuanceError("nobody approved the request")
+    _check_approvals(session, request, self_approval=spec.self_approval)
+    csr = load_csr(request.csr)
+    identity, key_type = check(spec, csr, request.names)
+    if identity.content() != request.identity:
+        raise IssuanceError("the identity approved is not the one requested")
+    if spec.authorities.get(hierarchy(key_type)) != authority.name:
+        raise IssuanceError("the profile does not issue from this CA")
+    certificate = certificates.issue(
+        store,
+        _key_of(store, authority),
+        x509.load_der_x509_certificate(authority.certificate),
+        spec,
+        csr.public_key(),
+        identity=identity,
+        days=request.days,
+    )
+    details = {
+        "request": request.id,
+        "profile": profile.name,
+        "version": version.number,
+        "authority": authority.name,
+        "key_type": key_type.value,
+    }
+    return certificate, details
+
+
+def issue_certificate(request_id: int) -> dict[str, Any] | None:
+    """Issue the certificate of an approved request.
+
+    The certificate, the request's new status and the audit entry are
+    committed together. A refusal is recorded in the request and the audit
+    chain, and the job fails.
+
+    Args:
+        request_id: The request's number.
+
+    Returns:
+        The certificate's serial number, or ``None`` if the request is not
+        waiting for the signer, for example because it was issued already.
+
+    Raises:
+        IssuanceError: If the signer refuses to issue.
+    """
+    store = service.current_store()
+    actor = f"aineca-signer@{store.name}"
+    with Session(get_engine()) as session:
+        # Locked: the same request queued twice is issued once.
+        request = session.get(CertificateRequest, request_id, with_for_update=True)
+        if request is None or request.status != "approved":
+            log.warning("request %s is not waiting for a certificate", request_id)
+            return None
+        try:
+            certificate, details = _issue(session, store, request)
+        except (
+            IssuanceError,
+            ProfileError,
+            certificates.CertificateError,
+            KeyStoreError,
+        ) as exc:
+            log.error("request %d not issued: %s", request_id, exc)
+            request.status, request.failure = "failed", str(exc)
+            audit.record(
+                session,
+                actor=actor,
+                action="certificate.issue",
+                outcome="failed" if isinstance(exc, KeyStoreError) else "refused",
+                target=f"request:{request_id}",
+                details={"reason": str(exc)},
+            )
+            session.commit()
+            raise IssuanceError(str(exc)) from exc
+        der = certificate.public_bytes(serialization.Encoding.DER)
+        fingerprint = hashlib.sha256(der).digest()
+        serial = f"{certificate.serial_number:x}"
+        session.add(
+            Certificate(
+                request_id=request.id,
+                owner_id=request.requester_id,
+                authority_id=request.authority_id,
+                profile_version_id=request.profile_version_id,
+                serial=serial,
+                subject=certificate.subject.rfc4514_string(),
+                fingerprint=fingerprint,
+                certificate=der,
+                not_before=certificate.not_valid_before_utc,
+                not_after=certificate.not_valid_after_utc,
+            )
+        )
+        request.status, request.failure = "issued", ""
+        audit.record(
+            session,
+            actor=actor,
+            action="certificate.issue",
+            target=f"certificate:{serial}",
+            details={**details, "sha256": fingerprint.hex()},
+        )
+        session.commit()
+        log.info("request %d: certificate %s issued", request_id, serial)
+        return {"serial": serial}

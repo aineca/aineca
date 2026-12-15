@@ -34,8 +34,8 @@ n'est pas détruite et son certificat reste valable.
 ## Profils de certificat
 
 Un profil dit ce qu'un certificat peut contenir, pour combien de temps, et
-quelle AC l'émet. Les demandes et l'émission selon ces profils arrivent avec la
-prochaine version d'AINECA.
+quelle AC l'émet. Les [opérateurs d'AE](ra) choisissent les abonnés qui peuvent
+l'utiliser.
 
 1. Ouvrez [Profils de certificat](/ca/profiles/), puis **Créer un profil**.
 2. Choisissez un modèle : serveur TLS, client TLS, messagerie (S/MIME) ou
@@ -63,6 +63,37 @@ est refusée au lieu d'écraser la sienne.
 
 Un profil ne peut pas être supprimé. **Désactivez**-le, et plus rien ne peut
 être émis selon lui.
+
+### Qui approuve les demandes
+
+Sous **Qui approuve les demandes**, la page d'un profil indique quels opérateurs
+d'AE décident, et combien doivent approuver chaque demande : un par défaut. Un
+opérateur ne voit que les demandes des profils auxquels il est rattaché. Un
+nouveau profil n'a pas d'opérateur à lui, et personne ne peut demander de
+certificat selon ce profil tant que vous n'en avez pas rattaché un.
+
+[Opérateurs d'AE](/ca/officers/) liste les opérateurs avec leurs profils, et
+permet d'en rattacher un à tous les profils, y compris ceux à venir.
+
+- Chaque approbation vient d'un opérateur différent, et jamais du demandeur s'il
+  en faut plusieurs.
+- Un profil ne peut pas demander plus d'approbations qu'il n'a d'opérateurs
+  actifs. Une modification qui romprait cette règle est refusée.
+- Les demandes déjà déposées gardent leurs opérateurs et leur nombre
+  d'approbations. Pour arrêter un opérateur tout de suite, un administrateur
+  désactive son compte ou lui retire son rôle.
+- Ces réglages ne font pas partie des versions du profil. Le journal d'audit
+  inscrit chaque changement, avant et après, sous `profile.approval`,
+  `officer.every-profile.allow` ou `officer.every-profile.withdraw`.
+
+### Approbation de ses propres demandes
+
+Normalement, un opérateur d'AE ne peut pas approuver sa propre demande. La case
+sous **Approbation**, dans le formulaire du profil, le permet pour un profil, par
+exemple s'il n'y a qu'un opérateur. Ce n'est possible que si une seule
+approbation suffit. Personne d'autre ne vérifie alors ces demandes : le profil affiche
+donc un avertissement jaune. Le journal d'audit inscrit
+`profile.self-approval.allow` ou `profile.self-approval.withdraw`.
 
 ### Clés sous le plancher cryptographique
 

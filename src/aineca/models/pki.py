@@ -98,13 +98,19 @@ class Profile(Base):
     """A certificate profile: a name, and versions of its content."""
 
     __tablename__ = "profiles"
-    __table_args__ = (CheckConstraint(_NAME_CHECK, name="name"),)
+    __table_args__ = (
+        CheckConstraint(_NAME_CHECK, name="name"),
+        CheckConstraint("approvals >= 1", name="approvals"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(Text, unique=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # The number of the version in force, always the last one.
     version: Mapped[int] = mapped_column(Integer, default=1)
+    # How many registration officers approve a request. Like who they are, it
+    # is not part of the versions: it says who decides, not what is issued.
+    approvals: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

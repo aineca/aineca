@@ -4,8 +4,10 @@ What the web pages do is also possible through the REST API, with the same
 roles, except setting up an account and its second factors, which need a
 browser.
 
-The API is described by an OpenAPI 3.1 specification, available at
-`/api/openapi.json`.
+The [API reference](/api/) lists every call, with its fields, the role it needs
+and a `curl` example. It also has a form to try each call: paste an API token,
+fill in the form and send. These calls are real. The page is made from the OpenAPI
+3.1 specification, available at `/api/openapi.json`.
 
 ## Authentication
 
@@ -49,5 +51,35 @@ when there is one, `message`.
 | `/api/v1/me/tokens` | Your tokens; `DELETE /api/v1/me/tokens/<id>` revokes one | everyone |
 | `/api/v1/users` | Accounts: list, create (returns the setup link), read, change, reset | administrators; auditors read |
 | `/api/v1/authorities` | CAs: list, import, read, remove | CA administrators |
-| `/api/v1/profiles` | Certificate profiles: list, create, read, change (`PUT`, with the `base_version` it starts from), enable or disable (`PATCH`), `/versions`, and `/templates` to start from | CA administrators |
+| `/api/v1/profiles` | Certificate profiles: list, create, read, change (`PUT`, with the `base_version` it starts from), enable or disable (`PATCH`), `/versions`, `/approval` (officers and number of approvals), and `/templates` to start from | CA administrators |
+| `/api/v1/officers` | RA officers: list with their profiles, attach to every profile (`PATCH`) | CA administrators |
+| `/api/v1/my/...` | Your profiles, requests (list, file, follow, withdraw) and certificates | subscribers |
+| `/api/v1/registration/...` | Requests (approve, reject, send to the signer again) and certificates (revoke) of the profiles you are attached to | RA officers |
+| `/api/v1/subscribers` | Subscribers: list, invite (returns the setup link), read, change, reset | RA officers |
 | `/api/v1/audit/...` | Audit log: entries, verification, checkpoints, import | see [Administration](admin) |
+
+## Requesting a certificate
+
+With a subscriber's token in `$TOKEN`, and `jq` installed:
+
+```sh
+jq -n --rawfile csr www.csr '{profile: "web-server", csr: $csr}' \
+  | curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+      -d @- https://pki.example.org/api/v1/my/requests
+```
+
+The answer holds the request's `id`. Read `/api/v1/my/requests/<id>` until its
+`status` is `issued`: its `certificate` is then the number to read at
+`/api/v1/my/certificates/<number>`, whose `chain` is ready for a web server.
+
+An officer approves with the profile version their decision is based on, so that
+a profile changed meanwhile is noticed:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"profile_version": 1}' \
+  https://pki.example.org/api/v1/registration/requests/12/approval
+```
+
+If the profile asks for several approvals, the `status` stays `pending` until
+`approvals_given` reaches `approvals_required`.

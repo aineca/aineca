@@ -270,8 +270,9 @@ checkpoint, if there are any.
    ```
 
 The signer connects to PostgreSQL as its own role, `aineca-signer`, without a
-password. It may read and append audit entries and checkpoints, and nothing
-else: not the accounts, for example. The package creates this role when
+password. It may append audit entries and checkpoints, read the approved requests
+with their profile and CA, and add certificates. It cannot read the accounts, nor
+approve a request. The package creates this role when
 PostgreSQL runs on the same machine, and `aineca-manage db upgrade` renews
 its rights. For a database on another machine, create a role there, run
 `sudo aineca-manage db grant-signer <role>` and set `signer_database_url`.

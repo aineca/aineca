@@ -2,7 +2,8 @@
 """Profiles in the database: create, change (a new version each time), disable.
 
 Each change is recorded in the audit chain, in the caller's transaction; the
-caller commits. A legacy key exception has its own entry (ADR 0016).
+caller commits. A legacy key exception has its own entry (ADR 0016), and so
+has letting officers approve their own requests.
 """
 
 from __future__ import annotations
@@ -129,6 +130,20 @@ def _record_legacy(
     )
 
 
+def _record_self_approval(
+    session: Session, profile: Profile, spec: ProfileSpec, before: ProfileSpec | None, actor: str
+) -> None:
+    if spec.self_approval == bool(before and before.self_approval):
+        return
+    audit.record(
+        session,
+        actor=actor,
+        action=f"profile.self-approval.{'allow' if spec.self_approval else 'withdraw'}",
+        target=target(profile),
+        details={"version": profile.version},
+    )
+
+
 def create(session: Session, *, actor: str, name: str, content: Mapping[str, Any]) -> Profile:
     """Create a profile, with its first version.
 
@@ -163,6 +178,7 @@ def create(session: Session, *, actor: str, name: str, content: Mapping[str, Any
         details={"version": 1, "content": spec.content()},
     )
     _record_legacy(session, profile, spec, None, actor)
+    _record_self_approval(session, profile, spec, None, actor)
     return profile
 
 
@@ -190,6 +206,14 @@ def update(
     if profile.version != base:
         raise StaleVersionError(f"the profile is now at version {profile.version}")
     spec = _checked(session, content)
+    if spec.self_approval and profile.approvals > 1:
+        raise ProfileError(
+            [
+                Problem(
+                    "self_approval", "several-approvals", "the profile asks for several approvals"
+                )
+            ]
+        )
     before = spec_of(profile.current)
     old, new = before.content(), spec.content()
     if old == new:
@@ -210,6 +234,7 @@ def update(
         },
     )
     _record_legacy(session, profile, spec, before, actor)
+    _record_self_approval(session, profile, spec, before, actor)
     return profile
 
 

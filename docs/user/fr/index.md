@@ -12,7 +12,7 @@ fonctions arriveront.
 | --- | --- |
 | [Portail public](portal) | Toute personne qui demande ou télécharge un certificat |
 | [Votre compte](account) | Toute personne qui a un compte : configuration, connexion, rôles |
-| [Autorité d'enregistrement](ra) | Les opérateurs d'enregistrement qui valident les demandes |
+| [Autorité d'enregistrement](ra) | Les opérateurs d'AE qui valident les demandes |
 | [Autorité de certification](ca) | Les administrateurs d'AC et les dépositaires de clés |
 | [Administration](admin) | Les administrateurs d'AINECA et les auditeurs |
 | [API REST](api) | Les programmes et scripts |

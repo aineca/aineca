@@ -1,0 +1,60 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Subscriber %(name)s", name=user.username) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Subscriber %(name)s", name=user.username) }}</h1>
+{% include "ra/_nav.html" %}
+{%- if request.args.get("done") == "saved" %}
+<p class="status-message" role="status">{{ _("Saved.") }}</p>
+{%- endif %}
+{% include "auth/_error.html" %}
+<dl class="facts">
+  <dt>{{ _("State") }}</dt><dd>{% include "users/_state.html" %}</dd>
+  <dt>{{ _("Created") }}</dt><dd>{{ utc(user.created) }}</dd>
+  <dt>{{ _("Last sign-in") }}</dt><dd>{{ utc(user.last_login) if user.last_login else _("never") }}</dd>
+</dl>
+<p><a href="{{ url_for('ra.certificates', q=user.username) }}">{{ _("Certificates of %(name)s", name=user.username) }}</a></p>
+<section class="panel" aria-labelledby="profiles-heading">
+  <h2 id="profiles-heading">{{ _("What this subscriber may request") }}</h2>
+  <form method="post" action="{{ url_for('subscribers.set_profiles', username=user.username) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% include "subscribers/_profiles.html" %}
+    <button type="submit" class="button">{{ _("Save the profiles") }}</button>
+  </form>
+</section>
+{%- if manageable %}
+<section class="panel" aria-labelledby="edit-heading">
+  <h2 id="edit-heading">{{ _("Account") }}</h2>
+  <form class="form-narrow" method="post" action="{{ url_for('subscribers.update', username=user.username) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="display_name">{{ _("Name") }}</label>
+      <input id="display_name" name="display_name" value="{{ user.display_name }}" maxlength="200" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="email">{{ _("E-mail") }}</label>
+      <input id="email" name="email" type="email" value="{{ user.email }}" maxlength="200" autocomplete="off">
+    </div>
+    <div class="field">
+      <div class="check">
+      <input id="active" name="active" type="checkbox" value="1" aria-describedby="active-hint"{% if user.active %} checked{% endif %}>
+      <label for="active">{{ _("The account may sign in") }}</label>
+      <p id="active-hint" class="hint">{{ _("Disabling an account does not revoke its certificates.") }}</p>
+      </div>
+    </div>
+    <button type="submit" class="button">{{ _("Save") }}</button>
+  </form>
+</section>
+<section class="panel" aria-labelledby="reset-heading">
+  <h2 id="reset-heading">{{ _("Lost factor") }}</h2>
+  <p>{{ _("When the owner lost a security key or phone, or a credential may have leaked: remove the password, second factors, API tokens and client certificates, end every session, and make a new setup link.") }}</p>
+  <form method="post" action="{{ url_for('subscribers.reset', username=user.username) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Reset and make a setup link") }}</button>
+  </form>
+</section>
+{%- else %}
+<div class="notice"><p>{{ _("This account has other roles: only an administrator can change or reset it.") }}</p></div>
+{%- endif %}
+{% endblock %}

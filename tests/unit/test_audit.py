@@ -522,8 +522,24 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("audit_checkpoints", "SELECT"),
         ("audit_checkpoints", "INSERT"),
         ("audit_head", "SELECT"),
+        ("certificate_authorities", "SELECT"),
+        ("profiles", "SELECT"),
+        ("profile_versions", "SELECT"),
+        ("certificate_requests", "SELECT"),
+        ("certificates", "SELECT"),
+        ("certificates", "INSERT"),
+        ("request_approvals", "SELECT"),
+        ("request_officers", "SELECT"),
+        ("signer_keys", "SELECT"),
+        ("signer_keys", "INSERT"),
+        ("signer_keys", "DELETE"),
     }
-    assert {tuple(row) for row in columns} == {("audit_head", "seq"), ("audit_head", "hash")}
+    assert {tuple(row) for row in columns} == {
+        ("audit_head", "seq"),
+        ("audit_head", "hash"),
+        ("certificate_requests", "status"),
+        ("certificate_requests", "failure"),
+    }
     assert runner.invoke(args=["db", "grant-signer", "x; DROP"]).exit_code != 0
 
 
@@ -565,6 +581,25 @@ def test_db_upgrade_renews_the_signer_rights(audit_app: Flask, signer_role: str)
     result = runner.invoke(args=["db", "upgrade"])
     assert result.exit_code == 0
     assert "createuser no-such-role" in result.output
+
+
+def test_upgrading_the_package_before_the_database(audit_app: Flask, signer_role: str) -> None:
+    """The package gives the signer its rights while the schema is still the old one."""
+    with audit_app.app_context(), get_engine().begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    runner = audit_app.test_cli_runner()
+    query = text("SELECT has_table_privilege(:role, :table, 'INSERT')")
+    for revision, table in (
+        ("0004", "audit_entries"),
+        ("0005", "certificates"),
+        ("head", "certificates"),
+    ):
+        assert runner.invoke(args=["db", "upgrade", revision]).exit_code == 0
+        result = runner.invoke(args=["db", "grant-signer", signer_role])
+        assert result.exit_code == 0, result.output
+        with audit_app.app_context(), Session(get_engine()) as session:
+            assert session.execute(query, {"role": signer_role, "table": table}).scalar_one()
 
 
 def test_refused_peer_authentication_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:

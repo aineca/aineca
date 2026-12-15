@@ -21,9 +21,12 @@ PAGE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 # Which help page the header's help link opens, by blueprint.
 SECTION_FOR_BLUEPRINT = {
     "public": "portal",
+    "my": "portal",
     "ra": "ra",
+    "subscribers": "ra",
     "ca": "ca",
     "profiles": "ca",
+    "officers": "ca",
     "admin": "admin",
     "audit": "admin",
     "users": "admin",

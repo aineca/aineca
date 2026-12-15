@@ -23,12 +23,15 @@ from aineca.blueprints import (
     audit,
     ca,
     helpdocs,
+    my,
+    officers,
     ops,
     profiles,
     protocols,
     public,
     ra,
     signin,
+    subscribers,
     users,
 )
 from aineca.blueprints._pki_labels import KEY_TYPE_LABELS
@@ -38,6 +41,7 @@ from aineca.blueprints._pki_labels import KEY_TYPE_LABELS
 # they are translated per request.
 NAVIGATION = (
     ("public.index", _l("Portal"), ()),
+    ("my.index", _l("My certificates"), ("certificates.own",)),
     ("ra.index", _l("Registration"), ("ra.access",)),
     ("ca.index", _l("Certification"), ("ca.access",)),
     ("admin.index", _l("Administration"), admin.AREA_PERMISSIONS),
@@ -125,9 +129,12 @@ def register(app: Flask) -> None:
     """
     for module in (
         public,
+        my,
         ra,
+        subscribers,
         ca,
         profiles,
+        officers,
         admin,
         audit,
         users,

@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "registration/_macros.html" import short %}
+{% block title %}{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}</h1>
+<p><a href="{{ url_for('my.index') }}">{{ _("My certificates") }}</a></p>
+{% include "registration/_certificate.html" %}
+{%- if certificate.state == "valid" %}
+<section class="panel" aria-labelledby="leak-heading">
+  <h2 id="leak-heading">{{ _("Did the key leak?") }}</h2>
+  <p>{{ _("Stop using the certificate and tell the registration authority at once: it revokes the certificate. Then make a new key.") }}</p>
+</section>
+{%- endif %}
+{% endblock %}

@@ -40,7 +40,7 @@ MAX_TITLE: Final = 200
 MAX_TEXT: Final = 2000
 MAX_DOMAINS: Final = 100
 NAME: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-_DOMAIN: Final = re.compile(
+DOMAIN: Final = re.compile(
     r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$"
 )
 _COUNTRY: Final = re.compile(r"^[A-Z]{2}$")
@@ -57,11 +57,13 @@ class Problem:
         field: The field, as named in :class:`ProfileSpec`.
         code: A short reason, which the web pages translate.
         message: The explanation, in English.
+        value: What is refused, if it helps to find it.
     """
 
     field: str
     code: str
     message: str
+    value: str = ""
 
 
 class ProfileError(ValueError):
@@ -101,6 +103,7 @@ class ProfileSpec:
         wildcards: Whether DNS names such as ``*.example.org`` are allowed.
         max_days: The longest validity.
         default_days: The validity given when the request asks for none.
+        self_approval: Whether an officer may approve their own requests.
     """
 
     title: str
@@ -117,6 +120,7 @@ class ProfileSpec:
     san: dict[str, str] = field(default_factory=dict)
     domains: tuple[str, ...] = ()
     wildcards: bool = False
+    self_approval: bool = False
 
     def content(self) -> dict[str, Any]:
         """The profile as JSON, for the database, the API and the audit log."""
@@ -199,6 +203,7 @@ def load(data: Mapping[str, Any]) -> ProfileSpec:
         san={str(k): str(r) for k, r in (data.get("san") or {}).items() if r != "forbidden"},
         domains=tuple(sorted(domains - {""})),
         wildcards=bool(data.get("wildcards", False)),
+        self_approval=bool(data.get("self_approval", False)),
         max_days=_days(data.get("max_days")),
         default_days=_days(data.get("default_days")),
     )
@@ -278,7 +283,7 @@ def _check_names(spec: ProfileSpec) -> _Found:
         yield "san", "unknown", "unknown kind of alternative name, or unknown rule"
     if not spec.subject and not spec.san:
         yield "subject", "no-identity", "the certificate would name nobody"
-    bad = [d for d in spec.domains if not _DOMAIN.fullmatch(d)]
+    bad = [d for d in spec.domains if not DOMAIN.fullmatch(d)]
     if bad or len(spec.domains) > MAX_DOMAINS:
         yield "domains", "domain", "one domain per line, such as example.org"
 

@@ -15,13 +15,14 @@ def test_queue_name() -> None:
 
 
 def test_allow_list_names_real_functions() -> None:
-    """Every allowed job exists, and the web tier names the checkpoint job right."""
+    """Every allowed job exists, and the web tier names them right."""
     import importlib
 
     from aineca.audit.checkpoint import CHECKPOINT_JOB as WEB_NAME
+    from aineca.registration import ISSUE_JOB
     from aineca.signer import CHECKPOINT_JOB
 
-    assert {CHECKPOINT_JOB} == ALLOWED_FUNCTIONS
+    assert {CHECKPOINT_JOB, ISSUE_JOB} == ALLOWED_FUNCTIONS
     assert WEB_NAME == CHECKPOINT_JOB
     for name in ALLOWED_FUNCTIONS:
         module, _, function = name.rpartition(".")
