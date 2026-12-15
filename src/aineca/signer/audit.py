@@ -15,17 +15,23 @@ import fcntl
 import hashlib
 import json
 import os
+import pwd
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
 from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from aineca import audit
 from aineca.audit import syslog
 from aineca.audit.chain import entry_hash, format_time, now
 from aineca.keystore import KeyEvent
+
+
+class AuditUnavailableError(RuntimeError):
+    """A step could not be recorded in the database; the message says why."""
 
 
 def key_target(store: str, key_id: str) -> str:
@@ -110,17 +116,35 @@ class DatabaseAudit:
             target: What it happens to.
             outcome: ``done``, ``requested``, ``failed`` or ``refused``.
             details: Further facts.
+
+        Raises:
+            AuditUnavailableError: If the database refuses or cannot be reached.
         """
-        with Session(self.engine) as session:
-            audit.record(
-                session,
-                actor=self.actor,
-                action=action,
-                target=target,
-                outcome=outcome,
-                details=details,
+        try:
+            with Session(self.engine) as session:
+                audit.record(
+                    session,
+                    actor=self.actor,
+                    action=action,
+                    target=target,
+                    outcome=outcome,
+                    details=details,
+                )
+                session.commit()
+        except SQLAlchemyError as exc:
+            raise AuditUnavailableError(self._why(exc)) from exc
+
+    def _why(self, exc: SQLAlchemyError) -> str:
+        cause = str(getattr(exc, "orig", None) or exc).strip().splitlines()[0]
+        message = f"the audit log cannot be written: {cause}"
+        if "Peer authentication failed" in cause:
+            message += (
+                f"\nPostgreSQL must let the system user {pwd.getpwuid(os.geteuid()).pw_name} in "
+                f"as the role {self.engine.url.username}: check the 'local' lines of "
+                "pg_hba.conf, and pg_ident.conf if they have a map=; PostgreSQL's log names "
+                "the line it applied"
             )
-            session.commit()
+        return message
 
 
 class JsonLinesAudit:

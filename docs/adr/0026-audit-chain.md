@@ -57,6 +57,9 @@ syslog ever blocking an operation.
   and checkpoints and UPDATE of the head's two columns, and take away
   anything else. It reads because it recomputes the chain before signing it.
   The job queue is in Valkey and needs no database right.
+- **Ceremonies record their request first** (`requested`), then the result
+  (`done` or `failed`). When the request cannot be recorded, nothing is done:
+  no key or certificate exists without a trace.
 - **Offline machines** have no database: `aineca-signer --audit-log FILE`
   appends chained JSON lines. Each line carries the same fields and hash as a
   chain entry, plus `prev`, the SHA-256 of every byte before the line, so a

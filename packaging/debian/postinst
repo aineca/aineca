@@ -112,6 +112,22 @@ print(signer_role(load_settings(require_secret_key=False), peer_only=True) or ""
     if ! (cd / && runuser -u aineca -- "$VENV/bin/aineca-manage" db grant-signer "$role") >/dev/null 2>&1; then
         say "les droits du rôle $role seront donnés par : sudo aineca-manage db upgrade" \
             "the rights of the $role role will be given by: sudo aineca-manage db upgrade"
+        return 0
+    fi
+    # A user map (map=) in pg_hba.conf can still keep the signer out.
+    if ! error=$(cd / && runuser -u aineca-signer -- "$VENV/bin/python" -c '
+import sys
+from sqlalchemy import create_engine
+from sqlalchemy.exc import SQLAlchemyError
+from aineca.config import load_settings, signer_database_url
+try:
+    create_engine(signer_database_url(load_settings(require_secret_key=False))).connect().close()
+except SQLAlchemyError as exc:
+    print(str(getattr(exc, "orig", None) or exc).strip().splitlines()[0])
+    sys.exit(1)
+' 2>/dev/null); then
+        say "PostgreSQL refuse le service de signature : $error. Vérifiez les lignes « local » de pg_hba.conf, et pg_ident.conf si elles ont un map=" \
+            "PostgreSQL refuses the signer: $error. Check the 'local' lines of pg_hba.conf, and pg_ident.conf if they have a map="
     fi
 }
 
