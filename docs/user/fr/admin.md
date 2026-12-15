@@ -86,6 +86,15 @@ falsifiée ne peut pas obtenir un lien vers un autre site. Une adresse IP
 n'est pas un nom public : avec elle, les clés de sécurité ne sont pas
 proposées.
 
+Les formulaires ne sont acceptés que si le navigateur indique qu'ils ont été
+envoyés depuis cette adresse (son en-tête `Origin` ou `Referer`), quel que
+soit l'en-tête `Host` que transmet le mandataire. Un formulaire refusé pour
+cette raison, ou parce que le cookie de session n'est pas revenu, affiche
+une page d'erreur qui le dit, et la raison est journalisée
+(`journalctl -u aineca-web`, « form refused »). Le cookie de session demande
+HTTPS : AINECA ouvert en HTTP simple, ailleurs que sur `localhost`, ne peut
+pas garder de session.
+
 ### Mandataires de confiance
 
 AINECA fonctionne derrière un mandataire inverse, qui lui indique l'adresse
@@ -106,6 +115,30 @@ clients. Sans ce réglage, aucun en-tête transmis n'est cru : le journal
 d'audit affiche alors l'adresse du mandataire pour chaque requête. Les
 en-têtes qui indiquent l'hôte, le port ou le préfixe sont toujours ignorés.
 Ce réglage remplace `proxy_fix_hops`, qu'AINECA refuse désormais.
+Lors d'une mise à jour, le paquet le signale si `proxy_fix_hops` figure
+encore dans `/etc/aineca/aineca.toml`.
+
+### Derrière un mandataire qui termine TLS
+
+Quand un autre mandataire (le reverse proxy de NetBird, Cloudflare Tunnel,
+un répartiteur de charge) reçoit les connexions HTTPS des navigateurs et
+transmet en HTTP simple au Nginx de cette machine, laissez Nginx indiquer
+lui-même le nom public et le schéma : ces mandataires transmettent souvent
+l'adresse du serveur en `Host`. L'exemple
+`/usr/share/doc/aineca/examples/deploy/nginx/aineca-behind-proxy.conf` le
+fait. Dans celui-ci :
+
+- Nginx n'écoute que sur l'adresse de cette machine sur le lien privé (son
+  adresse NetBird), et n'accepte que l'adresse du mandataire de tête
+  (`allow`, puis `deny all`) : il affirme à AINECA que chaque requête est
+  arrivée en HTTPS.
+- `set_real_ip_from` avec l'adresse du mandataire de tête reprend l'adresse
+  du client dans son `X-Forwarded-For`, pour le journal d'audit.
+- `public_url` est le nom qu'utilisent les navigateurs, et `trusted_proxies`
+  reste `["127.0.0.1", "::1"]` : AINECA n'entend que le Nginx local.
+
+L'écoute mTLS n'est pas joignable à travers un tel mandataire, puisqu'il
+termine la connexion TLS à laquelle appartient le certificat client.
 
 ### Certificats clients
 
@@ -391,6 +424,9 @@ gestionnaire.
 `aineca-manage` exécute les commandes côté serveur sous l'utilisateur `aineca` :
 `db` pour le schéma de la base de données, `audit` pour la chaîne d'audit, et
 `user` pour les comptes quand aucun administrateur ne peut se connecter.
+Lancez-le en root (`sudo aineca-manage ...`) ou en `aineca` : depuis un autre
+compte, il s'arrête en le disant, puisque la base de données n'accepte que
+`aineca`.
 `aineca-manage --help` les liste, et chaque commande a un `--help` avec ses
 options et des exemples réels, par exemple `aineca-manage user create --help`.
 L'aide est en français quand la locale est française (`LANG=fr_FR.UTF-8`, ou
@@ -398,8 +434,8 @@ L'aide est en français quand la locale est française (`LANG=fr_FR.UTF-8`, ou
 
 Le paquet installe la complétion pour bash et zsh : appuyez sur Tab pour
 compléter les commandes, les options et leurs valeurs. `aineca-manage user
-reset` et `aineca-manage user update` complètent les noms d'utilisateur quand
-votre compte peut lire la configuration (en root, par exemple). zsh affiche
+reset` et `aineca-manage user update` complètent les noms d'utilisateur en
+root ou en `aineca`. zsh affiche
 les descriptions dans la langue de la locale. Dans zsh, la complétion a besoin
 de `compinit`, que la plupart des configurations chargent déjà ; dans bash, du
 paquet `bash-completion`.
