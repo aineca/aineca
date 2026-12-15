@@ -51,7 +51,7 @@ def _errors(page: Page) -> BrowserErrors:
 def _choose_password(page: Page) -> None:
     page.get_by_label("New password", exact=True).fill(PASSWORD)
     page.get_by_label("New password again").fill(PASSWORD)
-    page.get_by_role("button", name="Continue").click()
+    page.get_by_role("button", name="Continue", exact=True).click()
 
 
 def test_setup_with_an_authenticator_app_then_sign_in(
@@ -75,14 +75,14 @@ def test_setup_with_an_authenticator_app_then_sign_in(
     expect(nav.get_by_role("link", name="Registration")).to_be_visible()
     expect(nav.get_by_role("link", name="Administration")).to_have_count(0)
 
-    page.get_by_role("button", name="Sign out").click()
+    page.get_by_role("button", name="Sign out", exact=True).click()
     page.goto(f"{live_server}/ra/")
     expect(page).to_have_url(re.compile(r"/login\?next=/ra/"))
     page.get_by_label("User name").fill(username)
     page.get_by_label("Password").fill(PASSWORD)
-    page.get_by_role("button", name="Continue").click()
+    page.get_by_role("button", name="Continue", exact=True).click()
     page.get_by_label("Six-digit code").fill(totp.code_at(seed, totp.current_step() + 1))
-    page.get_by_role("button", name="Sign in").click()
+    page.get_by_role("button", name="Sign in", exact=True).click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Registration authority")
     assert not errors.messages, errors.messages
 
@@ -116,11 +116,11 @@ def test_setup_and_sign_in_with_a_security_key(
     expect(page.get_by_role("heading", level=1)).to_have_text("My account")
     expect(page.get_by_text("Security key: Virtual key")).to_be_visible()
 
-    page.get_by_role("button", name="Sign out").click()
+    page.get_by_role("button", name="Sign out", exact=True).click()
     page.goto(f"{origin}/login?lang=en")
     page.get_by_label("User name").fill(username)
     page.get_by_label("Password").fill(PASSWORD)
-    page.get_by_role("button", name="Continue").click()
+    page.get_by_role("button", name="Continue", exact=True).click()
     page.get_by_role("button", name="Use my security key").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("My account")
     assert not errors.messages, errors.messages
@@ -129,5 +129,5 @@ def test_setup_and_sign_in_with_a_security_key(
 def test_signed_in_header(page: Page, live_server: str, browser_errors: BrowserErrors) -> None:
     page.goto(f"{live_server}/?lang=fr")
     expect(page.get_by_role("link", name="browser")).to_be_visible()
-    expect(page.get_by_role("button", name="Se déconnecter")).to_be_visible()
+    expect(page.get_by_role("button", name="Se déconnecter", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Se connecter")).to_have_count(0)
