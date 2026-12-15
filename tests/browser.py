@@ -53,13 +53,14 @@ def live_server(live_app: Flask) -> Iterator[str]:
     """Serve the application on a free local port for the whole session.
 
     Its ``PUBLIC_URL`` is ``http://localhost:<port>``: WebAuthn needs a host
-    name, not an IP address.
+    name, not an IP address. Pages are opened at that address, since forms
+    are accepted only from it.
     """
     server = make_server("127.0.0.1", 0, live_app, threaded=True)
     live_app.config["PUBLIC_URL"] = f"http://localhost:{server.server_port}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    yield f"http://127.0.0.1:{server.server_port}"
+    yield live_app.config["PUBLIC_URL"]
     server.shutdown()
 
 
@@ -76,7 +77,7 @@ def signed_in_state(live_app: Flask, live_server: str) -> dict[str, Any]:
             {
                 "name": name,
                 "value": cookie.value,
-                "domain": "127.0.0.1",
+                "domain": "localhost",
                 "path": "/",
                 "httpOnly": True,
                 "secure": True,

@@ -4,11 +4,16 @@
 from __future__ import annotations
 
 import secrets
+import urllib.parse
 
-from flask import Flask, Response, g
-from flask_wtf.csrf import CSRFProtect
+from flask import Flask, Response, current_app, g, request
+from flask_wtf.csrf import CSRFError, CSRFProtect
 
 csrf = CSRFProtect()
+
+# Reasons for refusing a form whose token is valid (see check_form_origin).
+ORIGIN_MISSING = "The form was sent without an Origin or Referer header."
+ORIGIN_WRONG = "The form was not sent from the public address."
 
 PERMISSIONS_POLICY = (
     "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), "
@@ -94,12 +99,65 @@ def set_security_headers(response: Response) -> Response:
     return response
 
 
+def _origin(url: str) -> tuple[str, str, int | None] | None:
+    """The scheme, host and port of a URL, the port made explicit.
+
+    Args:
+        url: An absolute URL, or the value of an ``Origin`` header.
+
+    Returns:
+        The origin, or None when ``url`` has none (such as ``null``).
+    """
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port or {"https": 443, "http": 80}.get(parts.scheme)
+    except ValueError:
+        return None
+    if not parts.scheme or not parts.hostname:
+        return None
+    return parts.scheme, parts.hostname.lower(), port
+
+
+def check_form_origin() -> None:
+    """Refuse a form sent from anywhere but AINECA's own address.
+
+    Flask-WTF has checked the form's token (``g.csrf_valid``); this checks
+    where the form was sent from. The address is ``PUBLIC_URL`` when it is
+    set, never the ``Host`` header, which a proxy in front may rewrite (the
+    NetBird proxy, for one, sends the backend's address). Without
+    ``PUBLIC_URL``, HTTPS requests are checked against ``Host``, as
+    Flask-WTF does, and plain HTTP ones are not.
+
+    Raises:
+        CSRFError: If the ``Origin`` (or else ``Referer``) header is missing or
+            names another address.
+    """
+    if not g.get("csrf_valid"):
+        return
+    public = current_app.config["PUBLIC_URL"]
+    if public:
+        expected = _origin(public)
+    elif request.is_secure:
+        expected = _origin(f"https://{request.host}")
+    else:
+        return
+    sent = request.headers.get("Origin") or request.referrer
+    if not sent:
+        raise CSRFError(ORIGIN_MISSING)
+    if _origin(sent) != expected:
+        raise CSRFError(ORIGIN_WRONG)
+
+
 def init_app(app: Flask) -> None:
     """Register CSRF protection, the nonce helper and the header hook.
 
     Args:
         app: The application.
     """
+    # Flask-WTF's own Referer check compares with the Host header: replaced by
+    # check_form_origin, which runs right after the token check.
+    app.config["WTF_CSRF_SSL_STRICT"] = False
     csrf.init_app(app)
+    app.before_request(check_form_origin)
     app.after_request(set_security_headers)
     app.jinja_env.globals["csp_nonce"] = csp_nonce

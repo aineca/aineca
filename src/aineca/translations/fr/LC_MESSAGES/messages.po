@@ -1163,6 +1163,29 @@ msgstr "Le mot de passe actuel est faux."
 msgid "The file is larger than 1 MiB."
 msgstr "Le fichier dépasse 1 Mio."
 
+#, python-format
+msgid ""
+"The form was not sent from AINECA's address, %(address)s. Open AINECA at "
+"that address, reload the page and try again. If you did, the "
+"administrator should check the public_url setting and the reverse proxy."
+msgstr ""
+"Le formulaire n'a pas été envoyé depuis l'adresse d'AINECA, %(address)s. "
+"Ouvrez AINECA à cette adresse, rechargez la page et réessayez. Si c'est "
+"déjà le cas, l'administrateur doit vérifier le réglage public_url et le "
+"mandataire inverse."
+
+#, python-format
+msgid ""
+"The form's security token is missing or has expired. Reload the page and "
+"try again. If this happens again, your browser may not be keeping "
+"AINECA's session cookie: AINECA must be opened over HTTPS, at "
+"%(address)s."
+msgstr ""
+"Le jeton de sécurité du formulaire manque ou a expiré. Rechargez la page "
+"et réessayez. Si cela se reproduit, votre navigateur ne garde peut-être "
+"pas le cookie de session d'AINECA : AINECA doit être ouvert en HTTPS, à "
+"l'adresse %(address)s."
+
 msgid "The name shown."
 msgstr "Le nom affiché."
 

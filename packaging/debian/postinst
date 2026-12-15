@@ -44,6 +44,37 @@ build_venv() {
         --only-binary=:all: --require-hashes -r "$SHARE/requirements.txt"
 }
 
+# Settings an earlier version accepted and AINECA now refuses: the services
+# would not start. The configuration file is the administrator's; say what to
+# change rather than change it.
+warn_retired_settings() {
+    conf=/etc/aineca/aineca.toml
+    if grep -Eq '^[[:space:]]*proxy_fix_hops[[:space:]]*=' "$conf" 2>/dev/null; then
+        case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
+            fr*) cat >&2 <<EOF
+
+AINECA : le réglage proxy_fix_hops de $conf n'existe plus, et
+AINECA ne démarrera pas tant qu'il y est. Remplacez-le par la liste des
+adresses des mandataires inverses, par exemple pour Nginx sur cette machine :
+    trusted_proxies = ["127.0.0.1", "::1"]
+puis : systemctl restart aineca-web aineca-worker
+
+EOF
+                ;;
+            *) cat >&2 <<EOF
+
+AINECA: the proxy_fix_hops setting in $conf no longer exists,
+and AINECA will not start while it is there. Replace it with the list of
+the reverse proxies' addresses, for example for Nginx on this machine:
+    trusted_proxies = ["127.0.0.1", "::1"]
+then: systemctl restart aineca-web aineca-worker
+
+EOF
+                ;;
+        esac
+    fi
+}
+
 case "$1" in
     configure)
         create_users
@@ -54,6 +85,7 @@ case "$1" in
             systemctl try-restart aineca-web.service aineca-mtls.service aineca-worker.service \
                 'aineca-signer@*.service' >/dev/null || true
         fi
+        warn_retired_settings
         ;;
     abort-upgrade|abort-remove|abort-deconfigure)
         ;;

@@ -1054,6 +1054,21 @@ msgstr ""
 msgid "The file is larger than 1 MiB."
 msgstr ""
 
+#, python-format
+msgid ""
+"The form was not sent from AINECA's address, %(address)s. Open AINECA at "
+"that address, reload the page and try again. If you did, the "
+"administrator should check the public_url setting and the reverse proxy."
+msgstr ""
+
+#, python-format
+msgid ""
+"The form's security token is missing or has expired. Reload the page and "
+"try again. If this happens again, your browser may not be keeping "
+"AINECA's session cookie: AINECA must be opened over HTTPS, at "
+"%(address)s."
+msgstr ""
+
 msgid "The name shown."
 msgstr ""
 

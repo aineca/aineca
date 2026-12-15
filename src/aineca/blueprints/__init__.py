@@ -8,12 +8,14 @@ import hashlib
 from collections.abc import Callable
 from typing import Any
 
-from flask import Flask, jsonify, render_template
+from flask import Flask, current_app, jsonify, render_template, request
+from flask_babel import gettext as _
 from flask_babel import lazy_gettext as _l
+from flask_wtf.csrf import CSRFError
 from werkzeug.exceptions import HTTPException
 from werkzeug.wrappers import Response
 
-from aineca import auth
+from aineca import auth, security
 from aineca.blueprints import (
     account,
     admin,
@@ -62,9 +64,51 @@ def _error_handler(api_errors: ApiErrorHandler) -> Callable[[HTTPException], Any
             if status == 401:  # noqa: PLR2004
                 headers["WWW-Authenticate"] = 'Bearer realm="AINECA"'
             return jsonify(payload), status, headers
-        return render_template("error.html", code=code), code
+        hint = _refused_form(error) if isinstance(error, CSRFError) else None
+        return render_template("error.html", code=code, hint=hint), code
 
     return handle
+
+
+def _refused_form(error: CSRFError) -> str:
+    """Log why a form was refused, and say what to do about it.
+
+    The log names the endpoint, not the path: a setup link's path holds its
+    secret.
+
+    Args:
+        error: The refusal, from Flask-WTF or ``security.check_form_origin``.
+
+    Returns:
+        The advice for the error page.
+    """
+    reason = error.description or ""
+    current_app.logger.warning(
+        "form refused: %s (%s %s from %s)",
+        reason,
+        request.method,
+        request.endpoint,
+        request.remote_addr,
+    )
+    address = current_app.config["PUBLIC_URL"] or request.host_url.rstrip("/")
+    if reason in {security.ORIGIN_MISSING, security.ORIGIN_WRONG}:
+        return str(
+            _(
+                "The form was not sent from AINECA's address, %(address)s. Open AINECA "
+                "at that address, reload the page and try again. If you did, the "
+                "administrator should check the public_url setting and the reverse "
+                "proxy.",
+                address=address,
+            )
+        )
+    return str(
+        _(
+            "The form's security token is missing or has expired. Reload the page "
+            "and try again. If this happens again, your browser may not be keeping "
+            "AINECA's session cookie: AINECA must be opened over HTTPS, at %(address)s.",
+            address=address,
+        )
+    )
 
 
 def _visible(permissions: tuple[str, ...]) -> bool:

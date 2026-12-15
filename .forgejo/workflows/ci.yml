@@ -297,7 +297,20 @@ jobs:
           # Pages behind a role send an anonymous visitor to the sign-in page.
           test "$(curl -sk -o /dev/null -w '%{http_code} %{redirect_url}' https://localhost/ra/)" \
             = '302 https://localhost/login?next=/ra/'
-          # The first administrator comes from the command line.
+          # A form is accepted from AINECA's own address, refused from another.
+          curl -fsk -c /tmp/jar https://localhost/login -o /tmp/login.html
+          token=$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' /tmp/login.html | head -1)
+          form() {
+            curl -sk -b /tmp/jar -o /dev/null -w '%{http_code}' -H "Origin: $1" \
+              --data-urlencode "csrf_token=$token" -d username=nobody -d password=wrong \
+              https://localhost/login
+          }
+          test "$(form https://localhost)" = 401
+          test "$(form https://evil.example)" = 400
+          # The first administrator comes from the command line, as root or aineca only.
+          if runuser -u nobody -- aineca-manage user list 2> /tmp/manage.err; then exit 1; fi
+          grep -q 'sudo aineca-manage user list' /tmp/manage.err
+          test -z "$(runuser -u nobody -- aineca-manage __complete users)"
           aineca-manage user create max --role admin | grep -q '/setup/'
           aineca-manage user list | grep -q '^max	admin	'
           # Help in the locale's language, and completion from the installed scripts.

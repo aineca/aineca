@@ -78,6 +78,14 @@ registered for `pki.example.org` works nowhere else, and a forged request
 cannot obtain a link to another site. An IP address is not a public name:
 with one, security keys are not offered.
 
+Forms are accepted only when the browser says they were sent from this
+address (its `Origin` or `Referer` header), whatever `Host` header the
+proxy passes on. A form refused this way, or because the session cookie did
+not come back, shows an error page that says so, and the reason is logged
+(`journalctl -u aineca-web`, "form refused"). The session cookie needs
+HTTPS: AINECA opened over plain HTTP, other than on `localhost`, cannot keep
+a session.
+
 ### Trusted proxies
 
 AINECA runs behind a reverse proxy, which tells it the client's address and
@@ -97,6 +105,28 @@ Without this setting no forwarded header is believed: the audit log then
 shows the proxy's address for every request. Headers naming the host, port
 or prefix are always ignored. This setting replaces `proxy_fix_hops`, which
 AINECA now refuses.
+When upgrading, the package says so if `proxy_fix_hops` is still in
+`/etc/aineca/aineca.toml`.
+
+### Behind a proxy that terminates TLS
+
+When another proxy (the NetBird reverse proxy, Cloudflare Tunnel, a load
+balancer) receives the browsers' HTTPS connections and forwards plain HTTP
+to Nginx on this machine, let Nginx state the public name and the scheme
+itself: such proxies often pass on the backend's address as `Host`. The
+sample `/usr/share/doc/aineca/examples/deploy/nginx/aineca-behind-proxy.conf`
+does this. In it:
+
+- Nginx listens only on this machine's address on the private link (its
+  NetBird address), and accepts only the front proxy's address (`allow`,
+  then `deny all`): it tells AINECA that every request came over HTTPS.
+- `set_real_ip_from` with the front proxy's address takes the client's
+  address from the proxy's `X-Forwarded-For`, for the audit log.
+- `public_url` is the name browsers use, and `trusted_proxies` stays
+  `["127.0.0.1", "::1"]`: AINECA hears only the local Nginx.
+
+The mTLS listener cannot be reached through such a proxy, since it ends the
+TLS connection the client certificate belongs to.
 
 ### Client certificates
 
@@ -371,15 +401,16 @@ Test them with `/var/ossec/bin/wazuh-logtest`, then restart the manager.
 
 `aineca-manage` runs the server-side commands as the `aineca` user: `db` for
 the database schema, `audit` for the audit chain, and `user` for accounts when
-no administrator can sign in. `aineca-manage --help` lists them, and every
+no administrator can sign in. Run it as root (`sudo aineca-manage ...`) or as
+`aineca`: from any other account it stops and says so, since the database
+accepts only `aineca`. `aineca-manage --help` lists them, and every
 command has a `--help` with its options and real examples, such as
 `aineca-manage user create --help`. The help is in French when the locale is
 French (`LANG=fr_FR.UTF-8`, or `LANGUAGE=fr`), and in English otherwise.
 
 The package installs completion for bash and zsh: press Tab to complete
 commands, options and their values. `aineca-manage user reset` and
-`aineca-manage user update` complete the user names when your account can read
-the configuration (as root, for example). zsh shows the descriptions in the
+`aineca-manage user update` complete the user names as root or `aineca`. zsh shows the descriptions in the
 locale's language. In zsh, completion needs `compinit`, which most
 configurations already load; in bash, the `bash-completion` package.
 
