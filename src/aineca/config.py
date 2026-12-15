@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+import urllib.parse
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final
@@ -63,6 +64,17 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # The signer's own database login, when it differs from DATABASE_URL (with
     # peer authentication, the signer runs as another system user).
     "SIGNER_DATABASE_URL": "",
+    # The address users reach AINECA at, such as https://pki.example.org. It
+    # binds WebAuthn security keys and builds the links in setup messages;
+    # WebAuthn is off until it is set.
+    "PUBLIC_URL": "",
+    # Optional mTLS (ADR 0027): the request header in which the reverse proxy
+    # passes the verified client certificate. Empty: client certificates are
+    # ignored.
+    "AUTH_CLIENT_CERT_HEADER": "",
+    # Sessions end after this much inactivity, and in any case after this long.
+    "AUTH_IDLE_MINUTES": 30,
+    "AUTH_SESSION_HOURS": 12,
     # Key stores the signer may open, from [keystores.<name>] tables in the
     # configuration file only (see aineca.signer.stores). The web tier ignores it.
     "KEYSTORES": {},
@@ -227,7 +239,36 @@ def load_settings(
         settings.update(overrides)
     if require_secret_key and not settings["SECRET_KEY"]:
         raise ConfigError("SECRET_KEY is required (set AINECA_SECRET_KEY_FILE)")
+    _check_public_url(settings["PUBLIC_URL"])
+    for key in ("AUTH_IDLE_MINUTES", "AUTH_SESSION_HOURS"):
+        if settings[key] < 1:
+            raise ConfigError(f"{key} must be at least 1")
     return settings
+
+
+def _check_public_url(url: str) -> None:
+    """Accept an HTTPS origin, or HTTP on the local machine (for tests).
+
+    Args:
+        url: The ``PUBLIC_URL`` setting.
+
+    Raises:
+        ConfigError: For anything else.
+    """
+    if not url:
+        return
+    parts = urllib.parse.urlsplit(url)
+    local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
+    if (
+        parts.scheme not in {"https", "http"}
+        or (parts.scheme == "http" and not local)
+        or not parts.hostname
+        or parts.path not in {"", "/"}
+        or parts.query
+        or parts.fragment
+        or parts.username
+    ):
+        raise ConfigError("PUBLIC_URL must be https://host[:port], without a path")
 
 
 def describe(settings: Mapping[str, Any]) -> dict[str, Any]:

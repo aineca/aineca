@@ -15,7 +15,7 @@ from werkzeug.wrappers import Response
 
 from aineca import audit
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, configured, request_checkpoint
-from aineca.blueprints._actor import current_actor
+from aineca.auth import current_actor, require
 from aineca.db import get_session
 
 bp = Blueprint("audit", __name__, url_prefix="/admin/audit")
@@ -112,6 +112,7 @@ def checkpoints() -> str:
 
 
 @bp.post("/verify")
+@require("audit.verify")
 def verify() -> str:
     """Verify the whole chain and record that it was verified.
 
@@ -142,6 +143,7 @@ def verify() -> str:
 
 
 @bp.post("/checkpoint")
+@require("audit.checkpoint")
 def checkpoint() -> Response | str:
     """Ask the audit key's signer for a checkpoint now.
 
@@ -170,6 +172,7 @@ def checkpoint() -> Response | str:
 
 
 @bp.route("/import", methods=["GET", "POST"])
+@require("audit.import")
 def import_log() -> str | tuple[str, int]:
     """Import an offline machine's key event log into the chain.
 

@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Accounts and roles, for administrators (auditors may read)."""
+
+from __future__ import annotations
+
+from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask_babel import gettext as _
+from sqlalchemy import select
+from werkzeug.wrappers import Response
+
+from aineca import audit
+from aineca.auth import accounts, current_actor, current_user, flows, require
+from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, ROLES
+from aineca.db import get_session
+from aineca.models.auth import ApiToken, User
+
+bp = Blueprint("users", __name__, url_prefix="/admin/users")
+
+
+def _errors() -> dict[str, str]:
+    return {
+        "username": _(
+            "A user name has 1 to 64 lower-case letters, digits, dots, dashes or "
+            "underscores, and starts with a letter or a digit."
+        ),
+        "exists": _("This user name is taken."),
+        "role": _("Unknown role."),
+        "self": _("You cannot remove your own administrator role or disable your own account."),
+        "last-admin": _("AINECA needs at least one active administrator."),
+    }
+
+
+def _roles_context() -> dict[str, object]:
+    return {"roles": [(r, ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in ROLES]}
+
+
+def _load(username: str) -> User:
+    user = accounts.find(get_session(), username)
+    if user is None:
+        abort(404)
+    return user
+
+
+@bp.get("/")
+def index() -> str:
+    """List the accounts.
+
+    Returns:
+        The page.
+    """
+    users = get_session().scalars(select(User).order_by(User.username)).all()
+    return render_template("users/index.html", users=users, role_labels=ROLE_LABELS)
+
+
+@bp.route("/new", methods=["GET", "POST"])
+@require("users.manage")
+def create() -> str | tuple[str, int]:
+    """Create an account and show its setup link.
+
+    Returns:
+        The form, or the page with the setup link.
+    """
+    if request.method == "GET":
+        return render_template("users/new.html", form={}, **_roles_context())
+    username = request.form.get("username", "")
+    display_name = request.form.get("display_name", "")
+    email = request.form.get("email", "")
+    roles = request.form.getlist("roles")
+    form = {"username": username, "display_name": display_name, "email": email, "roles": roles}
+    try:
+        user, secret = accounts.create(
+            get_session(),
+            actor=current_actor(),
+            username=username,
+            roles=roles,
+            display_name=display_name,
+            email=email,
+        )
+    except accounts.AccountError as exc:
+        get_session().rollback()
+        return render_template(
+            "users/new.html", form=form, error=_errors()[exc.code], **_roles_context()
+        ), 400
+    get_session().commit()
+    return render_template(
+        "users/setup_link.html", user=user, link=flows.setup_link(secret), created=True
+    )
+
+
+@bp.get("/<username>")
+def show(username: str) -> str:
+    """Show one account.
+
+    Args:
+        username: The user name.
+
+    Returns:
+        The page.
+    """
+    return render_template(
+        "users/show.html", user=_load(username), role_labels=ROLE_LABELS, **_roles_context()
+    )
+
+
+@bp.post("/<username>")
+@require("users.manage")
+def update(username: str) -> Response | tuple[str, int]:
+    """Change an account's roles, state and names.
+
+    Args:
+        username: The user name.
+
+    Returns:
+        A redirect to the account's page, or the page with an error.
+    """
+    user = _load(username)
+    try:
+        accounts.update(
+            get_session(),
+            user,
+            actor=current_actor(),
+            acting_user=current_user(),
+            roles=request.form.getlist("roles"),
+            active=request.form.get("active") == "1",
+            display_name=request.form.get("display_name", ""),
+            email=request.form.get("email", ""),
+        )
+    except accounts.AccountError as exc:
+        get_session().rollback()
+        user = _load(username)
+        return render_template(
+            "users/show.html",
+            user=user,
+            role_labels=ROLE_LABELS,
+            error=_errors()[exc.code],
+            **_roles_context(),
+        ), 400
+    get_session().commit()
+    return redirect(url_for("users.show", username=user.username, done="saved"), code=303)
+
+
+@bp.post("/<username>/reset")
+@require("users.manage")
+def reset(username: str) -> str:
+    """Remove the account's password and factors, and show a new setup link.
+
+    Args:
+        username: The user name.
+
+    Returns:
+        The page with the setup link.
+    """
+    user = _load(username)
+    secret = accounts.reset(get_session(), user, actor=current_actor())
+    get_session().commit()
+    return render_template(
+        "users/setup_link.html", user=user, link=flows.setup_link(secret), created=False
+    )
+
+
+@bp.post("/<username>/tokens/<int:token_id>/revoke")
+@require("users.manage")
+def revoke_token(username: str, token_id: int) -> Response:
+    """Revoke one of the account's API tokens.
+
+    Args:
+        username: The user name.
+        token_id: The token's row.
+
+    Returns:
+        A redirect to the account's page.
+    """
+    user = _load(username)
+    token = get_session().get(ApiToken, token_id)
+    if token is None or token.user_id != user.id:
+        abort(404)
+    get_session().delete(token)
+    audit.record(
+        get_session(),
+        actor=current_actor(),
+        action="auth.token.revoke",
+        target=accounts.target(user),
+        details={"name": token.name},
+    )
+    get_session().commit()
+    return redirect(url_for("users.show", username=user.username, done="revoked"), code=303)

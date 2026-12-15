@@ -17,16 +17,18 @@
     <dt>{{ _("Entries not yet signed") }}</dt><dd>{{ status.unsigned }}</dd>
   </dl>
   <div class="actions">
+    {%- if can("audit.verify") %}
     <form method="post" action="{{ url_for('audit.verify') }}" hx-post="{{ url_for('audit.verify') }}" hx-target="#audit-result" hx-swap="innerHTML">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="button">{{ _("Verify the chain") }}</button>
     </form>
-    {%- if checkpoints_configured %}
+    {%- endif %}
+    {%- if checkpoints_configured and can("audit.checkpoint") %}
     <form method="post" action="{{ url_for('audit.checkpoint') }}" hx-post="{{ url_for('audit.checkpoint') }}" hx-target="#audit-result" hx-swap="innerHTML">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="button button--secondary">{{ _("Sign a checkpoint now") }}</button>
     </form>
-    {%- else %}
+    {%- elif not checkpoints_configured %}
     <p>{{ _("No audit key is configured, so the chain is not signed: see the administration help page.") }}</p>
     {%- endif %}
   </div>

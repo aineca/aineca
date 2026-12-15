@@ -24,7 +24,7 @@ def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
     """
     # Imports are local so that importing the package stays cheap and free of
     # side effects (the signer imports it too).
-    from aineca import blueprints, db, i18n, metrics, security  # noqa: PLC0415
+    from aineca import auth, blueprints, db, i18n, metrics, security  # noqa: PLC0415
     from aineca.config import load_settings  # noqa: PLC0415
 
     app = Flask(__name__)
@@ -55,5 +55,6 @@ def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
     i18n.init_app(app)
     db.init_app(app)
     metrics.init_app(app)
+    auth.init_app(app)
     blueprints.register(app)
     return app

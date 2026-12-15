@@ -1,7 +1,7 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 <nav class="subnav" aria-label="{{ _('Audit log') }}">
   <ul>
-    {%- for endpoint, label in (("audit.index", _("Entries")), ("audit.checkpoints", _("Checkpoints")), ("audit.import_log", _("Import a key event log"))) %}
+    {%- for endpoint, label, permission in (("audit.index", _("Entries"), "audit.read"), ("audit.checkpoints", _("Checkpoints"), "audit.read"), ("audit.import_log", _("Import a key event log"), "audit.import")) if can(permission) %}
     <li><a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a></li>
     {%- endfor %}
   </ul>

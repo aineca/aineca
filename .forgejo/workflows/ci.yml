@@ -261,7 +261,7 @@ jobs:
             /etc/aineca/aineca.toml
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
-          aineca-manage db current | grep -q '0002 (head)'
+          aineca-manage db current | grep -q '0003 (head)'
       - name: Start gunicorn and the worker as the aineca user
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics
@@ -292,8 +292,14 @@ jobs:
           curl -fsk https://localhost/api/v1/health -o /tmp/health
           grep -q '"status":"ok"' /tmp/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/healthz)" = 301
-          curl -fsk 'https://localhost/ra/?lang=fr' -o /tmp/ra.html
-          grep -q "Autorité d'enregistrement" /tmp/ra.html
+          curl -fsk 'https://localhost/protocols/?lang=fr' -o /tmp/protocols.html
+          grep -q "Protocoles d'inscription" /tmp/protocols.html
+          # Pages behind a role send an anonymous visitor to the sign-in page.
+          test "$(curl -sk -o /dev/null -w '%{http_code} %{redirect_url}' https://localhost/ra/)" \
+            = '302 https://localhost/login?next=/ra/'
+          # The first administrator comes from the command line.
+          aineca-manage user create max --role admin | grep -q '/setup/'
+          aineca-manage user list | grep -q '^max	admin	'
           curl -fsk https://localhost/metrics -o /tmp/metrics
           grep -q aineca_http_requests_total /tmp/metrics
       - name: Remove and purge

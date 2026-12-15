@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from flask import Flask
+from flask.testing import FlaskClient
 from redis import Redis
 from rq import Queue
 from sqlalchemy import text
@@ -27,6 +28,7 @@ from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.audit import AuditCheckpoint
 from aineca.signer import jobs, service
 from aineca.signer.audit import JsonLinesAudit
+from tests.conftest import api_headers, sign_in
 
 pytestmark = pytest.mark.services
 
@@ -325,10 +327,16 @@ def test_syslog_outage_never_blocks_and_is_recorded(audit_app: Flask, tmp_path: 
 # Web pages -------------------------------------------------------------------
 
 
+def _signed_in(app: Flask) -> FlaskClient:
+    client = app.test_client()
+    sign_in(app, client)
+    return client
+
+
 def test_pages(audit_app: Flask) -> None:
     _add(audit_app, 3)
     _add(audit_app, 1, action="ca.create-root")
-    client = audit_app.test_client()
+    client = _signed_in(audit_app)
     html = client.get("/admin/audit/").get_data(as_text=True)
     assert "<h1>Audit log</h1>" in html
     assert html.count('href="/admin/audit/entries/') == 4
@@ -344,7 +352,7 @@ def test_pages(audit_app: Flask) -> None:
 
 def test_paging(audit_app: Flask) -> None:
     _add(audit_app, 55)
-    client = audit_app.test_client()
+    client = _signed_in(audit_app)
     html = client.get("/admin/audit/").get_data(as_text=True)
     assert html.count('href="/admin/audit/entries/') == 50
     assert 'href="/admin/audit/?before=6"' in html
@@ -355,7 +363,7 @@ def test_paging(audit_app: Flask) -> None:
 def test_verify_from_the_page(audit_app: Flask) -> None:
     audit_app.config["WTF_CSRF_ENABLED"] = False
     _add(audit_app, 2)
-    client = audit_app.test_client()
+    client = _signed_in(audit_app)
     fragment = client.post("/admin/audit/verify", headers={"HX-Request": "true"}).get_data(
         as_text=True
     )
@@ -372,7 +380,7 @@ def test_verify_from_the_page(audit_app: Flask) -> None:
 
 def test_checkpoint_request(audit_app: Flask, redis_url: str) -> None:
     audit_app.config["WTF_CSRF_ENABLED"] = False
-    client = audit_app.test_client()
+    client = _signed_in(audit_app)
     html = client.post("/admin/audit/checkpoint", headers={"HX-Request": "true"}).get_data(
         as_text=True
     )
@@ -391,7 +399,7 @@ def test_checkpoint_request(audit_app: Flask, redis_url: str) -> None:
 
 def test_import_from_the_page(audit_app: Flask, tmp_path: Path) -> None:
     audit_app.config["WTF_CSRF_ENABLED"] = False
-    client = audit_app.test_client()
+    client = _signed_in(audit_app)
     data = _offline_log(tmp_path, 2)
     response = client.post(
         "/admin/audit/import", data={"log": (io.BytesIO(data), "key-events.jsonl")}
@@ -416,6 +424,7 @@ def test_import_from_the_page(audit_app: Flask, tmp_path: Path) -> None:
 def test_api(audit_app: Flask, tmp_path: Path) -> None:
     _add(audit_app, 3)
     client = audit_app.test_client()
+    client.environ_base["HTTP_AUTHORIZATION"] = api_headers(audit_app)["Authorization"]
     entries = client.get("/api/v1/audit/entries?limit=2").get_json()
     assert [e["seq"] for e in entries] == [3, 2]
     assert len(entries[0]["hash"]) == 64

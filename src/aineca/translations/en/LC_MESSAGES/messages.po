@@ -32,6 +32,21 @@ msgstr[1] ""
 msgid "A home page that administrators write in Markdown"
 msgstr ""
 
+msgid ""
+"A registered client certificate replaces the password when signing in, "
+"and authenticates API calls."
+msgstr ""
+
+msgid ""
+"A token lets a script use the REST API with your roles. Keep it secret, "
+"like a password."
+msgstr ""
+
+msgid ""
+"A user name has 1 to 64 lower-case letters, digits, dots, dashes or "
+"underscores, and starts with a letter or a digit."
+msgstr ""
+
 msgid "ACME, for web servers"
 msgstr ""
 
@@ -40,10 +55,29 @@ msgid ""
 "or later."
 msgstr ""
 
+msgid "AINECA needs at least one active administrator."
+msgstr ""
+
 msgid "API"
 msgstr ""
 
+msgid "API tokens"
+msgstr ""
+
 msgid "Access, export and correction of your personal data"
+msgstr ""
+
+#, python-format
+msgid "Account %(name)s"
+msgstr ""
+
+msgid "Account and roles"
+msgstr ""
+
+msgid "Account created."
+msgstr ""
+
+msgid "Accounts"
 msgstr ""
 
 msgid "Action"
@@ -52,13 +86,37 @@ msgstr ""
 msgid "Action starts with"
 msgstr ""
 
+msgid "Actions"
+msgstr ""
+
 msgid "Actor"
 msgstr ""
 
 msgid "Actor contains"
 msgstr ""
 
+msgid "Add a security key"
+msgstr ""
+
+msgid "Add a security key or passkey"
+msgstr ""
+
+msgid "Add an authenticator application"
+msgstr ""
+
+msgid "Add another factor before removing your only one."
+msgstr ""
+
+msgid "Add my security key"
+msgstr ""
+
+msgid "Added"
+msgstr ""
+
 msgid "Administration"
+msgstr ""
+
+msgid "Administrator"
 msgstr ""
 
 msgid ""
@@ -66,7 +124,15 @@ msgid ""
 "audit log."
 msgstr ""
 
+msgid ""
+"After the password, AINECA asks for your security key or a code from your"
+" authenticator application."
+msgstr ""
+
 msgid "Algorithm"
+msgstr ""
+
+msgid "All accounts"
 msgstr ""
 
 msgid "All help topics"
@@ -79,6 +145,9 @@ msgid ""
 msgstr ""
 
 msgid "Approval workflows, with two-person approval where required"
+msgstr ""
+
+msgid "At least 12 characters. A sentence you will remember works well."
 msgstr ""
 
 msgid "Audit chain verification"
@@ -100,10 +169,28 @@ msgstr ""
 msgid "Audit log retention"
 msgstr ""
 
+msgid "Auditor"
+msgstr ""
+
 msgid "Authentication with client certificates or tokens"
 msgstr ""
 
+msgid "Authenticator application"
+msgstr ""
+
+msgid "Authenticator application added."
+msgstr ""
+
+msgid "Back to my account"
+msgstr ""
+
+msgid "Back to the account"
+msgstr ""
+
 msgid "Back to the portal"
+msgstr ""
+
+msgid "CA administrator"
 msgstr ""
 
 msgid ""
@@ -114,7 +201,13 @@ msgstr ""
 msgid "Cancelled"
 msgstr ""
 
+msgid "Certificate file (PEM)"
+msgstr ""
+
 msgid "Certificate profiles with validation and versioning"
+msgstr ""
+
+msgid "Certificate registered."
 msgstr ""
 
 msgid "Certificate requests and downloads"
@@ -130,6 +223,9 @@ msgid "Certification authority"
 msgstr ""
 
 msgid "Chain status"
+msgstr ""
+
+msgid "Change the password"
 msgstr ""
 
 #, python-format
@@ -148,12 +244,45 @@ msgstr ""
 msgid "Checkpoints, newest first"
 msgstr ""
 
+msgid "Checks and approves certificate requests, and revokes certificates."
+msgstr ""
+
 msgid "Choose a key event log file."
+msgstr ""
+
+msgid "Client certificates"
 msgstr ""
 
 msgid ""
 "Compare the audit key fingerprints with the ones written down at the key "
 "ceremony:"
+msgstr ""
+
+msgid "Confirm"
+msgstr ""
+
+msgid "Confirming a new application replaces the current one."
+msgstr ""
+
+msgid "Continue"
+msgstr ""
+
+msgid "Continue with the certificate"
+msgstr ""
+
+msgid "Create a token"
+msgstr ""
+
+msgid "Create an account"
+msgstr ""
+
+msgid "Create the account"
+msgstr ""
+
+msgid "Created"
+msgstr ""
+
+msgid "Current password"
 msgstr ""
 
 msgid "Dark theme"
@@ -173,7 +302,16 @@ msgid ""
 "automatically. No protocol is enabled yet."
 msgstr ""
 
+msgid "E-mail"
+msgstr ""
+
 msgid "EST, for devices with client certificates"
+msgstr ""
+
+msgid ""
+"Each account signs in with a password or a client certificate, then a "
+"second factor. An administrator creates the account; its owner sets it up"
+" from a one-time link."
 msgstr ""
 
 msgid ""
@@ -215,6 +353,12 @@ msgid ""
 "described by an OpenAPI 3.1 specification."
 msgstr ""
 
+msgid "Expires"
+msgstr ""
+
+msgid "Factor"
+msgstr ""
+
 msgid "Failed"
 msgstr ""
 
@@ -225,6 +369,21 @@ msgid "Filter"
 msgstr ""
 
 msgid "Finished"
+msgstr ""
+
+msgid ""
+"For this change, sign in again: your last sign-in is more than 15 minutes"
+" old."
+msgstr ""
+
+#, python-format
+msgid "Give the token a name, and a lifetime from 1 to %(num)d days."
+msgstr ""
+
+#, python-format
+msgid ""
+"Give this link to %(name)s through a channel you trust, such as in person"
+" or by phone. It works once, for 72 hours, and is not shown again."
 msgstr ""
 
 msgid "Hash"
@@ -263,6 +422,15 @@ msgstr ""
 msgid "Last checkpoint"
 msgstr ""
 
+msgid "Last sign-in"
+msgstr ""
+
+msgid "Last used"
+msgstr ""
+
+msgid "Lifetime in days"
+msgstr ""
+
 msgid "Light theme"
 msgstr ""
 
@@ -278,7 +446,34 @@ msgstr ""
 msgid "Log refused"
 msgstr ""
 
+msgid "Lost factor"
+msgstr ""
+
+msgid "Lower-case letters, digits, dots, dashes and underscores."
+msgstr ""
+
 msgid "Main"
+msgstr ""
+
+msgid "Manages accounts and roles, and the settings of AINECA itself."
+msgstr ""
+
+msgid "Manages the certification authorities, their keys and profiles."
+msgstr ""
+
+msgid "My account"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Name of this key, to recognise it later"
+msgstr ""
+
+msgid "New password"
+msgstr ""
+
+msgid "New password again"
 msgstr ""
 
 msgid "Next entry"
@@ -298,7 +493,18 @@ msgstr ""
 msgid "No entry matches."
 msgstr ""
 
+msgid "No readable certificate was given."
+msgstr ""
+
+msgid "No role yet: ask an administrator."
+msgstr ""
+
 msgid "No."
+msgstr ""
+
+msgid ""
+"None of your second factors can be used here. Ask an administrator to "
+"reset your account."
 msgstr ""
 
 msgid "None."
@@ -319,7 +525,21 @@ msgstr ""
 msgid "OpenAPI specification at /api/openapi.json"
 msgstr ""
 
+msgid "Or type this key into it:"
+msgstr ""
+
 msgid "Outcome"
+msgstr ""
+
+msgid "Password"
+msgstr ""
+
+msgid "Password changed. Your other sessions have ended."
+msgstr ""
+
+msgid ""
+"Password, second factors, API tokens and client certificates removed; "
+"every session of the account has ended."
 msgstr ""
 
 msgid "Planned"
@@ -349,13 +569,30 @@ msgstr ""
 msgid "Public portal"
 msgstr ""
 
+msgid "QR code for your authenticator application"
+msgstr ""
+
 msgid "Queue of requests waiting for approval"
+msgstr ""
+
+msgid "RA officer"
 msgstr ""
 
 msgid "REST API"
 msgstr ""
 
+msgid ""
+"Reads and verifies the audit log and the list of accounts, and changes "
+"nothing."
+msgstr ""
+
 msgid "Refresh"
+msgstr ""
+
+msgid "Register the file"
+msgstr ""
+
+msgid "Register this certificate"
 msgstr ""
 
 msgid "Registration"
@@ -369,7 +606,30 @@ msgid ""
 "and approve or reject them."
 msgstr ""
 
+#, python-format
+msgid "Remove %(name)s"
+msgstr ""
+
+msgid "Remove the authenticator application"
+msgstr ""
+
+msgid "Removed."
+msgstr ""
+
+msgid "Replace the authenticator application"
+msgstr ""
+
+msgid "Reset and make a setup link"
+msgstr ""
+
 msgid "Revocation requests"
+msgstr ""
+
+#, python-format
+msgid "Revoke %(name)s"
+msgstr ""
+
+msgid "Roles"
 msgstr ""
 
 msgid "Root and subordinate CAs, including an offline root"
@@ -384,10 +644,72 @@ msgstr ""
 msgid "SHA-256"
 msgstr ""
 
+msgid "Save"
+msgstr ""
+
+msgid "Saved."
+msgstr ""
+
+msgid "Scan this code with your authenticator application:"
+msgstr ""
+
+msgid "Second factor"
+msgstr ""
+
+msgid "Second factors"
+msgstr ""
+
+msgid "Security key"
+msgstr ""
+
+msgid "Security key added."
+msgstr ""
+
+msgid "Security key or passkey"
+msgstr ""
+
+#, python-format
+msgid "Security key: %(name)s"
+msgstr ""
+
+msgid "Security keys"
+msgstr ""
+
+msgid "Sessions"
+msgstr ""
+
+msgid "Set up your account"
+msgstr ""
+
 msgid "Settings, including the logo shown on every page"
 msgstr ""
 
+msgid "Setup link"
+msgstr ""
+
+#, python-format
+msgid "Setup link for %(name)s"
+msgstr ""
+
 msgid "Sign a checkpoint now"
+msgstr ""
+
+msgid "Sign in"
+msgstr ""
+
+msgid "Sign in again"
+msgstr ""
+
+msgid "Sign in again before changing your account."
+msgstr ""
+
+msgid "Sign out"
+msgstr ""
+
+msgid "Sign out everywhere else"
+msgstr ""
+
+msgid "Sign-in"
 msgstr ""
 
 msgid "Signed"
@@ -396,7 +718,17 @@ msgstr ""
 msgid "Signed by"
 msgstr ""
 
+msgid "Signed in with"
+msgstr ""
+
 msgid "Signed up to entry"
+msgstr ""
+
+#, python-format
+msgid "Signing in as %(name)s. Confirm with one of your second factors."
+msgstr ""
+
+msgid "Six-digit code"
 msgstr ""
 
 msgid "Skip to main content"
@@ -408,6 +740,20 @@ msgstr ""
 msgid "Start a demo job"
 msgstr ""
 
+msgid "Start again"
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "Step 1 of 2"
+msgstr ""
+
+msgid ""
+"Step 2 of 2: add a second factor. You can add more later, from your "
+"account page."
+msgstr ""
+
 msgid "Stopped"
 msgstr ""
 
@@ -417,13 +763,29 @@ msgstr ""
 msgid "Target contains"
 msgstr ""
 
+msgid "The account may sign in"
+msgstr ""
+
 msgid "The audit chain does not verify"
 msgstr ""
 
 msgid "The audit chain verifies"
 msgstr ""
 
+msgid "The current password is wrong."
+msgstr ""
+
 msgid "The file is larger than 1 MiB."
+msgstr ""
+
+msgid "The password cannot be the user name."
+msgstr ""
+
+msgid "The password is too long."
+msgstr ""
+
+#, python-format
+msgid "The password needs at least %(num)d characters."
 msgstr ""
 
 msgid ""
@@ -434,6 +796,47 @@ msgstr ""
 msgid ""
 "The request could not be understood. If you submitted a form, reload the "
 "page and try again."
+msgstr ""
+
+msgid "The safest choice: a security key cannot be phished."
+msgstr ""
+
+msgid "The security key could not be verified."
+msgstr ""
+
+msgid "The security key did not answer, or the request was cancelled. Try again."
+msgstr ""
+
+msgid "The sign-in took too long. Start again."
+msgstr ""
+
+msgid "The two passwords differ."
+msgstr ""
+
+msgid "The user name or the password is wrong."
+msgstr ""
+
+msgid "This account is locked after too many failed sign-ins. Try again later."
+msgstr ""
+
+msgid "This account is not set up yet. Ask an administrator for a setup link."
+msgstr ""
+
+msgid ""
+"This browser cannot use security keys. Use another factor or another "
+"browser."
+msgstr ""
+
+msgid "This certificate is already registered."
+msgstr ""
+
+msgid "This certificate is not valid now."
+msgstr ""
+
+msgid "This code is wrong or was already used. Wait for the next one."
+msgstr ""
+
+msgid "This code is wrong. Check the time on your phone."
 msgstr ""
 
 msgid ""
@@ -447,13 +850,43 @@ msgstr ""
 msgid "This part of AINECA is not available yet."
 msgstr ""
 
+msgid "This took too long. Start again."
+msgstr ""
+
+msgid "This user name is taken."
+msgstr ""
+
 msgid "Time"
+msgstr ""
+
+msgid "Token revoked."
+msgstr ""
+
+#, python-format
+msgid "Token “%(name)s” created. Copy it now: it will not be shown again."
+msgstr ""
+
+msgid ""
+"Too many failed sign-ins from your address. Try again in a quarter of an "
+"hour."
+msgstr ""
+
+msgid "Type the code the application shows:"
+msgstr ""
+
+msgid "Unknown role."
 msgstr ""
 
 msgid "Up to entry"
 msgstr ""
 
-msgid "Users and roles, with multi-factor authentication"
+msgid "Use my security key"
+msgstr ""
+
+msgid "User name"
+msgstr ""
+
+msgid "Users and roles"
 msgstr ""
 
 msgid "Verify the chain"
@@ -462,7 +895,54 @@ msgstr ""
 msgid "Waiting in the queue"
 msgstr ""
 
+#, python-format
+msgid ""
+"Welcome, %(name)s. Choose a password, then add a second factor: a "
+"security key or an authenticator application."
+msgstr ""
+
+msgid "What the token is for"
+msgstr ""
+
+msgid ""
+"When the owner lost a security key or phone, or a credential may have "
+"leaked: remove the password, second factors, API tokens and client "
+"certificates, end every session, and make a new setup link."
+msgstr ""
+
+msgid "You cannot remove your own administrator role or disable your own account."
+msgstr ""
+
+msgid "Your API tokens"
+msgstr ""
+
+#, python-format
+msgid "Your browser presents %(subject)s."
+msgstr ""
+
+#, python-format
+msgid "Your browser presents a client certificate registered to %(name)s."
+msgstr ""
+
+msgid "Your other sessions have ended."
+msgstr ""
+
+msgid "Your second factors"
+msgstr ""
+
+msgid "Your session ended. Sign in again."
+msgstr ""
+
+msgid "accounts, their roles and their setup links"
+msgstr ""
+
+msgid "active"
+msgstr ""
+
 msgid "any"
+msgstr ""
+
+msgid "disabled"
 msgstr ""
 
 msgid "done"
@@ -475,7 +955,16 @@ msgstr ""
 msgid "every action on a key or a CA, chained and signed"
 msgstr ""
 
+msgid "expired"
+msgstr ""
+
 msgid "failed"
+msgstr ""
+
+msgid "never"
+msgstr ""
+
+msgid "no"
 msgstr ""
 
 msgid "none yet"
@@ -492,5 +981,15 @@ msgstr ""
 
 #, python-format
 msgid "the checkpoint at entry %(seq)s, %(time)s"
+msgstr ""
+
+#, python-format
+msgid "until %(time)s"
+msgstr ""
+
+msgid "waiting for setup"
+msgstr ""
+
+msgid "yes"
 msgstr ""
 

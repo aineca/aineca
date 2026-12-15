@@ -5,11 +5,18 @@
 <h1>{{ _("Administration") }}</h1>
 <p class="lead">{{ _("Administrators manage user accounts, roles and settings, and review the audit log.") }}</p>
 <ul class="plain-list">
+  {%- if can("users.read") %}
+  <li><a href="{{ url_for('users.index') }}">{{ _("Users and roles") }}</a>: {{ _("accounts, their roles and their setup links") }}</li>
+  {%- endif %}
+  {%- if can("audit.read") %}
   <li><a href="{{ url_for('audit.index') }}">{{ _("Audit log") }}</a>: {{ _("every action on a key or a CA, chained and signed") }}</li>
+  {%- endif %}
+  {%- if config.DEMO_MODE and can("demo.run") %}
+  <li><a href="{{ url_for('admin.demo_job') }}">{{ _("Demo job") }}</a></li>
+  {%- endif %}
 </ul>
 <h2>{{ _("Planned") }}</h2>
 <ul class="plain-list">
-  <li>{{ _("Users and roles, with multi-factor authentication") }}</li>
   <li>{{ _("Settings, including the logo shown on every page") }}</li>
   <li>{{ _("Audit log retention") }}</li>
 </ul>

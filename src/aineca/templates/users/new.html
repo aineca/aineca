@@ -1,0 +1,28 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Create an account") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Create an account") }}</h1>
+{% include "users/_nav.html" %}
+{% include "auth/_error.html" %}
+<form class="form-narrow" method="post" action="{{ url_for('users.create') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="username">{{ _("User name") }}</label>
+    <input id="username" name="username" value="{{ form.username }}" maxlength="64" autocapitalize="none" spellcheck="false" autocomplete="off" aria-describedby="username-hint" required>
+    <p id="username-hint" class="hint">{{ _("Lower-case letters, digits, dots, dashes and underscores.") }}</p>
+  </div>
+  <div class="field">
+    <label for="display_name">{{ _("Name") }}</label>
+    <input id="display_name" name="display_name" value="{{ form.display_name }}" maxlength="200" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="email">{{ _("E-mail") }}</label>
+    <input id="email" name="email" type="email" value="{{ form.email }}" maxlength="200" autocomplete="off">
+  </div>
+  {%- with selected=form.roles or [], disabled=False %}
+  {% include "users/_role_fields.html" %}
+  {%- endwith %}
+  <button type="submit" class="button">{{ _("Create the account") }}</button>
+</form>
+{% endblock %}

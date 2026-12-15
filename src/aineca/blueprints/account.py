@@ -1,0 +1,433 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The signed-in user's own account.
+
+Second factors, password, API tokens, client certificates and sessions.
+
+Changes need a recent sign-in (:data:`aineca.auth.flows.FRESH_SECONDS`), so
+that a session left open cannot be used to add a factor or a token for later.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from functools import wraps
+from typing import Any, cast
+
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from flask_babel import gettext as _
+from werkzeug.wrappers import Response
+
+from aineca import audit
+from aineca.audit import chain
+from aineca.auth import (
+    accounts,
+    current_user,
+    end_session,
+    flows,
+    mtls,
+    passwords,
+    principal,
+    start_session,
+    tokens,
+    totp,
+)
+from aineca.auth import webauthn as wa
+from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, permissions_of
+from aineca.db import get_session
+from aineca.models.auth import ApiToken, ClientCertificate, TotpSecret, User
+
+bp = Blueprint("account", __name__, url_prefix="/account")
+
+
+def _user() -> User:
+    user = current_user()
+    if user is None:  # enforce() already refused the request
+        abort(401)
+    return user
+
+
+def _record(action: str, **details: Any) -> None:
+    user = _user()
+    audit.record(
+        get_session(),
+        actor=user.username,
+        action=action,
+        target=accounts.target(user),
+        details=details,
+    )
+
+
+def needs_fresh_sign_in[F: Callable[..., Any]](view: F) -> F:
+    """Send the user to sign in again when their sign-in is too old.
+
+    Args:
+        view: The view changing the account.
+
+    Returns:
+        The wrapped view.
+    """
+
+    @wraps(view)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        if not flows.fresh():
+            if request.is_json or request.path.endswith(("/options", "/webauthn")):
+                return jsonify(error=_("Sign in again before changing your account.")), 403
+            return _page(stale=True), 403
+        return view(*args, **kwargs)
+
+    return cast("F", wrapper)
+
+
+def _page(**context: Any) -> str:
+    user = _user()
+    return render_template(
+        "account/index.html",
+        user=user,
+        roles=[(ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
+        permissions=sorted(permissions_of(user.role_names)),
+        webauthn_ready=wa.relying_party() is not None,
+        mtls_ready=bool(current_app.config["AUTH_CLIENT_CERT_HEADER"]),
+        presented=mtls.presented(),
+        fresh=flows.fresh(),
+        factors=principal().detail if principal() else "",  # type: ignore[union-attr]
+        now=chain.now(),
+        **context,
+    )
+
+
+@bp.get("/")
+def index() -> str:
+    """Show the account.
+
+    Returns:
+        The page.
+    """
+    return _page()
+
+
+@bp.post("/reauthenticate")
+def reauthenticate() -> Response:
+    """Sign out and back in, to refresh the sign-in.
+
+    Returns:
+        A redirect to the sign-in page.
+    """
+    end_session()
+    return redirect(url_for("auth.login", next=url_for("account.index")), code=303)
+
+
+# Password and sessions --------------------------------------------------------------
+
+
+@bp.post("/password")
+@needs_fresh_sign_in
+def change_password() -> Response | tuple[str, int]:
+    """Change the password; other sessions end.
+
+    Returns:
+        A redirect to the account page, or the page with an error.
+    """
+    user = _user()
+    if not passwords.verify_password(request.form.get("current", ""), user.password_hash):
+        return _page(password_error=_("The current password is wrong.")), 400
+    new = request.form.get("password", "")
+    if new != request.form.get("confirm", ""):
+        return _page(password_error=_("The two passwords differ.")), 400
+    try:
+        accounts.set_password(user, new)
+    except passwords.PasswordPolicyError as exc:
+        message = {
+            "short": _("The password needs at least %(num)d characters.", num=passwords.MIN_LENGTH),
+            "long": _("The password is too long."),
+            "username": _("The password cannot be the user name."),
+        }[str(exc)]
+        return _page(password_error=message), 400
+    user.session_epoch += 1
+    _record("auth.password.change")
+    via = str(session.get("via", ""))
+    get_session().commit()
+    start_session(user, via)
+    return redirect(url_for("account.index", done="password"), code=303)
+
+
+@bp.post("/sessions/end")
+def end_other_sessions() -> Response:
+    """End every other session of the account.
+
+    Returns:
+        A redirect to the account page.
+    """
+    user = _user()
+    user.session_epoch += 1
+    _record("auth.sessions.end")
+    via = str(session.get("via", ""))
+    get_session().commit()
+    start_session(user, via)
+    return redirect(url_for("account.index", done="sessions"), code=303)
+
+
+# Second factors -------------------------------------------------------------------
+
+
+def _factor_count(user: User) -> int:
+    return len(user.webauthn) + (1 if user.totp is not None else 0)
+
+
+@bp.get("/totp")
+@needs_fresh_sign_in
+def totp_form() -> str:
+    """Show a new authenticator app seed to scan.
+
+    Returns:
+        The page.
+    """
+    user = _user()
+    seed = flows.new_totp_seed(user.id)
+    return _totp_page(user, seed)
+
+
+def _totp_page(user: User, seed: bytes, error: str | None = None) -> str:
+    uri = totp.provisioning_uri(seed, user.username, "AINECA")
+    return render_template(
+        "account/totp.html",
+        user=user,
+        seed_text=totp.seed_text(seed),
+        qr=flows.totp_qr(uri, _("QR code for your authenticator application")),
+        error=error,
+    )
+
+
+@bp.post("/totp")
+@needs_fresh_sign_in
+def totp_add() -> Response | tuple[str, int]:
+    """Confirm the new authenticator app with its first code.
+
+    Returns:
+        A redirect to the account page, or the form with an error.
+    """
+    user = _user()
+    seed = flows.kept_totp_seed(user.id)
+    if seed is None:
+        return redirect(url_for("account.totp_form"))
+    step = totp.match(seed, request.form.get("code", ""), 0)
+    if step is None:
+        return _totp_page(user, seed, _("This code is wrong. Check the time on your phone.")), 400
+    replaced = user.totp is not None
+    sealed = totp.seal(seed, current_app.config["SECRET_KEY"], user.id)
+    if user.totp is None:
+        user.totp = TotpSecret(user_id=user.id, secret=sealed, last_step=step)
+    else:
+        user.totp.secret = sealed
+        user.totp.last_step = step
+    session.pop("totp_seed", None)
+    _record("auth.factor.add", kind="totp", replaced=replaced)
+    get_session().commit()
+    return redirect(url_for("account.index", done="totp"), code=303)
+
+
+@bp.post("/totp/remove")
+@needs_fresh_sign_in
+def totp_remove() -> Response | tuple[str, int]:
+    """Remove the authenticator app, unless it is the only factor.
+
+    Returns:
+        A redirect to the account page.
+    """
+    user = _user()
+    if user.totp is None:
+        return redirect(url_for("account.index"))
+    if _factor_count(user) <= 1:
+        return _page(factor_error=_("Add another factor before removing your only one.")), 400
+    user.totp = None
+    _record("auth.factor.remove", kind="totp")
+    get_session().commit()
+    return redirect(url_for("account.index", done="removed"), code=303)
+
+
+@bp.post("/webauthn/options")
+@needs_fresh_sign_in
+def webauthn_options() -> Response:
+    """Ask the browser to create a credential.
+
+    Returns:
+        The options for ``navigator.credentials.create``.
+    """
+    rp = wa.relying_party()
+    if rp is None:
+        abort(400)
+    options, challenge = wa.registration_options(rp, _user())
+    flows.keep_challenge("account", challenge)
+    return current_app.response_class(options, mimetype="application/json")
+
+
+@bp.post("/webauthn")
+@needs_fresh_sign_in
+def webauthn_add() -> tuple[Response, int] | Response:
+    """Store the new security key.
+
+    Returns:
+        JSON with where to go next, or an error.
+    """
+    user = _user()
+    rp = wa.relying_party()
+    challenge = flows.take_challenge("account")
+    if rp is None or challenge is None:
+        return jsonify(error=_("This took too long. Start again.")), 400
+    try:
+        new = wa.verify_registration(rp, challenge, request.get_data(as_text=True))
+    except wa.WebAuthnError:
+        return jsonify(error=_("The security key could not be verified.")), 400
+    name = (request.args.get("name") or "").strip()[:100] or _("Security key")
+    user.webauthn.append(wa.stored(user, new, name))
+    _record("auth.factor.add", kind="webauthn", name=name)
+    get_session().commit()
+    return jsonify(redirect=url_for("account.index", done="webauthn"))
+
+
+@bp.post("/webauthn/<int:credential_id>/remove")
+@needs_fresh_sign_in
+def webauthn_remove(credential_id: int) -> Response | tuple[str, int]:
+    """Remove a security key, unless it is the only factor.
+
+    Args:
+        credential_id: The credential's row.
+
+    Returns:
+        A redirect to the account page.
+    """
+    user = _user()
+    credential = next((c for c in user.webauthn if c.id == credential_id), None)
+    if credential is None:
+        abort(404)
+    if _factor_count(user) <= 1:
+        return _page(factor_error=_("Add another factor before removing your only one.")), 400
+    user.webauthn.remove(credential)
+    _record("auth.factor.remove", kind="webauthn", name=credential.name)
+    get_session().commit()
+    return redirect(url_for("account.index", done="removed"), code=303)
+
+
+# API tokens -----------------------------------------------------------------------
+
+
+@bp.post("/tokens")
+@needs_fresh_sign_in
+def token_create() -> str | tuple[str, int]:
+    """Create an API token and show its secret once.
+
+    Returns:
+        The page with the secret.
+    """
+    user = _user()
+    name = request.form.get("name", "").strip()[:100]
+    days = request.form.get("days", "90")
+    if not name or not days.isdigit() or not 1 <= int(days) <= tokens.MAX_DAYS:
+        return _page(
+            token_error=_(
+                "Give the token a name, and a lifetime from 1 to %(num)d days.",
+                num=tokens.MAX_DAYS,
+            )
+        ), 400
+    token, secret = tokens.create(get_session(), user, name, int(days))
+    _record("auth.token.create", name=name, expires=chain.format_time(token.expires))
+    get_session().commit()
+    return _page(new_token=secret, new_token_name=name)
+
+
+@bp.post("/tokens/<int:token_id>/revoke")
+def token_revoke(token_id: int) -> Response:
+    """Revoke one of the account's API tokens.
+
+    Args:
+        token_id: The token's row.
+
+    Returns:
+        A redirect to the account page.
+    """
+    user = _user()
+    token = get_session().get(ApiToken, token_id)
+    if token is None or token.user_id != user.id:
+        abort(404)
+    get_session().delete(token)
+    _record("auth.token.revoke", name=token.name)
+    get_session().commit()
+    return redirect(url_for("account.index", done="revoked"), code=303)
+
+
+# Client certificates -----------------------------------------------------------------
+
+
+@bp.post("/certificates")
+@needs_fresh_sign_in
+def certificate_add() -> Response | tuple[str, int]:
+    """Bind a client certificate to the account.
+
+    Either the one the browser presents now, or an uploaded PEM file.
+
+    Returns:
+        A redirect to the account page, or the page with an error.
+    """
+    user = _user()
+    if request.form.get("presented"):
+        cert = mtls.presented()
+    else:
+        upload = request.files.get("certificate")
+        data = upload.read(65536) if upload else b""
+        try:
+            cert = mtls.parse(data) if data else None
+        except mtls.CertificateError:
+            cert = None
+    if cert is None:
+        return _page(certificate_error=_("No readable certificate was given.")), 400
+    if not cert.valid_now():
+        return _page(certificate_error=_("This certificate is not valid now.")), 400
+    taken = get_session().query(ClientCertificate).filter_by(fingerprint=cert.fingerprint).first()
+    if taken is not None:
+        return _page(certificate_error=_("This certificate is already registered.")), 400
+    user.certificates.append(
+        ClientCertificate(
+            user_id=user.id,
+            fingerprint=cert.fingerprint,
+            subject=cert.subject,
+            issuer=cert.issuer,
+            not_after=cert.not_after,
+        )
+    )
+    _record(
+        "auth.certificate.add",
+        subject=cert.subject,
+        issuer=cert.issuer,
+        sha256=cert.fingerprint.hex(),
+    )
+    get_session().commit()
+    return redirect(url_for("account.index", done="certificate"), code=303)
+
+
+@bp.post("/certificates/<int:certificate_id>/remove")
+def certificate_remove(certificate_id: int) -> Response:
+    """Unbind a client certificate.
+
+    Args:
+        certificate_id: The certificate's row.
+
+    Returns:
+        A redirect to the account page.
+    """
+    user = _user()
+    cert = next((c for c in user.certificates if c.id == certificate_id), None)
+    if cert is None:
+        abort(404)
+    user.certificates.remove(cert)
+    _record("auth.certificate.remove", subject=cert.subject, sha256=cert.fingerprint.hex())
+    get_session().commit()
+    return redirect(url_for("account.index", done="removed"), code=303)

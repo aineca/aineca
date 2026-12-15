@@ -1,0 +1,8 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- if not user.active -%}
+<span class="outcome outcome--refused">{{ _("disabled") }}</span>
+{%- elif user.setup_hash -%}
+{{ _("waiting for setup") }}
+{%- else -%}
+{{ _("active") }}
+{%- endif -%}

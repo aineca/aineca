@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Accounts, roles and authentication factors (ADR 0009, ADR 0027).
+
+A password alone never opens a session: every account has at least one
+second factor (a WebAuthn security key or passkey, or a TOTP application).
+Secrets are stored as hashes (password, setup link, API tokens) or encrypted
+(TOTP seed).
+"""
+
+from __future__ import annotations
+
+import datetime
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import DateTime
+
+from aineca.models import Base
+
+ROLE_NAMES = ("admin", "ca", "ra", "auditor")
+
+
+def _now_column() -> Mapped[datetime.datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class User(Base):
+    """A person who signs in."""
+
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint("username ~ '^[a-z0-9][a-z0-9._-]{0,63}$'", name="username"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(Text, unique=True)
+    display_name: Mapped[str] = mapped_column(Text, default="")
+    email: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Argon2id, PHC string; empty until the account is set up.
+    password_hash: Mapped[str] = mapped_column(Text, default="")
+    # SHA-256 of the one-time setup link's secret, and when it expires.
+    setup_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), unique=True)
+    setup_expires: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Bumped to end every session of the account at once.
+    session_epoch: Mapped[int] = mapped_column(Integer, default=0)
+    created: Mapped[datetime.datetime] = _now_column()
+    last_login: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    roles: Mapped[list[UserRole]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", order_by="UserRole.role"
+    )
+    webauthn: Mapped[list[WebAuthnCredential]] = relationship(
+        cascade="all, delete-orphan", order_by="WebAuthnCredential.id"
+    )
+    totp: Mapped[TotpSecret | None] = relationship(cascade="all, delete-orphan")
+    tokens: Mapped[list[ApiToken]] = relationship(
+        cascade="all, delete-orphan", order_by="ApiToken.id"
+    )
+    certificates: Mapped[list[ClientCertificate]] = relationship(
+        cascade="all, delete-orphan", order_by="ClientCertificate.id"
+    )
+
+    @property
+    def role_names(self) -> frozenset[str]:
+        """The account's roles."""
+        return frozenset(role.role for role in self.roles)
+
+    @property
+    def label(self) -> str:
+        """The display name, or the user name."""
+        return self.display_name or self.username
+
+
+class UserRole(Base):
+    """One role held by an account."""
+
+    __tablename__ = "user_roles"
+    __table_args__ = (CheckConstraint("role IN ('admin', 'ca', 'ra', 'auditor')", name="role"),)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[str] = mapped_column(Text, primary_key=True)
+
+
+class WebAuthnCredential(Base):
+    """A security key or passkey."""
+
+    __tablename__ = "webauthn_credentials"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    credential_id: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
+    public_key: Mapped[bytes] = mapped_column(LargeBinary)  # COSE
+    sign_count: Mapped[int] = mapped_column(BigInteger, default=0)
+    transports: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    backed_up: Mapped[bool] = mapped_column(Boolean, default=False)
+    created: Mapped[datetime.datetime] = _now_column()
+    last_used: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TotpSecret(Base):
+    """A TOTP application's seed, encrypted (RFC 6238)."""
+
+    __tablename__ = "totp_secrets"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    secret: Mapped[bytes] = mapped_column(LargeBinary)
+    # The last time step accepted, so that a code works only once.
+    last_step: Mapped[int] = mapped_column(BigInteger, default=0)
+    created: Mapped[datetime.datetime] = _now_column()
+
+
+class ApiToken(Base):
+    """A bearer token for the REST API; it acts with its owner's roles."""
+
+    __tablename__ = "api_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+    created: Mapped[datetime.datetime] = _now_column()
+    expires: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    last_used: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ClientCertificate(Base):
+    """A client certificate bound to an account, for mTLS (optional)."""
+
+    __tablename__ = "client_certificates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    fingerprint: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)  # SHA-256
+    subject: Mapped[str] = mapped_column(Text)
+    issuer: Mapped[str] = mapped_column(Text)
+    not_after: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    created: Mapped[datetime.datetime] = _now_column()
+
+
+def describe(user: User) -> dict[str, Any]:
+    """The account's public fields, for the audit log and the API.
+
+    Args:
+        user: The account.
+
+    Returns:
+        User name, display name, e-mail, roles and whether it is active.
+    """
+    return {
+        "username": user.username,
+        "display_name": user.display_name,
+        "email": user.email,
+        "roles": sorted(user.role_names),
+        "active": user.active,
+    }

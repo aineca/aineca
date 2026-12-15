@@ -1,0 +1,34 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Second factor") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Second factor") }}</h1>
+<p class="lead">{{ _("Signing in as %(name)s. Confirm with one of your second factors.", name=user.username) }}</p>
+{% include "auth/_error.html" %}
+{%- if webauthn_ready %}
+<section class="panel" aria-labelledby="webauthn-heading">
+  <h2 id="webauthn-heading">{{ _("Security key or passkey") }}</h2>
+  {%- with action=url_for('auth.verify_webauthn'), options=url_for('auth.webauthn_login_options'), mode="get", label=_("Use my security key") %}
+  {% include "auth/_webauthn.html" %}
+  {%- endwith %}
+</section>
+{%- endif %}
+{%- if totp_ready %}
+<section class="panel" aria-labelledby="totp-heading">
+  <h2 id="totp-heading">{{ _("Authenticator application") }}</h2>
+  <form method="post" action="{{ url_for('auth.verify_totp') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="code">{{ _("Six-digit code") }}</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required>
+    </div>
+    <button type="submit" class="button">{{ _("Sign in") }}</button>
+  </form>
+</section>
+{%- endif %}
+{%- if not webauthn_ready and not totp_ready %}
+<p>{{ _("None of your second factors can be used here. Ask an administrator to reset your account.") }}</p>
+{%- endif %}
+<p><a href="{{ url_for('auth.login') }}">{{ _("Start again") }}</a></p>
+<script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='js/webauthn.js') }}" defer></script>
+{% endblock %}

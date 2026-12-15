@@ -1,6 +1,6 @@
 {
   "info": {
-    "description": "AINECA REST API.",
+    "description": "AINECA REST API. Authenticate with an API token created on your account page (Authorization: Bearer), or with a client certificate registered on your account when the reverse proxy passes them on. The token or certificate acts with its account's roles.",
     "license": {
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
@@ -8,349 +8,24 @@
     "title": "AINECA",
     "version": "0.1.0.dev0"
   },
-  "paths": {
-    "/api/v1/health": {
-      "get": {
-        "responses": {
-          "503": {
-            "description": "A dependency is down",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Report whether the service and its dependencies work.",
-        "tags": [
-          "health"
-        ]
-      }
-    },
-    "/api/v1/audit/entries": {
-      "get": {
-        "parameters": [
-          {
-            "in": "query",
-            "name": "action",
-            "description": "Actions starting with this",
-            "schema": {
-              "type": "string",
-              "default": ""
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "actor",
-            "description": "Actors containing this",
-            "schema": {
-              "type": "string",
-              "default": ""
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "target",
-            "description": "Targets containing this",
-            "schema": {
-              "type": "string",
-              "default": ""
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "outcome",
-            "schema": {
-              "type": "string",
-              "default": "",
-              "enum": [
-                "",
-                "done",
-                "failed",
-                "refused",
-                "requested"
-              ]
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "before",
-            "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "default": null,
-              "minimum": 1
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "type": "integer",
-              "default": 50,
-              "minimum": 1,
-              "maximum": 500
-            },
-            "required": false
-          }
-        ],
-        "responses": {
-          "422": {
-            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Entry"
-                  }
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "List entries, newest first; page with ``before``.",
-        "tags": [
-          "audit-log"
-        ]
-      }
-    },
-    "/api/v1/audit/entries/{seq}": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Entry"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Return one entry.",
-        "tags": [
-          "audit-log"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "seq",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "minimum": 0
-          }
-        }
-      ]
-    },
-    "/api/v1/audit/status": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Count the entries and return the latest checkpoint.",
-        "tags": [
-          "audit-log"
-        ]
-      }
-    },
-    "/api/v1/audit/checkpoints": {
-      "get": {
-        "parameters": [
-          {
-            "in": "query",
-            "name": "before",
-            "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "default": null,
-              "minimum": 1
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "type": "integer",
-              "default": 50,
-              "minimum": 1,
-              "maximum": 500
-            },
-            "required": false
-          }
-        ],
-        "responses": {
-          "422": {
-            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Checkpoint"
-                  }
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "List checkpoints, newest first.",
-        "tags": [
-          "audit-log"
-        ]
-      },
-      "post": {
-        "responses": {
-          "409": {
-            "description": "No audit key is configured"
-          },
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Job"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Ask the audit key's signer to sign a checkpoint now.",
-        "tags": [
-          "audit-log"
-        ]
-      }
-    },
-    "/api/v1/audit/verifications": {
-      "post": {
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Report"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Recompute every hash and check every checkpoint (recorded in the chain).",
-        "tags": [
-          "audit-log"
-        ]
-      }
-    },
-    "/api/v1/audit/imports": {
-      "post": {
-        "responses": {
-          "422": {
-            "description": "The log does not verify; nothing was imported"
-          },
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportResult"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/ImportFile"
-              }
-            }
-          }
-        },
-        "summary": "Add an offline machine's key event log to the chain.",
-        "tags": [
-          "audit-log"
-        ]
-      }
-    }
-  },
-  "tags": [
+  "security": [
     {
-      "name": "health",
-      "description": "Service health, including the database and the job queue."
+      "bearerToken": []
     },
     {
-      "name": "audit-log",
-      "description": "The audit chain: entries, signed checkpoints, verification and import."
+      "clientCertificate": []
     }
   ],
-  "openapi": "3.1.0",
   "components": {
+    "securitySchemes": {
+      "bearerToken": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "clientCertificate": {
+        "type": "mutualTLS"
+      }
+    },
     "schemas": {
       "Error": {
         "type": "object",
@@ -670,6 +345,191 @@
           "unchained"
         ],
         "additionalProperties": false
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "roles": {
+            "readOnly": true,
+            "description": "Roles"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "set_up": {
+            "readOnly": true,
+            "description": "Whether the owner has set the account up"
+          },
+          "webauthn_credentials": {
+            "readOnly": true
+          },
+          "totp": {
+            "readOnly": true
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "active",
+          "created",
+          "display_name",
+          "email",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "NewUser": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "default": ""
+          },
+          "roles": {
+            "type": "array",
+            "description": "admin, ca, ra or auditor",
+            "items": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "ca",
+                "ra",
+                "auditor"
+              ]
+            }
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "Setup": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "setup_link": {
+            "type": "string",
+            "description": "Give it to the owner; it works once, for 72 hours"
+          }
+        },
+        "required": [
+          "setup_link",
+          "user"
+        ],
+        "additionalProperties": false
+      },
+      "UserChange": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "description": "admin, ca, ra or auditor",
+            "items": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "ca",
+                "ra",
+                "auditor"
+              ]
+            }
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "via": {
+            "type": "string",
+            "description": "token or certificate"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "permissions",
+          "user",
+          "via"
+        ],
+        "additionalProperties": false
+      },
+      "Token": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "created",
+          "expires",
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -694,5 +554,594 @@
         }
       }
     }
-  }
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "responses": {
+          "503": {
+            "description": "A dependency is down",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Report whether the service and its dependencies work.",
+        "tags": [
+          "health"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/audit/entries": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "action",
+            "description": "Actions starting with this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "description": "Actors containing this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "description": "Targets containing this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "type": "string",
+              "default": "",
+              "enum": [
+                "",
+                "done",
+                "failed",
+                "refused",
+                "requested"
+              ]
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Entry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List entries, newest first; page with ``before``.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/entries/{seq}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return one entry.",
+        "tags": [
+          "audit-log"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "seq",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/audit/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Count the entries and return the latest checkpoint.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/checkpoints": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Checkpoint"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List checkpoints, newest first.",
+        "tags": [
+          "audit-log"
+        ]
+      },
+      "post": {
+        "responses": {
+          "409": {
+            "description": "No audit key is configured"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Ask the audit key's signer to sign a checkpoint now.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/verifications": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Recompute every hash and check every checkpoint (recorded in the chain).",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/imports": {
+      "post": {
+        "responses": {
+          "422": {
+            "description": "The log does not verify; nothing was imported"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFile"
+              }
+            }
+          }
+        },
+        "summary": "Add an offline machine's key event log to the chain.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the accounts.",
+        "tags": [
+          "users-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUser"
+              }
+            }
+          }
+        },
+        "summary": "Create an account; its owner sets it up from the link returned.",
+        "tags": [
+          "users-api"
+        ]
+      }
+    },
+    "/api/v1/users/{username}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return one account.",
+        "tags": [
+          "users-api"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserChange"
+              }
+            }
+          }
+        },
+        "summary": "Change an account's roles, state or names.",
+        "tags": [
+          "users-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "username",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/users/{username}/reset": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Remove the password and second factors, and return a new setup link.",
+        "tags": [
+          "users-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "username",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/me": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return the caller's account and what it may do.",
+        "tags": [
+          "me-api"
+        ]
+      }
+    },
+    "/api/v1/me/tokens": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Token"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the caller's tokens.",
+        "tags": [
+          "me-api"
+        ]
+      }
+    },
+    "/api/v1/me/tokens/{token_id}": {
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Revoke a token, such as the one making this call.",
+        "tags": [
+          "me-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "token_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Service health, including the database and the job queue."
+    },
+    {
+      "name": "audit-log",
+      "description": "The audit chain: entries, signed checkpoints, verification and import."
+    },
+    {
+      "name": "users-api",
+      "description": "Accounts and their roles."
+    },
+    {
+      "name": "me-api",
+      "description": "The account behind the token or certificate."
+    }
+  ],
+  "openapi": "3.1.0"
 }

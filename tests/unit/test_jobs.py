@@ -12,6 +12,7 @@ from rq.job import Job
 
 from aineca.jobs import SERIALIZER
 from aineca.jobs.demo import PROGRESS, demo_progress
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.services
 
@@ -21,14 +22,18 @@ def test_demo_progress_outside_a_worker() -> None:
     assert demo_progress(steps=0, delay=0) == "1 steps done"
 
 
-def test_demo_pages_hidden_unless_enabled(client: FlaskClient) -> None:
-    assert client.get("/admin/demo-job").status_code == 404
-    assert client.get("/admin/demo-job/00000000-0000-0000-0000-000000000000").status_code == 404
+def test_demo_pages_hidden_unless_enabled(admin_client: FlaskClient) -> None:
+    assert admin_client.get("/admin/demo-job").status_code == 404
+    assert (
+        admin_client.get("/admin/demo-job/00000000-0000-0000-0000-000000000000").status_code == 404
+    )
 
 
 def _client(app: Flask) -> FlaskClient:
     app.config["WTF_CSRF_ENABLED"] = False
-    return app.test_client()
+    client = app.test_client()
+    sign_in(app, client, roles=("admin",))
+    return client
 
 
 def _run_queued_jobs(redis_url: str) -> None:

@@ -127,3 +127,110 @@ def audit_checkpoint(*, if_unsigned: bool) -> None:
     except CheckpointNotConfiguredError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(f"checkpoint requested: job {job}")
+
+
+user_cli = AppGroup("user", help="Accounts and roles, when no administrator can sign in.")
+
+
+def _cli_actor() -> str:
+    import getpass  # noqa: PLC0415
+
+    return f"{getpass.getuser()} via aineca-manage"
+
+
+def _setup_link(secret: str) -> str:
+    base = current_app.config["PUBLIC_URL"].rstrip("/")
+    return f"{base}/setup/{secret}" if base else f"/setup/{secret} (on AINECA's address)"
+
+
+@user_cli.command("list")
+def user_list() -> None:
+    """List the accounts and their roles."""
+    from sqlalchemy import select  # noqa: PLC0415
+
+    from aineca.models.auth import User  # noqa: PLC0415
+
+    for user in get_session().scalars(select(User).order_by(User.username)):
+        state = "active" if user.active else "disabled"
+        if user.setup_hash is not None:
+            state += ", waiting for setup"
+        roles = ",".join(sorted(user.role_names)) or "-"
+        click.echo(f"{user.username}\t{roles}\t{state}")
+
+
+@user_cli.command("create")
+@click.argument("username")
+@click.option("--role", "roles", multiple=True, help="admin, ca, ra or auditor; repeat for more.")
+@click.option("--name", "display_name", default="", help="The name shown.")
+@click.option("--email", default="", help="An e-mail address.")
+def user_create(username: str, roles: tuple[str, ...], display_name: str, email: str) -> None:
+    """Create an account and print its one-time setup link."""
+    from aineca.auth import accounts  # noqa: PLC0415
+
+    session = get_session()
+    try:
+        user, secret = accounts.create(
+            session,
+            actor=_cli_actor(),
+            username=username,
+            roles=roles,
+            display_name=display_name,
+            email=email,
+        )
+    except accounts.AccountError as exc:
+        session.rollback()
+        click.echo(f"refused: {exc}", err=True)
+        sys.exit(1)
+    session.commit()
+    click.echo(f"account {user.username} created; setup link (works once, for 72 hours):")
+    click.echo(_setup_link(secret))
+
+
+@user_cli.command("reset")
+@click.argument("username")
+def user_reset(username: str) -> None:
+    """Remove an account's password and factors and print a new setup link."""
+    from aineca.auth import accounts  # noqa: PLC0415
+
+    session = get_session()
+    user = accounts.find(session, username)
+    if user is None:
+        click.echo(f"no account {username}", err=True)
+        sys.exit(1)
+    secret = accounts.reset(session, user, actor=_cli_actor())
+    session.commit()
+    click.echo(f"account {user.username} reset; setup link (works once, for 72 hours):")
+    click.echo(_setup_link(secret))
+
+
+@user_cli.command("update")
+@click.argument("username")
+@click.option("--role", "roles", multiple=True, help="The new roles; repeat for more.")
+@click.option("--no-roles", is_flag=True, help="Remove every role.")
+@click.option("--enable/--disable", "active", default=None, help="Allow or refuse sign-in.")
+def user_update(
+    username: str, roles: tuple[str, ...], *, no_roles: bool, active: bool | None
+) -> None:
+    """Change an account's roles or state."""
+    from aineca.auth import accounts  # noqa: PLC0415
+
+    session = get_session()
+    user = accounts.find(session, username)
+    if user is None:
+        click.echo(f"no account {username}", err=True)
+        sys.exit(1)
+    try:
+        changes = accounts.update(
+            session,
+            user,
+            actor=_cli_actor(),
+            acting_user=None,
+            roles=[] if no_roles else (roles or None),
+            active=active,
+        )
+    except accounts.AccountError as exc:
+        session.rollback()
+        click.echo(f"refused: {exc}", err=True)
+        sys.exit(1)
+    session.commit()
+    click.echo(f"{user.username}: {changes or 'no change'}")

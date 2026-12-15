@@ -1,0 +1,24 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Set up your account") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Set up your account") }}</h1>
+<p class="lead">{{ _("Step 2 of 2: add a second factor. You can add more later, from your account page.") }}</p>
+{% include "auth/_error.html" %}
+{%- if webauthn_ready %}
+<section class="panel" aria-labelledby="webauthn-heading">
+  <h2 id="webauthn-heading">{{ _("Security key or passkey") }}</h2>
+  <p>{{ _("The safest choice: a security key cannot be phished.") }}</p>
+  {%- with action=url_for('auth.setup_webauthn', secret=secret), options=url_for('auth.setup_webauthn_options', secret=secret), mode="create", label=_("Add my security key") %}
+  {% include "auth/_webauthn.html" %}
+  {%- endwith %}
+</section>
+{%- endif %}
+<section class="panel" aria-labelledby="totp-heading">
+  <h2 id="totp-heading">{{ _("Authenticator application") }}</h2>
+  {%- with action=url_for('auth.setup_totp', secret=secret) %}
+  {% include "auth/_totp_setup.html" %}
+  {%- endwith %}
+</section>
+<script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='js/webauthn.js') }}" defer></script>
+{% endblock %}

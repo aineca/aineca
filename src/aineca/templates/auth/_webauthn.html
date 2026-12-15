@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{#- A WebAuthn ceremony, driven by js/webauthn.js. `mode` is "create" or "get". -#}
+<form class="webauthn" method="post" action="{{ action }}" data-webauthn="{{ mode }}" data-options="{{ options }}"
+      data-unsupported="{{ _('This browser cannot use security keys. Use another factor or another browser.') }}"
+      data-cancelled="{{ _('The security key did not answer, or the request was cancelled. Try again.') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {%- if mode == "create" %}
+  <div class="field">
+    <label for="webauthn-name">{{ _("Name of this key, to recognise it later") }}</label>
+    <input id="webauthn-name" name="name" maxlength="100" value="{{ _('Security key') }}" required>
+  </div>
+  {%- endif %}
+  <button type="submit" class="button">{{ label }}</button>
+  <p class="webauthn__status" role="status"></p>
+</form>

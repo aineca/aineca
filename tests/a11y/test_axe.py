@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from flask import Flask
 from playwright.sync_api import Browser, Page
 
 from tests.browser import PLACEHOLDER_PAGES
@@ -20,6 +21,11 @@ PAGES = [
     "/admin/demo-job",
     "/admin/audit/checkpoints",
     "/admin/audit/import",
+    "/admin/users/",
+    "/admin/users/new",
+    "/admin/users/browser",
+    "/account/",
+    "/account/totp",
     "/does-not-exist",
 ]
 
@@ -43,8 +49,19 @@ def _describe(violations: list[dict[str, Any]]) -> str:
 
 
 @pytest.fixture(params=["light", "dark"])
-def themed_page(request: pytest.FixtureRequest, browser: Browser) -> Any:
+def themed_page(
+    request: pytest.FixtureRequest, browser: Browser, signed_in_state: dict[str, Any]
+) -> Any:
     # axe is injected as a script, which the application's CSP rightly forbids.
+    context = browser.new_context(
+        color_scheme=request.param, bypass_csp=True, storage_state=signed_in_state
+    )
+    yield context.new_page()
+    context.close()
+
+
+@pytest.fixture(params=["light", "dark"])
+def anonymous_page(request: pytest.FixtureRequest, browser: Browser) -> Any:
     context = browser.new_context(color_scheme=request.param, bypass_csp=True)
     yield context.new_page()
     context.close()
@@ -90,3 +107,37 @@ def test_audit_log_pages(themed_page: Page, live_server: str, lang: str) -> None
     themed_page.set_viewport_size({"width": 320, "height": 640})
     violations = _violations(themed_page)
     assert not violations, _describe(violations)
+
+
+def _check(page: Page) -> None:
+    violations = _violations(page)
+    assert not violations, _describe(violations)
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_sign_in_and_setup_pages(
+    anonymous_page: Page, live_app: Flask, live_server: str, lang: str
+) -> None:
+    """The pages before a session exists: sign-in, both setup steps."""
+    from aineca.auth import accounts
+    from aineca.db import get_session
+
+    anonymous_page.goto(f"{live_server}/login?lang={lang}")
+    _check(anonymous_page)
+    anonymous_page.fill("#username", "nobody")
+    anonymous_page.fill("#password", "wrong password, surely")
+    anonymous_page.locator("form[action='/login'] button").click()
+    anonymous_page.locator(".report--error").wait_for()
+    _check(anonymous_page)
+    with live_app.app_context():
+        _user, secret = accounts.create(
+            get_session(), actor="a11y", username=f"setup-{lang}-{id(anonymous_page)}", roles=[]
+        )
+        get_session().commit()
+    anonymous_page.goto(f"{live_server}/setup/{secret}?lang={lang}")
+    _check(anonymous_page)
+    anonymous_page.fill("#password", "correct horse battery staple")
+    anonymous_page.fill("#confirm", "correct horse battery staple")
+    anonymous_page.locator("form button[type=submit]").click()
+    anonymous_page.wait_for_url("**/factor")
+    _check(anonymous_page)

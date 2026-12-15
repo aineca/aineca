@@ -14,7 +14,7 @@ from flask_smorest.fields import Upload
 
 from aineca import audit
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, request_checkpoint
-from aineca.blueprints._actor import current_actor
+from aineca.auth import current_actor, require
 from aineca.db import get_session
 
 blp = ApiBlueprint(
@@ -188,6 +188,7 @@ class Checkpoints(MethodView):
         """List checkpoints, newest first."""
         return audit.list_checkpoints(get_session(), query["before"], query["limit"])
 
+    @require("audit.checkpoint")
     @blp.response(202, JobSchema)  # type: ignore[untyped-decorator]
     @blp.alt_response(409, description="No audit key is configured")  # type: ignore[untyped-decorator]
     def post(self) -> dict[str, str]:
@@ -213,6 +214,7 @@ class Checkpoints(MethodView):
 class Verifications(MethodView):
     """Verifying the chain."""
 
+    @require("audit.verify")
     @blp.response(200, ReportSchema)  # type: ignore[untyped-decorator]
     def post(self) -> audit.VerifyReport:
         """Recompute every hash and check every checkpoint (recorded in the chain)."""
@@ -239,6 +241,7 @@ class Verifications(MethodView):
 class Imports(MethodView):
     """Importing offline key event logs."""
 
+    @require("audit.import")
     @blp.arguments(ImportFileSchema, location="files")  # type: ignore[untyped-decorator]
     @blp.response(201, ImportResultSchema)  # type: ignore[untyped-decorator]
     @blp.alt_response(422, description="The log does not verify; nothing was imported")  # type: ignore[untyped-decorator]

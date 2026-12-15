@@ -6,6 +6,7 @@ import re
 from flask import Flask
 from flask.testing import FlaskClient
 
+from aineca.auth import public
 from tests.conftest import make_app
 
 
@@ -73,6 +74,7 @@ def test_proxy_fix_trusts_configured_hops() -> None:
     app = make_app(PROXY_FIX_HOPS=1)
 
     @app.get("/_scheme")
+    @public
     def scheme() -> str:
         from flask import request
 

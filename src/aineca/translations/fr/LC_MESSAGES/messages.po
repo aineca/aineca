@@ -40,6 +40,27 @@ msgstr[2] ""
 msgid "A home page that administrators write in Markdown"
 msgstr "Une page d'accueil rédigée en Markdown par les administrateurs"
 
+msgid ""
+"A registered client certificate replaces the password when signing in, "
+"and authenticates API calls."
+msgstr ""
+"Un certificat client enregistré remplace le mot de passe à la connexion, "
+"et authentifie les appels à l'API."
+
+msgid ""
+"A token lets a script use the REST API with your roles. Keep it secret, "
+"like a password."
+msgstr ""
+"Un jeton permet à un script d'utiliser l'API REST avec vos rôles. Gardez-"
+"le secret, comme un mot de passe."
+
+msgid ""
+"A user name has 1 to 64 lower-case letters, digits, dots, dashes or "
+"underscores, and starts with a letter or a digit."
+msgstr ""
+"Un nom d'utilisateur compte de 1 à 64 lettres minuscules, chiffres, "
+"points, tirets ou tirets bas, et commence par une lettre ou un chiffre."
+
 msgid "ACME, for web servers"
 msgstr "ACME, pour les serveurs web"
 
@@ -50,11 +71,30 @@ msgstr ""
 "AINECA est un logiciel libre sous licence publique générale GNU, version "
 "3 ou ultérieure."
 
+msgid "AINECA needs at least one active administrator."
+msgstr "AINECA a besoin d'au moins un administrateur actif."
+
 msgid "API"
 msgstr "API"
 
+msgid "API tokens"
+msgstr "Jetons d'API"
+
 msgid "Access, export and correction of your personal data"
 msgstr "Consultation, export et correction de vos données personnelles"
+
+#, python-format
+msgid "Account %(name)s"
+msgstr "Compte %(name)s"
+
+msgid "Account and roles"
+msgstr "Compte et rôles"
+
+msgid "Account created."
+msgstr "Compte créé."
+
+msgid "Accounts"
+msgstr "Comptes"
 
 msgid "Action"
 msgstr "Action"
@@ -62,14 +102,38 @@ msgstr "Action"
 msgid "Action starts with"
 msgstr "L'action commence par"
 
+msgid "Actions"
+msgstr "Actions"
+
 msgid "Actor"
 msgstr "Auteur"
 
 msgid "Actor contains"
 msgstr "L'auteur contient"
 
+msgid "Add a security key"
+msgstr "Ajouter une clé de sécurité"
+
+msgid "Add a security key or passkey"
+msgstr "Ajouter une clé de sécurité ou une clé d'accès"
+
+msgid "Add an authenticator application"
+msgstr "Ajouter une application d'authentification"
+
+msgid "Add another factor before removing your only one."
+msgstr "Ajoutez un autre facteur avant de retirer le seul que vous avez."
+
+msgid "Add my security key"
+msgstr "Ajouter ma clé de sécurité"
+
+msgid "Added"
+msgstr "Ajouté le"
+
 msgid "Administration"
 msgstr "Administration"
+
+msgid "Administrator"
+msgstr "Administrateur"
 
 msgid ""
 "Administrators manage user accounts, roles and settings, and review the "
@@ -78,8 +142,18 @@ msgstr ""
 "Les administrateurs gèrent les comptes, les rôles et les réglages, et "
 "consultent le journal d'audit."
 
+msgid ""
+"After the password, AINECA asks for your security key or a code from your"
+" authenticator application."
+msgstr ""
+"Après le mot de passe, AINECA demande votre clé de sécurité ou un code de"
+" votre application d'authentification."
+
 msgid "Algorithm"
 msgstr "Algorithme"
+
+msgid "All accounts"
+msgstr "Tous les comptes"
 
 msgid "All help topics"
 msgstr "Toutes les rubriques d'aide"
@@ -96,6 +170,11 @@ msgstr ""
 
 msgid "Approval workflows, with two-person approval where required"
 msgstr "Circuits d'approbation, avec approbation à deux personnes si nécessaire"
+
+msgid "At least 12 characters. A sentence you will remember works well."
+msgstr ""
+"Au moins 12 caractères. Une phrase dont vous vous souviendrez fait très "
+"bien l'affaire."
 
 msgid "Audit chain verification"
 msgstr "Vérification de la chaîne d'audit"
@@ -116,11 +195,29 @@ msgstr "Journal d'audit"
 msgid "Audit log retention"
 msgstr "Durée de conservation du journal d'audit"
 
+msgid "Auditor"
+msgstr "Auditeur"
+
 msgid "Authentication with client certificates or tokens"
 msgstr "Authentification par certificat client ou par jeton"
 
+msgid "Authenticator application"
+msgstr "Application d'authentification"
+
+msgid "Authenticator application added."
+msgstr "Application d'authentification ajoutée."
+
+msgid "Back to my account"
+msgstr "Retour à mon compte"
+
+msgid "Back to the account"
+msgstr "Retour au compte"
+
 msgid "Back to the portal"
 msgstr "Retour au portail"
+
+msgid "CA administrator"
+msgstr "Administrateur d'AC"
 
 msgid ""
 "CA administrators manage the hierarchy of certification authorities and "
@@ -132,8 +229,14 @@ msgstr ""
 msgid "Cancelled"
 msgstr "Annulée"
 
+msgid "Certificate file (PEM)"
+msgstr "Fichier du certificat (PEM)"
+
 msgid "Certificate profiles with validation and versioning"
 msgstr "Profils de certificats, avec validation et gestion des versions"
+
+msgid "Certificate registered."
+msgstr "Certificat enregistré."
 
 msgid "Certificate requests and downloads"
 msgstr "Demandes et téléchargement de certificats"
@@ -149,6 +252,9 @@ msgstr "Autorité de certification"
 
 msgid "Chain status"
 msgstr "État de la chaîne"
+
+msgid "Change the password"
+msgstr "Changer le mot de passe"
 
 #, python-format
 msgid "Checkpoint at entry %(seq)s:"
@@ -168,8 +274,16 @@ msgstr "Points de contrôle vérifiés"
 msgid "Checkpoints, newest first"
 msgstr "Points de contrôle, les plus récents d'abord"
 
+msgid "Checks and approves certificate requests, and revokes certificates."
+msgstr ""
+"Vérifie et approuve les demandes de certificat, et révoque les "
+"certificats."
+
 msgid "Choose a key event log file."
 msgstr "Choisissez un fichier de journal d'événements de clés."
+
+msgid "Client certificates"
+msgstr "Certificats clients"
 
 msgid ""
 "Compare the audit key fingerprints with the ones written down at the key "
@@ -177,6 +291,33 @@ msgid ""
 msgstr ""
 "Comparez les empreintes des clés d'audit avec celles notées lors de la "
 "cérémonie de clés :"
+
+msgid "Confirm"
+msgstr "Confirmer"
+
+msgid "Confirming a new application replaces the current one."
+msgstr "Confirmer une nouvelle application remplace l'actuelle."
+
+msgid "Continue"
+msgstr "Continuer"
+
+msgid "Continue with the certificate"
+msgstr "Continuer avec le certificat"
+
+msgid "Create a token"
+msgstr "Créer un jeton"
+
+msgid "Create an account"
+msgstr "Créer un compte"
+
+msgid "Create the account"
+msgstr "Créer le compte"
+
+msgid "Created"
+msgstr "Créé le"
+
+msgid "Current password"
+msgstr "Mot de passe actuel"
 
 msgid "Dark theme"
 msgstr "Thème sombre"
@@ -197,8 +338,20 @@ msgstr ""
 "Les équipements et les serveurs pourront obtenir et renouveler leurs "
 "certificats automatiquement. Aucun protocole n'est encore activé."
 
+msgid "E-mail"
+msgstr "Courriel"
+
 msgid "EST, for devices with client certificates"
 msgstr "EST, pour les équipements disposant d'un certificat client"
+
+msgid ""
+"Each account signs in with a password or a client certificate, then a "
+"second factor. An administrator creates the account; its owner sets it up"
+" from a one-time link."
+msgstr ""
+"Chaque compte se connecte avec un mot de passe ou un certificat client, "
+"puis un second facteur. Un administrateur crée le compte ; son titulaire "
+"le configure depuis un lien à usage unique."
 
 msgid ""
 "Each checkpoint is signed by the audit key in the signer and fixes the "
@@ -246,6 +399,12 @@ msgstr ""
 "Tout ce que permettent les pages web sera aussi disponible par une API "
 "REST, décrite par une spécification OpenAPI 3.1."
 
+msgid "Expires"
+msgstr "Expire le"
+
+msgid "Factor"
+msgstr "Facteur"
+
 msgid "Failed"
 msgstr "Échec"
 
@@ -257,6 +416,26 @@ msgstr "Filtrer"
 
 msgid "Finished"
 msgstr "Terminée"
+
+msgid ""
+"For this change, sign in again: your last sign-in is more than 15 minutes"
+" old."
+msgstr ""
+"Pour cette modification, reconnectez-vous : votre dernière connexion date"
+" de plus de 15 minutes."
+
+#, python-format
+msgid "Give the token a name, and a lifetime from 1 to %(num)d days."
+msgstr "Donnez un nom au jeton, et une durée de vie de 1 à %(num)d jours."
+
+#, python-format
+msgid ""
+"Give this link to %(name)s through a channel you trust, such as in person"
+" or by phone. It works once, for 72 hours, and is not shown again."
+msgstr ""
+"Transmettez ce lien à %(name)s par un canal de confiance, par exemple en "
+"personne ou par téléphone. Il ne sert qu'une fois, pendant 72 heures, et "
+"ne sera plus affiché."
 
 msgid "Hash"
 msgstr "Empreinte"
@@ -297,6 +476,15 @@ msgstr "Langue"
 msgid "Last checkpoint"
 msgstr "Dernier point de contrôle"
 
+msgid "Last sign-in"
+msgstr "Dernière connexion"
+
+msgid "Last used"
+msgstr "Dernière utilisation"
+
+msgid "Lifetime in days"
+msgstr "Durée de vie en jours"
+
 msgid "Light theme"
 msgstr "Thème clair"
 
@@ -312,8 +500,35 @@ msgstr "Journal importé"
 msgid "Log refused"
 msgstr "Journal refusé"
 
+msgid "Lost factor"
+msgstr "Facteur perdu"
+
+msgid "Lower-case letters, digits, dots, dashes and underscores."
+msgstr "Lettres minuscules, chiffres, points, tirets et tirets bas."
+
 msgid "Main"
 msgstr "Principal"
+
+msgid "Manages accounts and roles, and the settings of AINECA itself."
+msgstr "Gère les comptes et les rôles, ainsi que les réglages d'AINECA lui-même."
+
+msgid "Manages the certification authorities, their keys and profiles."
+msgstr "Gère les autorités de certification, leurs clés et leurs profils."
+
+msgid "My account"
+msgstr "Mon compte"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Name of this key, to recognise it later"
+msgstr "Nom de cette clé, pour la reconnaître plus tard"
+
+msgid "New password"
+msgstr "Nouveau mot de passe"
+
+msgid "New password again"
+msgstr "Nouveau mot de passe, à nouveau"
 
 msgid "Next entry"
 msgstr "Entrée suivante"
@@ -336,8 +551,21 @@ msgstr "Aucun point de contrôle pour l'instant."
 msgid "No entry matches."
 msgstr "Aucune entrée ne correspond."
 
+msgid "No readable certificate was given."
+msgstr "Aucun certificat lisible n'a été fourni."
+
+msgid "No role yet: ask an administrator."
+msgstr "Aucun rôle pour l'instant : demandez à un administrateur."
+
 msgid "No."
 msgstr "N°"
+
+msgid ""
+"None of your second factors can be used here. Ask an administrator to "
+"reset your account."
+msgstr ""
+"Aucun de vos seconds facteurs n'est utilisable ici. Demandez à un "
+"administrateur de réinitialiser votre compte."
 
 msgid "None."
 msgstr "Aucun."
@@ -359,8 +587,24 @@ msgstr "Entrées plus anciennes"
 msgid "OpenAPI specification at /api/openapi.json"
 msgstr "Spécification OpenAPI à l'adresse /api/openapi.json"
 
+msgid "Or type this key into it:"
+msgstr "Ou saisissez-y cette clé :"
+
 msgid "Outcome"
 msgstr "Résultat"
+
+msgid "Password"
+msgstr "Mot de passe"
+
+msgid "Password changed. Your other sessions have ended."
+msgstr "Mot de passe changé. Vos autres sessions sont closes."
+
+msgid ""
+"Password, second factors, API tokens and client certificates removed; "
+"every session of the account has ended."
+msgstr ""
+"Mot de passe, seconds facteurs, jetons d'API et certificats clients "
+"retirés ; toutes les sessions du compte sont closes."
 
 msgid "Planned"
 msgstr "Prévu"
@@ -389,14 +633,33 @@ msgstr "SHA-256 de la clé publique"
 msgid "Public portal"
 msgstr "Portail public"
 
+msgid "QR code for your authenticator application"
+msgstr "Code QR pour votre application d'authentification"
+
 msgid "Queue of requests waiting for approval"
 msgstr "File des demandes en attente d'approbation"
+
+msgid "RA officer"
+msgstr "Opérateur d'AE"
 
 msgid "REST API"
 msgstr "API REST"
 
+msgid ""
+"Reads and verifies the audit log and the list of accounts, and changes "
+"nothing."
+msgstr ""
+"Lit et vérifie le journal d'audit et la liste des comptes, sans rien "
+"modifier."
+
 msgid "Refresh"
 msgstr "Actualiser"
+
+msgid "Register the file"
+msgstr "Enregistrer le fichier"
+
+msgid "Register this certificate"
+msgstr "Enregistrer ce certificat"
 
 msgid "Registration"
 msgstr "Enregistrement"
@@ -411,8 +674,31 @@ msgstr ""
 "Les opérateurs d'enregistrement vérifient les demandes de certificats au "
 "regard de leur profil, puis les approuvent ou les rejettent."
 
+#, python-format
+msgid "Remove %(name)s"
+msgstr "Retirer %(name)s"
+
+msgid "Remove the authenticator application"
+msgstr "Retirer l'application d'authentification"
+
+msgid "Removed."
+msgstr "Retiré."
+
+msgid "Replace the authenticator application"
+msgstr "Remplacer l'application d'authentification"
+
+msgid "Reset and make a setup link"
+msgstr "Réinitialiser et créer un lien de configuration"
+
 msgid "Revocation requests"
 msgstr "Demandes de révocation"
+
+#, python-format
+msgid "Revoke %(name)s"
+msgstr "Révoquer %(name)s"
+
+msgid "Roles"
+msgstr "Rôles"
 
 msgid "Root and subordinate CAs, including an offline root"
 msgstr "AC racines et subordonnées, y compris une racine hors ligne"
@@ -426,11 +712,73 @@ msgstr "SCEP, pour les équipements anciens, désactivé sauf activation explici
 msgid "SHA-256"
 msgstr "SHA-256"
 
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Saved."
+msgstr "Enregistré."
+
+msgid "Scan this code with your authenticator application:"
+msgstr "Scannez ce code avec votre application d'authentification :"
+
+msgid "Second factor"
+msgstr "Second facteur"
+
+msgid "Second factors"
+msgstr "Seconds facteurs"
+
+msgid "Security key"
+msgstr "Clé de sécurité"
+
+msgid "Security key added."
+msgstr "Clé de sécurité ajoutée."
+
+msgid "Security key or passkey"
+msgstr "Clé de sécurité ou clé d'accès"
+
+#, python-format
+msgid "Security key: %(name)s"
+msgstr "Clé de sécurité : %(name)s"
+
+msgid "Security keys"
+msgstr "Clés de sécurité"
+
+msgid "Sessions"
+msgstr "Sessions"
+
+msgid "Set up your account"
+msgstr "Configurer votre compte"
+
 msgid "Settings, including the logo shown on every page"
 msgstr "Réglages, dont le logo affiché sur chaque page"
 
+msgid "Setup link"
+msgstr "Lien de configuration"
+
+#, python-format
+msgid "Setup link for %(name)s"
+msgstr "Lien de configuration pour %(name)s"
+
 msgid "Sign a checkpoint now"
 msgstr "Signer un point de contrôle maintenant"
+
+msgid "Sign in"
+msgstr "Se connecter"
+
+msgid "Sign in again"
+msgstr "Se reconnecter"
+
+msgid "Sign in again before changing your account."
+msgstr "Reconnectez-vous avant de modifier votre compte."
+
+msgid "Sign out"
+msgstr "Se déconnecter"
+
+msgid "Sign out everywhere else"
+msgstr "Se déconnecter partout ailleurs"
+
+msgid "Sign-in"
+msgstr "Connexion"
 
 msgid "Signed"
 msgstr "Signé"
@@ -438,8 +786,20 @@ msgstr "Signé"
 msgid "Signed by"
 msgstr "Signée par"
 
+msgid "Signed in with"
+msgstr "Connecté avec"
+
 msgid "Signed up to entry"
 msgstr "Signée jusqu'à l'entrée"
+
+#, python-format
+msgid "Signing in as %(name)s. Confirm with one of your second factors."
+msgstr ""
+"Connexion en tant que %(name)s. Confirmez avec l'un de vos seconds "
+"facteurs."
+
+msgid "Six-digit code"
+msgstr "Code à six chiffres"
 
 msgid "Skip to main content"
 msgstr "Aller au contenu principal"
@@ -450,6 +810,22 @@ msgstr "Une erreur est survenue. Veuillez réessayer plus tard."
 msgid "Start a demo job"
 msgstr "Lancer une tâche de démonstration"
 
+msgid "Start again"
+msgstr "Recommencer"
+
+msgid "State"
+msgstr "État"
+
+msgid "Step 1 of 2"
+msgstr "Étape 1 sur 2"
+
+msgid ""
+"Step 2 of 2: add a second factor. You can add more later, from your "
+"account page."
+msgstr ""
+"Étape 2 sur 2 : ajoutez un second facteur. Vous pourrez en ajouter "
+"d'autres plus tard, depuis la page de votre compte."
+
 msgid "Stopped"
 msgstr "Arrêtée"
 
@@ -459,14 +835,30 @@ msgstr "Cible"
 msgid "Target contains"
 msgstr "La cible contient"
 
+msgid "The account may sign in"
+msgstr "Le compte peut se connecter"
+
 msgid "The audit chain does not verify"
 msgstr "La chaîne d'audit ne se vérifie pas"
 
 msgid "The audit chain verifies"
 msgstr "La chaîne d'audit se vérifie"
 
+msgid "The current password is wrong."
+msgstr "Le mot de passe actuel est faux."
+
 msgid "The file is larger than 1 MiB."
 msgstr "Le fichier dépasse 1 Mio."
+
+msgid "The password cannot be the user name."
+msgstr "Le mot de passe ne peut pas être le nom d'utilisateur."
+
+msgid "The password is too long."
+msgstr "Le mot de passe est trop long."
+
+#, python-format
+msgid "The password needs at least %(num)d characters."
+msgstr "Le mot de passe doit compter au moins %(num)d caractères."
 
 msgid ""
 "The portal is where people request certificates, download them, and "
@@ -482,6 +874,55 @@ msgstr ""
 "La requête n'a pas pu être comprise. Si vous avez envoyé un formulaire, "
 "rechargez la page et réessayez."
 
+msgid "The safest choice: a security key cannot be phished."
+msgstr "Le choix le plus sûr : une clé de sécurité ne peut pas être hameçonnée."
+
+msgid "The security key could not be verified."
+msgstr "La clé de sécurité n'a pas pu être vérifiée."
+
+msgid "The security key did not answer, or the request was cancelled. Try again."
+msgstr ""
+"La clé de sécurité n'a pas répondu, ou la demande a été annulée. "
+"Réessayez."
+
+msgid "The sign-in took too long. Start again."
+msgstr "La connexion a pris trop de temps. Recommencez."
+
+msgid "The two passwords differ."
+msgstr "Les deux mots de passe diffèrent."
+
+msgid "The user name or the password is wrong."
+msgstr "Le nom d'utilisateur ou le mot de passe est faux."
+
+msgid "This account is locked after too many failed sign-ins. Try again later."
+msgstr ""
+"Ce compte est verrouillé après trop d'échecs de connexion. Réessayez plus"
+" tard."
+
+msgid "This account is not set up yet. Ask an administrator for a setup link."
+msgstr ""
+"Ce compte n'est pas encore configuré. Demandez un lien de configuration à"
+" un administrateur."
+
+msgid ""
+"This browser cannot use security keys. Use another factor or another "
+"browser."
+msgstr ""
+"Ce navigateur ne sait pas utiliser les clés de sécurité. Utilisez un "
+"autre facteur ou un autre navigateur."
+
+msgid "This certificate is already registered."
+msgstr "Ce certificat est déjà enregistré."
+
+msgid "This certificate is not valid now."
+msgstr "Ce certificat n'est pas valide actuellement."
+
+msgid "This code is wrong or was already used. Wait for the next one."
+msgstr "Ce code est faux ou a déjà servi. Attendez le suivant."
+
+msgid "This code is wrong. Check the time on your phone."
+msgstr "Ce code est faux. Vérifiez l'heure de votre téléphone."
+
 msgid ""
 "This job runs on the job queue and reports its progress, the way "
 "certificate signing will."
@@ -495,14 +936,46 @@ msgstr "Cette page n'existe pas."
 msgid "This part of AINECA is not available yet."
 msgstr "Cette partie d'AINECA n'est pas encore disponible."
 
+msgid "This took too long. Start again."
+msgstr "Cela a pris trop de temps. Recommencez."
+
+msgid "This user name is taken."
+msgstr "Ce nom d'utilisateur est déjà pris."
+
 msgid "Time"
 msgstr "Date"
+
+msgid "Token revoked."
+msgstr "Jeton révoqué."
+
+#, python-format
+msgid "Token “%(name)s” created. Copy it now: it will not be shown again."
+msgstr "Jeton « %(name)s » créé. Copiez-le maintenant : il ne sera plus affiché."
+
+msgid ""
+"Too many failed sign-ins from your address. Try again in a quarter of an "
+"hour."
+msgstr ""
+"Trop d'échecs de connexion depuis votre adresse. Réessayez dans un quart "
+"d'heure."
+
+msgid "Type the code the application shows:"
+msgstr "Saisissez le code affiché par l'application :"
+
+msgid "Unknown role."
+msgstr "Rôle inconnu."
 
 msgid "Up to entry"
 msgstr "Jusqu'à l'entrée"
 
-msgid "Users and roles, with multi-factor authentication"
-msgstr "Utilisateurs et rôles, avec authentification multifacteur"
+msgid "Use my security key"
+msgstr "Utiliser ma clé de sécurité"
+
+msgid "User name"
+msgstr "Nom d'utilisateur"
+
+msgid "Users and roles"
+msgstr "Utilisateurs et rôles"
 
 msgid "Verify the chain"
 msgstr "Vérifier la chaîne"
@@ -510,8 +983,63 @@ msgstr "Vérifier la chaîne"
 msgid "Waiting in the queue"
 msgstr "En attente dans la file"
 
+#, python-format
+msgid ""
+"Welcome, %(name)s. Choose a password, then add a second factor: a "
+"security key or an authenticator application."
+msgstr ""
+"Bienvenue, %(name)s. Choisissez un mot de passe, puis ajoutez un second "
+"facteur : une clé de sécurité ou une application d'authentification."
+
+msgid "What the token is for"
+msgstr "Usage du jeton"
+
+msgid ""
+"When the owner lost a security key or phone, or a credential may have "
+"leaked: remove the password, second factors, API tokens and client "
+"certificates, end every session, and make a new setup link."
+msgstr ""
+"Quand le titulaire a perdu une clé de sécurité ou un téléphone, ou qu'un "
+"moyen d'authentification a pu fuiter : retirer le mot de passe, les "
+"seconds facteurs, les jetons d'API et les certificats clients, clore "
+"toutes les sessions, et créer un nouveau lien de configuration."
+
+msgid "You cannot remove your own administrator role or disable your own account."
+msgstr ""
+"Vous ne pouvez ni retirer votre propre rôle d'administrateur, ni "
+"désactiver votre propre compte."
+
+msgid "Your API tokens"
+msgstr "Vos jetons d'API"
+
+#, python-format
+msgid "Your browser presents %(subject)s."
+msgstr "Votre navigateur présente %(subject)s."
+
+#, python-format
+msgid "Your browser presents a client certificate registered to %(name)s."
+msgstr "Votre navigateur présente un certificat client enregistré pour %(name)s."
+
+msgid "Your other sessions have ended."
+msgstr "Vos autres sessions sont closes."
+
+msgid "Your second factors"
+msgstr "Vos seconds facteurs"
+
+msgid "Your session ended. Sign in again."
+msgstr "Votre session a pris fin. Reconnectez-vous."
+
+msgid "accounts, their roles and their setup links"
+msgstr "les comptes, leurs rôles et leurs liens de configuration"
+
+msgid "active"
+msgstr "actif"
+
 msgid "any"
 msgstr "tous"
+
+msgid "disabled"
+msgstr "désactivé"
 
 msgid "done"
 msgstr "fait"
@@ -523,8 +1051,17 @@ msgstr "entrée %(seq)s, signée le %(time)s"
 msgid "every action on a key or a CA, chained and signed"
 msgstr "toute action sur une clé ou une AC, chaînée et signée"
 
+msgid "expired"
+msgstr "expiré"
+
 msgid "failed"
 msgstr "échec"
+
+msgid "never"
+msgstr "jamais"
+
+msgid "no"
+msgstr "non"
 
 msgid "none yet"
 msgstr "aucun pour l'instant"
@@ -541,4 +1078,14 @@ msgstr "demandé"
 #, python-format
 msgid "the checkpoint at entry %(seq)s, %(time)s"
 msgstr "le point de contrôle à l'entrée %(seq)s, le %(time)s"
+
+#, python-format
+msgid "until %(time)s"
+msgstr "jusqu'au %(time)s"
+
+msgid "waiting for setup"
+msgstr "en attente de configuration"
+
+msgid "yes"
+msgstr "oui"
 

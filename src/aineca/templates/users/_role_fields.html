@@ -1,0 +1,11 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+<fieldset class="field">
+  <legend>{{ _("Roles") }}</legend>
+  {%- for value, label, summary in roles %}
+  <div class="check">
+    <input id="role-{{ value }}" name="roles" type="checkbox" value="{{ value }}" aria-describedby="role-{{ value }}-hint"{% if value in selected %} checked{% endif %}{% if disabled %} disabled{% endif %}>
+    <label for="role-{{ value }}">{{ label }}</label>
+    <p id="role-{{ value }}-hint" class="hint">{{ summary }}</p>
+  </div>
+  {%- endfor %}
+</fieldset>
