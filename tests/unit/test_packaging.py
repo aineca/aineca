@@ -60,9 +60,10 @@ def test_postinst_warns_on_configure() -> None:
 @pytest.mark.parametrize(
     ("language", "words"), [("en", "run it as root"), ("fr", "à lancer en root")]
 )
-def test_manage_wrapper_tells_who_may_run_it(language: str, words: str) -> None:
+@pytest.mark.parametrize("command", ["aineca-manage", "aineca-signer"])
+def test_wrappers_tell_who_may_run_them(command: str, language: str, words: str) -> None:
     result = subprocess.run(
-        [str(DEBIAN / "aineca-manage"), "user", "list"],
+        [str(DEBIAN / command), "some", "words"],
         env={"PATH": os.environ["PATH"], "LANGUAGE": language},
         capture_output=True,
         text=True,
@@ -70,13 +71,14 @@ def test_manage_wrapper_tells_who_may_run_it(language: str, words: str) -> None:
     )
     assert result.returncode == 1
     assert words in result.stderr
-    assert "sudo aineca-manage user list" in result.stderr
+    assert f"sudo {command} some words" in result.stderr
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="the wrapper switches to aineca for root")
-def test_manage_wrapper_completes_nothing_quietly() -> None:
+@pytest.mark.parametrize("command", ["aineca-manage", "aineca-signer"])
+def test_wrappers_complete_nothing_quietly(command: str) -> None:
     result = subprocess.run(
-        [str(DEBIAN / "aineca-manage"), "__complete", "users"],
+        [str(DEBIAN / command), "__complete", "users"],
         capture_output=True,
         text=True,
         check=False,

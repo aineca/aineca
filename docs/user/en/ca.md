@@ -53,11 +53,10 @@ start.
 
 ## Key ceremonies
 
-Run the ceremonies as the signer user, for example
-`sudo -u aineca-signer /opt/aineca/venv/bin/aineca-signer …`. Each step
-prints values to write in the ceremony record (key identifiers and SHA-256
-fingerprints) and records them in the [audit log](/admin/audit/) (see the
-administration help page to set up the signer's database access). If no
+Run the ceremonies as root, for example `sudo aineca-signer …`: the command
+switches to the signer user, `aineca-signer`, so the files it reads or writes
+must be within that user's reach. Each step prints values to write in the ceremony record (key identifiers and SHA-256
+fingerprints) and records them in the [audit log](/admin/audit/). If no
 credential is available, the command asks for the passphrase.
 
 On an offline root machine, use a configuration file that only declares the
@@ -113,9 +112,9 @@ with its options and real examples, such as `aineca-signer sign-subordinate
 `LANGUAGE=fr`, English otherwise.
 
 In bash and zsh, Tab completes the commands, options, algorithms and file
-names, and also the names of the key stores and of their keys, as the signer
-user (`sudo -u aineca-signer -s`, then
-`/opt/aineca/venv/bin/aineca-signer list-keys <Tab>`). Key names are read
+names, and also the names of the key stores and of their keys when you are
+root: from an ordinary account, even with `sudo`, these names are not
+offered. Key names are read
 without the passphrase or PIN: the labels of a software store's key files, and
 the public key objects of a token.
 
