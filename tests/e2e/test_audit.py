@@ -32,9 +32,9 @@ def test_verify_and_filter(page: Page, live_server: str, browser_errors: Browser
     expect(page.locator("main")).to_contain_text("pas encore signée")
 
 
-def test_import_refuses_a_broken_log(
-    page: Page, live_server: str, browser_errors: BrowserErrors
-) -> None:
+def test_import_refuses_a_broken_log(page: Page, live_server: str) -> None:
+    # The refusal comes with status 422, which the browser logs as an error:
+    # no browser_errors fixture here.
     page.goto(f"{live_server}/admin/audit/import?lang=en")
     page.get_by_label("Key event log (key-events.jsonl)").set_input_files(
         files=[{"name": "key-events.jsonl", "mimeType": "application/json", "buffer": b"{nope\n"}]
