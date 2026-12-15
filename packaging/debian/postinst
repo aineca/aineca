@@ -51,7 +51,7 @@ case "$1" in
         build_venv
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
-            systemctl try-restart aineca-web.service aineca-worker.service \
+            systemctl try-restart aineca-web.service aineca-mtls.service aineca-worker.service \
                 'aineca-signer@*.service' >/dev/null || true
         fi
         ;;

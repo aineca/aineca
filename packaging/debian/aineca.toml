@@ -16,12 +16,15 @@ database_url = "postgresql+psycopg://aineca@/aineca"
 # Valkey (or Redis). Protect it: anyone who can write to it can queue jobs.
 redis_url = "redis://127.0.0.1:6379/0"
 
-# One reverse proxy (Nginx, Apache or HAProxy) sits in front of gunicorn.
-proxy_fix_hops = 1
+# The reverse proxies whose X-Forwarded-For and X-Forwarded-Proto headers are
+# believed: addresses or networks. Here, Nginx, Apache or HAProxy on this
+# machine. Add a front proxy (Traefik...) only by its own address.
+trusted_proxies = ["127.0.0.1", "::1"]
 
-# The address users type, without a path: setup links and WebAuthn (security
-# keys and passkeys, which work only on this exact address) need it. Then
-# create the first administrator, who receives a one-time setup link:
+# The address users type, without a path. Setup links and WebAuthn (security
+# keys and passkeys, bound to this exact name) are built from it, never from
+# the Host header of a request. Then create the first administrator, who
+# receives a one-time setup link:
 #   aineca-manage user create <name> --role admin
 # public_url = "https://pki.example.org"
 
@@ -29,10 +32,15 @@ proxy_fix_hops = 1
 # auth_idle_minutes = 30
 # auth_session_hours = 12
 
-# Optional client certificates, checked by the reverse proxy, which passes the
-# verified certificate in this header and strips it from incoming requests
-# (examples in the sample proxy configurations and the administration help).
-# auth_client_cert_header = "X-Client-Cert"
+# Optional mTLS listener for the API and protocols (aineca-mtls service): it
+# terminates TLS itself and requires a client certificate from these CAs.
+# Reach it on its own port, or by its own name through a proxy in TCP
+# passthrough (see the administration help). Its private key is read by
+# systemd from /etc/aineca/mtls/privkey.pem (root only), then:
+#   systemctl enable --now aineca-mtls
+# mtls_bind = "[::]:8443"
+# mtls_cert_path = "/etc/aineca/mtls/fullchain.pem"
+# mtls_client_ca_path = "/etc/aineca/mtls/client-ca.pem"
 
 # Optional logos shown at the top left, in place of the built-in ones: PNG,
 # WebP or SVG files, about 40 pixels high when displayed. logo_path is for the

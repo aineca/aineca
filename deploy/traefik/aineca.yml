@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Traefik v3 in front of AINECA (file provider). In this example Traefik runs
+# at 10.0.0.10 and AINECA at 10.0.0.20:
+#
+# - pki.example.org: the web pages and the API with tokens. Traefik
+#   terminates TLS and forwards HTTP to gunicorn, bound to the private address
+#   (AINECA_GUNICORN_BIND=10.0.0.20:8000 in /etc/default/aineca; let only
+#   Traefik reach it). In /etc/aineca/aineca.toml:
+#     trusted_proxies = ["10.0.0.10"]
+#     public_url = "https://pki.example.org"
+# - mtls.pki.example.org: the API and enrolment protocols with client
+#   certificates. Traefik passes the TLS connection through untouched, routed
+#   on its server name (SNI), to aineca-mtls, which terminates TLS and checks
+#   the certificate itself:
+#     mtls_bind = "10.0.0.20:8443"
+#
+# Static configuration: an entry point "websecure" on :443 (and "web" on :80
+# redirecting to it), with no forwardedHeaders.trustedIPs, so that Traefik
+# replaces any X-Forwarded-* header a client sends.
+
+http:
+  routers:
+    aineca:
+      rule: "Host(`pki.example.org`)"
+      entryPoints: [websecure]
+      middlewares: [aineca-limits]
+      service: aineca
+      tls:
+        certResolver: letsencrypt
+    # Metrics are for the monitoring system only, which scrapes gunicorn
+    # directly: nothing reaches /metrics through Traefik.
+    aineca-metrics:
+      rule: "Host(`pki.example.org`) && Path(`/metrics`)"
+      entryPoints: [websecure]
+      middlewares: [aineca-nobody]
+      service: aineca
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    aineca-limits:
+      buffering:
+        maxRequestBodyBytes: 1048576
+    aineca-nobody:
+      ipAllowList:
+        sourceRange: ["127.0.0.1/32"]
+  services:
+    aineca:
+      loadBalancer:
+        servers:
+          - url: "http://10.0.0.20:8000"
+        healthCheck:
+          path: /healthz
+          interval: 30s
+
+tcp:
+  routers:
+    aineca-mtls:
+      rule: "HostSNI(`mtls.pki.example.org`)"
+      entryPoints: [websecure]
+      service: aineca-mtls
+      tls:
+        passthrough: true
+  services:
+    aineca-mtls:
+      loadBalancer:
+        servers:
+          - address: "10.0.0.20:8443"
