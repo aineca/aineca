@@ -265,10 +265,6 @@ pre {
   border: 1px solid var(--color-header-link);
 }
 
-.theme-toggle[aria-pressed="true"] {
-  background: var(--color-header-text);
-  color: var(--color-header-bg);
-}
 
 .button {
   background: var(--color-accent);
