@@ -94,7 +94,7 @@ def _grant_signer(engine: Engine, role: str) -> None:
     the chain before signing it, and moves the head, which is what links an
     entry to the one before.
 
-    To issue, it reads the request, its profile and its CA, adds the
+    To issue, it reads the request, its approvals, profile and CA, adds the
     certificate and says how the request ended. It also lists the keys it
     serves. It never reads the accounts. Tables that a pending migration will
     create are left for ``db upgrade``, which calls this again.
@@ -125,6 +125,10 @@ def _grant_signer(engine: Engine, role: str) -> None:
             f"GRANT SELECT, INSERT, DELETE ON signer_keys TO {quoted}",
         ):
             connection.execute(text(statement))
+        if connection.scalar(text("SELECT to_regclass('public.request_approvals')")) is not None:
+            connection.execute(
+                text(f"GRANT SELECT ON request_approvals, request_officers TO {quoted}")
+            )
 
 
 @db_cli.command(

@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Certificate requests: filing, deciding, signing and revoking (ADR 0030).
+"""Certificate requests: filing, deciding, signing and revoking.
+
+A request is decided by the officers attached to its profile when it was filed,
+and needs the number of approvals the profile asked for at that time.
 
 Every change is recorded in the audit chain in the caller's transaction; the
 caller commits, then calls :func:`send` for an approved request. The audit
@@ -22,13 +25,19 @@ from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aineca import audit, authorities, subscribers
+from aineca import audit, authorities, officers, subscribers
 from aineca.audit.chain import now
 from aineca.cryptofloor import hierarchy
 from aineca.jobs import get_queue
 from aineca.models.auth import User
-from aineca.models.pki import CertificateAuthority, Profile
-from aineca.models.ra import Certificate, CertificateRequest, SignerKey
+from aineca.models.pki import CertificateAuthority, ProfileVersion
+from aineca.models.ra import (
+    Certificate,
+    CertificateRequest,
+    RequestApproval,
+    RequestOfficer,
+    SignerKey,
+)
 from aineca.profiles import Problem, ProfileError, ProfileSpec, store
 from aineca.profiles.identity import Identity, check, load_csr
 
@@ -64,10 +73,10 @@ class RegistrationError(ValueError):
 
 @dataclass(frozen=True)
 class Assessment:
-    """What a request is worth under its profile, as it is now.
+    """What a request is worth under its profile.
 
     Attributes:
-        spec: The profile's version in force.
+        spec: The profile's version that applies.
         identity: Who the certificate would name; None if it is refused.
         key_type: The key's type, if it is allowed.
         authority: The CA that would issue; None if there is none.
@@ -117,12 +126,12 @@ def _key_digest(csr: x509.CertificateSigningRequest) -> bytes:
 
 def _assess(
     session: Session,
-    profile: Profile,
+    version: ProfileVersion,
     csr: x509.CertificateSigningRequest,
     names: Mapping[str, Iterable[str]],
     days: int,
 ) -> Assessment:
-    spec = store.spec_of(profile.current)
+    spec = store.spec_of(version)
     problems: list[Problem] = []
     identity, key_type, authority = None, "", None
     try:
@@ -147,7 +156,7 @@ def _assess(
 
 
 def assess(session: Session, request: CertificateRequest) -> Assessment:
-    """Check a request against its profile as it is now.
+    """Check a request against its profile: the version already approved, or the last.
 
     Args:
         session: The database session.
@@ -157,7 +166,7 @@ def assess(session: Session, request: CertificateRequest) -> Assessment:
         What an approval would issue, or why it cannot.
     """
     csr = load_csr(request.csr)
-    return _assess(session, request.profile, csr, request.names, request.days)
+    return _assess(session, request.version, csr, request.names, request.days)
 
 
 def file_request(
@@ -193,14 +202,22 @@ def file_request(
     chosen = allowed.get(profile)
     if chosen is None:
         raise ProfileError([Problem("profile", "profile", "you cannot use this profile")])
+    # Locked, so that its officers and the approvals it needs do not change meanwhile.
+    session.refresh(chosen, with_for_update={"read": True})
     problems = []
+    deciders = officers.attached(session, chosen)
+    alone = chosen.approvals == 1 and store.spec_of(chosen.current).self_approval
+    if sum(alone or officer.id != user.id for officer in deciders) < chosen.approvals:
+        problems.append(
+            Problem("profile", "no-officers", "too few registration officers can approve it")
+        )
     if len(comment) > MAX_TEXT:
         problems.append(Problem("comment", "too-long", f"at most {MAX_TEXT} characters"))
     parsed = load_csr(csr)
     wanted = {k: [v.strip() for v in vs if v.strip()] for k, vs in (names or {}).items()}
     if days is None:
         days = store.spec_of(chosen.current).default_days
-    found = _assess(session, chosen, parsed, wanted, days)
+    found = _assess(session, chosen.current, parsed, wanted, days)
     problems += found.problems
     if problems or found.identity is None:
         raise ProfileError(problems)
@@ -215,12 +232,14 @@ def file_request(
         days=days,
         comment=comment.strip(),
         status="pending",
+        approvals_required=chosen.approvals,
         decision_reason="",
         self_approved=False,
         failure="",
     )
     session.add(request)
     session.flush()
+    session.add_all(RequestOfficer(request_id=request.id, user_id=o.id) for o in deciders)
     audit.record(
         session,
         actor=actor,
@@ -231,6 +250,7 @@ def file_request(
             "key_type": found.key_type,
             "public_key_sha256": request.public_key_sha256.hex(),
             "days": days,
+            "approvals_required": request.approvals_required,
         },
     )
     return request
@@ -240,6 +260,27 @@ def _lock(session: Session, request: CertificateRequest, statuses: Iterable[str]
     session.refresh(request, with_for_update=True)
     if request.status not in statuses:
         raise RegistrationError("status", f"the request is {request.status}")
+
+
+def decides(session: Session, request: CertificateRequest, officer: User) -> bool:
+    """Whether an officer may decide on a request.
+
+    Args:
+        session: The database session.
+        request: The request.
+        officer: The officer.
+
+    Returns:
+        True if they were attached to the profile when the request was filed.
+    """
+    return session.get(RequestOfficer, (request.id, officer.id)) is not None
+
+
+def _require_decider(session: Session, request: CertificateRequest, officer: User) -> None:
+    if not decides(session, request, officer):
+        raise RegistrationError(
+            "not-attached", "you were not attached to the profile when the request was filed"
+        )
 
 
 def _check_text(text: str) -> str:
@@ -278,6 +319,9 @@ def approve(
 ) -> None:
     """Approve a request under the profile version the officer saw.
 
+    It is approved once enough officers have: until then it stays pending,
+    under the version the first of them approved.
+
     Args:
         session: The database session; the caller commits, then calls
             :func:`send`.
@@ -293,20 +337,30 @@ def approve(
     """
     reason = _check_text(reason)
     _lock(session, request, DECIDABLE)
+    _require_decider(session, request, officer)
+    if request.status == "failed":
+        # The signer refused it: everyone approves again.
+        request.round += 1
+        request.profile_version_id = None
+        request.status = "pending"
+        session.flush()
+        session.expire(request, ["approvals", "profile_version"])
+    if officer.id in {a.officer_id for a in request.approvals}:
+        raise RegistrationError("already-approved", "you approved this request already")
     # Locked too, so that the profile does not change or stop meanwhile.
     profile = request.profile
     session.refresh(profile, with_for_update={"read": True})
     if not profile.active:
         raise RegistrationError("profile-disabled", "the profile is disabled")
-    if profile.version != version:
-        raise RegistrationError("stale", f"the profile is now at version {profile.version}")
+    if request.version.number != version:
+        raise RegistrationError("stale", f"the version is now {request.version.number}")
     session.refresh(request.requester)
     granted = {p.id for p in subscribers.profiles_of(session, request.requester)}
     if not request.requester.active or profile.id not in granted:
         raise RegistrationError("not-allowed", "the subscriber may no longer use this profile")
     found = assess(session, request)
     own = officer.id == request.requester_id
-    if own and not found.spec.self_approval:
+    if own and (request.approvals_required > 1 or not found.spec.self_approval):
         raise RegistrationError("self-approval", "you cannot approve your own request")
     if found.problems or found.identity is None or found.authority is None:
         raise ProfileError(found.problems)
@@ -316,16 +370,23 @@ def approve(
         )
     request.identity = found.identity.content()
     request.key_type = found.key_type
-    request.profile_version_id = profile.current.id
+    request.profile_version_id = request.version.id
     request.authority_id = found.authority.id
-    request.decided_by_id = officer.id
-    request.decided_at = now()
-    request.decision_reason = reason
-    request.self_approved = own
     request.failure = ""
-    request.status = "approved"
+    session.add(
+        RequestApproval(
+            request_id=request.id, round=request.round, officer_id=officer.id, note=reason
+        )
+    )
+    given = len(request.approvals) + 1
+    if given >= request.approvals_required:
+        request.decided_by_id = officer.id
+        request.decided_at = now()
+        request.decision_reason = reason
+        request.self_approved = own
+        request.status = "approved"
     session.flush()
-    session.expire(request, ["decided_by", "authority", "profile_version"])
+    session.expire(request, ["approvals", "decided_by", "authority", "profile_version"])
     audit.record(
         session,
         actor=actor,
@@ -333,9 +394,11 @@ def approve(
         target=target(request),
         details={
             "profile": profile.name,
-            "version": profile.version,
+            "version": version,
             "authority": found.authority.name,
             "self_approved": own,
+            "approval": given,
+            "approvals_required": request.approvals_required,
         },
     )
 
@@ -384,6 +447,7 @@ def reject(
     if not reason:
         raise RegistrationError("reason", "say why")
     _lock(session, request, DECIDABLE)
+    _require_decider(session, request, officer)
     request.status = "rejected"
     request.decided_by_id = officer.id
     request.decided_at = now()
@@ -440,12 +504,15 @@ def revoke(session: Session, certificate: Certificate, *, actor: str, reason: st
     )
 
 
-def same_key(session: Session, request: CertificateRequest) -> list[CertificateRequest]:
+def same_key(
+    session: Session, request: CertificateRequest, officer: User
+) -> list[CertificateRequest]:
     """Other requests made with the same key.
 
     Args:
         session: The database session.
         request: The request.
+        officer: Who looks: only requests they may see are listed.
 
     Returns:
         The requests, the newest first: a renewal, or a copied key.
@@ -453,6 +520,7 @@ def same_key(session: Session, request: CertificateRequest) -> list[CertificateR
     query = select(CertificateRequest).where(
         CertificateRequest.public_key_sha256 == request.public_key_sha256,
         CertificateRequest.id != request.id,
+        officers.may_see(officer),
     )
     return list(session.scalars(query.order_by(CertificateRequest.id.desc()).limit(10)))
 
@@ -461,6 +529,7 @@ def requests(
     session: Session,
     *,
     requester: User | None = None,
+    officer: User | None = None,
     status: str = "",
     before: int | None = None,
     limit: int = 50,
@@ -470,6 +539,7 @@ def requests(
     Args:
         session: The database session.
         requester: Only this subscriber's.
+        officer: Only those this registration officer may see.
         status: Only those in this state.
         before: Only those with a smaller number.
         limit: How many at most.
@@ -480,6 +550,8 @@ def requests(
     query: Any = select(CertificateRequest)
     if requester is not None:
         query = query.where(CertificateRequest.requester_id == requester.id)
+    if officer is not None:
+        query = query.where(officers.may_see(officer))
     if status:
         query = query.where(CertificateRequest.status == status)
     if before is not None:
@@ -487,10 +559,47 @@ def requests(
     return list(session.scalars(query.order_by(CertificateRequest.id.desc()).limit(limit)))
 
 
+def find_request(session: Session, number: int, officer: User) -> CertificateRequest | None:
+    """A request, if an officer may see it.
+
+    Args:
+        session: The database session.
+        number: The request's number.
+        officer: Who looks.
+
+    Returns:
+        The request, or None.
+    """
+    query = select(CertificateRequest).where(
+        CertificateRequest.id == number, officers.may_see(officer)
+    )
+    return session.scalars(query).first()
+
+
+def find_certificate(session: Session, number: int, officer: User) -> Certificate | None:
+    """A certificate, if it was issued under one of an officer's profiles.
+
+    Args:
+        session: The database session.
+        number: The certificate's number.
+        officer: Who looks.
+
+    Returns:
+        The certificate, or None.
+    """
+    query = (
+        select(Certificate)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .where(Certificate.id == number, officers.may_see(officer, in_progress=False))
+    )
+    return session.scalars(query).first()
+
+
 def certificates(
     session: Session,
     *,
     owner: User | None = None,
+    officer: User | None = None,
     before: int | None = None,
     limit: int = 50,
     text: str = "",
@@ -500,6 +609,7 @@ def certificates(
     Args:
         session: The database session.
         owner: Only this subscriber's.
+        officer: Only those issued under this registration officer's profiles.
         before: Only those with a smaller number.
         limit: How many at most.
         text: Only those whose subject, serial number or owner contains this.
@@ -510,6 +620,10 @@ def certificates(
     query: Any = select(Certificate)
     if owner is not None:
         query = query.where(Certificate.owner_id == owner.id)
+    if officer is not None:
+        query = query.join(
+            CertificateRequest, Certificate.request_id == CertificateRequest.id
+        ).where(officers.may_see(officer, in_progress=False))
     if before is not None:
         query = query.where(Certificate.id < before)
     if text:

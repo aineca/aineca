@@ -6,6 +6,10 @@ ou la refusent. Ils gèrent aussi les comptes des abonnés et révoquent les
 certificats. Les pages [Enregistrement](/ra/) demandent le rôle d'opérateur
 d'AE.
 
+Vous ne voyez que les demandes et les certificats des profils auxquels vous êtes
+rattaché. Un [administrateur d'AC](ca) vous rattache à certains profils, ou à
+tous. D'ici là, la liste des demandes est vide.
+
 ## Abonnés
 
 Un abonné est un compte qui demande des certificats pour lui-même. Pour en
@@ -13,7 +17,8 @@ inviter un :
 
 1. Ouvrez [Abonnés](/ra/subscribers/), puis **Inviter un abonné**.
 2. Choisissez un nom d'utilisateur et cochez les profils de certificat que
-   l'abonné peut utiliser. Sans profil, il ne peut rien demander.
+   l'abonné peut utiliser. Seuls vos propres profils sont proposés. Sans profil,
+   il ne peut rien demander.
 3. Transmettez-lui le lien de configuration par un canal de confiance. Le lien
    fonctionne une seule fois, pendant 72 heures. L'abonné choisit un mot de passe
    et un second facteur.
@@ -43,9 +48,28 @@ personne, ni qu'elle contrôle ces noms : **c'est votre rôle**.
 Si le profil a changé depuis le dépôt de la demande, la page montre ce que le
 certificat dirait maintenant, et c'est cela que vous approuvez.
 
+### Plusieurs approbations
+
+Un profil peut demander l'approbation de plusieurs opérateurs. La page indique
+alors combien il en manque, et qui a déjà approuvé. La dernière approbation
+envoie la demande au service de signature. Vous ne pouvez approuver une demande
+qu'une fois. Un seul opérateur suffit pour la refuser.
+
+La première approbation fixe la version du profil : si le profil change
+entre-temps, les opérateurs suivants approuvent toujours le même certificat. Si
+le service de signature refuse la demande, tout le monde approuve de nouveau.
+
+Une demande garde les opérateurs et le nombre d'approbations que son profil
+avait au moment du dépôt. Si vous avez été rattaché au profil plus tard, la
+demande apparaît dans votre liste, mais ce sont les opérateurs d'alors qui
+décident.
+
+### Votre propre demande
+
 Vous ne pouvez pas approuver votre propre demande, sauf si le profil le permet.
-Un administrateur d'AC en décide dans le profil, où un cadre jaune l'avertit. Le
-journal d'audit indique alors que le demandeur a approuvé lui-même la demande.
+Ce n'est possible que si une seule approbation suffit. Un administrateur d'AC en
+décide dans le profil, où un cadre jaune l'avertit. Le journal d'audit indique
+alors que le demandeur a approuvé lui-même la demande.
 
 ## Quand le certificat n'arrive pas
 
@@ -59,6 +83,8 @@ journal d'audit indique alors que le demandeur a approuvé lui-même la demande.
   fois.
 - **refusée par le service de signature** : la page indique pourquoi. Une fois le
   problème réglé, vous pouvez approuver de nouveau la demande.
+- **Un abonné ne peut pas déposer de demande**, car trop peu d'opérateurs peuvent
+  l'approuver : un administrateur d'AC rattache d'autres opérateurs au profil.
 
 ## Révoquer un certificat
 

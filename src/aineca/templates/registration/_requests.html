@@ -25,7 +25,7 @@
       {%- endif %}
       <td data-label="{{ _('Profile') }}">{{ req.profile.name }}</td>
       <td data-label="{{ _('Filed') }}">{{ utc(req.created) }}</td>
-      <td data-label="{{ _('State') }}">{{ status(req, labels) }}</td>
+      <td data-label="{{ _('State') }}">{{ status(req, labels) }}{% if req.status == "pending" and req.approvals_required > 1 %}, {{ _("%(given)s of %(needed)s approvals", given=req.approvals|length, needed=req.approvals_required) }}{% endif %}</td>
     </tr>
     {%- endfor %}
   </tbody>

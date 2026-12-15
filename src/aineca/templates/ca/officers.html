@@ -1,0 +1,50 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Registration officers") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Registration officers") }}</h1>
+{% include "ca/_nav.html" %}
+{%- if request.args.get("done") == "saved" %}
+<p class="status-message" role="status">{{ _("Saved.") }}</p>
+{%- endif %}
+{% include "auth/_error.html" %}
+<p class="lead">{{ _("An officer only sees and decides on the requests of their profiles. Attach them to one profile on its page, or to every profile here, later ones included.") }}</p>
+<p>{{ _("Requests already filed keep the officers they had.") }}</p>
+{%- if officers %}
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("Registration officers") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("User name") }}</th>
+      <th scope="col">{{ _("Name") }}</th>
+      <th scope="col">{{ _("State") }}</th>
+      <th scope="col">{{ _("Certificate profiles") }}</th>
+      <th scope="col">{{ _("Every profile") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for user, profiles in officers %}
+    <tr>
+      <td data-label="{{ _('User name') }}">{{ user.username }}</td>
+      <td data-label="{{ _('Name') }}">{{ user.display_name }}</td>
+      <td data-label="{{ _('State') }}">{% include "users/_state.html" %}</td>
+      <td data-label="{{ _('Certificate profiles') }}">
+        {%- if user.id in every %}{{ _("all") }}
+        {%- else %}{% for profile in profiles %}<a href="{{ url_for('profiles.show', name=profile.name) }}">{{ profile.name }}</a>{% if not loop.last %}, {% endif %}{% else %}{{ _("none") }}{% endfor %}
+        {%- endif %}</td>
+      <td data-label="{{ _('Every profile') }}">
+        <form method="post" action="{{ url_for('officers.update', username=user.username) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="every_profile" value="{{ 0 if user.id in every else 1 }}">
+          <button type="submit" class="button button--secondary">{{ _("Detach %(name)s from every profile", name=user.username) if user.id in every else _("Attach %(name)s to every profile", name=user.username) }}</button>
+        </form>
+      </td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- else %}
+<p>{{ _("There is no registration officer yet: an administrator gives this role to an account.") }}</p>
+{%- endif %}
+{% endblock %}

@@ -115,6 +115,7 @@ def init_app(app: Flask) -> Api:
         api_ra.people,
         api_ca.authorities,
         api_ca.profiles,
+        api_ca.people,
         api_users.blp,
         api_audit.blp,
     ):

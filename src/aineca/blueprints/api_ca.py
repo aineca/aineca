@@ -14,10 +14,12 @@ from flask_smorest import abort
 from sqlalchemy import select
 
 from aineca import authorities as cas
+from aineca import officers
 from aineca import profiles as rules
 from aineca.auth import current_actor
 from aineca.blueprints._api_fields import computed
 from aineca.db import get_session
+from aineca.models.auth import User
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
 from aineca.profiles import store, templates
 
@@ -32,6 +34,12 @@ profiles = ApiBlueprint(
     __name__,
     url_prefix="/api/v1/profiles",
     description="Certificate profiles and their versions.",
+)
+people = ApiBlueprint(
+    "officers-api",
+    __name__,
+    url_prefix="/api/v1/officers",
+    description="Registration officers and the profiles they decide under (CA administrators).",
 )
 
 
@@ -215,6 +223,43 @@ class ProfileStateSchema(ma.Schema):
     active = ma.fields.Boolean(required=True)
 
 
+class ApprovalRuleSchema(ma.Schema):
+    """Who decides under a profile. Requests already filed keep the rule they had."""
+
+    approvals = ma.fields.Integer(
+        required=True,
+        strict=True,
+        metadata={"description": "How many officers approve each request"},
+    )
+    officers = ma.fields.List(
+        ma.fields.String(),
+        required=True,
+        metadata={"description": "User names of those attached to this very profile"},
+    )
+    every_profile = ma.fields.List(
+        ma.fields.String(),
+        dump_only=True,
+        metadata={"description": "User names of those attached to every profile"},
+    )
+
+
+class OfficerSchema(ma.Schema):
+    """A registration officer."""
+
+    username = ma.fields.String(required=True)
+    active = ma.fields.Boolean(required=True)
+    every_profile = computed(
+        "boolean", lambda o: o.id in officers.everywhere(get_session()), "Later ones included"
+    )
+    profiles = computed("array", lambda o: [p.name for p in officers.profiles_of(get_session(), o)])
+
+
+class OfficerChangeSchema(ma.Schema):
+    """Whether an officer decides under every profile."""
+
+    every_profile = ma.fields.Boolean(required=True)
+
+
 class ProfileSchema(ma.Schema):
     """A profile, as it is now."""
 
@@ -346,3 +391,79 @@ class ProfileVersions(MethodView):
     def get(self, name: str) -> list[ProfileVersion]:
         """List a profile's versions, the last one first."""
         return _profile(name).versions
+
+
+def _rule(profile: Profile) -> dict[str, Any]:
+    session = get_session()
+    every, chosen = officers.everywhere(session), officers.chosen(session, profile)
+    everyone = officers.list_all(session)
+    return {
+        "approvals": profile.approvals,
+        "officers": [o.username for o in everyone if o.id in chosen],
+        "every_profile": [o.username for o in everyone if o.id in every],
+    }
+
+
+@profiles.route("/<name>/approval")
+class ProfileApproval(MethodView):
+    """Who decides under a profile, and how many must approve."""
+
+    @profiles.response(200, ApprovalRuleSchema)  # type: ignore[untyped-decorator]
+    def get(self, name: str) -> dict[str, Any]:
+        """Return a profile's officers and the approvals it asks for."""
+        return _rule(_profile(name))
+
+    @profiles.arguments(ApprovalRuleSchema)  # type: ignore[untyped-decorator]
+    @profiles.response(200, ApprovalRuleSchema)  # type: ignore[untyped-decorator]
+    def put(self, data: dict[str, Any], name: str) -> dict[str, Any]:
+        """Set a profile's officers and the approvals it asks for."""
+        session, profile = get_session(), _profile(name)
+        try:
+            officers.set_approval(
+                session,
+                profile,
+                actor=current_actor(),
+                approvals=data["approvals"],
+                names=data["officers"],
+            )
+        except officers.OfficerError as exc:
+            session.rollback()
+            abort(409 if exc.code in {"not-enough", "self-approval"} else 422, message=str(exc))
+        session.commit()
+        return _rule(profile)
+
+
+@people.route("")
+class Officers(MethodView):
+    """The registration officers."""
+
+    @people.response(200, OfficerSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[User]:
+        """List the registration officers."""
+        return officers.list_all(get_session())
+
+
+@people.route("/<username>")
+class OfficerItem(MethodView):
+    """One registration officer."""
+
+    @people.arguments(OfficerChangeSchema)  # type: ignore[untyped-decorator]
+    @people.response(200, OfficerSchema)  # type: ignore[untyped-decorator]
+    def patch(self, data: dict[str, Any], username: str) -> User:
+        """Attach an officer to every profile, or stop."""
+        session = get_session()
+        user = next((o for o in officers.list_all(session) if o.username == username), None)
+        if user is None:
+            abort(404, message="no such officer")
+        try:
+            officers.set_everywhere(
+                session,
+                user,  # type: ignore[arg-type]
+                actor=current_actor(),
+                value=data["every_profile"],
+            )
+        except officers.OfficerError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        session.commit()
+        return user  # type: ignore[return-value]

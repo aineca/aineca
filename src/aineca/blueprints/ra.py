@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Registration authority: deciding on requests, and revoking certificates."""
+"""Registration authority: deciding on requests, and revoking certificates.
+
+Officers only reach the requests and certificates of their own profiles;
+anything else does not exist for them.
+"""
 
 from __future__ import annotations
 
 from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
 from werkzeug.wrappers import Response as BaseResponse
 
-from aineca import registration
+from aineca import officers, registration
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
 from aineca.blueprints._pki_labels import STATUS_LABELS, problem_label
@@ -27,14 +31,14 @@ def _officer() -> User:
 
 
 def _request(number: int) -> CertificateRequest:
-    found = get_session().get(CertificateRequest, number)
+    found = registration.find_request(get_session(), number, _officer())
     if found is None:
         abort(404)
     return found
 
 
 def _certificate(number: int) -> Certificate:
-    found = get_session().get(Certificate, number)
+    found = registration.find_certificate(get_session(), number, _officer())
     if found is None:
         abort(404)
     return found
@@ -52,6 +56,7 @@ def index() -> str:
         abort(404)
     found = registration.requests(
         get_session(),
+        officer=_officer(),
         status="" if status == "all" else status,
         before=common.before(),
         limit=common.PAGE + 1,
@@ -61,6 +66,7 @@ def index() -> str:
         requests=found[: common.PAGE],
         older=found[common.PAGE - 1].id if len(found) > common.PAGE else None,
         status=status,
+        attached=bool(officers.profiles_of(get_session(), _officer())),
     )
 
 
@@ -76,7 +82,9 @@ def _request_page(number: int, error: str = "") -> str:
         assessment=assessment,
         problems=[problem_label(p) for p in assessment.problems] if assessment else [],
         own=found.requester_id == _officer().id,
-        same_key=registration.same_key(session, found),
+        decides=registration.decides(session, found, _officer()),
+        approved=_officer().id in {a.officer_id for a in found.approvals},
+        same_key=registration.same_key(session, found, _officer()),
     )
 
 
@@ -121,7 +129,10 @@ def approve(number: int) -> BaseResponse | tuple[str, int]:
         session.rollback()
         return _request_page(number), 409
     session.commit()
-    done = "approved" if registration.send(session, found) else "not-sent"
+    if found.status == "pending":
+        done = "recorded"
+    else:
+        done = "approved" if registration.send(session, found) else "not-sent"
     return redirect(url_for("ra.show_request", number=number, done=done), code=303)
 
 
@@ -174,7 +185,11 @@ def certificates() -> str:
     """
     text = request.args.get("q", "").strip()[:200]
     found = registration.certificates(
-        get_session(), text=text, before=common.before(), limit=common.PAGE + 1
+        get_session(),
+        officer=_officer(),
+        text=text,
+        before=common.before(),
+        limit=common.PAGE + 1,
     )
     return render_template(
         "ra/certificates.html",

@@ -528,6 +528,8 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("certificate_requests", "SELECT"),
         ("certificates", "SELECT"),
         ("certificates", "INSERT"),
+        ("request_approvals", "SELECT"),
+        ("request_officers", "SELECT"),
         ("signer_keys", "SELECT"),
         ("signer_keys", "INSERT"),
         ("signer_keys", "DELETE"),
@@ -588,7 +590,11 @@ def test_upgrading_the_package_before_the_database(audit_app: Flask, signer_role
         connection.execute(text("CREATE SCHEMA public"))
     runner = audit_app.test_cli_runner()
     query = text("SELECT has_table_privilege(:role, :table, 'INSERT')")
-    for revision, table in (("0004", "audit_entries"), ("head", "certificates")):
+    for revision, table in (
+        ("0004", "audit_entries"),
+        ("0005", "certificates"),
+        ("head", "certificates"),
+    ):
         assert runner.invoke(args=["db", "upgrade", revision]).exit_code == 0
         result = runner.invoke(args=["db", "grant-signer", signer_role])
         assert result.exit_code == 0, result.output

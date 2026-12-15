@@ -21,6 +21,10 @@ msgstr ""
 "Generated-By: Babel 2.19.0\n"
 
 #, python-format
+msgid "%(given)s of %(needed)s approvals"
+msgstr "%(given)s approbation(s) sur %(needed)s"
+
+#, python-format
 msgid "%(heading)s:"
 msgstr "%(heading)s :"
 
@@ -91,9 +95,6 @@ msgstr ""
 "Un certificat client enregistré authentifie les appels à l'API REST et "
 "aux protocoles d'inscription, sur l'adresse mTLS d'AINECA. Il ne sert pas"
 " à se connecter à ces pages."
-
-msgid "A registration officer approves each request."
-msgstr "Un opérateur d'AE approuve chaque demande."
 
 msgid "A request has 100 alternative names at most."
 msgstr "Une demande contient 100 noms alternatifs au maximum."
@@ -318,6 +319,15 @@ msgid "An e-mail certificate needs e-mail addresses."
 msgstr "Un certificat de messagerie a besoin d'adresses e-mail."
 
 msgid ""
+"An officer only sees and decides on the requests of their profiles. "
+"Attach them to one profile on its page, or to every profile here, later "
+"ones included."
+msgstr ""
+"Un opérateur d'AE ne voit et ne traite que les demandes de ses profils. "
+"Rattachez-le à un profil depuis la page de ce profil, ou à tous les "
+"profils ici, y compris ceux à venir."
+
+msgid ""
 "An offline root machine records its key ceremonies in a key event log. "
 "Bring the file here to add its entries to the audit chain. Importing the "
 "same log again adds only its new lines."
@@ -351,6 +361,15 @@ msgstr "Appliquer toutes les migrations :"
 msgid "Approval"
 msgstr "Approbation"
 
+msgid "Approval rule saved."
+msgstr "Règle d'approbation enregistrée."
+
+msgid "Approvals needed for each request"
+msgstr "Nombre d'approbations par demande"
+
+msgid "Approve"
+msgstr "Approuver"
+
 msgid "Approve and issue"
 msgstr "Approuver et émettre"
 
@@ -367,6 +386,16 @@ msgid "At least 12 characters. A sentence you will remember works well."
 msgstr ""
 "Au moins 12 caractères. Une phrase dont vous vous souviendrez fait très "
 "bien l'affaire."
+
+msgid "At least one officer must approve."
+msgstr "Il faut l'approbation d'au moins un opérateur d'AE."
+
+#, python-format
+msgid "Attach %(name)s to every profile"
+msgstr "Rattacher %(name)s à tous les profils"
+
+msgid "Attach an officer to every profile"
+msgstr "Rattacher un opérateur à tous les profils"
 
 msgid "Audit chain verification"
 msgstr "Vérification de la chaîne d'audit"
@@ -706,6 +735,10 @@ msgstr ""
 msgid "Destroy a replaced issuing key:"
 msgstr "Détruire une clé d'émission remplacée :"
 
+#, python-format
+msgid "Detach %(name)s from every profile"
+msgstr "Ne plus rattacher %(name)s à tous les profils"
+
 msgid "Details"
 msgstr "Détails"
 
@@ -788,6 +821,13 @@ msgstr ""
 "Chaque type de clé autorisé a besoin d'une utilisation qui lui convient. "
 "La signature numérique convient à tous."
 
+msgid ""
+"Each one from a different officer, never the requester when there are "
+"several."
+msgstr ""
+"Chacune vient d'un opérateur différent, et jamais du demandeur s'il en "
+"faut plusieurs."
+
 msgid "Enable"
 msgstr "Activer"
 
@@ -826,6 +866,9 @@ msgstr ""
 "Toute action sur une clé ou une AC est consignée ici. Chaque entrée est "
 "chaînée à la précédente, et le service de signature signe régulièrement "
 "la chaîne : une entrée modifiée ou supprimée est ainsi détectée."
+
+msgid "Every profile"
+msgstr "Tous les profils"
 
 msgid "Example"
 msgstr "Exemple"
@@ -1554,6 +1597,9 @@ msgstr "Enregistrement"
 msgid "Registration authority"
 msgstr "Autorité d'enregistrement"
 
+msgid "Registration officers"
+msgstr "Opérateurs d'AE"
+
 msgid "Reject"
 msgstr "Refuser"
 
@@ -1623,6 +1669,16 @@ msgstr "Demande retirée."
 
 msgid "Requests"
 msgstr "Demandes"
+
+msgid ""
+"Requests already filed keep the officers and the number of approvals they"
+" had."
+msgstr ""
+"Les demandes déjà déposées gardent leurs opérateurs et leur nombre "
+"d'approbations."
+
+msgid "Requests already filed keep the officers they had."
+msgstr "Les demandes déjà déposées gardent leurs opérateurs."
 
 msgid "Requests certificates and downloads them."
 msgstr "Demande des certificats et les télécharge."
@@ -1699,6 +1755,9 @@ msgstr "Enregistrer"
 
 msgid "Save as a new version"
 msgstr "Enregistrer comme nouvelle version"
+
+msgid "Save the approval rule"
+msgstr "Enregistrer la règle d'approbation"
 
 msgid "Save the profiles"
 msgstr "Enregistrer les profils"
@@ -2062,8 +2121,19 @@ msgstr "Le mot de passe est trop long."
 msgid "The password needs at least %(num)d characters."
 msgstr "Le mot de passe doit compter au moins %(num)d caractères."
 
+#, python-format
+msgid ""
+"The profile %(name)s would need more approvals than it has active "
+"officers. Attach more officers, or ask for fewer approvals."
+msgstr ""
+"Le profil %(name)s demanderait plus d'approbations qu'il n'a d'opérateurs"
+" actifs. Rattachez d'autres opérateurs, ou demandez moins d'approbations."
+
 msgid "The profile changed while you were reading. Check the request again."
 msgstr "Le profil a changé pendant votre lecture. Vérifiez à nouveau la demande."
+
+msgid "The profile does not allow this request any more"
+msgstr "Le profil n'autorise plus cette demande"
 
 msgid "The profile does not allow this type or size of key."
 msgstr "Le profil n'autorise pas ce type ou cette taille de clé."
@@ -2086,8 +2156,12 @@ msgstr "Le profil est désactivé."
 msgid "The profile requires this."
 msgstr "Le profil l'exige."
 
-msgid "The profile, as it is now, does not allow this request"
-msgstr "Le profil, dans son état actuel, n'autorise pas cette demande"
+msgid ""
+"The profile's page says which registration officers approve requests, and"
+" how many of them."
+msgstr ""
+"La page du profil indique quels opérateurs d'AE approuvent les demandes, "
+"et combien doivent le faire."
 
 msgid ""
 "The registration authority has to look at this request again. You have "
@@ -2161,10 +2235,12 @@ msgstr "Les deux mots de passe diffèrent."
 msgid "The user name or the password is wrong."
 msgstr "Le nom d'utilisateur ou le mot de passe est faux."
 
-msgid "There is no certificate profile yet: a CA administrator creates them."
+msgid ""
+"There is no registration officer yet: an administrator gives this role to"
+" an account."
 msgstr ""
-"Il n'y a pas encore de profil de certificat : un administrateur d'AC les "
-"crée."
+"Il n'y a pas encore d'opérateur d'AE : un administrateur donne ce rôle à "
+"un compte."
 
 msgid ""
 "These keys are too weak for new certificates. Allow them only for clients"
@@ -2208,6 +2284,9 @@ msgid "This account is locked after too many failed sign-ins. Try again later."
 msgstr ""
 "Ce compte est verrouillé après trop d'échecs de connexion. Réessayez plus"
 " tard."
+
+msgid "This account is not a registration officer."
+msgstr "Ce compte n'est pas celui d'un opérateur d'AE."
 
 msgid "This account is not set up yet. Ask an administrator for a setup link."
 msgstr ""
@@ -2329,8 +2408,30 @@ msgstr "Cette partie d'AINECA n'est pas encore disponible."
 msgid "This profile accepts weak keys: %(keys)s."
 msgstr "Ce profil accepte des clés faibles : %(keys)s."
 
-msgid "This profile does not exist."
-msgstr "Ce profil n'existe pas."
+msgid ""
+"This profile asks for several approvals: officers cannot approve their "
+"own requests."
+msgstr ""
+"Ce profil demande plusieurs approbations : les opérateurs ne peuvent pas "
+"approuver leurs propres demandes."
+
+msgid "This profile does not exist, or you are not attached to it."
+msgstr "Ce profil n'existe pas, ou vous n'y êtes pas rattaché."
+
+msgid ""
+"This profile has fewer active officers than it needs approvals: nobody "
+"can request a certificate under it. Attach officers below."
+msgstr ""
+"Ce profil a moins d'opérateurs actifs qu'il ne demande d'approbations : "
+"personne ne peut demander de certificat selon ce profil. Rattachez des "
+"opérateurs ci-dessous."
+
+msgid ""
+"This profile lets officers approve their own requests, so it can only ask"
+" for one approval. Change the profile first."
+msgstr ""
+"Ce profil permet aux opérateurs d'approuver leurs propres demandes : il "
+"ne peut donc demander qu'une approbation. Modifiez d'abord le profil."
 
 msgid "This purpose needs the digital signature usage."
 msgstr "Cet usage nécessite la signature numérique."
@@ -2365,6 +2466,13 @@ msgstr "Jeton révoqué."
 #, python-format
 msgid "Token “%(name)s” created. Copy it now: it will not be shown again."
 msgstr "Jeton « %(name)s » créé. Copiez-le maintenant : il ne sera plus affiché."
+
+msgid ""
+"Too few registration officers can approve requests under this profile. "
+"Ask a CA administrator to attach some."
+msgstr ""
+"Trop peu d'opérateurs d'AE peuvent approuver les demandes selon ce "
+"profil. Demandez à un administrateur d'AC d'en rattacher."
 
 msgid ""
 "Too many failed sign-ins from your address. Try again in a quarter of an "
@@ -2515,6 +2623,9 @@ msgstr ""
 "seconds facteurs, les jetons d'API et les certificats clients, clore "
 "toutes les sessions, et créer un nouveau lien de configuration."
 
+msgid "Who approves requests"
+msgstr "Qui approuve les demandes"
+
 msgid "Who asks"
 msgstr "Le demandeur"
 
@@ -2529,6 +2640,32 @@ msgstr "Écrivez un domaine par ligne, comme example.org, 100 au maximum."
 
 msgid "YEARS"
 msgstr "ANS"
+
+msgid "You approved this request already: another officer must."
+msgstr ""
+"Vous avez déjà approuvé cette demande : c'est à un autre opérateur de le "
+"faire."
+
+msgid ""
+"You approved this request. Another registration officer must approve it "
+"too."
+msgstr ""
+"Vous avez approuvé cette demande. Un autre opérateur d'AE doit aussi "
+"l'approuver."
+
+msgid ""
+"You are not attached to any certificate profile: a CA administrator does "
+"it."
+msgstr ""
+"Vous n'êtes rattaché à aucun profil de certificat : un administrateur "
+"d'AC s'en charge."
+
+msgid ""
+"You are not attached to any certificate profile: a CA administrator does "
+"it. Until then, you see no request."
+msgstr ""
+"Vous n'êtes rattaché à aucun profil de certificat : un administrateur "
+"d'AC s'en charge. D'ici là, vous ne voyez aucune demande."
 
 msgid "You cannot disable your own account."
 msgstr "Vous ne pouvez pas désactiver votre propre compte."
@@ -2548,6 +2685,13 @@ msgstr ""
 msgid "You have no certificate yet."
 msgstr "Vous n'avez pas encore de certificat."
 
+msgid ""
+"You were not attached to this profile when the request was filed: the "
+"officers who were must decide."
+msgstr ""
+"Vous n'étiez pas rattaché à ce profil au dépôt de la demande : c'est aux "
+"opérateurs qui l'étaient de décider."
+
 msgid "Your API tokens"
 msgstr "Vos jetons d'API"
 
@@ -2560,6 +2704,9 @@ msgid ""
 msgstr ""
 "Votre compte ne peut pas demander de certificat : un administrateur peut "
 "lui donner le rôle d'abonné."
+
+msgid "Your approval is recorded. The request still needs others."
+msgstr "Votre approbation est enregistrée. Il en manque encore pour cette demande."
 
 msgid "Your other sessions have ended."
 msgstr "Vos autres sessions sont closes."
@@ -2588,6 +2735,9 @@ msgstr "actif"
 msgid "algorithm"
 msgstr "algorithme"
 
+msgid "all"
+msgstr "tous"
+
 #, python-format
 msgid "ambiguous option: %(option)s could match %(matches)s"
 msgstr "option ambiguë : %(option)s peut correspondre à %(matches)s"
@@ -2601,6 +2751,9 @@ msgstr "approuvée, en cours de signature"
 #, python-format
 msgid "argument %(argument_name)s: %(message)s"
 msgstr "argument %(argument_name)s : %(message)s"
+
+msgid "attached to every profile already"
+msgstr "déjà rattaché à tous les profils"
 
 msgid "below the crypto floor"
 msgstr "sous le plancher cryptographique"
@@ -2677,6 +2830,9 @@ msgstr "non"
 
 msgid "no issuing CA"
 msgstr "aucune AC émettrice"
+
+msgid "none"
+msgstr "aucun"
 
 msgid "none yet"
 msgstr "aucun pour l'instant"

@@ -309,6 +309,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "approvals_required": {
+            "type": "integer",
+            "description": "How many officers must approve it"
+          },
+          "approvals_given": {
+            "readOnly": true,
+            "type": "integer"
+          },
           "decided_at": {
             "type": [
               "string",
@@ -332,6 +340,7 @@
           }
         },
         "required": [
+          "approvals_required",
           "comment",
           "created",
           "days",
@@ -528,6 +537,27 @@
         ],
         "additionalProperties": false
       },
+      "GivenApproval": {
+        "type": "object",
+        "properties": {
+          "officer": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "created",
+          "note"
+        ],
+        "additionalProperties": false
+      },
       "OfficerRequest": {
         "type": "object",
         "properties": {
@@ -578,6 +608,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "approvals_required": {
+            "type": "integer",
+            "description": "How many officers must approve it"
+          },
+          "approvals_given": {
+            "readOnly": true,
+            "type": "integer"
+          },
           "decided_at": {
             "type": [
               "string",
@@ -599,6 +637,12 @@
             ],
             "description": "The certificate's id, once issued"
           },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GivenApproval"
+            }
+          },
           "decided_by": {
             "readOnly": true,
             "type": [
@@ -612,6 +656,7 @@
           }
         },
         "required": [
+          "approvals_required",
           "comment",
           "created",
           "days",
@@ -696,7 +741,8 @@
           },
           "profiles": {
             "readOnly": true,
-            "type": "array"
+            "type": "array",
+            "description": "Only those you are attached to"
           }
         },
         "required": [
@@ -1120,6 +1166,72 @@
           "content",
           "created",
           "number"
+        ],
+        "additionalProperties": false
+      },
+      "ApprovalRule": {
+        "type": "object",
+        "properties": {
+          "approvals": {
+            "type": "integer",
+            "description": "How many officers approve each request"
+          },
+          "officers": {
+            "type": "array",
+            "description": "User names of those attached to this very profile",
+            "items": {
+              "type": "string"
+            }
+          },
+          "every_profile": {
+            "type": "array",
+            "readOnly": true,
+            "description": "User names of those attached to every profile",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "approvals",
+          "officers"
+        ],
+        "additionalProperties": false
+      },
+      "Officer": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "every_profile": {
+            "readOnly": true,
+            "type": "boolean",
+            "description": "Later ones included"
+          },
+          "profiles": {
+            "readOnly": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "active",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "OfficerChange": {
+        "type": "object",
+        "properties": {
+          "every_profile": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "every_profile"
         ],
         "additionalProperties": false
       },
@@ -1929,7 +2041,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List the requests, the newest first.",
+        "summary": "List the requests under your profiles, the newest first.",
         "tags": [
           "registration-api"
         ]
@@ -1999,7 +2111,7 @@
             }
           }
         },
-        "summary": "Approve a request; the signer then issues the certificate.",
+        "summary": "Approve a request; after the last approval, the signer issues the certificate.",
         "tags": [
           "registration-api"
         ]
@@ -2152,7 +2264,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List the certificates, the newest first.",
+        "summary": "List the certificates under your profiles, the newest first.",
         "tags": [
           "registration-api"
         ]
@@ -2350,7 +2462,7 @@
             }
           }
         },
-        "summary": "Change a subscriber's profiles, names or state.",
+        "summary": "Change a subscriber's profiles (among yours), names or state.",
         "tags": [
           "subscribers-api"
         ]
@@ -2723,6 +2835,147 @@
         {
           "in": "path",
           "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/profiles/{name}/approval": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRule"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a profile's officers and the approvals it asks for.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRule"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRule"
+              }
+            }
+          }
+        },
+        "summary": "Set a profile's officers and the approvals it asks for.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/officers": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Officer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the registration officers.",
+        "tags": [
+          "officers-api"
+        ]
+      }
+    },
+    "/api/v1/officers/{username}": {
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Officer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficerChange"
+              }
+            }
+          }
+        },
+        "summary": "Attach an officer to every profile, or stop.",
+        "tags": [
+          "officers-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "username",
           "required": true,
           "schema": {
             "type": "string",
@@ -3218,6 +3471,10 @@
     {
       "name": "profiles-api",
       "description": "Certificate profiles and their versions."
+    },
+    {
+      "name": "officers-api",
+      "description": "Registration officers and the profiles they decide under (CA administrators)."
     },
     {
       "name": "users-api",

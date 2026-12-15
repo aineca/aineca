@@ -7,6 +7,6 @@
     <label for="profile-{{ profile.name }}">{{ title }} ({{ profile.name }}){% if not profile.active %}, {{ _("disabled") }}{% endif %}</label>
   </div>
   {%- else %}
-  <p>{{ _("There is no certificate profile yet: a CA administrator creates them.") }}</p>
+  <p>{{ _("You are not attached to any certificate profile: a CA administrator does it.") }}</p>
   {%- endfor %}
 </fieldset>

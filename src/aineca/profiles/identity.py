@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What a certificate request asks for, checked against a profile (ADR 0030).
+"""What a certificate request asks for, checked against a profile.
 
 The web application checks a request when it is filed and when it is approved;
 the signer checks it again before it signs. All three use this module, which

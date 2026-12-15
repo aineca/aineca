@@ -6,8 +6,10 @@ from __future__ import annotations
 from typing import Final
 
 from flask_babel import LazyString
+from flask_babel import gettext as _
 from flask_babel import lazy_gettext as _l
 
+from aineca.officers import OfficerError
 from aineca.profiles import MAX_DAYS, Problem
 
 HIERARCHY_LABELS: Final[dict[str, LazyString]] = {
@@ -94,9 +96,16 @@ PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "domain": _l("Write one domain per line, such as example.org, 100 at most."),
     "days": _l("Choose from 1 to %(days)s days.", days=MAX_DAYS),
     "default-days": _l("Choose from 1 day to the longest validity."),
+    "several-approvals": _l(
+        "This profile asks for several approvals: officers cannot approve their own requests."
+    ),
 }
 REQUEST_PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "profile": _l("Choose one of your profiles."),
+    "no-officers": _l(
+        "Too few registration officers can approve requests under this profile. Ask a CA "
+        "administrator to attach some."
+    ),
     "too-long": _l("This text is too long."),
     "private-key": _l(
         "This holds a private key: it was not kept. Send the certificate request only. "
@@ -164,3 +173,28 @@ def problem_label(problem: Problem) -> str:
         parts.append(problem.value)
     parts.append(str(REQUEST_PROBLEM_LABELS[problem.code]))
     return ": ".join(parts)
+
+
+def officer_error(error: OfficerError) -> str:
+    """Explain why a change to a profile's officers is refused.
+
+    Args:
+        error: The refusal.
+
+    Returns:
+        The message.
+    """
+    messages = {
+        "approvals": _("At least one officer must approve."),
+        "not-enough": _(
+            "The profile %(name)s would need more approvals than it has active officers. "
+            "Attach more officers, or ask for fewer approvals.",
+            name=error.profile,
+        ),
+        "self-approval": _(
+            "This profile lets officers approve their own requests, so it can only ask for "
+            "one approval. Change the profile first."
+        ),
+        "unknown": _("This account is not a registration officer."),
+    }
+    return str(messages[error.code])

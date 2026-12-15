@@ -26,6 +26,7 @@ SECTION_FOR_BLUEPRINT = {
     "subscribers": "ra",
     "ca": "ca",
     "profiles": "ca",
+    "officers": "ca",
     "admin": "admin",
     "audit": "admin",
     "users": "admin",

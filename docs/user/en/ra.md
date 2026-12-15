@@ -5,13 +5,18 @@ and that the requester is who they claim to be, then approve or reject it. They
 also manage the subscribers' accounts and revoke certificates. The
 [Registration](/ra/) pages need the RA officer role.
 
+You only see the requests and certificates of the profiles you are attached to.
+A [CA administrator](ca) attaches you to some profiles, or to all of them. Until
+then, the list of requests is empty.
+
 ## Subscribers
 
 A subscriber is an account that requests certificates for itself. To invite one:
 
 1. Open [Subscribers](/ra/subscribers/), then **Invite a subscriber**.
 2. Choose a user name, and tick the certificate profiles the subscriber may use.
-   Without a profile, they cannot request anything.
+   Only your own profiles are offered. Without a profile, they cannot request
+   anything.
 3. Give the setup link to the subscriber through a channel you trust. It works
    once, for 72 hours. They choose a password and a second factor.
 
@@ -40,9 +45,27 @@ they control these names: **that is your part**.
 If the profile changed since the request was filed, the page shows what the
 certificate would say now, and you approve that.
 
-You cannot approve your own request, unless the profile allows it. A CA
-administrator decides this in the profile, where a yellow box warns about it.
-The audit log then says that the requester approved the request.
+### Several approvals
+
+A profile can ask for the approval of several officers. The page then shows how
+many are still missing, and who approved already. The last approval sends the
+request to the signer. You can only approve a request once. One officer is enough
+to reject it.
+
+The first approval settles the version of the profile: if the profile changes
+meanwhile, the next officers still approve the same certificate. If the signer
+refuses the request, everyone approves again.
+
+A request keeps the officers and the number of approvals its profile had when it
+was filed. If you were attached to the profile later, the request shows in your
+list, but the earlier officers decide.
+
+### Your own request
+
+You cannot approve your own request, unless the profile allows it. This is only
+possible when one approval is enough. A CA administrator decides this in the
+profile, where a yellow box warns about it. The audit log then says that the
+requester approved the request.
 
 ## When the certificate does not come
 
@@ -54,6 +77,8 @@ The audit log then says that the requester approved the request.
   certificate is never issued twice.
 - **refused by the signer**: the page shows why. Once this is solved, you can
   approve the request again.
+- **A subscriber cannot file a request**, because too few officers can approve
+  it: a CA administrator attaches more officers to the profile.
 
 ## Revoking a certificate
 

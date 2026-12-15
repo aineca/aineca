@@ -28,6 +28,7 @@ from tests.registration import (
     add_profile,
     allow,
     approve,
+    attach_everywhere,
     certificate_of,
     file_request,
     install,
@@ -52,6 +53,7 @@ def app(db_app: Flask, keys: SignerStore) -> Iterator[Flask]:
     add_profile(db_app)
     sign_in(db_app, db_app.test_client(), "sam", ("subscriber",))
     sign_in(db_app, db_app.test_client(), "rita", ("ra",))
+    attach_everywhere(db_app, "rita")
     allow(db_app, "sam", ["web"])
     yield db_app
     service.detach()
@@ -293,6 +295,7 @@ def test_a_compromised_key_is_never_certified_again(app: Flask) -> None:
 
 def test_self_approval_is_a_profile_setting(app: Flask) -> None:
     sign_in(app, app.test_client(), "both", ("ra", "subscriber"))
+    attach_everywhere(app, "both")
     add_profile(app, "lax", self_approval=True)
     allow(app, "both", ["web", "lax"])
     assert _refused(app, file_request(app, "both", CSR), "both") == "self-approval"

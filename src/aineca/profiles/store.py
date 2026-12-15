@@ -3,7 +3,7 @@
 
 Each change is recorded in the audit chain, in the caller's transaction; the
 caller commits. A legacy key exception has its own entry (ADR 0016), and so
-has letting officers approve their own requests (ADR 0030).
+has letting officers approve their own requests.
 """
 
 from __future__ import annotations
@@ -206,6 +206,14 @@ def update(
     if profile.version != base:
         raise StaleVersionError(f"the profile is now at version {profile.version}")
     spec = _checked(session, content)
+    if spec.self_approval and profile.approvals > 1:
+        raise ProfileError(
+            [
+                Problem(
+                    "self_approval", "several-approvals", "the profile asks for several approvals"
+                )
+            ]
+        )
     before = spec_of(profile.current)
     old, new = before.content(), spec.content()
     if old == new:

@@ -20,6 +20,10 @@ msgstr ""
 "Generated-By: Babel 2.19.0\n"
 
 #, python-format
+msgid "%(given)s of %(needed)s approvals"
+msgstr ""
+
+#, python-format
 msgid "%(heading)s:"
 msgstr ""
 
@@ -72,9 +76,6 @@ msgid ""
 "A registered client certificate authenticates calls to the REST API and "
 "the enrolment protocols, on AINECA's mTLS address. It does not sign in to"
 " these pages."
-msgstr ""
-
-msgid "A registration officer approves each request."
 msgstr ""
 
 msgid "A request has 100 alternative names at most."
@@ -278,6 +279,12 @@ msgid "An e-mail certificate needs e-mail addresses."
 msgstr ""
 
 msgid ""
+"An officer only sees and decides on the requests of their profiles. "
+"Attach them to one profile on its page, or to every profile here, later "
+"ones included."
+msgstr ""
+
+msgid ""
 "An offline root machine records its key ceremonies in a key event log. "
 "Bring the file here to add its entries to the audit chain. Importing the "
 "same log again adds only its new lines."
@@ -307,6 +314,15 @@ msgstr ""
 msgid "Approval"
 msgstr ""
 
+msgid "Approval rule saved."
+msgstr ""
+
+msgid "Approvals needed for each request"
+msgstr ""
+
+msgid "Approve"
+msgstr ""
+
 msgid "Approve and issue"
 msgstr ""
 
@@ -318,6 +334,16 @@ msgid "Ask the audit key's signer to sign a checkpoint."
 msgstr ""
 
 msgid "At least 12 characters. A sentence you will remember works well."
+msgstr ""
+
+msgid "At least one officer must approve."
+msgstr ""
+
+#, python-format
+msgid "Attach %(name)s to every profile"
+msgstr ""
+
+msgid "Attach an officer to every profile"
 msgstr ""
 
 msgid "Audit chain verification"
@@ -641,6 +667,10 @@ msgstr ""
 msgid "Destroy a replaced issuing key:"
 msgstr ""
 
+#, python-format
+msgid "Detach %(name)s from every profile"
+msgstr ""
+
 msgid "Details"
 msgstr ""
 
@@ -713,6 +743,11 @@ msgid ""
 "suits them all."
 msgstr ""
 
+msgid ""
+"Each one from a different officer, never the requester when there are "
+"several."
+msgstr ""
+
 msgid "Enable"
 msgstr ""
 
@@ -747,6 +782,9 @@ msgid ""
 "Every action on a key or a CA is recorded here. Each entry is chained to "
 "the one before it, and the signer signs the chain regularly, so that a "
 "changed or deleted entry is detected."
+msgstr ""
+
+msgid "Every profile"
 msgstr ""
 
 msgid "Example"
@@ -1406,6 +1444,9 @@ msgstr ""
 msgid "Registration authority"
 msgstr ""
 
+msgid "Registration officers"
+msgstr ""
+
 msgid "Reject"
 msgstr ""
 
@@ -1469,6 +1510,14 @@ msgid "Request withdrawn."
 msgstr ""
 
 msgid "Requests"
+msgstr ""
+
+msgid ""
+"Requests already filed keep the officers and the number of approvals they"
+" had."
+msgstr ""
+
+msgid "Requests already filed keep the officers they had."
 msgstr ""
 
 msgid "Requests certificates and downloads them."
@@ -1536,6 +1585,9 @@ msgid "Save"
 msgstr ""
 
 msgid "Save as a new version"
+msgstr ""
+
+msgid "Save the approval rule"
 msgstr ""
 
 msgid "Save the profiles"
@@ -1868,7 +1920,16 @@ msgstr ""
 msgid "The password needs at least %(num)d characters."
 msgstr ""
 
+#, python-format
+msgid ""
+"The profile %(name)s would need more approvals than it has active "
+"officers. Attach more officers, or ask for fewer approvals."
+msgstr ""
+
 msgid "The profile changed while you were reading. Check the request again."
+msgstr ""
+
+msgid "The profile does not allow this request any more"
 msgstr ""
 
 msgid "The profile does not allow this type or size of key."
@@ -1892,7 +1953,9 @@ msgstr ""
 msgid "The profile requires this."
 msgstr ""
 
-msgid "The profile, as it is now, does not allow this request"
+msgid ""
+"The profile's page says which registration officers approve requests, and"
+" how many of them."
 msgstr ""
 
 msgid ""
@@ -1956,7 +2019,9 @@ msgstr ""
 msgid "The user name or the password is wrong."
 msgstr ""
 
-msgid "There is no certificate profile yet: a CA administrator creates them."
+msgid ""
+"There is no registration officer yet: an administrator gives this role to"
+" an account."
 msgstr ""
 
 msgid ""
@@ -1988,6 +2053,9 @@ msgid ""
 msgstr ""
 
 msgid "This account is locked after too many failed sign-ins. Try again later."
+msgstr ""
+
+msgid "This account is not a registration officer."
 msgstr ""
 
 msgid "This account is not set up yet. Ask an administrator for a setup link."
@@ -2091,7 +2159,22 @@ msgstr ""
 msgid "This profile accepts weak keys: %(keys)s."
 msgstr ""
 
-msgid "This profile does not exist."
+msgid ""
+"This profile asks for several approvals: officers cannot approve their "
+"own requests."
+msgstr ""
+
+msgid "This profile does not exist, or you are not attached to it."
+msgstr ""
+
+msgid ""
+"This profile has fewer active officers than it needs approvals: nobody "
+"can request a certificate under it. Attach officers below."
+msgstr ""
+
+msgid ""
+"This profile lets officers approve their own requests, so it can only ask"
+" for one approval. Change the profile first."
 msgstr ""
 
 msgid "This purpose needs the digital signature usage."
@@ -2126,6 +2209,11 @@ msgstr ""
 
 #, python-format
 msgid "Token “%(name)s” created. Copy it now: it will not be shown again."
+msgstr ""
+
+msgid ""
+"Too few registration officers can approve requests under this profile. "
+"Ask a CA administrator to attach some."
 msgstr ""
 
 msgid ""
@@ -2262,6 +2350,9 @@ msgid ""
 "certificates, end every session, and make a new setup link."
 msgstr ""
 
+msgid "Who approves requests"
+msgstr ""
+
 msgid "Who asks"
 msgstr ""
 
@@ -2275,6 +2366,24 @@ msgid "Write one domain per line, such as example.org, 100 at most."
 msgstr ""
 
 msgid "YEARS"
+msgstr ""
+
+msgid "You approved this request already: another officer must."
+msgstr ""
+
+msgid ""
+"You approved this request. Another registration officer must approve it "
+"too."
+msgstr ""
+
+msgid ""
+"You are not attached to any certificate profile: a CA administrator does "
+"it."
+msgstr ""
+
+msgid ""
+"You are not attached to any certificate profile: a CA administrator does "
+"it. Until then, you see no request."
 msgstr ""
 
 msgid "You cannot disable your own account."
@@ -2291,6 +2400,11 @@ msgstr ""
 msgid "You have no certificate yet."
 msgstr ""
 
+msgid ""
+"You were not attached to this profile when the request was filed: the "
+"officers who were must decide."
+msgstr ""
+
 msgid "Your API tokens"
 msgstr ""
 
@@ -2300,6 +2414,9 @@ msgstr ""
 msgid ""
 "Your account cannot request certificates: an administrator can give it "
 "the subscriber role."
+msgstr ""
+
+msgid "Your approval is recorded. The request still needs others."
 msgstr ""
 
 msgid "Your other sessions have ended."
@@ -2329,6 +2446,9 @@ msgstr ""
 msgid "algorithm"
 msgstr ""
 
+msgid "all"
+msgstr ""
+
 #, python-format
 msgid "ambiguous option: %(option)s could match %(matches)s"
 msgstr ""
@@ -2341,6 +2461,9 @@ msgstr ""
 
 #, python-format
 msgid "argument %(argument_name)s: %(message)s"
+msgstr ""
+
+msgid "attached to every profile already"
 msgstr ""
 
 msgid "below the crypto floor"
@@ -2417,6 +2540,9 @@ msgid "no"
 msgstr ""
 
 msgid "no issuing CA"
+msgstr ""
+
+msgid "none"
 msgstr ""
 
 msgid "none yet"

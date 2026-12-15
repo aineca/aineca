@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from flask import Flask
 from rq import SimpleWorker
 
-from aineca import authorities, registration, subscribers
+from aineca import authorities, officers, registration, subscribers
 from aineca.auth import accounts
 from aineca.db import get_session
 from aineca.jobs import SERIALIZER, get_redis
@@ -113,6 +113,24 @@ def allow(app: Flask, username: str, profiles: Iterable[str]) -> None:
         user = accounts.find(get_session(), username)
         assert user is not None
         subscribers.set_profiles(get_session(), user, actor="tests", names=profiles)
+        get_session().commit()
+
+
+def attach_everywhere(app: Flask, username: str) -> None:
+    """Attach a registration officer to every profile."""
+    with app.app_context():
+        user = accounts.find(get_session(), username)
+        assert user is not None
+        officers.set_everywhere(get_session(), user, actor="tests", value=True)
+        get_session().commit()
+
+
+def rule(app: Flask, profile: str, approvals: int, names: Iterable[str]) -> None:
+    """Set a profile's officers and how many must approve."""
+    with app.app_context():
+        found = profile_store.find(get_session(), profile)
+        assert found is not None
+        officers.set_approval(get_session(), found, actor="tests", approvals=approvals, names=names)
         get_session().commit()
 
 

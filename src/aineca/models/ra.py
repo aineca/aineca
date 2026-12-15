@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Certificate requests, certificates, and who may ask for what (ADR 0030)."""
+"""Certificate requests, certificates, and who may ask and decide."""
 
 from __future__ import annotations
 
@@ -41,6 +41,55 @@ class SubscriberProfile(Base):
     )
     profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), primary_key=True, index=True)
     created: Mapped[datetime.datetime] = _created()
+
+
+class ProfileOfficer(Base):
+    """A registration officer attached to one profile."""
+
+    __tablename__ = "profile_officers"
+
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created: Mapped[datetime.datetime] = _created()
+
+
+class OfficerEverywhere(Base):
+    """A registration officer attached to every profile, later ones included."""
+
+    __tablename__ = "officers_everywhere"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created: Mapped[datetime.datetime] = _created()
+
+
+class RequestOfficer(Base):
+    """An officer who may decide on a request: one attached when it was filed."""
+
+    __tablename__ = "request_officers"
+
+    request_id: Mapped[int] = mapped_column(ForeignKey("certificate_requests.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+
+
+class RequestApproval(Base):
+    """One officer's approval of a request.
+
+    When the signer refuses a request, approvals start again in a new round.
+    """
+
+    __tablename__ = "request_approvals"
+
+    request_id: Mapped[int] = mapped_column(ForeignKey("certificate_requests.id"), primary_key=True)
+    round: Mapped[int] = mapped_column(Integer, primary_key=True)
+    officer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created: Mapped[datetime.datetime] = _created()
+
+    officer: Mapped[User] = relationship()
 
 
 class SignerKey(Base):
@@ -88,7 +137,10 @@ class CertificateRequest(Base):
     comment: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(Text, default="pending", index=True)
     created: Mapped[datetime.datetime] = _created()
-    # The decision: who, when, why, and the exact version and CA approved.
+    # How many officers approve it, as the profile said when it was filed.
+    approvals_required: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    round: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # The decision: who, last, when, why, and the exact version and CA approved.
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     decision_reason: Mapped[str] = mapped_column(Text, default="")
@@ -106,6 +158,24 @@ class CertificateRequest(Base):
     certificate: Mapped[Certificate | None] = relationship(
         back_populates="request", viewonly=True, uselist=False
     )
+    # Those of the current round, the first one first.
+    approvals: Mapped[list[RequestApproval]] = relationship(
+        primaryjoin="and_(CertificateRequest.id == RequestApproval.request_id, "
+        "CertificateRequest.round == RequestApproval.round)",
+        order_by="RequestApproval.created",
+        viewonly=True,
+    )
+
+    @property
+    def version(self) -> ProfileVersion:
+        """The profile version that applies.
+
+        The first approval settles it, so that all of them are for the same
+        certificate. Before that, it is the version in force.
+        """
+        if self.status == "failed" or self.profile_version is None:
+            return self.profile.current
+        return self.profile_version
 
 
 class Certificate(Base):

@@ -100,6 +100,11 @@ def message(error: registration.RegistrationError) -> str:
         "self-approval": _(
             "This is your own request: another registration officer must approve it."
         ),
+        "not-attached": _(
+            "You were not attached to this profile when the request was filed: the officers "
+            "who were must decide."
+        ),
+        "already-approved": _("You approved this request already: another officer must."),
         "no-signer": _(
             "No signer serves the key of this profile's CA. Check that the signer of its key "
             "store runs, and restart it if the CA is new."

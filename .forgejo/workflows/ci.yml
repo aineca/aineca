@@ -294,7 +294,7 @@ jobs:
           sed -i 's|^redis_url = .*|redis_url = "redis://valkey:6379/0"|' /etc/aineca/aineca.toml
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
-          aineca-manage db current | grep -q '0005 (head)'
+          aineca-manage db current | grep -q '0006 (head)'
       - name: Upgrade an installation made before the signer had its role
         run: |
           runuser -u postgres -- psql -Xq -d aineca -v ON_ERROR_STOP=1 \

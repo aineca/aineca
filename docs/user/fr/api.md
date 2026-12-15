@@ -55,9 +55,10 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | `/api/v1/me/tokens` | Vos jetons ; `DELETE /api/v1/me/tokens/<id>` en révoque un | chaque compte |
 | `/api/v1/users` | Comptes : lister, créer (renvoie le lien de configuration), lire, modifier, réinitialiser | administrateurs ; les auditeurs lisent |
 | `/api/v1/authorities` | AC : liste, import, lecture, retrait | administrateurs d'AC |
-| `/api/v1/profiles` | Profils de certificat : liste, création, lecture, modification (`PUT`, avec la `base_version` de départ), activation ou désactivation (`PATCH`), `/versions`, et `/templates` comme point de départ | administrateurs d'AC |
+| `/api/v1/profiles` | Profils de certificat : liste, création, lecture, modification (`PUT`, avec la `base_version` de départ), activation ou désactivation (`PATCH`), `/versions`, `/approval` (opérateurs et nombre d'approbations), et `/templates` comme point de départ | administrateurs d'AC |
+| `/api/v1/officers` | Opérateurs d'AE : liste avec leurs profils, rattachement à tous les profils (`PATCH`) | administrateurs d'AC |
 | `/api/v1/my/...` | Vos profils, vos demandes (lister, déposer, suivre, retirer) et vos certificats | abonnés |
-| `/api/v1/registration/...` | Toutes les demandes (approuver, refuser, renvoyer au service de signature) et tous les certificats (révoquer) | opérateurs d'AE |
+| `/api/v1/registration/...` | Demandes (approuver, refuser, renvoyer au service de signature) et certificats (révoquer) des profils auxquels vous êtes rattaché | opérateurs d'AE |
 | `/api/v1/subscribers` | Abonnés : lister, inviter (renvoie le lien de configuration), lire, modifier, réinitialiser | opérateurs d'AE |
 | `/api/v1/audit/...` | Journal d'audit : entrées, vérification, points de contrôle, import | voir [Administration](admin) |
 
@@ -84,3 +85,6 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"profile_version": 1}' \
   https://pki.example.org/api/v1/registration/requests/12/approval
 ```
+
+Si le profil demande plusieurs approbations, le `status` reste `pending` tant que
+`approvals_given` n'atteint pas `approvals_required`.

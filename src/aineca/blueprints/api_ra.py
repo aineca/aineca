@@ -11,7 +11,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 
-from aineca import registration, subscribers
+from aineca import officers, registration, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints._api_fields import computed
 from aineca.blueprints._certificates import pem
@@ -61,7 +61,7 @@ class RequestSchema(ma.Schema):
     profile = computed("string", lambda r: r.profile.name)
     profile_version = computed(
         "integer",
-        lambda r: r.profile_version.number if r.profile_version else r.profile.version,
+        lambda r: r.version.number,
         "The version approved, or the one now in force",
     )
     status = ma.fields.String(required=True, validate=ma.validate.OneOf(STATUSES))
@@ -71,6 +71,10 @@ class RequestSchema(ma.Schema):
     days = ma.fields.Integer(required=True)
     comment = ma.fields.String(required=True)
     created = ma.fields.AwareDateTime(required=True)
+    approvals_required = ma.fields.Integer(
+        required=True, metadata={"description": "How many officers must approve it"}
+    )
+    approvals_given = computed("integer", lambda r: len(r.approvals))
     decided_at = ma.fields.AwareDateTime(allow_none=True)
     decision_reason = ma.fields.String(required=True)
     self_approved = ma.fields.Boolean(required=True)
@@ -81,8 +85,18 @@ class RequestSchema(ma.Schema):
     )
 
 
+class GivenApprovalSchema(ma.Schema):
+    """One officer's approval."""
+
+    officer = computed("string", lambda a: a.officer.username)
+    note = ma.fields.String(required=True)
+    created = ma.fields.AwareDateTime(required=True)
+
+
 class OfficerRequestSchema(RequestSchema):
     """A certificate request, as officers see it."""
+
+    approvals = ma.fields.List(ma.fields.Nested(GivenApprovalSchema))
 
     decided_by = computed(
         ["string", "null"], lambda r: r.decided_by.username if r.decided_by else None
@@ -198,6 +212,11 @@ class RevocationSchema(ma.Schema):
     )
 
 
+def _shown_profiles(user: User) -> list[str]:
+    mine = {p.id for p in officers.profiles_of(get_session(), _caller())}
+    return [p.name for p in subscribers.profiles_of(get_session(), user) if p.id in mine]
+
+
 class SubscriberSchema(ma.Schema):
     """A subscriber."""
 
@@ -206,9 +225,7 @@ class SubscriberSchema(ma.Schema):
     email = ma.fields.String(required=True)
     active = ma.fields.Boolean(required=True)
     manageable = computed("boolean", subscribers.manageable, "False if the account has other roles")
-    profiles = computed(
-        "array", lambda u: [p.name for p in subscribers.profiles_of(get_session(), u)]
-    )
+    profiles = computed("array", _shown_profiles, "Only those you are attached to")
 
 
 class NewSubscriberSchema(ma.Schema):
@@ -246,14 +263,22 @@ def _caller() -> User:
 
 
 def _request(number: int, owner: User | None = None) -> CertificateRequest:
-    found = get_session().get(CertificateRequest, number)
+    """One of the owner's requests or, without an owner, of the calling officer's profiles."""
+    if owner is None:
+        found = registration.find_request(get_session(), number, _caller())
+    else:
+        found = get_session().get(CertificateRequest, number)
     if found is None or (owner is not None and found.requester_id != owner.id):
         abort(404, message="no such request")
     return found  # type: ignore[return-value]
 
 
 def _certificate(number: int, owner: User | None = None) -> Certificate:
-    found = get_session().get(Certificate, number)
+    """One of the owner's certificates or, without an owner, of the calling officer's profiles."""
+    if owner is None:
+        found = registration.find_certificate(get_session(), number, _caller())
+    else:
+        found = get_session().get(Certificate, number)
     if found is None or (owner is not None and found.owner_id != owner.id):
         abort(404, message="no such certificate")
     return found  # type: ignore[return-value]
@@ -362,13 +387,13 @@ class MyCertificate(MethodView):
 
 @registry.route("/requests")
 class Requests(MethodView):
-    """Every request."""
+    """The requests under the caller's profiles."""
 
     @registry.arguments(RequestPageSchema, location="query")  # type: ignore[untyped-decorator]
     @registry.response(200, OfficerRequestSchema(many=True))  # type: ignore[untyped-decorator]
     def get(self, page: dict[str, Any]) -> list[CertificateRequest]:
-        """List the requests, the newest first."""
-        return registration.requests(get_session(), **page)
+        """List the requests under your profiles, the newest first."""
+        return registration.requests(get_session(), officer=_caller(), **page)
 
 
 @registry.route("/requests/<int:number>")
@@ -388,7 +413,7 @@ class Approval(MethodView):
     @registry.arguments(ApprovalSchema)  # type: ignore[untyped-decorator]
     @registry.response(202, OfficerRequestSchema)  # type: ignore[untyped-decorator]
     def post(self, data: dict[str, Any], number: int) -> CertificateRequest:
-        """Approve a request; the signer then issues the certificate."""
+        """Approve a request; after the last approval, the signer issues the certificate."""
         session = get_session()
         found = _request(number)
         try:
@@ -403,7 +428,7 @@ class Approval(MethodView):
         except (ProfileError, registration.RegistrationError) as exc:
             _refuse(exc)
         session.commit()
-        if not registration.send(session, found):
+        if found.status == "approved" and not registration.send(session, found):
             abort(503, message="approved, but the signer's queue is out of reach: send it again")
         return found
 
@@ -443,13 +468,13 @@ class Rejection(MethodView):
 
 @registry.route("/certificates")
 class Certificates(MethodView):
-    """Every certificate."""
+    """The certificates under the caller's profiles."""
 
     @registry.arguments(CertificatePageSchema, location="query")  # type: ignore[untyped-decorator]
     @registry.response(200, CertificateSchema(many=True))  # type: ignore[untyped-decorator]
     def get(self, page: dict[str, Any]) -> list[Certificate]:
-        """List the certificates, the newest first."""
-        return registration.certificates(get_session(), **page)
+        """List the certificates under your profiles, the newest first."""
+        return registration.certificates(get_session(), officer=_caller(), **page)
 
 
 @registry.route("/certificates/<int:number>")
@@ -512,7 +537,9 @@ class Subscribers(MethodView):
         """Create a subscriber's account; its owner sets it up from the link returned."""
         session = get_session()
         try:
-            user, secret = subscribers.create(session, actor=current_actor(), **data)
+            user, secret = subscribers.create(
+                session, actor=current_actor(), officer=_caller(), **data
+            )
         except accounts.AccountError as exc:
             _account_error(exc)
         session.commit()
@@ -531,13 +558,15 @@ class SubscriberItem(MethodView):
     @people.arguments(SubscriberChangeSchema)  # type: ignore[untyped-decorator]
     @people.response(200, SubscriberSchema)  # type: ignore[untyped-decorator]
     def patch(self, data: dict[str, Any], username: str) -> User:
-        """Change a subscriber's profiles, names or state."""
+        """Change a subscriber's profiles (among yours), names or state."""
         session = get_session()
         user = _subscriber(username)
         names = data.pop("profiles", None)
         try:
             if names is not None:
-                subscribers.set_profiles(session, user, actor=current_actor(), names=names)
+                subscribers.set_profiles(
+                    session, user, actor=current_actor(), officer=_caller(), names=names
+                )
             if data:
                 subscribers.update(
                     session, user, actor=current_actor(), acting_user=current_user(), **data

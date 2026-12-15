@@ -11,7 +11,7 @@ from sqlalchemy import select
 from werkzeug.datastructures import MultiDict
 from werkzeug.wrappers import Response
 
-from aineca import authorities, profiles
+from aineca import authorities, officers, profiles
 from aineca.auth import current_actor
 from aineca.blueprints import _pki_labels as labels
 from aineca.db import get_session
@@ -158,14 +158,56 @@ def show(name: str) -> str:
     Returns:
         The page.
     """
-    profile = _load(name)
+    return _page(name)
+
+
+def _page(name: str, error: str = "") -> str:
+    profile, session = _load(name), get_session()
+    every, chosen = officers.everywhere(session), officers.chosen(session, profile)
+    approvals = profile.approvals
+    if error:  # what was typed, not what is stored
+        approvals = _int(request.form.get("approvals", ""))
+        names = request.form.getlist("officers")
+        chosen = {o.id for o in officers.list_all(session) if o.username in names}
     return render_template(
         "profiles/show.html",
         profile=profile,
         version=profile.current,
         spec=store.spec_of(profile.current),
         versions=profile.versions,
+        officers=officers.list_all(session),
+        every=every,
+        chosen=chosen,
+        approvals=approvals,
+        enough=len(officers.attached(session, profile)) >= profile.approvals,
+        error=error,
     )
+
+
+@bp.post("/<name>/approval")
+def set_approval(name: str) -> str | tuple[str, int] | Response:
+    """Set who decides under a profile, and how many of them must approve.
+
+    Args:
+        name: The profile's name.
+
+    Returns:
+        A redirect to the profile, or its page with an error.
+    """
+    session = get_session()
+    try:
+        officers.set_approval(
+            session,
+            _load(name),
+            actor=current_actor(),
+            approvals=_int(request.form.get("approvals", "")),
+            names=request.form.getlist("officers"),
+        )
+    except officers.OfficerError as exc:
+        session.rollback()
+        return _page(name, labels.officer_error(exc)), 409
+    session.commit()
+    return redirect(url_for("profiles.show", name=name, done="approval"), code=303)
 
 
 @bp.get("/<name>/versions/<int:number>")

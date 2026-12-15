@@ -140,7 +140,7 @@ def test_session_lengths_must_be_positive() -> None:
 
 
 def test_role_permissions() -> None:
-    """The table Max validates (ADR 0027, ADR 0030): change them together."""
+    """The table Max validates (ADR 0027, then the subscriber role of step 7)."""
     assert set(ROLES) == {"admin", "ca", "ra", "auditor", "subscriber"}
     assert permissions_of(["admin"]) == {
         "users.read",

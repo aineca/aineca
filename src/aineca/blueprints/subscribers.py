@@ -5,10 +5,9 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_babel import gettext as _
-from sqlalchemy import select
 from werkzeug.wrappers import Response
 
-from aineca import subscribers
+from aineca import officers, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.db import get_session
 from aineca.models.auth import User
@@ -25,7 +24,7 @@ def _message(error: accounts.AccountError) -> str:
             "underscores, and starts with a letter or a digit."
         ),
         "exists": _("This user name is taken."),
-        "profile": _("This profile does not exist."),
+        "profile": _("This profile does not exist, or you are not attached to it."),
         "self": _("You cannot disable your own account."),
     }
     return str(messages[error.code])
@@ -38,8 +37,15 @@ def _load(username: str) -> User:
     return user
 
 
+def _officer() -> User:
+    user = current_user()
+    if user is None:  # enforce() refused anonymous requests already
+        abort(401)
+    return user
+
+
 def _choices() -> list[tuple[Profile, str]]:
-    found = get_session().scalars(select(Profile).order_by(Profile.name)).all()
+    found = officers.profiles_of(get_session(), _officer())
     return [(p, store.spec_of(p.current).title) for p in found]
 
 
@@ -66,7 +72,9 @@ def create() -> str | tuple[str, int]:
         return render_template("subscribers/new.html", form=form, chosen=chosen, choices=_choices())
     session = get_session()
     try:
-        user, secret = subscribers.create(session, actor=current_actor(), profiles=chosen, **form)
+        user, secret = subscribers.create(
+            session, actor=current_actor(), officer=_officer(), profiles=chosen, **form
+        )
     except accounts.AccountError as exc:
         session.rollback()
         page = render_template(
@@ -152,7 +160,9 @@ def set_profiles(username: str) -> Response | tuple[str, int]:
     session = get_session()
     names = request.form.getlist("profiles")
     try:
-        subscribers.set_profiles(session, _load(username), actor=current_actor(), names=names)
+        subscribers.set_profiles(
+            session, _load(username), actor=current_actor(), officer=_officer(), names=names
+        )
     except accounts.AccountError as exc:
         session.rollback()
         return _page(username, _message(exc)), 400

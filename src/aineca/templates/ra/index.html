@@ -5,6 +5,9 @@
 {% block content %}
 <h1>{{ _("Registration authority") }}</h1>
 {% include "ra/_nav.html" %}
+{%- if not attached %}
+<div class="notice"><p>{{ _("You are not attached to any certificate profile: a CA administrator does it. Until then, you see no request.") }}</p></div>
+{%- endif %}
 <form class="filters" method="get" action="{{ url_for('ra.index') }}">
   <div class="field">
     <label for="status">{{ _("State") }}</label>

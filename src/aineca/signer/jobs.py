@@ -24,7 +24,7 @@ from aineca.db import get_engine
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError, default_mechanism
 from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditHead
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
-from aineca.models.ra import Certificate, CertificateRequest
+from aineca.models.ra import Certificate, CertificateRequest, RequestApproval, RequestOfficer
 from aineca.profiles import ProfileError, parse
 from aineca.profiles.identity import check, load_csr
 from aineca.signer import certificates, service
@@ -157,6 +157,27 @@ def _key_of(store: KeyStore, authority: CertificateAuthority) -> KeyHandle:
     raise IssuanceError(f"key store {store.name} does not hold the key of CA {authority.name}")
 
 
+def _check_approvals(session: Session, request: CertificateRequest, *, self_approval: bool) -> None:
+    """Count the approvals again, one per officer who could give one.
+
+    Raises:
+        IssuanceError: If there are not enough, or one does not count.
+    """
+    approvals = select(RequestApproval.officer_id).where(
+        RequestApproval.request_id == request.id, RequestApproval.round == request.round
+    )
+    allowed = select(RequestOfficer.user_id).where(RequestOfficer.request_id == request.id)
+    given = set(session.scalars(approvals))
+    if request.requester_id in {*given, request.decided_by_id} and (
+        request.approvals_required > 1 or not self_approval
+    ):
+        raise IssuanceError("the requester approved their own request")
+    if not given <= set(session.scalars(allowed)):
+        raise IssuanceError("someone who could not decide on the request approved it")
+    if len(given) < max(request.approvals_required, 1):
+        raise IssuanceError(f"{len(given)} of {request.approvals_required} approvals")
+
+
 def _issue(
     session: Session, store: KeyStore, request: CertificateRequest
 ) -> tuple[x509.Certificate, dict[str, Any]]:
@@ -191,8 +212,7 @@ def _issue(
     spec = parse(version.content)
     if request.decided_by_id is None:
         raise IssuanceError("nobody approved the request")
-    if request.decided_by_id == request.requester_id and not spec.self_approval:
-        raise IssuanceError("the requester approved their own request")
+    _check_approvals(session, request, self_approval=spec.self_approval)
     csr = load_csr(request.csr)
     identity, key_type = check(spec, csr, request.names)
     if identity.content() != request.identity:

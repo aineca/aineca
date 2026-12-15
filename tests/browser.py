@@ -23,7 +23,7 @@ from werkzeug.serving import make_server
 
 from aineca.signer import service
 from tests.conftest import TEST_SECRET, make_app, sign_in
-from tests.registration import add_profile, allow, install, signer_store
+from tests.registration import add_profile, allow, attach_everywhere, install, rule, signer_store
 
 STAFF = ("admin", "ca", "ra", "auditor")
 
@@ -134,7 +134,10 @@ class Registration:
 
 @pytest.fixture(scope="session")
 def live_registration(
-    live_app: Flask, live_server: str, tmp_path_factory: pytest.TempPathFactory
+    live_app: Flask,
+    live_server: str,
+    signed_in_state: dict[str, Any],
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[Registration]:
     """CAs, a profile, a subscriber, and a signer that tests run themselves."""
     with signer_store(
@@ -145,9 +148,20 @@ def live_registration(
         profile, subscriber = f"web-{tag}", f"sam-{tag}"
         add_profile(live_app, profile, suffix=signer.suffix, self_approval=True, title=f"Web {tag}")
         state = _state(live_app, subscriber, ("subscriber",))
+        attach_everywhere(live_app, "browser")
         allow(live_app, subscriber, [profile])
         yield Registration(tag, profile, subscriber, state)
         service.detach()
+
+
+def two_approvals(app: Flask, ra: Registration) -> str:
+    """Add a profile that "browser" and a second officer, "otto-<tag>", approve together."""
+    profile, second = f"two-{uuid.uuid4().hex[:8]}", f"otto-{ra.tag}"
+    sign_in(app, app.test_client(), second, ("ra",))
+    add_profile(app, profile, suffix=f"-{ra.tag}", title="Two approvals")
+    rule(app, profile, 2, [second])
+    allow(app, ra.subscriber, [ra.profile, profile])
+    return profile
 
 
 @dataclass

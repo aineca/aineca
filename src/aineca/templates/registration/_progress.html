@@ -16,7 +16,16 @@
   {%- elif req.status == "failed" %}
   <p class="reason">{{ _("The signer's answer: %(reason)s", reason=req.failure) }}</p>
   {%- endif %}
-  {%- if req.decided_by %}
+  {%- if req.approvals_required > 1 and req.status not in ("rejected", "cancelled") %}
+  <p>{{ _("%(given)s of %(needed)s approvals", given=req.approvals|length, needed=req.approvals_required) }}</p>
+  {%- if req.approvals %}
+  <ul class="plain-list">
+    {%- for approval in req.approvals %}
+    <li>{{ utc(approval.created) }}{% if officer %}, {{ approval.officer.username }}{% endif %}{% if approval.note %}<br><span class="reason">{{ _("Note: %(note)s", note=approval.note) }}</span>{% endif %}</li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {%- elif req.decided_by %}
   <p>{{ _("Approved on %(time)s.", time=utc(req.decided_at)) if req.status != "rejected" else _("Rejected on %(time)s.", time=utc(req.decided_at)) }}{% if officer %} {{ _("Decided by %(name)s.", name=req.decided_by.username) }}{% endif %}</p>
   {%- if req.decision_reason %}
   <p class="reason">{{ _("Reason: %(reason)s", reason=req.decision_reason) if req.status == "rejected" else _("Note: %(note)s", note=req.decision_reason) }}</p>

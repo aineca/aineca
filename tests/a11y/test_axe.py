@@ -11,9 +11,9 @@ import pytest
 from flask import Flask
 from playwright.sync_api import Browser, Page
 
-from tests.browser import PLACEHOLDER_PAGES, Registration
+from tests.browser import PLACEHOLDER_PAGES, Registration, two_approvals
 from tests.pki import make_ca
-from tests.registration import approve, file_request, make_csr, run_signer
+from tests.registration import allow, approve, file_request, make_csr, run_signer
 
 AXE = Path(__file__).parent / "vendor" / "axe.min.js"
 WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]
@@ -25,6 +25,7 @@ PAGES = [
     "/ca/profiles/",
     "/ca/profiles/new",
     "/ca/profiles/new?template=tls-server",
+    "/ca/officers/",
     "/ra/?status=all",
     "/ra/certificates",
     "/ra/subscribers/",
@@ -222,6 +223,10 @@ def test_registration_pages(  # noqa: PLR0917
     signing = file_request(live_app, ra.subscriber, csr, ra.profile)
     run_signer(live_app)
     approve(live_app, signing, "browser")
+    shared = two_approvals(live_app, ra)
+    half = file_request(live_app, ra.subscriber, csr, shared)
+    approve(live_app, half, "browser", reason="Called them")
+    allow(live_app, ra.subscriber, [ra.profile])
     with live_app.app_context():
         request = get_session().get(CertificateRequest, done)
         assert request is not None
@@ -232,10 +237,13 @@ def test_registration_pages(  # noqa: PLR0917
         f"/ra/requests/{waiting}",
         f"/ra/requests/{signing}",
         f"/ra/requests/{done}",
+        f"/ra/requests/{half}",
         "/ra/certificates",
         f"/ra/certificates/{certificate}",
         f"/ra/subscribers/{ra.subscriber}",
         f"/ca/profiles/{ra.profile}",
+        f"/ca/profiles/{shared}",
+        "/ca/officers/",
     ):
         themed_page.goto(f"{live_server}{path}?lang={lang}")
         _check(themed_page)
@@ -257,6 +265,7 @@ def test_registration_pages(  # noqa: PLR0917
         "/my/",
         "/my/requests",
         f"/my/requests/{waiting}",
+        f"/my/requests/{half}",
         f"/my/certificates/{certificate}",
         "/my/requests/new",
     ):

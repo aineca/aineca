@@ -11,9 +11,9 @@ from cryptography import x509
 from flask import Flask
 from playwright.sync_api import Browser, Page, expect
 
-from tests.browser import BrowserErrors, Registration
+from tests.browser import BrowserErrors, Registration, two_approvals
 from tests.conftest import api_headers
-from tests.registration import make_csr, run_signer
+from tests.registration import allow, approve, file_request, make_csr, run_signer
 
 
 @pytest.fixture
@@ -114,3 +114,37 @@ def test_a_post_from_the_reference(
     expect(call.get_by_role("status")).to_contain_text("201")
     call.get_by_role("button", name="Send").click()
     expect(call.get_by_role("status")).to_contain_text("409")
+
+
+def test_two_officers_approve(
+    page: Page,
+    live_app: Flask,
+    live_server: str,
+    live_registration: Registration,
+) -> None:
+    ra = live_registration
+    profile = two_approvals(live_app, ra)
+    host = f"two-{ra.tag}.example.org"
+    number = file_request(live_app, ra.subscriber, make_csr(host, [host]), profile)
+    page.goto(f"{live_server}/ra/requests/{number}?lang=en")
+    page.get_by_role("button", name="Approve", exact=True).click()
+    expect(page.locator("#progress")).to_contain_text("1 of 2 approvals")
+    expect(page.get_by_role("button", name="Approve", exact=True)).to_have_count(0)
+
+    # Requests in progress keep their rule; the profile's page refuses one too many.
+    page.goto(f"{live_server}/ca/profiles/{profile}?lang=en")
+    page.get_by_label(f"otto-{ra.tag}").uncheck()
+    # As many as there are officers in all, one of whom is no longer attached.
+    approvals = page.get_by_label("Approvals needed for each request")
+    approvals.fill(approvals.get_attribute("max") or "")
+    page.get_by_role("button", name="Save the approval rule").click()
+    expect(page.get_by_role("alert")).to_contain_text("more approvals than it has active officers")
+    approvals.fill("1")
+    page.get_by_role("button", name="Save the approval rule").click()
+    expect(page.locator("main")).to_contain_text("Approval rule saved.")
+    approve(live_app, number, f"otto-{ra.tag}")
+    run_signer(live_app)
+    page.goto(f"{live_server}/ra/requests/{number}?lang=en")
+    expect(page.locator("#progress")).to_contain_text("2 of 2 approvals")
+    expect(page.get_by_role("link", name="See the certificate")).to_be_visible()
+    allow(live_app, ra.subscriber, [ra.profile])

@@ -25,6 +25,7 @@ from tests.registration import (
     add_profile,
     allow,
     approve,
+    attach_everywhere,
     file_request,
     install,
     make_csr,
@@ -47,6 +48,7 @@ def app(db_app: Flask, keys: SignerStore) -> Iterator[Flask]:
     db_app.config["WTF_CSRF_ENABLED"] = False
     install(db_app, keys)
     add_profile(db_app)
+    _client(db_app, "olga", "ra")
     yield db_app
     service.detach()
 
@@ -54,6 +56,8 @@ def app(db_app: Flask, keys: SignerStore) -> Iterator[Flask]:
 def _client(app: Flask, username: str, *roles: str) -> FlaskClient:
     client = app.test_client()
     sign_in(app, client, username, roles)
+    if "ra" in roles:
+        attach_everywhere(app, username)
     return client
 
 
@@ -67,6 +71,12 @@ def sam(app: Flask) -> FlaskClient:
 @pytest.fixture
 def rita(app: Flask) -> FlaskClient:
     return _client(app, "rita", "ra")
+
+
+def _officer_headers(app: Flask) -> dict[str, str]:
+    headers = api_headers(app, "ra-bot", ("ra",))
+    attach_everywhere(app, "ra-bot")
+    return headers
 
 
 def _issued(app: Flask, username: str = "sam") -> int:
@@ -258,7 +268,7 @@ def test_officers_cannot_touch_other_accounts(app: Flask, rita: FlaskClient) -> 
     assert rita.post("/ra/subscribers/mixed/reset").status_code == 403
     assert rita.post("/ra/subscribers/mixed", data={"active": "0"}).status_code == 403
     assert rita.post("/ra/subscribers/mixed/profiles", data={"profiles": "web"}).status_code == 303
-    client, headers = app.test_client(), api_headers(app, "ra-bot", ("ra",))
+    client, headers = app.test_client(), _officer_headers(app)
     base = "/api/v1/subscribers/mixed"
     assert client.post(f"{base}/reset", headers=headers).status_code == 403
     assert client.patch(base, headers=headers, json={"active": False}).status_code == 403
@@ -270,7 +280,7 @@ def test_officers_cannot_touch_other_accounts(app: Flask, rita: FlaskClient) -> 
 
 def test_the_whole_way_through_the_api(app: Flask) -> None:
     client = app.test_client()
-    officer = {"headers": api_headers(app, "ra-bot", ("ra",))}
+    officer = {"headers": _officer_headers(app)}
     created = client.post(
         "/api/v1/subscribers", json={"username": "bot", "profiles": ["web"]}, **officer
     )
@@ -314,7 +324,7 @@ def test_the_whole_way_through_the_api(app: Flask) -> None:
 
 
 def test_api_rejection_and_withdrawal(app: Flask, sam: FlaskClient) -> None:
-    client, officer = app.test_client(), {"headers": api_headers(app, "ra-bot", ("ra",))}
+    client, officer = app.test_client(), {"headers": _officer_headers(app)}
     mine = {"headers": api_headers(app, "sam")}
     first, second = file_request(app, "sam", CSR), file_request(app, "sam", CSR)
     url = f"/api/v1/registration/requests/{first}/rejection"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Subscribers' accounts, as registration officers manage them (ADR 0030).
+"""Subscribers' accounts, as registration officers manage them.
 
 An officer only touches accounts whose one role is subscriber: resetting
 anyone else's would be a way to take over their rights. Which profiles an
@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from aineca import audit
+from aineca import audit, officers
 from aineca.auth import accounts
 from aineca.auth.roles import SUBSCRIBER
 from aineca.models.auth import User, UserRole
@@ -96,6 +96,7 @@ def create(
     display_name: str = "",
     email: str = "",
     profiles: Iterable[str] = (),
+    officer: User | None = None,
 ) -> tuple[User, str]:
     """Create a subscriber's account, to be set up through a one-time link.
 
@@ -106,6 +107,7 @@ def create(
         display_name: The name shown.
         email: An e-mail address, for information only.
         profiles: The names of the profiles it may use.
+        officer: Who creates it: only their own profiles are accepted.
 
     Returns:
         The account and its setup link secret.
@@ -121,7 +123,7 @@ def create(
         display_name=display_name,
         email=email,
     )
-    set_profiles(session, user, actor=actor, names=profiles)
+    set_profiles(session, user, actor=actor, names=profiles, officer=officer)
     return user, secret
 
 
@@ -170,24 +172,44 @@ def reset(session: Session, user: User, *, actor: str) -> str:
     return accounts.reset(session, user, actor=actor)
 
 
-def set_profiles(session: Session, user: User, *, actor: str, names: Iterable[str]) -> None:
+def set_profiles(
+    session: Session,
+    user: User,
+    *,
+    actor: str,
+    names: Iterable[str],
+    officer: User | None = None,
+) -> None:
     """Choose the profiles a subscriber may ask certificates under.
+
+    An officer only chooses among the profiles they are attached to; the
+    subscriber keeps the others.
 
     Args:
         session: The database session; the caller commits.
         user: The subscriber.
         actor: Who chooses.
         names: The profiles' names, all of them.
+        officer: Who chooses; None for no limit.
 
     Raises:
-        AccountError: If a profile does not exist.
+        AccountError: If a profile does not exist, or is not the officer's.
     """
+    granted = profiles_of(session, user)
+    if officer is not None:
+        mine = {p.name for p in officers.profiles_of(session, officer)}
+        names = set(names)
+        if names - mine:
+            raise accounts.AccountError(
+                "profile", f"not one of your profiles: {', '.join(sorted(names - mine))}"
+            )
+        names |= {p.name for p in granted} - mine
     wanted = sorted(set(names))
     found = list(session.scalars(select(Profile).where(Profile.name.in_(wanted))))
     if len(found) != len(wanted):
         missing = sorted(set(wanted) - {p.name for p in found})
         raise accounts.AccountError("profile", f"no such profile: {', '.join(missing)}")
-    before = [p.name for p in profiles_of(session, user)]
+    before = [p.name for p in granted]
     if before == wanted:
         return
     session.execute(delete(SubscriberProfile).where(SubscriberProfile.user_id == user.id))
