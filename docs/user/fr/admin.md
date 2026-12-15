@@ -386,6 +386,24 @@ gestionnaire :
 Testez-les avec `/var/ossec/bin/wazuh-logtest`, puis redémarrez le
 gestionnaire.
 
+## Ligne de commande
+
+`aineca-manage` exécute les commandes côté serveur sous l'utilisateur `aineca` :
+`db` pour le schéma de la base de données, `audit` pour la chaîne d'audit, et
+`user` pour les comptes quand aucun administrateur ne peut se connecter.
+`aineca-manage --help` les liste, et chaque commande a un `--help` avec ses
+options et des exemples réels, par exemple `aineca-manage user create --help`.
+L'aide est en français quand la locale est française (`LANG=fr_FR.UTF-8`, ou
+`LANGUAGE=fr`), et en anglais sinon.
+
+Le paquet installe la complétion pour bash et zsh : appuyez sur Tab pour
+compléter les commandes, les options et leurs valeurs. `aineca-manage user
+reset` et `aineca-manage user update` complètent les noms d'utilisateur quand
+votre compte peut lire la configuration (en root, par exemple). zsh affiche
+les descriptions dans la langue de la locale. Dans zsh, la complétion a besoin
+de `compinit`, que la plupart des configurations chargent déjà ; dans bash, du
+paquet `bash-completion`.
+
 ## Logo
 
 Le logo en haut à gauche existe en une version par thème. En attendant la page

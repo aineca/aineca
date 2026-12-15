@@ -112,6 +112,20 @@ liste les clés d'un magasin. `aineca-signer destroy-key <magasin> <clé> --reas
 "…"` détruit définitivement une clé, après que vous avez tapé son identifiant.
 Les clés ne peuvent pas être exportées.
 
+### Aide et complétion
+
+`aineca-signer --help` liste les commandes, et chaque commande a un `--help`
+avec ses options et des exemples réels, par exemple `aineca-signer
+sign-subordinate --help`. L'aide suit la locale : en français avec
+`LANG=fr_FR.UTF-8` ou `LANGUAGE=fr`, en anglais sinon.
+
+Dans bash et zsh, Tab complète les commandes, les options, les algorithmes et
+les noms de fichiers, ainsi que les noms des magasins de clés et de leurs
+clés, sous l'utilisateur du service de signature (`sudo -u aineca-signer -s`,
+puis `/opt/aineca/venv/bin/aineca-signer list-keys <Tab>`). Les noms des clés
+sont lus sans la phrase de passe ni le PIN : les libellés des fichiers de clés
+d'un magasin logiciel, et les objets de clé publique d'un jeton.
+
 ## Mode démo
 
 Avec `demo_mode = true`, chaque page affiche un bandeau rouge, et un magasin

@@ -367,6 +367,22 @@ them in `/var/ossec/etc/rules/aineca.xml` on the manager:
 
 Test them with `/var/ossec/bin/wazuh-logtest`, then restart the manager.
 
+## Command line
+
+`aineca-manage` runs the server-side commands as the `aineca` user: `db` for
+the database schema, `audit` for the audit chain, and `user` for accounts when
+no administrator can sign in. `aineca-manage --help` lists them, and every
+command has a `--help` with its options and real examples, such as
+`aineca-manage user create --help`. The help is in French when the locale is
+French (`LANG=fr_FR.UTF-8`, or `LANGUAGE=fr`), and in English otherwise.
+
+The package installs completion for bash and zsh: press Tab to complete
+commands, options and their values. `aineca-manage user reset` and
+`aineca-manage user update` complete the user names when your account can read
+the configuration (as root, for example). zsh shows the descriptions in the
+locale's language. In zsh, completion needs `compinit`, which most
+configurations already load; in bash, the `bash-completion` package.
+
 ## Logo
 
 The logo at the top left has a version for each theme. Until the settings

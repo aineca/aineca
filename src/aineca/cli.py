@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Command-line tools added to ``flask --app aineca``."""
+"""The ``aineca-manage`` commands (also under ``flask --app aineca``).
+
+Help texts are marked with ``N_`` and translated when shown (see
+:mod:`aineca.clitext`); each command has real examples.
+"""
 
 from __future__ import annotations
 
@@ -10,13 +14,18 @@ import click
 from alembic import command
 from alembic.config import Config
 from flask import current_app
-from flask.cli import AppGroup
 from sqlalchemy import text
 
+from aineca.auth.roles import ROLES
+from aineca.clitext import N_, CompletedArgument, LocalizedGroup
 from aineca.db import get_engine, get_session
 from aineca.paths import data_dir
 
-db_cli = AppGroup("db", help="Database schema migrations (Alembic).")
+db_cli = LocalizedGroup(
+    "db",
+    help=N_("Database schema migrations (Alembic)."),
+    examples=[(N_("Bring the schema up to date after an upgrade:"), "aineca-manage db upgrade")],
+)
 
 
 def alembic_config() -> Config:
@@ -33,14 +42,25 @@ def alembic_config() -> Config:
     return config
 
 
-@db_cli.command("upgrade")
-@click.argument("revision", default="head")
+@db_cli.command(
+    "upgrade",
+    help=N_("Upgrade the database schema to REVISION (default: head)."),
+    examples=[
+        (N_("Apply every migration:"), "aineca-manage db upgrade"),
+        (N_("Go to a given revision:"), "aineca-manage db upgrade 0002"),
+    ],
+)
+@click.argument("revision", default="head", metavar=N_("REVISION"))
 def upgrade(revision: str) -> None:
     """Upgrade the database schema to REVISION (default: head)."""
     command.upgrade(alembic_config(), revision)
 
 
-@db_cli.command("current")
+@db_cli.command(
+    "current",
+    help=N_("Show the database's current schema revision."),
+    examples=[(N_("Check which revision the database is at:"), "aineca-manage db current")],
+)
 def current() -> None:
     """Show the database's current schema revision."""
     command.current(alembic_config(), verbose=True)
@@ -49,8 +69,19 @@ def current() -> None:
 SIGNER_ROLE = re.compile(r"[a-z_][a-z0-9_-]{0,62}")
 
 
-@db_cli.command("grant-signer")
-@click.argument("role")
+@db_cli.command(
+    "grant-signer",
+    help=N_(
+        "Let the signer's database ROLE append to the audit chain. Run it once the "
+        "role exists (sudo -u postgres createuser aineca-signer): the signer may read "
+        "the chain, append entries and checkpoints, and move the chain's head; "
+        "nothing else."
+    ),
+    examples=[
+        (N_("Allow the aineca-signer role:"), "aineca-manage db grant-signer aineca-signer"),
+    ],
+)
+@click.argument("role", metavar=N_("ROLE"))
 def grant_signer(role: str) -> None:
     """Let the signer's database ROLE append to the audit chain.
 
@@ -75,10 +106,18 @@ def grant_signer(role: str) -> None:
     click.echo(f"{role} may now append to the audit chain")
 
 
-audit_cli = AppGroup("audit", help="The audit chain: status, verification, checkpoints.")
+audit_cli = LocalizedGroup(
+    "audit",
+    help=N_("The audit chain: status, verification, checkpoints."),
+    examples=[(N_("Check the whole chain:"), "aineca-manage audit verify")],
+)
 
 
-@audit_cli.command("status")
+@audit_cli.command(
+    "status",
+    help=N_("Show the number of entries and the latest checkpoint."),
+    examples=[(N_("See how many entries wait for a checkpoint:"), "aineca-manage audit status")],
+)
 def audit_status() -> None:
     """Show the number of entries and the latest checkpoint."""
     from aineca import audit  # noqa: PLC0415
@@ -93,7 +132,11 @@ def audit_status() -> None:
     click.echo(f"entries not yet signed: {state.unsigned}")
 
 
-@audit_cli.command("verify")
+@audit_cli.command(
+    "verify",
+    help=N_("Recompute the chain and check every checkpoint; exit 1 on a problem."),
+    examples=[(N_("Verify the chain, for a monitoring check:"), "aineca-manage audit verify")],
+)
 def audit_verify() -> None:
     """Recompute the chain and check every checkpoint; exit 1 on a problem."""
     from aineca import audit  # noqa: PLC0415
@@ -110,8 +153,20 @@ def audit_verify() -> None:
     click.echo("the audit chain verifies")
 
 
-@audit_cli.command("checkpoint")
-@click.option("--if-unsigned", is_flag=True, help="Only when entries are waiting (for a timer).")
+@audit_cli.command(
+    "checkpoint",
+    help=N_("Ask the audit key's signer to sign a checkpoint."),
+    examples=[
+        (N_("Sign a checkpoint now:"), "aineca-manage audit checkpoint"),
+        (
+            N_("Only if entries are waiting, as the timer does:"),
+            "aineca-manage audit checkpoint --if-unsigned",
+        ),
+    ],
+)
+@click.option(
+    "--if-unsigned", is_flag=True, help=N_("Only when entries are waiting (for a timer).")
+)
 def audit_checkpoint(*, if_unsigned: bool) -> None:
     """Ask the audit key's signer to sign a checkpoint."""
     from aineca import audit  # noqa: PLC0415
@@ -129,7 +184,13 @@ def audit_checkpoint(*, if_unsigned: bool) -> None:
     click.echo(f"checkpoint requested: job {job}")
 
 
-user_cli = AppGroup("user", help="Accounts and roles, when no administrator can sign in.")
+user_cli = LocalizedGroup(
+    "user",
+    help=N_("Accounts and roles, when no administrator can sign in."),
+    examples=[
+        (N_("Create the first administrator:"), "aineca-manage user create max --role admin"),
+    ],
+)
 
 
 def _cli_actor() -> str:
@@ -143,7 +204,11 @@ def _setup_link(secret: str) -> str:
     return f"{base}/setup/{secret}" if base else f"/setup/{secret} (on AINECA's address)"
 
 
-@user_cli.command("list")
+@user_cli.command(
+    "list",
+    help=N_("List the accounts, their roles and their state."),
+    examples=[(N_("List every account:"), "aineca-manage user list")],
+)
 def user_list() -> None:
     """List the accounts and their roles."""
     from sqlalchemy import select  # noqa: PLC0415
@@ -158,11 +223,27 @@ def user_list() -> None:
         click.echo(f"{user.username}\t{roles}\t{state}")
 
 
-@user_cli.command("create")
-@click.argument("username")
-@click.option("--role", "roles", multiple=True, help="admin, ca, ra or auditor; repeat for more.")
-@click.option("--name", "display_name", default="", help="The name shown.")
-@click.option("--email", default="", help="An e-mail address.")
+@user_cli.command(
+    "create",
+    help=N_("Create an account and print its one-time setup link."),
+    examples=[
+        (N_("Create the first administrator:"), "aineca-manage user create max --role admin"),
+        (
+            N_("An RA officer who is also an auditor, with a name:"),
+            'aineca-manage user create alice --role ra --role auditor --name "Alice Martin"',
+        ),
+    ],
+)
+@click.argument("username", metavar=N_("USERNAME"))
+@click.option(
+    "--role",
+    "roles",
+    multiple=True,
+    type=click.Choice(ROLES),
+    help=N_("A role: admin, ca, ra or auditor; repeat for more."),
+)
+@click.option("--name", "display_name", default="", help=N_("The name shown."))
+@click.option("--email", default="", help=N_("An e-mail address."))
 def user_create(username: str, roles: tuple[str, ...], display_name: str, email: str) -> None:
     """Create an account and print its one-time setup link."""
     from aineca.auth import accounts  # noqa: PLC0415
@@ -186,8 +267,15 @@ def user_create(username: str, roles: tuple[str, ...], display_name: str, email:
     click.echo(_setup_link(secret))
 
 
-@user_cli.command("reset")
-@click.argument("username")
+@user_cli.command(
+    "reset",
+    help=N_(
+        "Remove an account's password, factors, tokens and certificates, end its "
+        "sessions, and print a new setup link."
+    ),
+    examples=[(N_("Max lost their security key:"), "aineca-manage user reset max")],
+)
+@click.argument("username", cls=CompletedArgument, complete="users", metavar=N_("USERNAME"))
 def user_reset(username: str) -> None:
     """Remove an account's password and factors and print a new setup link."""
     from aineca.auth import accounts  # noqa: PLC0415
@@ -203,11 +291,24 @@ def user_reset(username: str) -> None:
     click.echo(_setup_link(secret))
 
 
-@user_cli.command("update")
-@click.argument("username")
-@click.option("--role", "roles", multiple=True, help="The new roles; repeat for more.")
-@click.option("--no-roles", is_flag=True, help="Remove every role.")
-@click.option("--enable/--disable", "active", default=None, help="Allow or refuse sign-in.")
+@user_cli.command(
+    "update",
+    help=N_("Change an account's roles or state."),
+    examples=[
+        (N_("Make alice a CA administrator only:"), "aineca-manage user update alice --role ca"),
+        (N_("Refuse sign-in to bob:"), "aineca-manage user update bob --disable"),
+    ],
+)
+@click.argument("username", cls=CompletedArgument, complete="users", metavar=N_("USERNAME"))
+@click.option(
+    "--role",
+    "roles",
+    multiple=True,
+    type=click.Choice(ROLES),
+    help=N_("The new roles; repeat for more."),
+)
+@click.option("--no-roles", is_flag=True, help=N_("Remove every role."))
+@click.option("--enable/--disable", "active", default=None, help=N_("Allow or refuse sign-in."))
 def user_update(
     username: str, roles: tuple[str, ...], *, no_roles: bool, active: bool | None
 ) -> None:

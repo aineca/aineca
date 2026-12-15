@@ -37,7 +37,9 @@ from rq import Worker
 from rq.job import Job
 from sqlalchemy import create_engine
 
+from aineca import clitext
 from aineca.audit import syslog
+from aineca.clitext import N_, _
 from aineca.config import ConfigError, load_settings
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
@@ -464,63 +466,253 @@ def _sign_subordinate(args: argparse.Namespace) -> None:
         _certificate_done(ctx, "sign-subordinate", key, certificate)
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="aineca-signer",
-        description="AINECA signer service and key ceremonies",
-    )
-    parser.add_argument(
-        "--audit-log",
-        metavar="FILE",
-        help="on an offline machine: record each step in this key event log "
-        "instead of the database's audit chain",
-    )
-    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+PROG = "aineca-signer"
+_REQUEST_SHA256 = "9f2c4e0b7d1a5f8e3c6b2a9d4e7f1c0b8a5d2e9f6c3b0a7d4e1f8c5b2a9e6d3f"
 
-    def command(
-        name: str, handler: Callable[[argparse.Namespace], None], text: str
-    ) -> argparse.ArgumentParser:
-        sub = commands.add_parser(name, help=text, description=text)
-        sub.set_defaults(handler=handler)
-        sub.add_argument("store", help="key store name, a [keystores.<name>] table")
-        return sub
+# What each subcommand does, and real examples of it.
+COMMANDS: dict[str, tuple[str, list[clitext.Example]]] = {
+    "serve": (
+        N_("Run the signer of a key store, as aineca-signer@<store> does."),
+        [(N_("Run the signer of the store issuing in the foreground:"), f"{PROG} serve issuing")],
+    ),
+    "init-store": (
+        N_("Create a software key store declared in aineca.toml; asks for its passphrase."),
+        [
+            (N_("Create the store root-p384:"), f"{PROG} init-store root-p384"),
+            (
+                N_("On the offline root machine, with the key event log on a USB key:"),
+                f"{PROG} --audit-log /media/usb/key-events.jsonl init-store root-p384",
+            ),
+        ],
+    ),
+    "generate-key": (
+        N_("Generate a key in a store; prints its identifier and public key fingerprint."),
+        [
+            (N_("A P-384 root key:"), f"{PROG} generate-key root-p384 root-p384-2026 ec-p384"),
+            (
+                N_("An ML-DSA-87 root key, for the post-quantum hierarchy:"),
+                f"{PROG} generate-key root-pqc root-mldsa87-2026 ml-dsa-87",
+            ),
+        ],
+    ),
+    "list-keys": (
+        N_("List a store's keys: identifier, label, algorithm and fingerprint."),
+        [(N_("List the keys of the store issuing:"), f"{PROG} list-keys issuing")],
+    ),
+    "destroy-key": (
+        N_("Destroy a key for good, after typing its identifier to confirm."),
+        [
+            (
+                N_("Destroy a replaced issuing key:"),
+                f'{PROG} destroy-key issuing issuing-p384-2025 --reason "replaced by 2026"',
+            ),
+        ],
+    ),
+    "create-root": (
+        N_("Self-sign a root CA certificate with a key of the store."),
+        [
+            (
+                N_("A root valid for 25 years:"),
+                f'{PROG} create-root root-p384 root-p384-2026 --subject "CN=Example Root '
+                f'P-384,O=Example,C=FR" --years 25 --out root-p384.pem',
+            ),
+        ],
+    ),
+    "create-request": (
+        N_("Make a certificate request for a subordinate CA key; prints its SHA-256."),
+        [
+            (
+                N_("The request of an issuing CA, to carry to the root machine:"),
+                f'{PROG} create-request issuing issuing-p384 --subject "CN=Example Issuing '
+                f'CA P-384,O=Example,C=FR" --out issuing-p384.csr',
+            ),
+        ],
+    ),
+    "sign-subordinate": (
+        N_("Certify a subordinate CA from its request, checked against its SHA-256."),
+        [
+            (
+                N_("Sign the issuing CA's request on the root machine:"),
+                f"{PROG} sign-subordinate root-p384 root-p384-2026 --issuer root-p384.pem "
+                f"--request issuing-p384.csr --request-sha256 {_REQUEST_SHA256} --years 10 "
+                "--out issuing-p384.pem",
+            ),
+        ],
+    ),
+}
 
-    command("serve", _serve, "run the signer for a key store (aineca-signer@<store>)")
-    sub = command("init-store", _init_store, "create a software key store")
-    sub.add_argument("--no-passphrase", action="store_true", help="demo mode only: keys in clear")
-    sub = command("generate-key", _generate_key, "generate a key in the store")
-    sub.add_argument("label", help="a name for the key, such as root-p384-2026")
-    sub.add_argument("algorithm", choices=[a.value for a in KeyAlgorithm])
-    command("list-keys", _list_keys, "list the store's keys")
-    sub = command("destroy-key", _destroy_key, "destroy a key for good")
-    sub.add_argument("key", help="key id or label")
-    sub.add_argument("--reason", required=True, help="why, for the key event log")
-    sub.add_argument("--confirm", help="the key id; asked for when missing")
-    sub = command("create-root", _create_root, "self-sign a root CA certificate")
-    sub.add_argument("key", help="key id or label")
+
+def parser() -> argparse.ArgumentParser:
+    """The command line, help and examples translated by locale.
+
+    Returns:
+        The parser.
+    """
+    raw = clitext.HelpFormatter
+    top = argparse.ArgumentParser(
+        prog=PROG,
+        description=_("AINECA signer service and key ceremonies."),
+        formatter_class=raw,
+    )
+    clitext.examples(
+        top,
+        [
+            (N_("List the keys of the store issuing:"), f"{PROG} list-keys issuing"),
+            (N_("Show a command's options and examples:"), f"{PROG} generate-key --help"),
+        ],
+    )
+    clitext.complete(
+        top.add_argument(
+            "--audit-log",
+            metavar=_("FILE"),
+            help=_(
+                "on an offline machine: record each step in this key event log "
+                "instead of the database's audit chain"
+            ),
+        ),
+        "file",
+    )
+    commands = top.add_subparsers(
+        dest="command",
+        required=True,
+        metavar=_("command"),
+        title=_("commands"),
+        help=_("one of these; each has its own --help"),
+    )
+    subs: dict[str, argparse.ArgumentParser] = {}
+    for name, (text, examples) in COMMANDS.items():
+        sub = commands.add_parser(
+            name,
+            help=_(text),
+            description=_(text),
+            formatter_class=raw,
+        )
+        clitext.examples(sub, examples)
+        sub.set_defaults(handler=_HANDLERS[name])
+        clitext.complete(
+            sub.add_argument(
+                "store", metavar=_("store"), help=_("key store name, a [keystores.<name>] table")
+            ),
+            "stores",
+        )
+        subs[name] = sub
+
+    def key(sub: argparse.ArgumentParser, text: str = N_("key id or label")) -> None:
+        clitext.complete(sub.add_argument("key", metavar=_("key"), help=_(text)), "keys")
+
+    def out(sub: argparse.ArgumentParser) -> None:
+        clitext.complete(
+            sub.add_argument(
+                "--out", required=True, metavar=_("FILE"), help=_("PEM file to write")
+            ),
+            "file",
+        )
+
+    subs["init-store"].add_argument(
+        "--no-passphrase", action="store_true", help=_("demo mode only: keys in clear")
+    )
+    sub = subs["generate-key"]
     sub.add_argument(
-        "--subject", required=True, help='RFC 4514 name, such as "CN=Example Root,O=Example,C=FR"'
+        "label", metavar=_("label"), help=_("a name for the key, such as root-p384-2026")
     )
-    sub.add_argument("--years", type=int, default=20, help="validity, default %(default)s")
-    sub.add_argument("--out", required=True, help="PEM file to write")
-    sub = command("create-request", _create_request, "make a request for a subordinate CA key")
-    sub.add_argument("key", help="key id or label")
-    sub.add_argument("--subject", required=True, help="RFC 4514 name")
-    sub.add_argument("--out", required=True, help="PEM file to write")
-    sub = command(
-        "sign-subordinate", _sign_subordinate, "certify a subordinate CA from its request"
+    sub.add_argument(
+        "algorithm",
+        metavar=_("algorithm"),
+        choices=[a.value for a in KeyAlgorithm],
+        help=_("one of: %(choices)s"),
     )
-    sub.add_argument("key", help="the issuer's key id or label")
-    sub.add_argument("--issuer", required=True, help="the issuer's PEM certificate")
-    sub.add_argument("--request", required=True, help="the subordinate's PEM request")
+    sub = subs["destroy-key"]
+    key(sub)
+    sub.add_argument(
+        "--reason", required=True, metavar=_("TEXT"), help=_("why, for the key event log")
+    )
+    sub.add_argument("--confirm", metavar=_("KEY"), help=_("the key id; asked for when missing"))
+    sub = subs["create-root"]
+    key(sub)
+    sub.add_argument(
+        "--subject",
+        required=True,
+        metavar=_("NAME"),
+        help=_('RFC 4514 name, such as "CN=Example Root,O=Example,C=FR"'),
+    )
+    sub.add_argument(
+        "--years",
+        type=int,
+        default=20,
+        metavar=_("YEARS"),
+        help=_("validity in years, default %(default)s"),
+    )
+    out(sub)
+    sub = subs["create-request"]
+    key(sub)
+    sub.add_argument("--subject", required=True, metavar=_("NAME"), help=_("RFC 4514 name"))
+    out(sub)
+    sub = subs["sign-subordinate"]
+    key(sub, N_("the issuer's key id or label"))
+    clitext.complete(
+        sub.add_argument(
+            "--issuer", required=True, metavar=_("FILE"), help=_("the issuer's PEM certificate")
+        ),
+        "file",
+    )
+    clitext.complete(
+        sub.add_argument(
+            "--request", required=True, metavar=_("FILE"), help=_("the subordinate's PEM request")
+        ),
+        "file",
+    )
     sub.add_argument(
         "--request-sha256",
         required=True,
-        help="the request's sha256, as create-request printed it on the subordinate's side",
+        metavar="SHA256",
+        help=_("the request's sha256, as create-request printed it on the subordinate's side"),
     )
-    sub.add_argument("--years", type=int, default=10, help="validity, default %(default)s")
-    sub.add_argument("--out", required=True, help="PEM file to write")
-    return parser
+    sub.add_argument(
+        "--years",
+        type=int,
+        default=10,
+        metavar=_("YEARS"),
+        help=_("validity in years, default %(default)s"),
+    )
+    out(sub)
+    return top
+
+
+_HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
+    "serve": _serve,
+    "init-store": _init_store,
+    "generate-key": _generate_key,
+    "list-keys": _list_keys,
+    "destroy-key": _destroy_key,
+    "create-root": _create_root,
+    "create-request": _create_request,
+    "sign-subordinate": _sign_subordinate,
+}
+
+
+def complete(kind: str, words: Sequence[str]) -> list[str]:
+    """Values a shell offers for an argument, read without any secret.
+
+    Args:
+        kind: ``stores``, or ``keys`` with the store name first in ``words``.
+        words: The positional arguments typed so far.
+
+    Returns:
+        The values, or nothing when they cannot be read (configuration or
+        store out of reach of the current user).
+    """
+    try:
+        settings = load_settings(require_secret_key=False)
+        stores = parse(settings["KEYSTORES"])
+        if kind == "stores":
+            return sorted(stores)
+        if kind == "keys" and words and words[0] in stores:
+            store = build(stores[words[0]], demo=settings["DEMO_MODE"])
+            names = store.peek_keys()
+            return sorted({n for pair in names for n in pair})
+    except Exception:  # noqa: BLE001 (completion must never fail loudly)
+        return []
+    return []
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -532,7 +724,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     Returns:
         The exit status: 0 on success, 1 when the step was refused.
     """
-    args = _parser().parse_args(argv)
+    words = list(sys.argv[1:] if argv is None else argv)
+    if words[:1] == ["__complete"]:
+        kind = words[1] if len(words) > 1 else ""
+        sys.stdout.write("".join(f"{value}\n" for value in complete(kind, words[2:])))
+        return 0
+    clitext.setup()
+    args = parser().parse_args(words)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
         args.handler(args)

@@ -20,6 +20,10 @@ msgstr ""
 "Generated-By: Babel 2.19.0\n"
 
 #, python-format
+msgid "%(heading)s:"
+msgstr ""
+
+#, python-format
 msgid ""
 "%(num)d line was written before key event logs were chained, so it could "
 "not be checked."
@@ -29,6 +33,13 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
+#, python-format
+msgid "%(prog)s: error: %(message)s\n"
+msgstr ""
+
+msgid "A P-384 root key:"
+msgstr ""
+
 msgid "A home page that administrators write in Markdown"
 msgstr ""
 
@@ -36,6 +47,12 @@ msgid ""
 "A registered client certificate authenticates calls to the REST API and "
 "the enrolment protocols, on AINECA's mTLS address. It does not sign in to"
 " these pages."
+msgstr ""
+
+msgid "A role: admin, ca, ra or auditor; repeat for more."
+msgstr ""
+
+msgid "A root valid for 25 years:"
 msgstr ""
 
 msgid ""
@@ -59,10 +76,16 @@ msgstr ""
 msgid "AINECA needs at least one active administrator."
 msgstr ""
 
+msgid "AINECA signer service and key ceremonies."
+msgstr ""
+
 msgid "API"
 msgstr ""
 
 msgid "API tokens"
+msgstr ""
+
+msgid "Aborted!"
 msgstr ""
 
 msgid "Access, export and correction of your personal data"
@@ -79,6 +102,9 @@ msgid "Account created."
 msgstr ""
 
 msgid "Accounts"
+msgstr ""
+
+msgid "Accounts and roles, when no administrator can sign in."
 msgstr ""
 
 msgid "Action"
@@ -125,6 +151,9 @@ msgid ""
 "audit log."
 msgstr ""
 
+msgid "After installing or upgrading the package:"
+msgstr ""
+
 msgid ""
 "After the password, AINECA asks for your security key or a code from your"
 " authenticator application."
@@ -139,13 +168,34 @@ msgstr ""
 msgid "All help topics"
 msgstr ""
 
+msgid "Allow or refuse sign-in."
+msgstr ""
+
+msgid "Allow the aineca-signer role:"
+msgstr ""
+
+msgid "An ML-DSA-87 root key, for the post-quantum hierarchy:"
+msgstr ""
+
+msgid "An RA officer who is also an auditor, with a name:"
+msgstr ""
+
+msgid "An e-mail address."
+msgstr ""
+
 msgid ""
 "An offline root machine records its key ceremonies in a key event log. "
 "Bring the file here to add its entries to the audit chain. Importing the "
 "same log again adds only its new lines."
 msgstr ""
 
+msgid "Apply every migration:"
+msgstr ""
+
 msgid "Approval workflows, with two-person approval where required"
+msgstr ""
+
+msgid "Ask the audit key's signer to sign a checkpoint."
 msgstr ""
 
 msgid "At least 12 characters. A sentence you will remember works well."
@@ -191,12 +241,18 @@ msgstr ""
 msgid "Back to the portal"
 msgstr ""
 
+msgid "Bring the schema up to date after an upgrade:"
+msgstr ""
+
 msgid "CA administrator"
 msgstr ""
 
 msgid ""
 "CA administrators manage the hierarchy of certification authorities and "
 "the profiles that certificates are issued under."
+msgstr ""
+
+msgid "COMMAND [ARGS]..."
 msgstr ""
 
 msgid "Cancelled"
@@ -223,10 +279,22 @@ msgstr ""
 msgid "Certification authority"
 msgstr ""
 
+msgid "Certify a subordinate CA from its request, checked against its SHA-256."
+msgstr ""
+
 msgid "Chain status"
 msgstr ""
 
+msgid "Change an account's roles or state."
+msgstr ""
+
 msgid "Change the password"
+msgstr ""
+
+msgid "Check the whole chain:"
+msgstr ""
+
+msgid "Check which revision the database is at:"
 msgstr ""
 
 #, python-format
@@ -254,6 +322,9 @@ msgstr ""
 msgid "Client certificates"
 msgstr ""
 
+msgid "Commands"
+msgstr ""
+
 msgid ""
 "Compare the audit key fingerprints with the ones written down at the key "
 "ceremony:"
@@ -268,13 +339,27 @@ msgstr ""
 msgid "Continue"
 msgstr ""
 
+msgid ""
+"Create a software key store declared in aineca.toml; asks for its "
+"passphrase."
+msgstr ""
+
 msgid "Create a token"
 msgstr ""
 
 msgid "Create an account"
 msgstr ""
 
+msgid "Create an account and print its one-time setup link."
+msgstr ""
+
 msgid "Create the account"
+msgstr ""
+
+msgid "Create the first administrator:"
+msgstr ""
+
+msgid "Create the store root-p384:"
 msgstr ""
 
 msgid "Created"
@@ -286,10 +371,19 @@ msgstr ""
 msgid "Dark theme"
 msgstr ""
 
+msgid "Database schema migrations (Alembic)."
+msgstr ""
+
 msgid "Demo job"
 msgstr ""
 
 msgid "Demo mode."
+msgstr ""
+
+msgid "Destroy a key for good, after typing its identifier to confirm."
+msgstr ""
+
+msgid "Destroy a replaced issuing key:"
 msgstr ""
 
 msgid "Details"
@@ -299,6 +393,12 @@ msgid ""
 "Devices and servers will be able to obtain and renew certificates "
 "automatically. No protocol is enabled yet."
 msgstr ""
+
+#, python-brace-format
+msgid "Did you mean {possibility}?"
+msgid_plural "(Did you mean one of: {possibilities}?)"
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "E-mail"
 msgstr ""
@@ -340,6 +440,10 @@ msgstr ""
 msgid "Error %(code)s"
 msgstr ""
 
+#, python-brace-format
+msgid "Error: {message}"
+msgstr ""
+
 msgid ""
 "Every action on a key or a CA is recorded here. Each entry is chained to "
 "the one before it, and the signer signs the chain regularly, so that a "
@@ -351,7 +455,13 @@ msgid ""
 "described by an OpenAPI 3.1 specification."
 msgstr ""
 
+msgid "Examples"
+msgstr ""
+
 msgid "Expires"
+msgstr ""
+
+msgid "FILE"
 msgstr ""
 
 msgid "Factor"
@@ -374,6 +484,11 @@ msgid ""
 " old."
 msgstr ""
 
+msgid ""
+"Generate a key in a store; prints its identifier and public key "
+"fingerprint."
+msgstr ""
+
 #, python-format
 msgid "Give the token a name, and a lifetime from 1 to %(num)d days."
 msgstr ""
@@ -383,6 +498,15 @@ msgid ""
 "Give this link to %(name)s through a channel you trust, such as in person"
 " or by phone. It works once, for 72 hours, and is not shown again."
 msgstr ""
+
+msgid "Go to a given revision:"
+msgstr ""
+
+#, python-brace-format
+msgid "Got unexpected extra argument ({args})"
+msgid_plural "Got unexpected extra arguments ({args})"
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Hash"
 msgstr ""
@@ -396,8 +520,19 @@ msgstr ""
 msgid "Import a key event log"
 msgstr ""
 
+#, python-brace-format
+msgid "Invalid value for {param_hint}: {message}"
+msgstr ""
+
+#, python-brace-format
+msgid "Invalid value: {message}"
+msgstr ""
+
 #, python-format
 msgid "Job %(id)s"
+msgstr ""
+
+msgid "KEY"
 msgstr ""
 
 msgid "Key"
@@ -426,6 +561,13 @@ msgstr ""
 msgid "Last used"
 msgstr ""
 
+msgid ""
+"Let the signer's database ROLE append to the audit chain. Run it once the"
+" role exists (sudo -u postgres createuser aineca-signer): the signer may "
+"read the chain, append entries and checkpoints, and move the chain's "
+"head; nothing else."
+msgstr ""
+
 msgid "Lifetime in days"
 msgstr ""
 
@@ -436,6 +578,18 @@ msgid "Lines"
 msgstr ""
 
 msgid "Lines imported before"
+msgstr ""
+
+msgid "List a store's keys: identifier, label, algorithm and fingerprint."
+msgstr ""
+
+msgid "List every account:"
+msgstr ""
+
+msgid "List the accounts, their roles and their state."
+msgstr ""
+
+msgid "List the keys of the store issuing:"
 msgstr ""
 
 msgid "Log imported"
@@ -453,13 +607,37 @@ msgstr ""
 msgid "Main"
 msgstr ""
 
+msgid "Make a certificate request for a subordinate CA key; prints its SHA-256."
+msgstr ""
+
+msgid "Make alice a CA administrator only:"
+msgstr ""
+
+msgid "Manage AINECA: database schema, audit chain and accounts."
+msgstr ""
+
 msgid "Manages accounts and roles, and the settings of AINECA itself."
 msgstr ""
 
 msgid "Manages the certification authorities, their keys and profiles."
 msgstr ""
 
+msgid "Max lost their security key:"
+msgstr ""
+
+msgid "Missing argument"
+msgstr ""
+
+msgid "Missing command."
+msgstr ""
+
+msgid "Missing option"
+msgstr ""
+
 msgid "My account"
+msgstr ""
+
+msgid "NAME"
 msgstr ""
 
 msgid "Name"
@@ -497,6 +675,14 @@ msgstr ""
 msgid "No role yet: ask an administrator."
 msgstr ""
 
+#, python-brace-format
+msgid "No such command {name!r}."
+msgstr ""
+
+#, python-brace-format
+msgid "No such option {name!r}."
+msgstr ""
+
 msgid "No."
 msgstr ""
 
@@ -520,13 +706,34 @@ msgstr ""
 msgid "Older entries"
 msgstr ""
 
+msgid "On the offline root machine, with the key event log on a USB key:"
+msgstr ""
+
+msgid "Only if entries are waiting, as the timer does:"
+msgstr ""
+
+msgid "Only when entries are waiting (for a timer)."
+msgstr ""
+
 msgid "OpenAPI specification at /api/openapi.json"
+msgstr ""
+
+#, python-brace-format
+msgid "Option {name!r} requires an argument."
+msgid_plural "Option {name!r} requires {nargs} arguments."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Options"
 msgstr ""
 
 msgid "Or type this key into it:"
 msgstr ""
 
 msgid "Outcome"
+msgstr ""
+
+msgid "PEM file to write"
 msgstr ""
 
 msgid "Password"
@@ -579,12 +786,30 @@ msgstr ""
 msgid "REST API"
 msgstr ""
 
+msgid "REVISION"
+msgstr ""
+
+msgid "RFC 4514 name"
+msgstr ""
+
+msgid "RFC 4514 name, such as \"CN=Example Root,O=Example,C=FR\""
+msgstr ""
+
+msgid "ROLE"
+msgstr ""
+
 msgid ""
 "Reads and verifies the audit log and the list of accounts, and changes "
 "nothing."
 msgstr ""
 
+msgid "Recompute the chain and check every checkpoint; exit 1 on a problem."
+msgstr ""
+
 msgid "Refresh"
+msgstr ""
+
+msgid "Refuse sign-in to bob:"
 msgstr ""
 
 msgid "Register the certificate"
@@ -603,6 +828,14 @@ msgstr ""
 
 #, python-format
 msgid "Remove %(name)s"
+msgstr ""
+
+msgid ""
+"Remove an account's password, factors, tokens and certificates, end its "
+"sessions, and print a new setup link."
+msgstr ""
+
+msgid "Remove every role."
 msgstr ""
 
 msgid "Remove the authenticator application"
@@ -628,6 +861,24 @@ msgid "Roles"
 msgstr ""
 
 msgid "Root and subordinate CAs, including an offline root"
+msgstr ""
+
+msgid ""
+"Run AINECA's background jobs (everything except signing) until stopped. "
+"Settings come from /etc/aineca/aineca.toml and AINECA_* variables, as for"
+" the web service."
+msgstr ""
+
+msgid "Run it with another configuration file:"
+msgstr ""
+
+msgid "Run the signer of a key store, as aineca-signer@<store> does."
+msgstr ""
+
+msgid "Run the signer of the store issuing in the foreground:"
+msgstr ""
+
+msgid "Run the worker in the foreground, as the aineca-worker service does:"
 msgstr ""
 
 msgid "Running"
@@ -670,6 +921,12 @@ msgstr ""
 msgid "Security keys"
 msgstr ""
 
+msgid "See how many entries wait for a checkpoint:"
+msgstr ""
+
+msgid "Self-sign a root CA certificate with a key of the store."
+msgstr ""
+
 msgid "Sessions"
 msgstr ""
 
@@ -686,7 +943,22 @@ msgstr ""
 msgid "Setup link for %(name)s"
 msgstr ""
 
+msgid "Show a command's options and examples:"
+msgstr ""
+
+msgid "Show the database's current schema revision."
+msgstr ""
+
+msgid "Show the number of entries and the latest checkpoint."
+msgstr ""
+
+msgid "Show this message and exit."
+msgstr ""
+
 msgid "Sign a checkpoint now"
+msgstr ""
+
+msgid "Sign a checkpoint now:"
 msgstr ""
 
 msgid "Sign in"
@@ -702,6 +974,9 @@ msgid "Sign out"
 msgstr ""
 
 msgid "Sign out everywhere else"
+msgstr ""
+
+msgid "Sign the issuing CA's request on the root machine:"
 msgstr ""
 
 msgid "Sign-in"
@@ -752,6 +1027,9 @@ msgstr ""
 msgid "Stopped"
 msgstr ""
 
+msgid "TEXT"
+msgstr ""
+
 msgid "Target"
 msgstr ""
 
@@ -767,10 +1045,19 @@ msgstr ""
 msgid "The audit chain verifies"
 msgstr ""
 
+msgid "The audit chain: status, verification, checkpoints."
+msgstr ""
+
 msgid "The current password is wrong."
 msgstr ""
 
 msgid "The file is larger than 1 MiB."
+msgstr ""
+
+msgid "The name shown."
+msgstr ""
+
+msgid "The new roles; repeat for more."
 msgstr ""
 
 msgid "The password cannot be the user name."
@@ -791,6 +1078,9 @@ msgstr ""
 msgid ""
 "The request could not be understood. If you submitted a form, reload the "
 "page and try again."
+msgstr ""
+
+msgid "The request of an issuing CA, to carry to the root machine:"
 msgstr ""
 
 msgid "The safest choice: a security key cannot be phished."
@@ -866,13 +1156,26 @@ msgid ""
 "hour."
 msgstr ""
 
+#, python-brace-format
+msgid "Try '{command} {option}' for help."
+msgstr ""
+
 msgid "Type the code the application shows:"
+msgstr ""
+
+msgid "USERNAME"
 msgstr ""
 
 msgid "Unknown role."
 msgstr ""
 
 msgid "Up to entry"
+msgstr ""
+
+msgid "Upgrade the database schema to REVISION (default: head)."
+msgstr ""
+
+msgid "Usage:"
 msgstr ""
 
 msgid "Use my security key"
@@ -885,6 +1188,9 @@ msgid "Users and roles"
 msgstr ""
 
 msgid "Verify the chain"
+msgstr ""
+
+msgid "Verify the chain, for a monitoring check:"
 msgstr ""
 
 msgid "Waiting in the queue"
@@ -905,6 +1211,9 @@ msgid ""
 "certificates, end every session, and make a new setup link."
 msgstr ""
 
+msgid "YEARS"
+msgstr ""
+
 msgid "You cannot remove your own administrator role or disable your own account."
 msgstr ""
 
@@ -920,13 +1229,43 @@ msgstr ""
 msgid "Your session ended. Sign in again."
 msgstr ""
 
+msgid "[OPTIONS]"
+msgstr ""
+
+msgid "a name for the key, such as root-p384-2026"
+msgstr ""
+
 msgid "accounts, their roles and their setup links"
 msgstr ""
 
 msgid "active"
 msgstr ""
 
+msgid "algorithm"
+msgstr ""
+
+#, python-format
+msgid "ambiguous option: %(option)s could match %(matches)s"
+msgstr ""
+
 msgid "any"
+msgstr ""
+
+#, python-format
+msgid "argument %(argument_name)s: %(message)s"
+msgstr ""
+
+msgid "command"
+msgstr ""
+
+msgid "commands"
+msgstr ""
+
+#, python-brace-format
+msgid "default: {default}"
+msgstr ""
+
+msgid "demo mode only: keys in clear"
 msgstr ""
 
 msgid "disabled"
@@ -942,10 +1281,36 @@ msgstr ""
 msgid "every action on a key or a CA, chained and signed"
 msgstr ""
 
+msgid "examples"
+msgstr ""
+
+msgid "expected one argument"
+msgstr ""
+
 msgid "expired"
 msgstr ""
 
 msgid "failed"
+msgstr ""
+
+#, python-format
+msgid "invalid %(type)s value: %(value)r"
+msgstr ""
+
+#, python-format
+msgid "invalid choice: %(value)r (choose from %(choices)s)"
+msgstr ""
+
+msgid "key"
+msgstr ""
+
+msgid "key id or label"
+msgstr ""
+
+msgid "key store name, a [keystores.<name>] table"
+msgstr ""
+
+msgid "label"
 msgstr ""
 
 msgid "never"
@@ -960,10 +1325,34 @@ msgstr ""
 msgid "not signed yet"
 msgstr ""
 
+msgid ""
+"on an offline machine: record each step in this key event log instead of "
+"the database's audit chain"
+msgstr ""
+
+msgid "one of these; each has its own --help"
+msgstr ""
+
+#, python-format
+msgid "one of: %(choices)s"
+msgstr ""
+
+msgid "options"
+msgstr ""
+
+msgid "positional arguments"
+msgstr ""
+
 msgid "refused"
 msgstr ""
 
 msgid "requested"
+msgstr ""
+
+msgid "show this help message and exit"
+msgstr ""
+
+msgid "store"
 msgstr ""
 
 #, python-format
@@ -971,12 +1360,53 @@ msgid "the checkpoint at entry %(seq)s, %(time)s"
 msgstr ""
 
 #, python-format
+msgid "the following arguments are required: %s"
+msgstr ""
+
+msgid "the issuer's PEM certificate"
+msgstr ""
+
+msgid "the issuer's key id or label"
+msgstr ""
+
+msgid "the key id; asked for when missing"
+msgstr ""
+
+msgid ""
+"the request's sha256, as create-request printed it on the subordinate's "
+"side"
+msgstr ""
+
+msgid "the subordinate's PEM request"
+msgstr ""
+
+#, python-format
+msgid "unrecognized arguments: %s"
+msgstr ""
+
+#, python-format
 msgid "until %(time)s"
+msgstr ""
+
+msgid "usage: "
+msgstr ""
+
+#, python-format
+msgid "validity in years, default %(default)s"
 msgstr ""
 
 msgid "waiting for setup"
 msgstr ""
 
+msgid "why, for the key event log"
+msgstr ""
+
 msgid "yes"
 msgstr ""
+
+#, python-brace-format
+msgid "{value!r} is not {choice}."
+msgid_plural "{value!r} is not one of {choices}."
+msgstr[0] ""
+msgstr[1] ""
 

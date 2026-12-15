@@ -289,6 +289,20 @@ class KeyStore(abc.ABC):
         """
 
     @abc.abstractmethod
+    def peek_keys(self) -> list[tuple[str, str]]:
+        """Read the keys' identifiers and labels without opening the store.
+
+        For shell completion only: nothing is checked, and no key becomes
+        usable. Needs only the access the signer user has to the store.
+
+        Returns:
+            ``(key id, label)`` pairs.
+
+        Raises:
+            KeyStoreError: If the store cannot be read.
+        """
+
+    @abc.abstractmethod
     def list_keys(self) -> list[KeyHandle]:
         """List the private keys in the store.
 

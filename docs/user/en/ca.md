@@ -105,6 +105,20 @@ post-quantum hierarchy. `aineca-signer list-keys <store>` lists a store's keys.
 `aineca-signer destroy-key <store> <key> --reason "…"` destroys a key for good,
 after you type its identifier. Keys cannot be exported.
 
+### Help and completion
+
+`aineca-signer --help` lists the commands, and each command has a `--help`
+with its options and real examples, such as `aineca-signer sign-subordinate
+--help`. The help follows the locale: French with `LANG=fr_FR.UTF-8` or
+`LANGUAGE=fr`, English otherwise.
+
+In bash and zsh, Tab completes the commands, options, algorithms and file
+names, and also the names of the key stores and of their keys, as the signer
+user (`sudo -u aineca-signer -s`, then
+`/opt/aineca/venv/bin/aineca-signer list-keys <Tab>`). Key names are read
+without the passphrase or PIN: the labels of a software store's key files, and
+the public key objects of a token.
+
 ## Demo mode
 
 With `demo_mode = true`, every page shows a red banner, and a software store
