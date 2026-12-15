@@ -8,5 +8,14 @@ set -eu
 if [ "$(id -u)" -eq 0 ]; then
     exec runuser -u aineca -- "$0" "$@"
 fi
+if [ "$(id -un)" != aineca ]; then
+    # Shell completion runs this as whoever types: offer nothing, quietly.
+    [ "${1:-}" = __complete ] && exit 0
+    case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
+        fr*) echo "aineca-manage : à lancer en root ou en utilisateur aineca, par exemple : sudo aineca-manage $*" >&2 ;;
+        *) echo "aineca-manage: run it as root or as the aineca user, for example: sudo aineca-manage $*" >&2 ;;
+    esac
+    exit 1
+fi
 cd /var/lib/aineca
 exec /opt/aineca/venv/bin/aineca-manage "$@"
