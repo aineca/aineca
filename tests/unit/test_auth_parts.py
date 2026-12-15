@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import datetime
+import re
 import urllib.parse
 
 import pytest
@@ -16,7 +17,7 @@ from cryptography.x509.oid import NameOID
 from flask import Flask
 
 from aineca.auth import mtls, passwords, totp, webauthn
-from aineca.auth.flows import safe_next
+from aineca.auth.flows import safe_next, totp_qr
 from aineca.auth.roles import PERMISSIONS, ROLES, permissions_of
 from aineca.config import ConfigError, load_settings
 
@@ -66,6 +67,15 @@ def test_provisioning_uri() -> None:
     assert query["secret"] == [base64.b32encode(RFC_SEED).decode().rstrip("=")]
     assert query["issuer"] == ["AINECA"]
     assert totp.seed_text(RFC_SEED).replace(" ", "") == query["secret"][0]
+
+
+def test_qr_code_scales_without_cropping() -> None:
+    svg = str(totp_qr("otpauth://totp/AINECA:max?secret=ABCDEFGH&issuer=AINECA", "QR"))
+    root = svg[: svg.index(">")]
+    assert 'role="img"' in root
+    assert re.search(r'viewBox="0 0 (\d+) \1"', root)
+    assert "width=" not in root
+    assert "height=" not in root
 
 
 def test_password_policy_and_hash() -> None:
