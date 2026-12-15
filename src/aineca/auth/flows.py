@@ -167,6 +167,9 @@ def totp_qr(uri: str, label: str) -> Markup:
         xmldecl=False,
         svgns=True,
         nl=False,
+        # A viewBox instead of a fixed size, so the code scales to the width
+        # the style sheet gives it instead of being cut off.
+        omitsize=True,
         scale=5,
         border=4,
         dark="#000000",

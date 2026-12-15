@@ -672,8 +672,10 @@ fieldset.field legend {
 /* The QR code keeps dark modules on white in both themes, as scanners expect. */
 .qr-code svg {
   display: block;
-  width: 12rem;
+  width: 14rem;
+  max-width: 100%;
   height: auto;
+  shape-rendering: crispEdges;
   margin: var(--space-2) 0;
 }
 
