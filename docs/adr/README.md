@@ -41,11 +41,10 @@ Statuses:
 | [0023](0023-passphrase-for-every-software-key-store.md) | A passphrase for every software key store | Accepted |
 | [0024](0024-pkcs11-key-store.md) | PKCS#11 key store | Accepted in part |
 | [0025](0025-signer-and-ca-ceremonies.md) | Signer service and CA key ceremonies | Proposed |
-| [0026](0026-audit-chain.md) | Audit chain, signed checkpoints and syslog copy | Proposed |
-| [0027](0027-accounts-sign-in-and-roles.md) | Accounts, sign-in and roles in phase 1 | Proposed |
-| [0028](0028-command-line-help-and-completion.md) | Command-line help and shell completion | Proposed |
-| [0029](0029-authorities-and-certificate-profiles.md) | Authorities and certificate profiles in phase 1 | Proposed |
-| [0030](0030-requests-approval-and-issuance.md) | Subscribers, requests, approval and issuance | Proposed |
+| [0026](0026-audit-chain.md) | Audit chain, signed checkpoints and syslog copy | Accepted |
+| [0027](0027-accounts-sign-in-and-roles.md) | Accounts, sign-in and roles in phase 1 | Accepted |
+| [0028](0028-command-line-help-and-completion.md) | Command-line help and shell completion | Accepted |
+| [0029](0029-authorities-and-certificate-profiles.md) | Authorities and certificate profiles in phase 1 | Accepted |
 
 ## Runtime dependencies
 

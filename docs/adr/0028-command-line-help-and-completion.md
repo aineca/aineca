@@ -1,6 +1,6 @@
 # ADR 0028: Command-line help and shell completion
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-15)
 - Date: 2026-12-15
 
 ## Context

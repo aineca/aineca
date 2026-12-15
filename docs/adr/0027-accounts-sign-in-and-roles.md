@@ -1,14 +1,14 @@
 # ADR 0027: Accounts, sign-in and roles in phase 1
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-15)
 - Date: 2026-12-15
 
 ## Context
 
 ADR 0009 chose WebAuthn first, TOTP as fallback, optional client certificates,
 Argon2id passwords and role-based access. Phase 1 step 5 builds it with four
-roles: administrator, CA administrator, RA officer and auditor (ADR 0030 adds
-subscribers). This record settles the details and states what is left for later.
+roles: administrator, CA administrator, RA officer and auditor. This record
+settles the details and states what is left for later.
 
 ## Decision
 
@@ -92,17 +92,15 @@ subscribers). This record settles the details and states what is left for later.
   more. Roles map to permissions in one table (`aineca/auth/roles.py`), which a
   unit test pins:
 
-  | Permission | Admin | CA | RA | Auditor | Subscriber |
-  | --- | --- | --- | --- | --- | --- |
-  | Read the accounts | yes | | | yes | |
-  | Manage the accounts | yes | | | | |
-  | Read and verify the audit log, request a checkpoint | yes | yes | | yes | |
-  | Import an offline audit log | yes | yes | | | |
-  | CA pages (keys, CAs, profiles) | | yes | | | |
-  | RA pages (requests, revocations) | | | yes | | |
-  | Subscribers' accounts (ADR 0030) | | | yes | | |
-  | One's own requests and certificates (ADR 0030) | | | | | yes |
-  | Demo job (demo mode only) | yes | | | | |
+  | Permission | Admin | CA | RA | Auditor |
+  | --- | --- | --- | --- | --- |
+  | Read the accounts | yes | | | yes |
+  | Manage the accounts | yes | | | |
+  | Read and verify the audit log, request a checkpoint | yes | yes | | yes |
+  | Import an offline audit log | yes | yes | | |
+  | CA pages (keys, CAs, profiles) | | yes | | |
+  | RA pages (requests, revocations) | | | yes | |
+  | Demo job (demo mode only) | yes | | | |
 
   An administrator manages AINECA, not the CAs. Someone who does both holds
   both roles. Roles are not yet scoped per CA. An administrator cannot remove

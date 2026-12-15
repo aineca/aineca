@@ -1,6 +1,6 @@
 # ADR 0026: Audit chain, signed checkpoints and syslog copy
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-15)
 - Date: 2026-12-15
 
 ## Context
