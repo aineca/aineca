@@ -80,7 +80,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv \
-            softhsm2
+            softhsm2 zsh
       - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Create the virtual environment
         run: |
@@ -300,6 +300,13 @@ jobs:
           # The first administrator comes from the command line.
           aineca-manage user create max --role admin | grep -q '/setup/'
           aineca-manage user list | grep -q '^max	admin	'
+          # Help in the locale's language, and completion from the installed scripts.
+          LANGUAGE=fr aineca-manage user create --help | grep -q '^Exemples :'
+          /opt/aineca/venv/bin/aineca-signer generate-key --help | grep -q '^examples:'
+          test -s /usr/share/zsh/vendor-completions/_aineca-signer
+          bash -c 'source /usr/share/bash-completion/completions/aineca-manage
+            COMP_WORDS=(aineca-manage user update ""); COMP_CWORD=3; _aineca_manage
+            printf "%s\n" "${COMPREPLY[@]}"' | grep -qx max
           curl -fsk https://localhost/metrics -o /tmp/metrics
           grep -q aineca_http_requests_total /tmp/metrics
       - name: Call the API on the mTLS listener with a client certificate
