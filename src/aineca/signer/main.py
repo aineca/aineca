@@ -40,7 +40,7 @@ from sqlalchemy import create_engine
 from aineca import clitext
 from aineca.audit import syslog
 from aineca.clitext import N_, _
-from aineca.config import ConfigError, load_settings
+from aineca.config import ConfigError, load_settings, signer_database_url
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
@@ -102,7 +102,7 @@ class _Context:
         if args.audit_log:
             self.audit = JsonLinesAudit(Path(args.audit_log), actor)
         else:
-            url = self.settings["SIGNER_DATABASE_URL"] or self.settings["DATABASE_URL"]
+            url = signer_database_url(self.settings)
             if not url:
                 raise CommandError(
                     "no database to record this step in: on an offline machine, "
@@ -307,7 +307,7 @@ def _serve(args: argparse.Namespace) -> None:
             "signer.start", target=target, outcome="failed", details={"error": str(exc)}
         )
         raise CommandError(f"key store {config.name}: {exc}") from exc
-    signer_url = ctx.settings["SIGNER_DATABASE_URL"]
+    signer_url = signer_database_url(ctx.settings)
     app = create_app({"DATABASE_URL": signer_url} if signer_url else None)
     try:
         service.attach(store)

@@ -15,8 +15,8 @@ from flask import Flask
 from flask.testing import FlaskClient
 from redis import Redis
 from rq import Queue
-from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import make_url, text
+from sqlalchemy.exc import DBAPIError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from aineca import audit
@@ -27,8 +27,8 @@ from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.audit import AuditCheckpoint
 from aineca.signer import jobs, service
-from aineca.signer.audit import JsonLinesAudit
-from tests.conftest import api_headers, sign_in
+from aineca.signer.audit import DatabaseAudit, JsonLinesAudit
+from tests.conftest import api_headers, make_app, sign_in
 
 pytestmark = pytest.mark.services
 
@@ -473,31 +473,98 @@ def test_cli(audit_app: Flask) -> None:
     assert runner.invoke(args=["audit", "verify"]).exit_code == 1
 
 
-def test_grant_signer(audit_app: Flask) -> None:
-    with audit_app.app_context(), get_engine().begin() as connection:
-        connection.execute(text('DROP ROLE IF EXISTS "aineca-signer-test"'))
-        connection.execute(text('CREATE ROLE "aineca-signer-test"'))
-    try:
-        result = audit_app.test_cli_runner().invoke(
-            args=["db", "grant-signer", "aineca-signer-test"]
-        )
-        assert result.exit_code == 0, result.output
-        with audit_app.app_context(), Session(get_engine()) as session:
+SIGNER_ROLE = "aineca-signer-test"
 
-            def can(table: str, privilege: str) -> bool:
-                query = text("SELECT has_table_privilege('aineca-signer-test', :t, :p)")
-                return bool(session.execute(query, {"t": table, "p": privilege}).scalar_one())
 
-            assert can("audit_entries", "INSERT")
-            assert can("audit_head", "UPDATE")
-            assert not can("audit_entries", "UPDATE")
-            assert not can("audit_entries", "DELETE")
-        bad = audit_app.test_cli_runner().invoke(args=["db", "grant-signer", "x; DROP"])
-        assert bad.exit_code != 0
-    finally:
+@pytest.fixture
+def signer_role(audit_app: Flask) -> Iterator[str]:
+    """A role that has more rights than the signer needs."""
+
+    def drop() -> None:
         with audit_app.app_context(), get_engine().begin() as connection:
-            connection.execute(text('DROP OWNED BY "aineca-signer-test"'))
-            connection.execute(text('DROP ROLE "aineca-signer-test"'))
+            found = text("SELECT 1 FROM pg_roles WHERE rolname = :role")
+            if connection.execute(found, {"role": SIGNER_ROLE}).scalar():
+                connection.execute(text(f'DROP OWNED BY "{SIGNER_ROLE}"'))
+                connection.execute(text(f'DROP ROLE "{SIGNER_ROLE}"'))
+
+    drop()
+    with audit_app.app_context(), get_engine().begin() as connection:
+        connection.execute(text(f'CREATE ROLE "{SIGNER_ROLE}" LOGIN'))
+        connection.execute(text(f'GRANT ALL ON ALL TABLES IN SCHEMA public TO "{SIGNER_ROLE}"'))
+    yield SIGNER_ROLE
+    drop()
+
+
+def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: str) -> None:
+    runner = audit_app.test_cli_runner()
+    result = runner.invoke(args=["db", "grant-signer", signer_role])
+    assert result.exit_code == 0, result.output
+    with audit_app.app_context(), Session(get_engine()) as session:
+        tables = session.execute(
+            text(
+                "SELECT c.relname, p FROM pg_class c, unnest(ARRAY['SELECT','INSERT','UPDATE',"
+                "'DELETE','TRUNCATE','REFERENCES','TRIGGER']) p WHERE c.relkind = 'r' "
+                "AND c.relnamespace = 'public'::regnamespace "
+                "AND has_table_privilege(:role, c.oid, p)"
+            ),
+            {"role": signer_role},
+        ).all()
+        columns = session.execute(
+            text(
+                "SELECT table_name, column_name FROM information_schema.column_privileges "
+                "WHERE grantee = :role AND privilege_type = 'UPDATE'"
+            ),
+            {"role": signer_role},
+        ).all()
+    assert {tuple(row) for row in tables} == {
+        ("audit_entries", "SELECT"),
+        ("audit_entries", "INSERT"),
+        ("audit_checkpoints", "SELECT"),
+        ("audit_checkpoints", "INSERT"),
+        ("audit_head", "SELECT"),
+    }
+    assert {tuple(row) for row in columns} == {("audit_head", "seq"), ("audit_head", "hash")}
+    assert runner.invoke(args=["db", "grant-signer", "x; DROP"]).exit_code != 0
+
+
+def test_these_rights_are_enough_for_the_signer(
+    signer: tuple[Flask, SoftwareKeyStore], signer_role: str, database_url: str
+) -> None:
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    assert app.test_cli_runner().invoke(args=["db", "grant-signer", signer_role]).exit_code == 0
+    url = make_url(database_url).update_query_dict({"options": f"-c role={signer_role}"})
+    as_signer = make_app(
+        DATABASE_URL=url.render_as_string(hide_password=False),
+        AUDIT_KEYSTORE=app.config["AUDIT_KEYSTORE"],
+        AUDIT_KEY_ID=app.config["AUDIT_KEY_ID"],
+    )
+    with as_signer.app_context():
+        DatabaseAudit(get_engine(), "aineca-signer").write("signer.start")
+        assert jobs.sign_audit_checkpoint() == {"seq": 1, "hash": _head_hash(app)}
+        for statement in ("SELECT * FROM users", "DELETE FROM audit_entries"):
+            with (
+                pytest.raises(ProgrammingError, match="permission denied"),
+                get_engine().begin() as connection,
+            ):
+                connection.execute(text(statement))
+    assert _verify(app).ok
+
+
+def test_db_upgrade_renews_the_signer_rights(audit_app: Flask, signer_role: str) -> None:
+    web = make_url(audit_app.config["DATABASE_URL"])
+    audit_app.config["SIGNER_DATABASE_URL"] = web.set(username=signer_role).render_as_string(
+        hide_password=False
+    )
+    runner = audit_app.test_cli_runner()
+    assert runner.invoke(args=["db", "upgrade"]).exit_code == 0
+    with audit_app.app_context(), Session(get_engine()) as session:
+        query = text("SELECT has_table_privilege(:role, 'users', 'SELECT')")
+        assert session.execute(query, {"role": signer_role}).scalar_one() is False
+    audit_app.config["SIGNER_DATABASE_URL"] = "postgresql+psycopg://no-such-role@/aineca"
+    result = runner.invoke(args=["db", "upgrade"])
+    assert result.exit_code == 0
+    assert "createuser no-such-role" in result.output
 
 
 def test_signer_ceremony_writes_to_the_chain(

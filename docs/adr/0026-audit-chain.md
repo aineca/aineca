@@ -50,10 +50,13 @@ syslog ever blocking an operation.
   slow. The offline verifier of ADR 0010 comes with phase 2.
 - **The signer writes to the database.** Ceremonies on the signer host and
   `aineca-signer serve` record their steps directly in the chain. The signer
-  connects as its own PostgreSQL role (`signer_database_url`, peer
-  authentication as `aineca-signer`), which `aineca-manage db grant-signer`
-  limits to reading and appending audit entries and checkpoints and updating
-  the head.
+  connects as its own PostgreSQL role, `aineca-signer`, by peer
+  authentication and without a password (or as `signer_database_url` says,
+  for a remote database). The package's `postinst` creates the role;
+  `db upgrade` and `db grant-signer` give it SELECT and INSERT on the entries
+  and checkpoints and UPDATE of the head's two columns, and take away
+  anything else. It reads because it recomputes the chain before signing it.
+  The job queue is in Valkey and needs no database right.
 - **Offline machines** have no database: `aineca-signer --audit-log FILE`
   appends chained JSON lines. Each line carries the same fields and hash as a
   chain entry, plus `prev`, the SHA-256 of every byte before the line, so a

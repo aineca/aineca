@@ -26,6 +26,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final
 
+from sqlalchemy import URL, make_url
+
 DEFAULT_CONFIG_PATH: Final = Path("/etc/aineca/aineca.toml")
 ENV_PREFIX: Final = "AINECA_"
 # Variables read by other components, not by the application settings.
@@ -62,8 +64,8 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     "AUDIT_SYSLOG": "journald",
     "AUDIT_SYSLOG_FACILITY": "authpriv",
     "AUDIT_SYSLOG_SD_ID": "aineca@32473",
-    # The signer's own database login, when it differs from DATABASE_URL (with
-    # peer authentication, the signer runs as another system user).
+    # The signer's own database login. Empty: DATABASE_URL, as the aineca-signer
+    # role when PostgreSQL is on the local socket (see signer_database_url).
     "SIGNER_DATABASE_URL": "",
     # The address users reach AINECA at, such as https://pki.example.org. It
     # binds WebAuthn security keys and builds the links in setup messages;
@@ -86,6 +88,9 @@ DEFAULTS: Final[Mapping[str, Any]] = {
 }
 
 SECRET_KEYS: Final = frozenset({"SECRET_KEY", "DATABASE_URL", "REDIS_URL", "SIGNER_DATABASE_URL"})
+
+# The signer's system user, and its PostgreSQL role.
+SIGNER_ROLE: Final = "aineca-signer"
 
 # Settings of earlier versions, with what replaces them.
 RETIRED: Final[Mapping[str, str]] = {
@@ -295,6 +300,66 @@ def load_settings(
         if settings[key] < 1:
             raise ConfigError(f"{key} must be at least 1")
     return settings
+
+
+def _uses_peer(url: URL) -> bool:
+    """Whether a database URL means the local socket, without a password.
+
+    Args:
+        url: The database URL.
+
+    Returns:
+        True when PostgreSQL would check the system user (peer authentication).
+    """
+    host = url.host or url.query.get("host", "")
+    socket = not host or (isinstance(host, str) and host.startswith("/"))
+    return url.get_backend_name() == "postgresql" and socket and url.password is None
+
+
+def signer_database_url(settings: Mapping[str, Any]) -> str:
+    """The database URL of the signer.
+
+    With peer authentication PostgreSQL lets a process in only under its own
+    system user's name, so the signer cannot use the web tier's role: unless
+    ``SIGNER_DATABASE_URL`` says otherwise, it connects as ``aineca-signer``,
+    the system user and the role the Debian package creates.
+
+    Args:
+        settings: The application settings.
+
+    Returns:
+        The URL, or an empty string when no database is configured.
+    """
+    if settings["SIGNER_DATABASE_URL"]:
+        return str(settings["SIGNER_DATABASE_URL"])
+    if not settings["DATABASE_URL"]:
+        return ""
+    url = make_url(settings["DATABASE_URL"])
+    if _uses_peer(url):
+        url = url.set(username=SIGNER_ROLE)
+    return url.render_as_string(hide_password=False)
+
+
+def signer_role(settings: Mapping[str, Any], *, peer_only: bool = False) -> str | None:
+    """The signer's database role, when it has one of its own.
+
+    Args:
+        settings: The application settings.
+        peer_only: Only a role that signs in by peer authentication, which the
+            Debian package can create on this machine.
+
+    Returns:
+        The role, or None when the signer shares the web tier's role.
+    """
+    raw = signer_database_url(settings)
+    if not raw:
+        return None
+    url = make_url(raw)
+    if url.username == make_url(settings["DATABASE_URL"] or raw).username:
+        return None
+    if peer_only and not _uses_peer(url):
+        return None
+    return url.username
 
 
 def _check_public_url(url: str) -> None:
