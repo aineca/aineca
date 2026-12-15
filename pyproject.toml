@@ -62,6 +62,7 @@ dev = [
 [project.scripts]
 aineca-worker = "aineca.jobs.worker:main"
 aineca-signer = "aineca.signer.main:main"
+aineca-manage = "aineca.manage:main"
 
 [project.urls]
 Homepage = "https://aineca.org"

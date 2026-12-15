@@ -12,9 +12,10 @@ SPDX = "SPDX-License-Identifier: GPL-3.0-or-later"
 
 
 def test_web_application_never_loads_the_keystore() -> None:
-    """ADR 0006: keys never in web workers."""
+    """ADR 0006: keys never in web workers (nor in aineca-manage)."""
     code = (
         "import sys\n"
+        "import aineca.manage\n"
         "from aineca import create_app\n"
         "app = create_app({'SECRET_KEY': 'x'})\n"
         "app.test_client().get('/')\n"
