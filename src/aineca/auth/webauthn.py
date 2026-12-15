@@ -9,6 +9,7 @@ restrict authenticator makes.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import urllib.parse
 from collections.abc import Sequence
@@ -52,17 +53,30 @@ class RelyingParty:
 
 
 def relying_party() -> RelyingParty | None:
-    """The relying party, from ``PUBLIC_URL``.
+    """The relying party, from the ``PUBLIC_URL`` setting only.
+
+    The RP ID and the expected origin never come from the request (``Host``
+    or forwarded headers): a credential is bound to the configured name, and
+    an assertion made for any other origin is refused.
 
     Returns:
-        The relying party, or None when ``PUBLIC_URL`` is not set.
+        The relying party, or None when ``PUBLIC_URL`` is not set or names
+        an IP address, which WebAuthn does not accept as an RP ID.
     """
     url = current_app.config["PUBLIC_URL"]
     if not url:
         return None
     parts = urllib.parse.urlsplit(url)
-    origin = f"{parts.scheme}://{parts.netloc}"
-    return RelyingParty(id=parts.hostname or "", origin=origin)
+    host = parts.hostname or ""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return None
+    default_port = {"https": 443, "http": 80}[parts.scheme]
+    port = "" if parts.port in {None, default_port} else f":{parts.port}"
+    return RelyingParty(id=host, origin=f"{parts.scheme}://{host}{port}")
 
 
 def _descriptors(credentials: Sequence[WebAuthnCredential]) -> list[PublicKeyCredentialDescriptor]:

@@ -18,6 +18,7 @@ Unknown keys are rejected so that a typo cannot silently disable a setting.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import tomllib
 import urllib.parse
@@ -38,9 +39,9 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     "SECRET_KEY": str(),  # noqa: UP018
     "DATABASE_URL": "",
     "REDIS_URL": "redis://localhost:6379/0",
-    # Number of reverse proxies in front of the app whose X-Forwarded-* headers
-    # are trusted. 0 trusts none.
-    "PROXY_FIX_HOPS": 0,
+    # Addresses or networks of the reverse proxies whose X-Forwarded-For and
+    # X-Forwarded-Proto headers are believed. Empty: none.
+    "TRUSTED_PROXIES": (),
     "HSTS_MAX_AGE": 63072000,
     # Paths to operator-supplied logos (PNG, WebP or SVG) for the light and dark
     # themes. Empty: the built-in logos. LOGO_PATH alone serves both themes.
@@ -68,10 +69,13 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # binds WebAuthn security keys and builds the links in setup messages;
     # WebAuthn is off until it is set.
     "PUBLIC_URL": "",
-    # Optional mTLS (ADR 0027): the request header in which the reverse proxy
-    # passes the verified client certificate. Empty: client certificates are
-    # ignored.
-    "AUTH_CLIENT_CERT_HEADER": "",
+    # Optional mTLS listener for the API and protocols (ADR 0027), run by
+    # aineca-mtls: its address (host:port, empty: off), its server
+    # certificate and key, and the CAs whose client certificates it accepts.
+    "MTLS_BIND": "",
+    "MTLS_CERT_PATH": "",
+    "MTLS_KEY_PATH": "",
+    "MTLS_CLIENT_CA_PATH": "",
     # Sessions end after this much inactivity, and in any case after this long.
     "AUTH_IDLE_MINUTES": 30,
     "AUTH_SESSION_HOURS": 12,
@@ -82,6 +86,11 @@ DEFAULTS: Final[Mapping[str, Any]] = {
 }
 
 SECRET_KEYS: Final = frozenset({"SECRET_KEY", "DATABASE_URL", "REDIS_URL", "SIGNER_DATABASE_URL"})
+
+# Settings of earlier versions, with what replaces them.
+RETIRED: Final[Mapping[str, str]] = {
+    "PROXY_FIX_HOPS": "replaced by trusted_proxies, the list of the reverse proxies' addresses",
+}
 
 
 class ConfigError(RuntimeError):
@@ -102,19 +111,14 @@ def _coerce(key: str, raw: Any) -> Any:
         ConfigError: If the value cannot be converted.
     """
     default = DEFAULTS[key]
+    if isinstance(default, tuple):
+        return _coerce_list(key, raw)
     if isinstance(default, dict):
         if not isinstance(raw, dict) or not all(isinstance(v, dict) for v in raw.values()):
             raise ConfigError(f"{key} can only be set as [{key.lower()}.<name>] tables in the file")
         return raw
     if isinstance(default, bool):
-        if isinstance(raw, bool):
-            return raw
-        text = str(raw).strip().lower()
-        if text in {"1", "true", "yes", "on"}:
-            return True
-        if text in {"0", "false", "no", "off"}:
-            return False
-        raise ConfigError(f"{key} must be a boolean")
+        return _coerce_bool(key, raw)
     if isinstance(default, int):
         try:
             return int(raw)
@@ -123,6 +127,48 @@ def _coerce(key: str, raw: Any) -> Any:
     if not isinstance(raw, str):
         raise ConfigError(f"{key} must be a string")
     return raw
+
+
+def _coerce_bool(key: str, raw: Any) -> bool:
+    """Read a boolean: a TOML boolean, or a word in the environment.
+
+    Args:
+        key: The setting name.
+        raw: The value.
+
+    Returns:
+        The boolean.
+
+    Raises:
+        ConfigError: If it is not one.
+    """
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in {"1", "true", "yes", "on"}:
+        return True
+    if text in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigError(f"{key} must be a boolean")
+
+
+def _coerce_list(key: str, raw: Any) -> tuple[str, ...]:
+    """Read a list: a TOML array, or comma-separated in the environment.
+
+    Args:
+        key: The setting name.
+        raw: The value.
+
+    Returns:
+        The items, stripped, without empty ones.
+
+    Raises:
+        ConfigError: If it is not a list of strings.
+    """
+    items = raw.split(",") if isinstance(raw, str) else raw
+    if not isinstance(items, list | tuple) or not all(isinstance(i, str) for i in items):
+        raise ConfigError(f"{key} must be a list of strings")
+    return tuple(item.strip() for item in items if item.strip())
 
 
 def _read_secret_file(origin: str, path: str) -> str:
@@ -169,6 +215,8 @@ def _from_file(path: Path) -> dict[str, Any]:
             if not isinstance(value, str):
                 raise ConfigError(f"{name} in {path} must be a file name")
             value = _read_secret_file(f"{name} in {path}", value)  # noqa: PLW2901
+        if key in RETIRED:
+            raise ConfigError(f"setting {name!r} in {path} was {RETIRED[key]}")
         if key not in DEFAULTS or key == "TESTING":
             raise ConfigError(f"unknown setting {name!r} in {path}")
         settings[key] = _coerce(key, value)
@@ -198,6 +246,8 @@ def _from_environment(environ: Mapping[str, str]) -> dict[str, Any]:
         if key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
             key = key.removesuffix("_FILE")
             raw = _read_secret_file(name, value)
+        elif key in RETIRED:
+            raise ConfigError(f"environment variable {name} was {RETIRED[key]}")
         elif key not in DEFAULTS:
             raise ConfigError(f"unknown setting in environment variable {name}")
         settings[key] = _coerce(key, raw)
@@ -240,6 +290,7 @@ def load_settings(
     if require_secret_key and not settings["SECRET_KEY"]:
         raise ConfigError("SECRET_KEY is required (set AINECA_SECRET_KEY_FILE)")
     _check_public_url(settings["PUBLIC_URL"])
+    _check_trusted_proxies(settings["TRUSTED_PROXIES"])
     for key in ("AUTH_IDLE_MINUTES", "AUTH_SESSION_HOURS"):
         if settings[key] < 1:
             raise ConfigError(f"{key} must be at least 1")
@@ -269,6 +320,24 @@ def _check_public_url(url: str) -> None:
         or parts.username
     ):
         raise ConfigError("PUBLIC_URL must be https://host[:port], without a path")
+
+
+def _check_trusted_proxies(entries: tuple[str, ...]) -> None:
+    """Accept IP addresses and networks only.
+
+    Args:
+        entries: The ``TRUSTED_PROXIES`` setting.
+
+    Raises:
+        ConfigError: For anything else.
+    """
+    for entry in entries:
+        try:
+            ipaddress.ip_network(entry, strict=True)
+        except ValueError as exc:
+            raise ConfigError(
+                f"TRUSTED_PROXIES: {entry!r} is not an IP address or network"
+            ) from exc
 
 
 def describe(settings: Mapping[str, Any]) -> dict[str, Any]:

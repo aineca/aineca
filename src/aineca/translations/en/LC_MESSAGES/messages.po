@@ -33,8 +33,9 @@ msgid "A home page that administrators write in Markdown"
 msgstr ""
 
 msgid ""
-"A registered client certificate replaces the password when signing in, "
-"and authenticates API calls."
+"A registered client certificate authenticates calls to the REST API and "
+"the enrolment protocols, on AINECA's mTLS address. It does not sign in to"
+" these pages."
 msgstr ""
 
 msgid ""
@@ -265,9 +266,6 @@ msgid "Confirming a new application replaces the current one."
 msgstr ""
 
 msgid "Continue"
-msgstr ""
-
-msgid "Continue with the certificate"
 msgstr ""
 
 msgid "Create a token"
@@ -589,10 +587,7 @@ msgstr ""
 msgid "Refresh"
 msgstr ""
 
-msgid "Register the file"
-msgstr ""
-
-msgid "Register this certificate"
+msgid "Register the certificate"
 msgstr ""
 
 msgid "Registration"
@@ -914,14 +909,6 @@ msgid "You cannot remove your own administrator role or disable your own account
 msgstr ""
 
 msgid "Your API tokens"
-msgstr ""
-
-#, python-format
-msgid "Your browser presents %(subject)s."
-msgstr ""
-
-#, python-format
-msgid "Your browser presents a client certificate registered to %(name)s."
 msgstr ""
 
 msgid "Your other sessions have ended."

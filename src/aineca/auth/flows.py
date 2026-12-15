@@ -181,17 +181,18 @@ def totp_qr(uri: str, label: str) -> Markup:
 
 
 def setup_link(secret: str) -> str:
-    """The full one-time setup link.
+    """The one-time setup link.
 
     Args:
         secret: The setup secret.
 
     Returns:
-        The URL, on ``PUBLIC_URL`` when it is set.
+        The URL on ``PUBLIC_URL``; only the path when it is not set, since
+        the request's ``Host`` header is never trusted to build it.
     """
     path = url_for("auth.setup", secret=secret)
     base = current_app.config["PUBLIC_URL"].rstrip("/")
-    return f"{base}{path}" if base else url_for("auth.setup", secret=secret, _external=True)
+    return f"{base}{path}"
 
 
 def json_body() -> dict[str, Any]:

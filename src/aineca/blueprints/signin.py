@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Signing in and out, and setting up an account from its one-time link.
 
-Signing in takes two steps: a password (or a registered client certificate),
-then a second factor, a WebAuthn security key or a TOTP code. An account
-without a second factor cannot sign in: its owner sets one up from the link
-an administrator gives them.
+Signing in takes two steps: a password, then a second factor, a WebAuthn
+security key or a TOTP code. An account without a second factor cannot sign
+in: its owner sets one up from the link an administrator gives them. Client
+certificates never sign in to the web pages (ADR 0027).
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ from flask import (
     url_for,
 )
 from flask_babel import gettext as _
-from sqlalchemy import select
 from werkzeug.wrappers import Response
 
 from aineca import audit
@@ -35,14 +34,13 @@ from aineca.auth import (
     current_user,
     end_session,
     flows,
-    mtls,
     passwords,
     start_session,
     totp,
 )
 from aineca.auth import webauthn as wa
 from aineca.db import get_session
-from aineca.models.auth import ClientCertificate, TotpSecret, User
+from aineca.models.auth import TotpSecret, User
 
 bp = Blueprint("auth", __name__)
 
@@ -61,20 +59,6 @@ def _record(action: str, user: User | str, outcome: str = "done", **details: Any
     )
 
 
-def _certificate_user() -> User | None:
-    """The account bound to the client certificate presented, if any."""
-    cert = mtls.presented()
-    if cert is None:
-        return None
-    row = (
-        get_session()
-        .scalars(select(ClientCertificate).where(ClientCertificate.fingerprint == cert.fingerprint))
-        .first()
-    )
-    user = get_session().get(User, row.user_id) if row else None
-    return user if user is not None and user.active else None
-
-
 # Signing in ----------------------------------------------------------------------
 
 
@@ -88,14 +72,12 @@ def login() -> Response | str | tuple[str, int]:  # noqa: PLR0911 (one per outco
     target = flows.safe_next(request.values.get("next"), url_for("account.index"))
     if current_user() is not None:
         return redirect(target)
-    cert_user = _certificate_user() if current_app.config["AUTH_CLIENT_CERT_HEADER"] else None
     if request.method == "GET":
-        return render_template("auth/login.html", next=target, cert_user=cert_user)
+        return render_template("auth/login.html", next=target)
     if flows.address_blocked():
         return render_template(
             "auth/login.html",
             next=target,
-            cert_user=cert_user,
             error=_(
                 "Too many failed sign-ins from your address. Try again in a quarter of an hour."
             ),
@@ -112,9 +94,7 @@ def login() -> Response | str | tuple[str, int]:  # noqa: PLR0911 (one per outco
             "auth.login", username or "-", "failed", step="password", reason="unknown or disabled"
         )
         db.commit()
-        return render_template(
-            "auth/login.html", next=target, cert_user=cert_user, error=failure
-        ), 401
+        return render_template("auth/login.html", next=target, error=failure), 401
     if accounts.locked(user):
         _record("auth.login", user, "refused", step="password", reason="locked")
         db.commit()
@@ -123,42 +103,23 @@ def login() -> Response | str | tuple[str, int]:  # noqa: PLR0911 (one per outco
             if matches
             else failure
         )
-        return render_template(
-            "auth/login.html", next=target, cert_user=cert_user, error=message
-        ), 401
+        return render_template("auth/login.html", next=target, error=message), 401
     if not matches:
         accounts.failed(user)
         flows.address_failed()
         _record("auth.login", user, "failed", step="password", reason="wrong password")
         db.commit()
-        return render_template(
-            "auth/login.html", next=target, cert_user=cert_user, error=failure
-        ), 401
+        return render_template("auth/login.html", next=target, error=failure), 401
     if not accounts.has_second_factor(user):
         _record("auth.login", user, "refused", step="password", reason="no second factor")
         db.commit()
         return render_template(
             "auth/login.html",
             next=target,
-            cert_user=cert_user,
             error=_("This account is not set up yet. Ask an administrator for a setup link."),
         ), 403
     db.commit()
     return _pending(user, "password", target)
-
-
-@bp.post("/login/certificate")
-def login_certificate() -> Response:
-    """Use the registered client certificate instead of the password.
-
-    Returns:
-        A redirect to the second factor, or back to the form.
-    """
-    target = flows.safe_next(request.form.get("next"), url_for("account.index"))
-    user = _certificate_user()
-    if user is None or accounts.locked(user) or not accounts.has_second_factor(user):
-        return redirect(url_for("auth.login", next=target))
-    return _pending(user, "certificate", target)
 
 
 def _pending(user: User, first: str, target: str) -> Response:

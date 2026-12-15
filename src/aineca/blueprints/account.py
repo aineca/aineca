@@ -96,8 +96,7 @@ def _page(**context: Any) -> str:
         roles=[(ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
         permissions=sorted(permissions_of(user.role_names)),
         webauthn_ready=wa.relying_party() is not None,
-        mtls_ready=bool(current_app.config["AUTH_CLIENT_CERT_HEADER"]),
-        presented=mtls.presented(),
+        mtls_ready=bool(current_app.config["MTLS_BIND"]),
         fresh=flows.fresh(),
         factors=principal().detail if principal() else "",  # type: ignore[union-attr]
         now=chain.now(),
@@ -370,23 +369,18 @@ def token_revoke(token_id: int) -> Response:
 @bp.post("/certificates")
 @needs_fresh_sign_in
 def certificate_add() -> Response | tuple[str, int]:
-    """Bind a client certificate to the account.
-
-    Either the one the browser presents now, or an uploaded PEM file.
+    """Bind a client certificate, from an uploaded PEM file, to the account.
 
     Returns:
         A redirect to the account page, or the page with an error.
     """
     user = _user()
-    if request.form.get("presented"):
-        cert = mtls.presented()
-    else:
-        upload = request.files.get("certificate")
-        data = upload.read(65536) if upload else b""
-        try:
-            cert = mtls.parse(data) if data else None
-        except mtls.CertificateError:
-            cert = None
+    upload = request.files.get("certificate")
+    data = upload.read(65536) if upload else b""
+    try:
+        cert = mtls.parse(data) if data else None
+    except mtls.CertificateError:
+        cert = None
     if cert is None:
         return _page(certificate_error=_("No readable certificate was given.")), 400
     if not cert.valid_now():

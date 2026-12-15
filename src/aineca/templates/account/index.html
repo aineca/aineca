@@ -154,7 +154,7 @@
 {%- if mtls_ready or user.certificates %}
 <section class="panel" aria-labelledby="certificates-heading">
   <h2 id="certificates-heading">{{ _("Client certificates") }}</h2>
-  <p>{{ _("A registered client certificate replaces the password when signing in, and authenticates API calls.") }}</p>
+  <p>{{ _("A registered client certificate authenticates calls to the REST API and the enrolment protocols, on AINECA's mTLS address. It does not sign in to these pages.") }}</p>
   {%- if certificate_error %}<div class="report report--error" role="alert"><p>{{ certificate_error }}</p></div>{% endif %}
   {%- if user.certificates %}
   <ul class="plain-list">
@@ -169,21 +169,13 @@
     {%- endfor %}
   </ul>
   {%- endif %}
-  {%- if presented %}
-  <form method="post" action="{{ url_for('account.certificate_add') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="presented" value="1">
-    <p>{{ _("Your browser presents %(subject)s.", subject=presented.subject) }}</p>
-    <button type="submit" class="button">{{ _("Register this certificate") }}</button>
-  </form>
-  {%- endif %}
   <form method="post" enctype="multipart/form-data" action="{{ url_for('account.certificate_add') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="field">
       <label for="certificate-file">{{ _("Certificate file (PEM)") }}</label>
       <input id="certificate-file" name="certificate" type="file" accept=".pem,.crt,.cer" required>
     </div>
-    <button type="submit" class="button button--secondary">{{ _("Register the file") }}</button>
+    <button type="submit" class="button">{{ _("Register the certificate") }}</button>
   </form>
 </section>
 {%- endif %}

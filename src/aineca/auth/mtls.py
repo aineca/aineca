@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Client certificates passed on by the reverse proxy (optional mTLS).
+"""Client certificates, for the API and the enrolment protocols (ADR 0027).
 
-The proxy terminates TLS, checks the client certificate against the client
-CA it trusts, and passes the certificate in a request header named by the
-``AUTH_CLIENT_CERT_HEADER`` setting; it must remove any such header sent by
-the client. AINECA then only accepts a certificate that an account has
-registered, by SHA-256 fingerprint, and that is within its validity period.
-
-Accepted header formats: RFC 9440 (``:base64 DER:``), Nginx's
-``$ssl_client_escaped_cert`` (URL-encoded PEM) and plain base64 DER
-(HAProxy ``%[ssl_c_der,base64]``).
+Only the mTLS listener (``aineca-mtls``) sees client certificates: its
+gunicorn terminates TLS itself and requires a certificate signed by one of
+the client CAs it trusts, so the certificate is read from the TLS connection,
+never from a request header. AINECA then only accepts a certificate that an
+account has registered, by SHA-256 fingerprint, and that is within its
+validity period. Web pages never use client certificates.
 """
 
 from __future__ import annotations
 
-import base64
-import binascii
 import datetime
 import hashlib
-import re
-import urllib.parse
 from dataclasses import dataclass
 
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
 from flask import current_app, request
 
+from aineca import proxies
 from aineca.audit import chain
 
 
@@ -78,51 +72,22 @@ def parse(data: bytes) -> ClientCert:
     )
 
 
-_PEM = re.compile(r"-----BEGIN CERTIFICATE-----([A-Za-z0-9+/=\s]+)-----END CERTIFICATE-----")
-
-
-def from_header(value: str) -> ClientCert:
-    """Read the certificate from the proxy's header.
-
-    Args:
-        value: The header value.
-
-    Returns:
-        The certificate.
-
-    Raises:
-        CertificateError: If it cannot be read.
-    """
-    value = value.strip()
-    try:
-        if value.startswith(":") and value.endswith(":"):
-            return parse(base64.b64decode(value[1:-1], validate=True))
-        unquoted = urllib.parse.unquote(value)
-        pem = _PEM.search(unquoted)
-        if pem:
-            # Newlines may have become spaces on the way (Apache mod_headers).
-            return parse(base64.b64decode("".join(pem.group(1).split()), validate=True))
-        return parse(base64.b64decode(value, validate=True))
-    except (binascii.Error, UnicodeEncodeError) as exc:
-        raise CertificateError("not an X.509 certificate") from exc
-
-
 def presented() -> ClientCert | None:
-    """The client certificate of the current request, if mTLS is set up.
+    """The client certificate of the current request.
 
     Returns:
-        The certificate, or None without the setting, the header, or with a
-        header that cannot be read or a certificate out of its validity.
+        The certificate on the mTLS listener, or None on any other listener,
+        or for a certificate out of its validity.
     """
-    header = current_app.config["AUTH_CLIENT_CERT_HEADER"]
-    if not header:
+    sock = proxies.tls_socket(request.environ)
+    if sock is None:
         return None
-    value = request.headers.get(header, "")
-    if not value:
+    der = sock.getpeercert(binary_form=True)
+    if not der:
         return None
     try:
-        cert = from_header(value)
+        cert = parse(der)
     except CertificateError:
-        current_app.logger.warning("unreadable client certificate in %s", header)
+        current_app.logger.warning("unreadable client certificate on the mTLS listener")
         return None
     return cert if cert.valid_now() else None

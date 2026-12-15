@@ -41,11 +41,13 @@ msgid "A home page that administrators write in Markdown"
 msgstr "Une page d'accueil rédigée en Markdown par les administrateurs"
 
 msgid ""
-"A registered client certificate replaces the password when signing in, "
-"and authenticates API calls."
+"A registered client certificate authenticates calls to the REST API and "
+"the enrolment protocols, on AINECA's mTLS address. It does not sign in to"
+" these pages."
 msgstr ""
-"Un certificat client enregistré remplace le mot de passe à la connexion, "
-"et authentifie les appels à l'API."
+"Un certificat client enregistré authentifie les appels à l'API REST et "
+"aux protocoles d'inscription, sur l'adresse mTLS d'AINECA. Il ne sert pas"
+" à se connecter à ces pages."
 
 msgid ""
 "A token lets a script use the REST API with your roles. Keep it secret, "
@@ -300,9 +302,6 @@ msgstr "Confirmer une nouvelle application remplace l'actuelle."
 
 msgid "Continue"
 msgstr "Continuer"
-
-msgid "Continue with the certificate"
-msgstr "Continuer avec le certificat"
 
 msgid "Create a token"
 msgstr "Créer un jeton"
@@ -655,11 +654,8 @@ msgstr ""
 msgid "Refresh"
 msgstr "Actualiser"
 
-msgid "Register the file"
-msgstr "Enregistrer le fichier"
-
-msgid "Register this certificate"
-msgstr "Enregistrer ce certificat"
+msgid "Register the certificate"
+msgstr "Enregistrer le certificat"
 
 msgid "Registration"
 msgstr "Enregistrement"
@@ -1011,14 +1007,6 @@ msgstr ""
 
 msgid "Your API tokens"
 msgstr "Vos jetons d'API"
-
-#, python-format
-msgid "Your browser presents %(subject)s."
-msgstr "Votre navigateur présente %(subject)s."
-
-#, python-format
-msgid "Your browser presents a client certificate registered to %(name)s."
-msgstr "Votre navigateur présente un certificat client enregistré pour %(name)s."
 
 msgid "Your other sessions have ended."
 msgstr "Vos autres sessions sont closes."

@@ -42,8 +42,13 @@ max_requests_jitter = 200
 limit_request_line = 8190
 limit_request_fields = 100
 limit_request_field_size = 8190
-# Trust X-Forwarded-* only from the local reverse proxy.
-forwarded_allow_ips = _env("FORWARDED_ALLOW_IPS", "127.0.0.1,::1")
+# Gunicorn believes no forwarded header: the application does, from the
+# proxies listed in its trusted_proxies setting only (aineca.proxies).
+forwarded_allow_ips = ""
+secure_scheme_headers: dict[str, str] = {}
+forwarder_headers = ""
+# systemd runs the service: no runtime control socket in the home directory.
+control_socket_disable = True
 accesslog = "-"
 errorlog = "-"
 loglevel = _env("LOG_LEVEL", "info")

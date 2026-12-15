@@ -20,13 +20,5 @@
   </div>
   <button type="submit" class="button">{{ _("Continue") }}</button>
 </form>
-{%- if cert_user %}
-<form class="form-narrow" method="post" action="{{ url_for('auth.login_certificate') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <input type="hidden" name="next" value="{{ next }}">
-  <p>{{ _("Your browser presents a client certificate registered to %(name)s.", name=cert_user.username) }}</p>
-  <button type="submit" class="button button--secondary">{{ _("Continue with the certificate") }}</button>
-</form>
-{%- endif %}
 <p>{{ _("After the password, AINECA asks for your security key or a code from your authenticator application.") }}</p>
 {% endblock %}

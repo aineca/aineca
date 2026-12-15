@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Who makes the request, and what they may do (ADR 0009, ADR 0027).
 
-Web pages use a session opened by a password or a registered client
-certificate, then a second factor (WebAuthn or TOTP), always. The REST API
-ignores the session cookie (it is exempt from CSRF protection) and accepts
-only an API token or a registered client certificate.
+Web pages use a session opened by a password, then a second factor
+(WebAuthn or TOTP), always. The REST API ignores the session cookie (it is
+exempt from CSRF protection) and accepts an API token or, on the mTLS
+listener only, a registered client certificate.
 
-Every request goes through :func:`enforce`: a blueprint is either public or
-needs a signed-in account, and some blueprints need a permission; views add
-their own with :func:`require`.
+Every request goes through :func:`enforce`: the mTLS listener serves only the
+API and the enrolment protocols; a blueprint is either public or needs a
+signed-in account, and some blueprints need a permission; views add their
+own with :func:`require`.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from flask import Flask, abort, current_app, g, redirect, request, session, url_
 from sqlalchemy import select
 from werkzeug.wrappers import Response
 
+from aineca import proxies
 from aineca.audit import chain
 from aineca.auth import mtls, tokens
 from aineca.auth.roles import permissions_of
@@ -233,6 +235,15 @@ def _load_api() -> None:
         g.principal = Principal(user, "certificate", cert.subject, permissions_of(user.role_names))
 
 
+def mtls_reachable() -> bool:
+    """Whether the request may be served on the mTLS listener.
+
+    Returns:
+        True for the REST API and the enrolment protocols.
+    """
+    return is_api_request() or request.blueprint == "protocols"
+
+
 def load() -> None:
     """Find the account behind the request (``before_request``)."""
     g.principal = None
@@ -240,7 +251,7 @@ def load() -> None:
         return
     if is_api_request():
         _load_api()
-    else:
+    elif not proxies.on_mtls_listener(request.environ):
         _load_session()
 
 
@@ -251,6 +262,8 @@ def enforce() -> Response | None:
         A redirect to the sign-in page for a web page without a session, or
         None to go on.
     """
+    if proxies.on_mtls_listener(request.environ) and not mtls_reachable():
+        abort(404)
     if request.endpoint in {None, "static"} or request.blueprint in PUBLIC_BLUEPRINTS:
         return None
     view = current_app.view_functions.get(request.endpoint or "")

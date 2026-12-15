@@ -170,3 +170,19 @@ def admin_client(db_app: Flask) -> FlaskClient:
     client = db_app.test_client()
     sign_in(db_app, client)
     return client
+
+
+class FakeTlsSocket:
+    """Stands for gunicorn's TLS socket on the mTLS listener (``gunicorn.socket``)."""
+
+    def __init__(self, der: bytes = b"") -> None:
+        """Present a client certificate.
+
+        Args:
+            der: The certificate in DER, or nothing.
+        """
+        self.der = der
+
+    def getpeercert(self, binary_form: bool = False) -> Any:
+        """Return the certificate as ``ssl.SSLSocket.getpeercert`` does."""
+        return self.der if binary_form else {}

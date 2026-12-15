@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import base64
 import datetime
+import io
+import json
 import re
 import time
 import urllib.parse
@@ -23,7 +25,7 @@ from aineca.audit import chain
 from aineca.auth import accounts, totp
 from aineca.db import get_session
 from aineca.models.auth import ApiToken, User
-from tests.conftest import api_headers, sign_in
+from tests.conftest import FakeTlsSocket, api_headers, sign_in
 from tests.webauthn_soft import SoftAuthenticator
 
 pytestmark = pytest.mark.services
@@ -544,7 +546,7 @@ def _forget_last_code(app: Flask) -> None:
         get_session().commit()
 
 
-def _pem_certificate() -> tuple[str, bytes]:
+def _certificate() -> tuple[bytes, bytes]:
     key = ec.generate_private_key(ec.SECP384R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "max")])
     now = datetime.datetime.now(datetime.UTC)
@@ -558,33 +560,52 @@ def _pem_certificate() -> tuple[str, bytes]:
         .not_valid_after(now + datetime.timedelta(days=30))
         .sign(key, hashes.SHA384())
     )
-    pem = cert.public_bytes(serialization.Encoding.PEM)
-    return urllib.parse.quote(pem.decode()), pem
+    return cert.public_bytes(serialization.Encoding.DER), cert.public_bytes(
+        serialization.Encoding.PEM
+    )
 
 
-def test_client_certificate(app: Flask, ready: bytes) -> None:
-    app.config["AUTH_CLIENT_CERT_HEADER"] = "X-Client-Cert"
-    header, pem = _pem_certificate()
-    client = app.test_client()
-    client.environ_base["HTTP_X_CLIENT_CERT"] = header
-    # Not registered yet: offered nowhere, and the API ignores it.
-    assert "Continue with the certificate" not in client.get("/login").get_data(as_text=True)
-    assert client.get("/api/v1/me").status_code == 401
-    _sign_in(client, ready)
-    response = client.post("/account/certificates", data={"presented": "1"})
+def test_client_certificate_on_the_mtls_listener(app: Flask, ready: bytes) -> None:
+    app.config["MTLS_BIND"] = "[::]:8443"
+    der, pem = _certificate()
+    on_mtls = {"gunicorn.socket": FakeTlsSocket(der)}
+    api = app.test_client()
+    # Not registered yet: refused.
+    assert api.get("/api/v1/me", environ_base=on_mtls).status_code == 401
+    owner = app.test_client()
+    _sign_in(owner, ready)
+    assert "Client certificates" in owner.get("/account/").get_data(as_text=True)
+    response = owner.post(
+        "/account/certificates",
+        data={"certificate": (io.BytesIO(pem), "max.pem")},
+        content_type="multipart/form-data",
+    )
     assert response.status_code == 303
-    client.post("/logout")
-    assert "Continue with the certificate" in client.get("/login").get_data(as_text=True)
-    response = client.post("/login/certificate")
-    assert response.location == "/login/verify"
-    _forget_last_code(app)
-    client.post("/login/verify/totp", data={"code": _next_code(ready, 0)})
-    assert client.get("/account/").status_code == 200
-    assert client.get("/api/v1/me").get_json()["via"] == "certificate"
-    # Without the setting, the header means nothing.
-    app.config["AUTH_CLIENT_CERT_HEADER"] = ""
-    assert app.test_client().get("/api/v1/me", headers={"X-Client-Cert": header}).status_code == 401
-    assert pem
+    me = api.get("/api/v1/me", environ_base=on_mtls).get_json()
+    assert me["via"] == "certificate"
+    assert api.post("/api/v1/audit/verifications", environ_base=on_mtls).status_code == 200
+    assert ("audit.verify", "done", "max (client certificate)") in _actions(app)
+    # The protocols are served there too.
+    assert api.get("/protocols/", environ_base=on_mtls).status_code == 200
+    # No web page is, signed in or not, nor health or metrics.
+    for path in ["/", "/login", "/account/", "/admin/users/", "/healthz", "/metrics"]:
+        assert owner.get(path, environ_base=on_mtls).status_code == 404, path
+    assert api.get("/static/css/aineca.css", environ_base=on_mtls).status_code == 404
+    # Elsewhere the certificate does not exist, and no header can stand for it.
+    pem_header = urllib.parse.quote(pem.decode())
+    for header in ("X-Client-Cert", "X-SSL-Client-Cert", "SSL-Client-Cert"):
+        response = app.test_client().get("/api/v1/me", headers={header: pem_header})
+        assert response.status_code == 401
+    # The web sign-in has no certificate path.
+    assert "certificate" not in app.test_client().get("/login").get_data(as_text=True).lower()
+
+
+def test_tokens_work_on_the_mtls_listener(app: Flask) -> None:
+    headers = api_headers(app, "robot", ("auditor",))
+    response = app.test_client().get(
+        "/api/v1/me", headers=headers, environ_base={"gunicorn.socket": FakeTlsSocket()}
+    )
+    assert response.get_json()["via"] == "token"
 
 
 # WebAuthn -----------------------------------------------------------------------------------
@@ -662,3 +683,55 @@ def test_user_model_has_no_clear_secrets(app: Flask, ready: bytes) -> None:
         assert user.password_hash.startswith("$argon2id$")
         assert user.totp is not None
         assert ready not in user.totp.secret
+
+
+def test_public_name_never_comes_from_the_request(app: Flask) -> None:
+    """Setup links and WebAuthn use PUBLIC_URL, whatever Host says."""
+    forged = {"base_url": "https://evil.example", "headers": {"X-Forwarded-Host": "evil.example"}}
+    admin = app.test_client()
+    sign_in(app, admin, "root", ("admin",))
+    with admin.session_transaction() as cookie:
+        state = dict(cookie)
+    with admin.session_transaction(base_url="https://evil.example") as cookie:
+        cookie.update(state)
+    html = admin.post(
+        "/admin/users/new", data={"username": "max", "roles": ["ra"]}, **forged
+    ).get_data(as_text=True)
+    link = re.search(r"https?://[^\s\"<]+/setup/([A-Za-z0-9_-]+)", html)
+    assert link
+    assert link.group(0).startswith(f"{ORIGIN}/setup/")
+    assert "evil.example" not in html
+    secret = link.group(1)
+    client = app.test_client()
+    client.post(f"/setup/{secret}", data={"password": PASSWORD, "confirm": PASSWORD}, **forged)
+    options = client.post(f"/setup/{secret}/webauthn/options", **forged).get_data(as_text=True)
+    assert json.loads(options)["rp"]["id"] == "pki.example.org"
+    key = SoftAuthenticator("pki.example.org", ORIGIN)
+    # An answer made for the forged origin is refused...
+    refused = client.post(
+        f"/setup/{secret}/webauthn",
+        data=key.create(options, origin="https://evil.example"),
+        content_type="application/json",
+        **forged,
+    )
+    assert refused.status_code == 400
+    # ... and one made for the configured origin is accepted, on any Host.
+    options = client.post(f"/setup/{secret}/webauthn/options", **forged).get_data(as_text=True)
+    accepted = client.post(
+        f"/setup/{secret}/webauthn",
+        data=key.create(options),
+        content_type="application/json",
+        **forged,
+    )
+    assert accepted.status_code == 200
+
+
+def test_setup_link_without_public_url_is_a_path(app: Flask) -> None:
+    app.config["PUBLIC_URL"] = ""
+    headers = api_headers(app, "root", ("admin",))
+    response = app.test_client().post(
+        "/api/v1/users",
+        headers={**headers, "Host": "evil.example"},
+        json={"username": "bob", "roles": ["ra"]},
+    )
+    assert response.get_json()["setup_link"].startswith("/setup/")

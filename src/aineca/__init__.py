@@ -7,7 +7,6 @@ from collections.abc import Mapping
 from typing import Any
 
 from flask import Flask
-from werkzeug.middleware.proxy_fix import ProxyFix
 
 __version__ = "0.1.0.dev0"
 
@@ -26,6 +25,7 @@ def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
     # side effects (the signer imports it too).
     from aineca import auth, blueprints, db, i18n, metrics, security  # noqa: PLC0415
     from aineca.config import load_settings  # noqa: PLC0415
+    from aineca.proxies import TrustedProxies  # noqa: PLC0415
 
     app = Flask(__name__)
     app.config.from_mapping(load_settings(overrides))
@@ -38,11 +38,10 @@ def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
         MAX_CONTENT_LENGTH=1024 * 1024,
         JSON_SORT_KEYS=False,
     )
-    hops = app.config["PROXY_FIX_HOPS"]
-    if hops:
-        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
-            app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops, x_port=hops
-        )
+    # Always wrapped: forwarded headers are removed even when no proxy is trusted.
+    app.wsgi_app = TrustedProxies(  # type: ignore[method-assign]
+        app.wsgi_app, app.config["TRUSTED_PROXIES"]
+    )
 
     from aineca.audit import syslog  # noqa: PLC0415
     from aineca.config import ConfigError  # noqa: PLC0415

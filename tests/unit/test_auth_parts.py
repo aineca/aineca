@@ -13,8 +13,9 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
+from flask import Flask
 
-from aineca.auth import mtls, passwords, totp
+from aineca.auth import mtls, passwords, totp, webauthn
 from aineca.auth.flows import safe_next
 from aineca.auth.roles import PERMISSIONS, ROLES, permissions_of
 from aineca.config import ConfigError, load_settings
@@ -174,18 +175,41 @@ def _certificate(days: int = 30) -> x509.Certificate:
     )
 
 
-def test_client_certificate_header_formats() -> None:
+def test_client_certificate_files() -> None:
     cert = _certificate()
     der = cert.public_bytes(serialization.Encoding.DER)
-    pem = cert.public_bytes(serialization.Encoding.PEM).decode()
-    rfc9440 = f":{base64.b64encode(der).decode()}:"
-    nginx = urllib.parse.quote(pem)
-    haproxy = base64.b64encode(der).decode()
-    apache = pem.replace("\n", " ")
-    parsed = [mtls.from_header(value) for value in (rfc9440, nginx, haproxy, apache)]
+    pem = cert.public_bytes(serialization.Encoding.PEM)
+    parsed = [mtls.parse(data) for data in (der, pem)]
     assert len({p.fingerprint for p in parsed}) == 1
     assert parsed[0].subject == "CN=max"
     assert parsed[0].valid_now()
-    for bad in (":nope:", "%%%", base64.b64encode(b"not a certificate").decode()):
+    for bad in (b"not a certificate", b"-----BEGIN CERTIFICATE-----\nnope\n"):
         with pytest.raises(mtls.CertificateError):
-            mtls.from_header(bad)
+            mtls.parse(bad)
+
+
+@pytest.mark.parametrize(
+    ("url", "rp_id", "origin"),
+    [
+        ("https://PKI.example.org", "pki.example.org", "https://pki.example.org"),
+        ("https://pki.example.org:443/", "pki.example.org", "https://pki.example.org"),
+        ("https://pki.example.org:8443", "pki.example.org", "https://pki.example.org:8443"),
+        ("http://localhost:5000", "localhost", "http://localhost:5000"),
+    ],
+)
+def test_relying_party_is_the_public_name(url: str, rp_id: str, origin: str) -> None:
+    app = Flask(__name__)
+    app.config["PUBLIC_URL"] = url
+    with app.app_context():
+        rp = webauthn.relying_party()
+    assert rp is not None
+    assert (rp.id, rp.origin) == (rp_id, origin)
+
+
+@pytest.mark.parametrize("url", ["", "http://127.0.0.1:5000"])
+def test_no_relying_party(url: str) -> None:
+    """Without a public name (an IP address is none), WebAuthn is off."""
+    app = Flask(__name__)
+    app.config["PUBLIC_URL"] = url
+    with app.app_context():
+        assert webauthn.relying_party() is None

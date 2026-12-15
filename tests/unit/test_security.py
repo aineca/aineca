@@ -6,7 +6,6 @@ import re
 from flask import Flask
 from flask.testing import FlaskClient
 
-from aineca.auth import public
 from tests.conftest import make_app
 
 
@@ -68,17 +67,3 @@ def test_session_cookie_settings(app: Flask) -> None:
     assert app.config["SESSION_COOKIE_SECURE"] is True
     assert app.config["SESSION_COOKIE_HTTPONLY"] is True
     assert app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
-
-
-def test_proxy_fix_trusts_configured_hops() -> None:
-    app = make_app(PROXY_FIX_HOPS=1)
-
-    @app.get("/_scheme")
-    @public
-    def scheme() -> str:
-        from flask import request
-
-        return request.scheme
-
-    response = app.test_client().get("/_scheme", headers={"X-Forwarded-Proto": "https"})
-    assert response.get_data(as_text=True) == "https"

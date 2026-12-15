@@ -22,13 +22,45 @@ def test_defaults_apply() -> None:
 
 def test_file_then_environment_then_overrides(tmp_path: Path) -> None:
     path = tmp_path / "aineca.toml"
-    path.write_text('secret_key = "from-file"\nproxy_fix_hops = 1\ndemo_mode = true\n')
-    environ = {"AINECA_CONFIG": str(path), "AINECA_PROXY_FIX_HOPS": "2"}
+    path.write_text(
+        'secret_key = "from-file"\ntrusted_proxies = ["127.0.0.1"]\nhsts_max_age = 1\n'
+        "demo_mode = true\n"
+    )
+    environ = {"AINECA_CONFIG": str(path), "AINECA_HSTS_MAX_AGE": "2"}
     settings = load_settings({"LOGO_PATH": "/logo.png"}, environ=environ)
     assert settings["SECRET_KEY"] == "from-file"
     assert settings["DEMO_MODE"] is True
-    assert settings["PROXY_FIX_HOPS"] == 2
+    assert settings["TRUSTED_PROXIES"] == ("127.0.0.1",)
+    assert settings["HSTS_MAX_AGE"] == 2
     assert settings["LOGO_PATH"] == "/logo.png"
+
+
+def test_trusted_proxies_from_the_environment() -> None:
+    environ = {"AINECA_TRUSTED_PROXIES": "10.0.0.0/24, ::1 ,"}
+    settings = load_settings({"SECRET_KEY": "s"}, environ=environ)
+    assert settings["TRUSTED_PROXIES"] == ("10.0.0.0/24", "::1")
+
+
+@pytest.mark.parametrize("entry", ["10.0.0.1/24", "proxy.example.org", "*"])
+def test_trusted_proxies_are_addresses(entry: str) -> None:
+    with pytest.raises(ConfigError, match="TRUSTED_PROXIES"):
+        load_settings({"SECRET_KEY": "s", "TRUSTED_PROXIES": (entry,)}, environ={})
+
+
+def test_trusted_proxies_need_a_list(tmp_path: Path) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text('secret_key = "s"\ntrusted_proxies = 1\n')
+    with pytest.raises(ConfigError, match="list of strings"):
+        load_settings(environ={"AINECA_CONFIG": str(path)})
+
+
+def test_retired_setting_says_what_replaces_it(tmp_path: Path) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text('secret_key = "s"\nproxy_fix_hops = 1\n')
+    with pytest.raises(ConfigError, match="replaced by trusted_proxies"):
+        load_settings(environ={"AINECA_CONFIG": str(path)})
+    with pytest.raises(ConfigError, match="AINECA_PROXY_FIX_HOPS was replaced"):
+        load_settings({"SECRET_KEY": "s"}, environ={"AINECA_PROXY_FIX_HOPS": "1"})
 
 
 def test_secret_from_file_variable(tmp_path: Path) -> None:
