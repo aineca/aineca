@@ -36,6 +36,15 @@ jobs:
         run: ruff format --check --diff .
       - name: SPDX headers
         run: python scripts/check_spdx.py
+      - name: Version newer than main's
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch -q --depth=50 origin main
+          # On main itself, compare with main before this push.
+          base=FETCH_HEAD
+          if [ "$GITHUB_REF" = refs/heads/main ]; then base=$BEFORE; fi
+          python scripts/version.py check "$base"
 
   types:
     name: 2. Type check
@@ -234,12 +243,6 @@ jobs:
     container:
       image: debian:trixie
     services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: aineca
-          POSTGRES_PASSWORD: aineca
-          POSTGRES_DB: aineca
       valkey:
         image: valkey/valkey:8
     steps:
@@ -251,17 +254,34 @@ jobs:
         with:
           name: deb
           path: dist
+      # PostgreSQL on the same machine with peer authentication, as installed
+      # by the README: each service must connect as its own system user.
+      - name: Install PostgreSQL as documented
+        run: |
+          apt-get install -y -qq --no-install-recommends postgresql
+          service postgresql start
+          runuser -u postgres -- createuser aineca
+          runuser -u postgres -- createdb -O aineca aineca
       - name: Install the package with Nginx
-        run: apt-get install -y -qq --no-install-recommends ./dist/aineca_*.deb nginx curl openssl
+        run: |
+          apt-get install -y -qq --no-install-recommends ./dist/aineca_*.deb nginx curl openssl
+          # The signer's role: it signs in, has no password and no attribute.
+          runuser -u postgres -- psql -XAtc "SELECT rolcanlogin, rolpassword IS NULL, rolsuper,
+            rolcreatedb, rolcreaterole FROM pg_authid WHERE rolname = 'aineca-signer'" \
+            | grep -qx 't|t|f|f|f'
       - name: Configure for the CI services
         run: |
-          sed -i \
-            -e 's|^database_url = .*|database_url = "postgresql+psycopg://aineca:aineca@postgres:5432/aineca"|' \
-            -e 's|^redis_url = .*|redis_url = "redis://valkey:6379/0"|' \
-            /etc/aineca/aineca.toml
+          sed -i 's|^redis_url = .*|redis_url = "redis://valkey:6379/0"|' /etc/aineca/aineca.toml
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
           aineca-manage db current | grep -q '0003 (head)'
+      - name: Upgrade an installation made before the signer had its role
+        run: |
+          runuser -u postgres -- psql -Xq -d aineca -v ON_ERROR_STOP=1 \
+            -c 'DROP OWNED BY "aineca-signer"' -c 'DROP ROLE "aineca-signer"'
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb
+          grep -q '^redis_url = "redis://valkey' /etc/aineca/aineca.toml
+          runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -qx 0
       - name: Start gunicorn and the worker as the aineca user
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics
@@ -315,7 +335,7 @@ jobs:
           aineca-manage user list | grep -q '^max	admin	'
           # Help in the locale's language, and completion from the installed scripts.
           LANGUAGE=fr aineca-manage user create --help | grep -q '^Exemples :'
-          /opt/aineca/venv/bin/aineca-signer generate-key --help | grep -q '^examples:'
+          aineca-signer generate-key --help | grep -q '^examples:'
           test -s /usr/share/zsh/vendor-completions/_aineca-signer
           bash -c 'source /usr/share/bash-completion/completions/aineca-manage
             COMP_WORDS=(aineca-manage user update ""); COMP_CWORD=3; _aineca_manage
@@ -364,6 +384,46 @@ jobs:
           test "$(curl -sk -o /dev/null -w '%{http_code}' -H "X-Client-Cert: $(base64 -w0 robot.pem)" \
             https://localhost/api/v1/me)" = 401
           kill "$(cat /run/aineca-mtls/gunicorn.pid)"
+      - name: Start the signer as its systemd unit does, and sign a checkpoint
+        run: |
+          # The store's secret, as systemd would pass it from the .cred file.
+          install -d -o aineca-signer -m 0700 /run/signer-credentials
+          printf 'correct horse battery staple' > /run/signer-credentials/keystore-secret
+          chown aineca-signer /run/signer-credentials/keystore-secret
+          export CREDENTIALS_DIRECTORY=/run/signer-credentials
+          printf '\n[keystores.issuing]\nbackend = "software"\n' >> /etc/aineca/aineca.toml
+          aineca-signer init-store issuing
+          aineca-signer generate-key issuing audit-2026 ec-p384 | tee /tmp/key
+          key=$(sed -n 's/^key id *//p' /tmp/key)
+          sed -i -e 's|^# audit_keystore = .*|audit_keystore = "issuing"|' \
+            -e "s|^# audit_key_id = .*|audit_key_id = \"$key\"|" /etc/aineca/aineca.toml
+          # The user and the command come from the unit, so that a change there is tested.
+          unit='/usr/lib/systemd/system/aineca-signer@.service'
+          user=$(sed -n 's/^User=//p' "$unit")
+          command=$(sed -n 's/^ExecStart=//p' "$unit" | sed 's/%i/issuing/')
+          test "$user" = aineca-signer
+          runuser -u "$user" -- $command > /tmp/signer.log 2>&1 &
+          signer=$!
+          trap 'cat /tmp/signer.log' EXIT
+          aineca-manage audit checkpoint
+          for attempt in $(seq 1 30); do
+            aineca-manage audit verify > /tmp/verify || true
+            grep -q 'checkpoints checked: 1' /tmp/verify && break
+            kill -0 "$signer"
+            sleep 1
+          done
+          cat /tmp/verify
+          grep -q 'checkpoints checked: 1' /tmp/verify
+          aineca-manage audit verify
+          # Nothing but the audit chain.
+          if runuser -u aineca-signer -- psql -Xd aineca -c 'SELECT * FROM users'; then exit 1; fi
+          if runuser -u aineca-signer -- psql -Xd aineca -c 'DELETE FROM audit_entries'; then exit 1; fi
+          # Store names complete for root, through /usr/bin/aineca-signer.
+          bash -c 'source /usr/share/bash-completion/completions/aineca-signer
+            COMP_WORDS=(aineca-signer list-keys ""); COMP_CWORD=2; _aineca_signer
+            printf "%s\n" "${COMPREPLY[@]}"' | grep -qx issuing
+          kill "$signer"
+          wait "$signer" || true
       - name: Remove and purge
         run: |
           kill "$(cat /run/aineca-web/gunicorn.pid)"
