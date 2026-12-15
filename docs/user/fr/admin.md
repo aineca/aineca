@@ -21,5 +21,3 @@ des réglages, l'exploitant du serveur peut les remplacer dans
 
 Chacun est un fichier PNG, WebP ou SVG, affiché sur 40 pixels de haut. Sans ces
 réglages, ce sont les logos d'AINECA qui s'affichent.
-
-[Toutes les rubriques d'aide](index)

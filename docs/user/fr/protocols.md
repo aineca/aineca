@@ -9,5 +9,3 @@ automatiquement grâce à des protocoles standard :
   administrateur l'active.
 
 Aucun protocole n'est encore activé.
-
-[Toutes les rubriques d'aide](index)
