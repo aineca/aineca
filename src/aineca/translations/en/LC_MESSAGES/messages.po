@@ -88,6 +88,9 @@ msgstr ""
 msgid "Demo job"
 msgstr ""
 
+msgid "Demo mode."
+msgstr ""
+
 msgid ""
 "Devices and servers will be able to obtain and renew certificates "
 "automatically. No protocol is enabled yet."
@@ -122,6 +125,11 @@ msgid "Job %(id)s"
 msgstr ""
 
 msgid "Key ceremonies"
+msgstr ""
+
+msgid ""
+"Keys may be stored without a passphrase and certificates issued here must"
+" not be trusted. Never use this instance in production."
 msgstr ""
 
 msgid "Language"

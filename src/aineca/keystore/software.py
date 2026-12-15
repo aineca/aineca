@@ -145,6 +145,25 @@ class Argon2Parameters:
         return kdf.derive(passphrase)
 
 
+def is_unprotected(directory: Path) -> bool:
+    """Tell whether the store in a directory is a demo store, without a passphrase.
+
+    Only used to decide whether to ask for a passphrase: opening the store
+    checks everything again.
+
+    Args:
+        directory: The store's directory.
+
+    Returns:
+        True if its metadata says it has no passphrase.
+    """
+    try:
+        metadata = json.loads((directory / METADATA).read_bytes())
+    except (OSError, ValueError):
+        return False
+    return isinstance(metadata, dict) and metadata.get("protection") == UNPROTECTED
+
+
 def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 

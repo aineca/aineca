@@ -2,15 +2,110 @@
 
 Les administrateurs d'AC gèrent les autorités de certification elles-mêmes.
 
+AINECA fait fonctionner deux hiérarchies côte à côte : une hiérarchie classique
+(courbe elliptique P-384), acceptée aujourd'hui par tous les clients, et une
+hiérarchie post-quantique (ML-DSA-87). Une AC ne certifie jamais une clé de
+l'autre hiérarchie.
+
+AINECA n'accepte que des clés robustes pour ses AC : courbe elliptique P-384 ou
+plus, RSA 3072 bits ou plus, ou ML-DSA (post-quantique).
+
 Fonctions prévues :
 
-- la création d'AC racines et subordonnées, y compris une racine hors ligne
-  utilisée uniquement lors des cérémonies de clés ;
+- la gestion des AC depuis cette page ; en attendant, les cérémonies de clés
+  ci-dessous se font en ligne de commande ;
 - les profils de certificats : modèles, éditeur de formulaire avec validation, et
   versions ;
 - les cérémonies de clés avec les dépositaires de clés.
 
-AINECA n'accepte que des clés robustes pour ses AC : courbe elliptique P-384 ou
-plus, RSA 3072 bits ou plus, ou ML-DSA (post-quantique).
+## Magasins de clés
+
+Les clés privées sont dans des magasins de clés, que seul le service de
+signature ouvre. Les pages web ne voient jamais une clé. Chaque magasin est
+déclaré dans `/etc/aineca/aineca.toml` :
+
+```toml
+[keystores.issuing]
+backend = "software"            # clés chiffrées par une phrase de passe
+
+[keystores.issuing-hsm]
+backend = "pkcs11"              # clés dans un module de sécurité matériel
+module = "/usr/lib/softhsm/libsofthsm2.so"
+token_label = "aineca-issuing"
+```
+
+Un magasin logiciel est dans `/var/lib/aineca-signer/<nom>`, sauf si
+`directory` indique un autre répertoire. Sa phrase de passe fait au moins
+16 caractères. Les clés ML-DSA vont dans des magasins logiciels : les modules
+matériels ne proposent pas encore ML-DSA.
+
+### Démarrer le service de signature sans personne
+
+Le service de signature, `aineca-signer@<nom>`, lit la phrase de passe ou le
+PIN du magasin dans un identifiant chiffré par systemd. L'identifiant est lié à
+la machine (et à son TPM s'il y en a un) : le secret n'est donc jamais stocké
+en clair. Créez l'identifiant en tant que root :
+
+```sh
+systemd-ask-password "Phrase de passe :" \
+  | systemd-creds encrypt --name=keystore-secret - /etc/aineca/credentials/issuing.cred
+systemctl enable --now aineca-signer@issuing
+```
+
+Sans cet identifiant, ou si le magasin est endommagé, le service refuse de
+démarrer.
+
+## Cérémonies de clés
+
+Lancez les cérémonies sous l'utilisateur du service de signature, par exemple
+`sudo -u aineca-signer /opt/aineca/venv/bin/aineca-signer …`. Sur une machine
+racine hors ligne, utilisez un fichier de configuration qui ne déclare que les
+magasins des racines. Chaque étape affiche des valeurs à reporter dans le
+procès-verbal de la cérémonie (identifiants de clés et empreintes SHA-256) et
+les ajoute à `/var/lib/aineca-signer/key-events.jsonl`. Sans identifiant
+systemd, la commande demande la phrase de passe.
+
+1. Créez le magasin et la clé, sur la machine racine hors ligne :
+
+   ```sh
+   aineca-signer init-store root-p384
+   aineca-signer generate-key root-p384 root-p384-2026 ec-p384
+   aineca-signer create-root root-p384 root-p384-2026 \
+     --subject "CN=Example Root P-384,O=Example,C=FR" --years 25 --out root-p384.pem
+   ```
+
+2. Créez la clé et la demande de l'AC subordonnée sur le service de signature
+   en ligne :
+
+   ```sh
+   aineca-signer generate-key issuing issuing-p384 ec-p384
+   aineca-signer create-request issuing issuing-p384 \
+     --subject "CN=Example Issuing CA P-384,O=Example,C=FR" --out issuing-p384.csr
+   ```
+
+   Notez la valeur `request sha256` affichée.
+
+3. Portez la demande jusqu'à la machine racine et signez-la là-bas. Donnez
+   l'empreinte notée : si la demande a été échangée en chemin, la signature est
+   refusée.
+
+   ```sh
+   aineca-signer sign-subordinate root-p384 root-p384-2026 \
+     --issuer root-p384.pem --request issuing-p384.csr \
+     --request-sha256 <empreinte> --years 10 --out issuing-p384.pem
+   ```
+
+Refaites la cérémonie avec des clés `ml-dsa-87`, dans leur propre magasin
+racine, pour la hiérarchie post-quantique. `aineca-signer list-keys <magasin>`
+liste les clés d'un magasin. `aineca-signer destroy-key <magasin> <clé> --reason
+"…"` détruit définitivement une clé, après que vous avez tapé son identifiant.
+Les clés ne peuvent pas être exportées.
+
+## Mode démo
+
+Avec `demo_mode = true`, chaque page affiche un bandeau rouge, et un magasin
+logiciel peut être créé sans phrase de passe (`init-store <nom>
+--no-passphrase`). Ses clés sont alors stockées en clair. N'utilisez jamais le
+mode démo en production.
 
 [Toutes les rubriques d'aide](index)

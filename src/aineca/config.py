@@ -47,8 +47,12 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     "LOGO_DARK_PATH": "",
     # Directory holding docs/user/<lang>/*.md. Empty: the packaged copy.
     "HELP_DOCS_DIR": "",
-    # The demo job page lets anyone enqueue work: keep it off in production.
-    "DEMO_JOBS": False,
+    # Demo mode (ADR 0023): a permanent banner on every page, the demo job page,
+    # and software key stores without a passphrase. Never in production.
+    "DEMO_MODE": False,
+    # Key stores the signer may open, from [keystores.<name>] tables in the
+    # configuration file only (see aineca.signer.stores). The web tier ignores it.
+    "KEYSTORES": {},
     "TESTING": False,
 }
 
@@ -73,6 +77,10 @@ def _coerce(key: str, raw: Any) -> Any:
         ConfigError: If the value cannot be converted.
     """
     default = DEFAULTS[key]
+    if isinstance(default, dict):
+        if not isinstance(raw, dict) or not all(isinstance(v, dict) for v in raw.values()):
+            raise ConfigError(f"{key} can only be set as [{key.lower()}.<name>] tables in the file")
+        return raw
     if isinstance(default, bool):
         if isinstance(raw, bool):
             return raw
@@ -174,12 +182,16 @@ def _from_environment(environ: Mapping[str, str]) -> dict[str, Any]:
 def load_settings(
     overrides: Mapping[str, Any] | None = None,
     environ: Mapping[str, str] | None = None,
+    *,
+    require_secret_key: bool = True,
 ) -> dict[str, Any]:
     """Build the settings from defaults, the config file, the environment and overrides.
 
     Args:
         overrides: Values that win over every other source (tests).
         environ: The environment to read; defaults to ``os.environ``.
+        require_secret_key: Whether a missing ``SECRET_KEY`` is an error; key
+            ceremonies on an offline machine run without one.
 
     Returns:
         A mapping suitable for ``Flask.config.from_mapping``.
@@ -200,7 +212,7 @@ def load_settings(
         if unknown:
             raise ConfigError(f"unknown settings: {', '.join(sorted(unknown))}")
         settings.update(overrides)
-    if not settings["SECRET_KEY"]:
+    if require_secret_key and not settings["SECRET_KEY"]:
         raise ConfigError("SECRET_KEY is required (set AINECA_SECRET_KEY_FILE)")
     return settings
 

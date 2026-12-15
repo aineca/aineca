@@ -56,7 +56,7 @@ def test_hsts_can_be_disabled() -> None:
 
 
 def test_csrf_rejects_post_without_token() -> None:
-    app = make_app(DEMO_JOBS=True)
+    app = make_app(DEMO_MODE=True)
     response = app.test_client().post("/admin/demo-job")
     assert response.status_code == 400
     assert "Error 400" in response.get_data(as_text=True)

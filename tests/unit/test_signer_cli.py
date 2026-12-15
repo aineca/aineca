@@ -1,0 +1,469 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The aineca-signer ceremonies, from the command line, on both backends."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+
+from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
+from aineca.signer import main as signer_main
+from aineca.signer import service, stores
+from tests.softhsm import PIN, SoftHsm, softhsm
+
+__all__ = ["softhsm"]  # the session fixture, imported for pytest
+
+SECRET = "correct horse battery staple"
+
+Run = Callable[..., tuple[int, str, str]]
+
+
+@pytest.fixture(autouse=True)
+def _fast_kdf(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Create stores with the cheapest Argon2id parameters the store accepts."""
+    create = SoftwareKeyStore.create.__func__  # type: ignore[attr-defined]
+
+    def fast(cls: type[SoftwareKeyStore], *args: object, **kwargs: object) -> object:
+        kwargs.setdefault("kdf", Argon2Parameters(iterations=3, memory_kib=65536, lanes=1))
+        return create(cls, *args, **kwargs)
+
+    monkeypatch.setattr(SoftwareKeyStore, "create", classmethod(fast))
+
+
+def _setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tables: str, *, demo: bool = False
+) -> Path:
+    secret = tmp_path / "secret"
+    secret.write_text(SECRET + "\n")
+    config = tmp_path / "aineca.toml"
+    config.write_text(
+        f"demo_mode = {str(demo).lower()}\n" + tables.format(dir=tmp_path, secret=secret)
+    )
+    for name in list(os.environ):
+        if name.startswith("AINECA_") or name == "CREDENTIALS_DIRECTORY":
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("AINECA_CONFIG", str(config))
+    return tmp_path / "events.jsonl"
+
+
+@pytest.fixture
+def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Run:
+    def run(*argv: str) -> tuple[int, str, str]:
+        status = signer_main.main(["--audit-log", str(tmp_path / "events.jsonl"), *argv])
+        out, err = capsys.readouterr()
+        return status, out, err
+
+    return run
+
+
+def _ok(result: tuple[int, str, str]) -> str:
+    status, out, err = result
+    assert status == 0, err
+    return out
+
+
+def _printed(out: str, name: str) -> str:
+    """Read one value from a ceremony record."""
+    return next(line.split()[-1] for line in out.splitlines() if line.startswith(name + " "))
+
+
+def _sha256(pem: Path) -> str:
+    request = x509.load_pem_x509_csr(pem.read_bytes())
+    return hashlib.sha256(request.public_bytes(serialization.Encoding.DER)).hexdigest()
+
+
+def _events(path: Path) -> list[dict[str, str]]:
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+SOFTWARE_STORES = """
+[keystores.root-p384]
+backend = "software"
+directory = "{dir}/root-p384"
+secret_file = "{secret}"
+
+[keystores.root-mldsa]
+backend = "software"
+directory = "{dir}/root-mldsa"
+secret_file = "{secret}"
+
+[keystores.issuing]
+backend = "software"
+directory = "{dir}/issuing"
+secret_file = "{secret}"
+"""
+
+
+def test_parallel_hierarchies_ceremony(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    """Offline roots in their own stores, both issuing CAs in the online store."""
+    events = _setup(tmp_path, monkeypatch, SOFTWARE_STORES)
+    for store in ("root-p384", "root-mldsa", "issuing"):
+        _ok(run("init-store", store))
+    for store, label, algorithm in (
+        ("root-p384", "root-p384-2026", "ec-p384"),
+        ("root-mldsa", "root-mldsa-2026", "ml-dsa-87"),
+        ("issuing", "issuing-p384", "ec-p384"),
+        ("issuing", "issuing-mldsa", "ml-dsa-87"),
+    ):
+        assert f"label              {label}" in _ok(run("generate-key", store, label, algorithm))
+    for hierarchy in ("p384", "mldsa"):
+        root, request, sub = (
+            tmp_path / f"{part}-{hierarchy}.pem" for part in ("root", "req", "sub")
+        )
+        _ok(
+            run(
+                "create-root",
+                f"root-{hierarchy}",
+                f"root-{hierarchy}-2026",
+                "--subject",
+                f"CN=Root {hierarchy},O=AINECA,C=FR",
+                "--out",
+                str(root),
+            )
+        )
+        made = _ok(
+            run(
+                "create-request",
+                "issuing",
+                f"issuing-{hierarchy}",
+                "--subject",
+                f"CN=Issuing {hierarchy},O=AINECA,C=FR",
+                "--out",
+                str(request),
+            )
+        )
+        out = _ok(
+            run(
+                "sign-subordinate",
+                f"root-{hierarchy}",
+                f"root-{hierarchy}-2026",
+                "--issuer",
+                str(root),
+                "--request",
+                str(request),
+                "--request-sha256",
+                _printed(made, "request sha256"),
+                "--out",
+                str(sub),
+            )
+        )
+        root_cert = x509.load_pem_x509_certificate(root.read_bytes())
+        sub_cert = x509.load_pem_x509_certificate(sub.read_bytes())
+        sub_cert.verify_directly_issued_by(root_cert)
+        assert f"subject             CN=Issuing {hierarchy},O=AINECA,C=FR" in out
+        assert oct(sub.stat().st_mode & 0o777) == "0o644"
+    status, _, err = run(
+        "sign-subordinate",
+        "root-p384",
+        "root-p384-2026",
+        "--issuer",
+        str(tmp_path / "root-p384.pem"),
+        "--request",
+        str(tmp_path / "req-mldsa.pem"),
+        "--request-sha256",
+        _sha256(tmp_path / "req-mldsa.pem"),
+        "--out",
+        str(tmp_path / "mixed.pem"),
+    )
+    assert status == 1
+    assert "classical CA cannot certify a ml-dsa-87 key" in err
+    assert not (tmp_path / "mixed.pem").exists()
+    actions = [event["action"] for event in _events(events)]
+    assert actions.count("ceremony.init-store") == 3
+    assert actions.count("key.generate") == 4
+    assert actions.count("ceremony.create-root") == 2
+    assert actions.count("ceremony.sign-subordinate") == 2
+    assert oct(events.stat().st_mode & 0o777) == "0o600"
+
+
+ONE_STORE = """
+[keystores.ca]
+backend = "software"
+directory = "{dir}/ca"
+secret_file = "{secret}"
+"""
+
+
+@pytest.fixture
+def one_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run) -> Path:
+    events = _setup(tmp_path, monkeypatch, ONE_STORE)
+    _ok(run("init-store", "ca"))
+    _ok(run("generate-key", "ca", "root", "ec-p384"))
+    return events
+
+
+def test_outputs_are_never_overwritten(tmp_path: Path, one_store: Path, run: Run) -> None:
+    out = tmp_path / "root.pem"
+    out.write_text("keep me")
+    status, _, err = run("create-root", "ca", "root", "--subject", "CN=Root", "--out", str(out))
+    assert status == 1
+    assert "exists" in err
+    assert out.read_text() == "keep me"
+
+
+def test_keys_are_found_by_id_or_unique_label(one_store: Path, run: Run) -> None:
+    _ok(run("generate-key", "ca", "twin", "ec-p384"))
+    _ok(run("generate-key", "ca", "twin", "ml-dsa-65"))
+    listing = _ok(run("list-keys", "ca")).splitlines()
+    assert len(listing) == 3
+    status, _, err = run("destroy-key", "ca", "twin", "--reason", "test", "--confirm", "x")
+    assert status == 1
+    assert "2 keys are labelled 'twin'" in err
+    status, _, err = run("destroy-key", "ca", "nothing", "--reason", "test", "--confirm", "x")
+    assert "no key 'nothing'" in err
+
+
+def test_destroy_key_asks_for_the_key_id(
+    one_store: Path, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key_id = _ok(run("list-keys", "ca")).split()[0]
+    monkeypatch.setattr("builtins.input", lambda _prompt: "wrong")
+    status, _, err = run("destroy-key", "ca", "root", "--reason", "rehearsal")
+    assert status == 1
+    assert "confirm" in err
+    monkeypatch.setattr("builtins.input", lambda _prompt: key_id + "\n")
+    assert f"key {key_id} destroyed" in _ok(
+        run("destroy-key", "ca", "root", "--reason", "rehearsal")
+    )
+    assert _ok(run("list-keys", "ca")) == ""
+    destroy = [e for e in _events(one_store) if e["action"].startswith("key.destroy")]
+    assert [e["outcome"] for e in destroy] == ["requested", "done"]
+    assert destroy[0]["reason"] == "rehearsal"
+
+
+def test_passphrase_is_prompted_without_a_secret_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    _setup(tmp_path, monkeypatch, '[keystores.ca]\nbackend = "software"\ndirectory = "{dir}/ca"\n')
+    answers = iter([SECRET, SECRET + "!"])
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: next(answers))
+    status, _, err = run("init-store", "ca")
+    assert status == 1
+    assert "differ" in err
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: SECRET)
+    _ok(run("init-store", "ca"))
+    _ok(run("generate-key", "ca", "root", "ec-p384"))
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: "wrong passphrase, long enough")
+    status, _, err = run("list-keys", "ca")
+    assert status == 1
+    assert "wrong passphrase" in err
+
+
+def test_systemd_credential_wins(
+    tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    credentials = tmp_path / "credentials"
+    credentials.mkdir()
+    (credentials / stores.CREDENTIAL).write_bytes(b"from systemd")
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(credentials))
+    config = stores.parse({"ca": {"backend": "software", "secret_file": str(tmp_path / "secret")}})[
+        "ca"
+    ]
+    assert stores.read_secret(config) == b"from systemd"
+    monkeypatch.delenv("CREDENTIALS_DIRECTORY")
+    assert stores.read_secret(config) == SECRET.encode()
+    missing = stores.parse({"ca": {"backend": "software", "secret_file": str(tmp_path / "none")}})[
+        "ca"
+    ]
+    with pytest.raises(stores.StoreConfigError, match="does not exist"):
+        stores.read_secret(missing)
+    assert stores.read_secret(stores.parse({"ca": {"backend": "software"}})["ca"]) is None
+
+
+@pytest.mark.parametrize(
+    ("tables", "message"),
+    [
+        ({"Bad_Name": {"backend": "software"}}, "lower-case"),
+        ({"ca": {"backend": "file"}}, "backend must be"),
+        ({"ca": {"backend": "software", "pin": "1234"}}, "unknown keys"),
+        ({"ca": {"backend": "pkcs11", "module": "/p11.so"}}, "token_label"),
+        ({"ca": {"backend": "software", "directory": ""}}, "directory"),
+    ],
+)
+def test_store_tables_are_checked(tables: dict[str, dict[str, str]], message: str) -> None:
+    with pytest.raises(stores.StoreConfigError, match=message):
+        stores.parse(tables)
+
+
+def test_software_store_defaults_to_the_state_directory() -> None:
+    config = stores.parse({"ca": {"backend": "software"}})["ca"]
+    assert config.directory == stores.STATE_DIRECTORY / "ca"
+
+
+def test_unknown_store_and_bad_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    _setup(tmp_path, monkeypatch, ONE_STORE)
+    status, _, err = run("list-keys", "other")
+    assert status == 1
+    assert "no [keystores.other] table" in err
+    _setup(tmp_path, monkeypatch, '[keystores.ca]\nbackend = "tape"\n')
+    status, _, err = run("list-keys", "ca")
+    assert "backend must be" in err
+
+
+def test_no_passphrase_needs_demo_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    tables = '[keystores.demo]\nbackend = "software"\ndirectory = "{dir}/demo"\n'
+    _setup(tmp_path, monkeypatch, tables)
+    status, _, err = run("init-store", "demo", "--no-passphrase")
+    assert status == 1
+    assert "demo mode" in err
+    _setup(tmp_path, monkeypatch, tables, demo=True)
+    _ok(run("init-store", "demo", "--no-passphrase"))
+    _ok(run("generate-key", "demo", "root", "ml-dsa-87"))
+    assert "ml-dsa-87" in _ok(run("list-keys", "demo"))
+
+
+def test_serve_refuses_to_start_without_its_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    _setup(tmp_path, monkeypatch, '[keystores.ca]\nbackend = "software"\ndirectory = "{dir}/ca"\n')
+    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    status, _, err = run("serve", "ca")
+    assert status == 1
+    assert "keystore-secret credential" in err
+
+
+def test_serve_refuses_a_damaged_store(
+    tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    key_file = next((tmp_path / "ca").glob("*.key"))
+    document = json.loads(key_file.read_text())
+    document["label"] = "renamed"
+    key_file.write_text(json.dumps(document))
+    status, _, err = run("serve", "ca")
+    assert status == 1
+    assert "key store ca" in err
+
+
+def test_serve_attaches_the_open_store(
+    tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    seen: list[str] = []
+
+    class Worker:
+        def __init__(self, queues: list[str], **_kwargs: object) -> None:
+            seen.extend(queues)
+
+        def work(self, **_kwargs: object) -> None:
+            store = service.current_store()
+            seen.append(store.list_keys()[0].label)
+
+    monkeypatch.setattr(signer_main, "Worker", Worker)
+    monkeypatch.setattr("aineca.jobs.get_redis", lambda: None)
+    _ok(run("serve", "ca"))
+    assert seen == ["signer:ca", "root"]
+    with pytest.raises(Exception, match="no open key store"):
+        service.current_store()
+
+
+PKCS11_STORE = """
+[keystores.issuing-hsm]
+backend = "pkcs11"
+module = "{module}"
+token_label = "ceremony"
+secret_file = "{dir}/pin"
+
+[keystores.root-p384]
+backend = "software"
+directory = "{dir}/root-p384"
+secret_file = "{secret}"
+"""
+
+
+def test_sub_ca_key_on_a_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run, softhsm: SoftHsm
+) -> None:
+    """The classical issuing CA's key on SoftHSMv2, certified by an offline root."""
+    (tmp_path / "pin").write_bytes(PIN)
+    _setup(tmp_path, monkeypatch, PKCS11_STORE.replace("{module}", softhsm.module))
+    _ok(run("init-store", "root-p384"))
+    _ok(run("generate-key", "root-p384", "root", "ec-p384"))
+    _ok(run("generate-key", "issuing-hsm", "issuing", "ec-p384"))
+    status, _, err = run("generate-key", "issuing-hsm", "pq", "ml-dsa-87")
+    assert status == 1
+    assert "cannot hold ml-dsa-87 keys" in err
+    status, _, err = run("init-store", "issuing-hsm")
+    assert "software key stores" in err
+    root, request, sub = (tmp_path / name for name in ("root.pem", "req.pem", "sub.pem"))
+    _ok(
+        run(
+            "create-root",
+            "root-p384",
+            "root",
+            "--subject",
+            "CN=Root,O=AINECA,C=FR",
+            "--out",
+            str(root),
+        )
+    )
+    made = _ok(
+        run(
+            "create-request",
+            "issuing-hsm",
+            "issuing",
+            "--subject",
+            "CN=HSM Issuing,O=AINECA,C=FR",
+            "--out",
+            str(request),
+        )
+    )
+    _ok(
+        run(
+            "sign-subordinate",
+            "root-p384",
+            "root",
+            "--issuer",
+            str(root),
+            "--request",
+            str(request),
+            "--request-sha256",
+            _printed(made, "request sha256"),
+            "--out",
+            str(sub),
+        )
+    )
+    sub_cert = x509.load_pem_x509_certificate(sub.read_bytes())
+    sub_cert.verify_directly_issued_by(x509.load_pem_x509_certificate(root.read_bytes()))
+
+
+def test_a_swapped_request_is_refused(tmp_path: Path, one_store: Path, run: Run) -> None:
+    root = tmp_path / "root.pem"
+    _ok(run("create-root", "ca", "root", "--subject", "CN=Root", "--out", str(root)))
+    _ok(run("generate-key", "ca", "sub", "ec-p384"))
+    _ok(run("generate-key", "ca", "intruder", "ec-p384"))
+    expected = _printed(
+        _ok(
+            run("create-request", "ca", "sub", "--subject", "CN=Sub", "--out", str(tmp_path / "a"))
+        ),
+        "request sha256",
+    )
+    _ok(
+        run("create-request", "ca", "intruder", "--subject", "CN=Sub", "--out", str(tmp_path / "b"))
+    )
+    status, _, err = run(
+        "sign-subordinate", "ca", "root", "--issuer", str(root), "--request", str(tmp_path / "b"),
+        "--request-sha256", expected, "--out", str(tmp_path / "sub.pem"),
+    )  # fmt: skip
+    assert status == 1
+    assert "not the request made on the subordinate's key store" in err
+    assert not (tmp_path / "sub.pem").exists()
+    status, _, err = run(
+        "sign-subordinate", "ca", "root", "--issuer", str(tmp_path / "a"),
+        "--request", str(tmp_path / "a"), "--request-sha256", expected,
+        "--out", str(tmp_path / "sub.pem"),
+    )  # fmt: skip
+    assert "is not a PEM certificate" in err

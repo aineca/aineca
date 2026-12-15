@@ -95,6 +95,9 @@ msgstr "Thème sombre"
 msgid "Demo job"
 msgstr "Tâche de démonstration"
 
+msgid "Demo mode."
+msgstr "Mode démo."
+
 msgid ""
 "Devices and servers will be able to obtain and renew certificates "
 "automatically. No protocol is enabled yet."
@@ -134,6 +137,14 @@ msgstr "Tâche %(id)s"
 
 msgid "Key ceremonies"
 msgstr "Cérémonies de clés"
+
+msgid ""
+"Keys may be stored without a passphrase and certificates issued here must"
+" not be trusted. Never use this instance in production."
+msgstr ""
+"Les clés peuvent être stockées sans phrase de passe et les certificats "
+"émis ici ne sont pas dignes de confiance. N'utilisez jamais cette "
+"instance en production."
 
 msgid "Language"
 msgstr "Langue"

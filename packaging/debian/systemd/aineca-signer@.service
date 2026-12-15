@@ -16,7 +16,12 @@ StateDirectory=aineca-signer
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/aineca-signer
 EnvironmentFile=-/etc/default/aineca
-ExecStart=/opt/aineca/venv/bin/aineca-signer %i
+# The store's passphrase or PIN (ADR 0023), encrypted with the host's TPM or
+# credential key and readable only by this service. Create it with
+#   systemd-creds encrypt --name=keystore-secret - /etc/aineca/credentials/%i.cred
+# The service refuses to start without it, except for a demo store.
+LoadCredentialEncrypted=keystore-secret:/etc/aineca/credentials/%i.cred
+ExecStart=/opt/aineca/venv/bin/aineca-signer serve %i
 KillSignal=SIGTERM
 TimeoutStopSec=120
 Restart=on-failure

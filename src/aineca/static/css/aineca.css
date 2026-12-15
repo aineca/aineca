@@ -20,6 +20,8 @@
   --color-accent-text: #ffffff;
   --color-notice-bg: #fdf6e3;
   --color-notice-border: #8a6100;
+  --color-demo-bg: #9b1c1c;
+  --color-demo-text: #ffffff;
 
   --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", Arial, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
@@ -51,6 +53,8 @@
     --color-accent-text: #0c1a27;
     --color-notice-bg: #2a2412;
     --color-notice-border: #d9a93a;
+    --color-demo-bg: #ffb4ab;
+    --color-demo-text: #410002;
   }
 }
 
@@ -71,6 +75,8 @@
   --color-accent-text: #0c1a27;
   --color-notice-bg: #2a2412;
   --color-notice-border: #d9a93a;
+  --color-demo-bg: #ffb4ab;
+  --color-demo-text: #410002;
 }
 
 *,
@@ -139,7 +145,11 @@ pre {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: var(--space-3);
-  overflow-x: auto;
+  /* Long lines wrap instead of scrolling: a scrolling block is out of reach
+     of the keyboard (axe scrollable-region-focusable) and breaks reflow at
+     320 px (WCAG 1.4.10). */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Skip link: visible when focused. */
@@ -156,6 +166,14 @@ pre {
 
 .skip-link:focus {
   top: var(--space-2);
+}
+
+/* Demo mode banner (ADR 0023): permanent, at the top of every page. */
+.demo-banner {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-demo-bg);
+  color: var(--color-demo-text);
 }
 
 /* Header */

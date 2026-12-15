@@ -16,17 +16,17 @@ def test_secret_key_is_required() -> None:
 
 def test_defaults_apply() -> None:
     settings = load_settings({"SECRET_KEY": "s"}, environ={})
-    assert settings["DEMO_JOBS"] is False
+    assert settings["DEMO_MODE"] is False
     assert settings["HSTS_MAX_AGE"] == 63072000
 
 
 def test_file_then_environment_then_overrides(tmp_path: Path) -> None:
     path = tmp_path / "aineca.toml"
-    path.write_text('secret_key = "from-file"\nproxy_fix_hops = 1\ndemo_jobs = true\n')
+    path.write_text('secret_key = "from-file"\nproxy_fix_hops = 1\ndemo_mode = true\n')
     environ = {"AINECA_CONFIG": str(path), "AINECA_PROXY_FIX_HOPS": "2"}
     settings = load_settings({"LOGO_PATH": "/logo.png"}, environ=environ)
     assert settings["SECRET_KEY"] == "from-file"
-    assert settings["DEMO_JOBS"] is True
+    assert settings["DEMO_MODE"] is True
     assert settings["PROXY_FIX_HOPS"] == 2
     assert settings["LOGO_PATH"] == "/logo.png"
 
@@ -63,7 +63,7 @@ def test_unreadable_secret_file(tmp_path: Path) -> None:
     ("environ", "message"),
     [
         ({"AINECA_SECRET_KEY": "s", "AINECA_TYPO": "1"}, "AINECA_TYPO"),
-        ({"AINECA_SECRET_KEY": "s", "AINECA_DEMO_JOBS": "maybe"}, "boolean"),
+        ({"AINECA_SECRET_KEY": "s", "AINECA_DEMO_MODE": "maybe"}, "boolean"),
         ({"AINECA_SECRET_KEY": "s", "AINECA_HSTS_MAX_AGE": "long"}, "integer"),
     ],
 )
@@ -74,8 +74,8 @@ def test_invalid_environment(environ: dict[str, str], message: str) -> None:
 
 @pytest.mark.parametrize("text", ["off", "0", "no", "false"])
 def test_false_booleans(text: str) -> None:
-    settings = load_settings(environ={"AINECA_SECRET_KEY": "s", "AINECA_DEMO_JOBS": text})
-    assert settings["DEMO_JOBS"] is False
+    settings = load_settings(environ={"AINECA_SECRET_KEY": "s", "AINECA_DEMO_MODE": text})
+    assert settings["DEMO_MODE"] is False
 
 
 @pytest.mark.parametrize(
@@ -123,3 +123,33 @@ def test_describe_masks_secrets() -> None:
     assert described["SECRET_KEY"] == "***"
     assert described["DATABASE_URL"] == "***"
     assert described["LOGO_PATH"] == ""
+
+
+def test_key_stores_come_from_tables_in_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text(
+        '[keystores.root-p384]\nbackend = "software"\n\n'
+        '[keystores.hsm]\nbackend = "pkcs11"\nmodule = "/lib/p11.so"\ntoken_label = "ca"\n'
+    )
+    settings = load_settings(environ={"AINECA_CONFIG": str(path)}, require_secret_key=False)
+    assert settings["KEYSTORES"] == {
+        "root-p384": {"backend": "software"},
+        "hsm": {"backend": "pkcs11", "module": "/lib/p11.so", "token_label": "ca"},
+    }
+
+
+@pytest.mark.parametrize("text", ['keystores = "x"\n', "keystores = { a = 1 }\n"])
+def test_key_stores_must_be_tables(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text(text)
+    with pytest.raises(ConfigError, match=r"\[keystores.<name>\] tables"):
+        load_settings(environ={"AINECA_CONFIG": str(path)}, require_secret_key=False)
+
+
+def test_key_stores_cannot_come_from_the_environment() -> None:
+    with pytest.raises(ConfigError, match="tables"):
+        load_settings(environ={"AINECA_SECRET_KEY": "s", "AINECA_KEYSTORES": "{}"})
+
+
+def test_ceremonies_need_no_secret_key() -> None:
+    assert load_settings(environ={}, require_secret_key=False)["SECRET_KEY"] == ""
