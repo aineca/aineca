@@ -9,6 +9,7 @@ for; they will grow into full guides as the features arrive.
 | Part | Who uses it |
 | --- | --- |
 | [Public portal](portal) | Anyone requesting or downloading a certificate |
+| [Your account](account) | Everyone with an account: setting it up, signing in, roles |
 | [Registration authority](ra) | Registration officers who approve requests |
 | [Certification authority](ca) | CA administrators and key custodians |
 | [Administration](admin) | Administrators of AINECA itself, and auditors |

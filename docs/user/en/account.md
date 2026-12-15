@@ -1,0 +1,68 @@
+# Your account
+
+Each person has their own account. An administrator creates it and gives you
+a **setup link**, which works once, for 72 hours.
+
+## Setting up your account
+
+1. Open the setup link and choose a password: at least 12 characters. A
+   sentence you will remember works well. It cannot be your user name.
+2. Add a **second factor**, which AINECA asks for after the password every
+   time you sign in:
+   - a **security key or passkey** (a USB or NFC key, or the one built into
+     your computer or phone). This is the safest choice: it only works on
+     AINECA's real address, so a fake site cannot use it;
+   - or an **authenticator application** on your phone (any TOTP
+     application). Scan the QR code, or type the key shown below it, then
+     enter the six-digit code the application shows.
+
+Without a second factor the account cannot sign in. If you lose your only
+one, ask an administrator to **reset** the account: you will receive a new
+setup link.
+
+## Signing in
+
+Enter your user name and password, then confirm with your security key or
+with a code from your application. Each code works once; if one is refused,
+wait for the next one, and check that your phone's clock is right.
+
+After five failed attempts in a row the account is locked for a while: one
+minute, then two, four, and up to an hour. Too many failures from the same
+address are also slowed down for a quarter of an hour.
+
+You are signed out after 30 minutes without activity, and after 12 hours in
+any case. **Sign out** at the top right ends the session at once.
+
+## Your account page
+
+Your name at the top right opens your account page. It shows your roles and
+lets you:
+
+- **change your password**. Your other sessions end;
+- **add or remove second factors**: add a second security key as a spare, or
+  replace your authenticator application. You cannot remove your last one;
+- **sign out everywhere else**, if you left a session open on another
+  computer;
+- **create API tokens** for scripts (see [REST API](api)). A token is shown
+  once, when it is created: copy it then. It acts with your roles until it
+  expires (at most 365 days) or you revoke it;
+- **register a client certificate**, if your organisation uses them. It
+  replaces the password when you sign in, and is enough on its own to
+  authenticate API calls.
+
+For these changes AINECA asks you to sign in again if your last sign-in is
+more than 15 minutes old.
+
+## Roles
+
+| Role | What it allows |
+| --- | --- |
+| Administrator | Manages accounts and roles, and the settings of AINECA itself; reads and verifies the audit log |
+| CA administrator | Manages the certification authorities, their keys and profiles; reads, verifies and imports audit logs |
+| RA officer | Checks and approves certificate requests, and revokes certificates |
+| Auditor | Reads and verifies the audit log and the list of accounts, and changes nothing |
+
+One person can hold several roles. The menu shows only the parts your roles
+open.
+
+[All help topics](index)

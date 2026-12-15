@@ -78,19 +78,19 @@ Trust boundaries:
 | T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
 | R | User denies having approved a request | Audit hash chain with signed checkpoints **[P1]** |
 | I | Sensitive pages cached; referrer leaks; server banners | `Cache-Control: no-store` on HTML **[P0]**; `Referrer-Policy: same-origin` **[P0]**; `server_tokens off` in the Nginx sample **[P0]** |
-| D | Request floods; large bodies | Request size limit (1 MiB) in app and proxies **[P0]**; gunicorn request-line and header limits **[P0]**; rate limits **[P1]** |
+| D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies **[P0]**; gunicorn request-line and header limits **[P0]**; account lockout with growing delays and a per-address limit on failed sign-ins (ADR 0027) **[P1]** |
 | E | Spoofed `X-Forwarded-For` or `-Proto` to bypass IP rules or HTTPS checks | ProxyFix trusts only the configured number of proxies (default 0) **[P0]**; gunicorn trusts forwarded headers only from loopback **[P0]**; gunicorn binds to loopback **[P0]** |
 
 ### Web tier: portal, RA, CA admin, admin, API, protocols
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | Impersonating an RA officer or CA admin | No accounts exist in phase 0, so the instance must not be exposed; MFA mandatory for CA and admin roles, mTLS for CA admins and API clients **[P1]** |
+| S | Impersonating an RA officer or CA admin | A second factor (WebAuthn or TOTP) for every account, Argon2id passwords, optional client certificates, one-time setup links stored as hashes, sessions ended by idle and absolute timeouts and by password changes (ADR 0027) **[P1]**; API tokens stored as hashes, limited to 365 days **[P1]** |
 | T | XSS through Markdown, profile fields or uploaded logos | Strict CSP with per-request nonces, no inline script or style **[P0]**; Jinja autoescaping **[P0]**; Markdown with raw HTML disabled and nh3 sanitising **[P0]**; SVG logos served with a sandbox CSP **[P0]**; schema validation of all input **[P1]** |
 | R | Changes made without a trace | Every action in the audit chain **[P1]** |
 | I | Configuration secrets or keys exposed by the web process | Web tier never loads key store code (unit test) **[P0]**; secrets only from files or environment, masked by `describe()` **[P0]**; `/metrics` restricted at the proxy **[P0]**; HSTS, CSP and other headers on errors too **[P0]** |
 | D | Slow signing blocks web workers | Signing always queued, web workers only enqueue **[P0 design]** |
-| E | Officer escalates to CA admin; RA approves its own request | Per-CA RBAC and dual control **[P1]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
+| E | Officer escalates to CA admin; RA approves its own request | Deny-by-default access with one role-to-permission table, pinned by a test that every private route refuses anonymous requests **[P1]**; account changes audited with their before and after values; no one removes their own admin role **[P1]**; per-CA scoping and dual control **[later]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
 
 ### Job queue: RQ on Valkey (TB3)
 
@@ -154,15 +154,23 @@ Trust boundaries:
 | I | Known vulnerable dependency shipped | pip-audit in CI and pre-commit **[P0]**; CycloneDX SBOM per build **[P0]**; disclosure process in SECURITY.md **[P0]** |
 | E | Package scripts abused | Maintainer scripts install offline from shipped wheels only **[P0]** |
 
-## Phase 0 residual risks
+## Residual risks
 
-- **No authentication.** Every page is public. Phase 0 must run only on a test
-  network; demo mode (and its demo job page) is off by default.
+- **Roles are global.** A CA administrator manages every CA, and an RA
+  officer handles every request; per-CA scoping and dual control come later
+  (ADR 0027). Until then, give each role to as few people as possible.
+- **The client certificate header** is trusted as sent by the reverse proxy.
+  A proxy that does not strip it from incoming requests lets anyone present
+  any registered certificate as a first factor (the second factor is still
+  required on the web, but not on the API). The help shows the stripping
+  configuration for each sample proxy.
+- **The TOTP seed key** derives from `secret_key`: whoever holds both the
+  database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
+- **The per-address limit** fails open when Valkey is down; the per-account
+  lockout, in PostgreSQL, still applies.
 - **The signer** opens its key store and runs the key ceremonies (ADR 0025).
   Its job allow-list holds only the audit checkpoint: it issues nothing on
   request yet.
-- **The audit log pages are public** until authentication (step 5), like
-  every other page, and record web actions as `anonymous@<address>`.
 - **Valkey protection** is left to the deployment. Debian's default binds it to
   loopback, which suits the all-in-one shape; split deployments need ACLs and
   TLS before phase 1 goes live.
@@ -176,3 +184,4 @@ Trust boundaries:
 | 2026-12-14 | First STRIDE pass over the roadmap architecture (phase 0). |
 | 2026-12-14 | Phase 1 key stores and ceremonies: software and PKCS#11 stores, offline root (ADR 0022 to 0025). |
 | 2026-12-15 | Phase 1 audit chain: checkpoints, signer database role, offline log import, syslog copy (ADR 0026). |
+| 2026-12-15 | Phase 1 accounts: second factor for all, roles, API tokens, client certificates (ADR 0027). |

@@ -1,12 +1,98 @@
 # Administration
 
-Administrators manage AINECA itself.
+Administrators manage AINECA itself: accounts and roles, and the settings.
+Auditors see the same pages, but read only.
 
 Planned features:
 
-- user accounts and roles, with multi-factor authentication;
 - settings, including the logo shown at the top left of every page;
 - the audit log's retention period.
+
+## Accounts and roles
+
+**Administration › Users and roles** lists the accounts, their roles and their
+state. Administrators create and change accounts; auditors only read the list.
+The roles are described on the [Your account](account) page.
+
+### The first administrator
+
+A new installation has no account: every page except the public ones asks for
+a sign-in. Create the first administrator on the server:
+
+```sh
+sudo aineca-manage user create max --role admin --name "Max Dupont"
+```
+
+The command prints a one-time setup link. Open it in a browser to choose a
+password and add a second factor. Later accounts are created from the web
+page or the API.
+
+Set `public_url` in `/etc/aineca/aineca.toml` to the address users type,
+such as `https://pki.example.org`, without a path. Setup links use it, and
+security keys and passkeys work only on that exact address: without it, they
+are not offered and only authenticator applications can be used.
+
+### Creating an account
+
+**Create an account** asks for a user name (lower-case letters, digits, dots,
+dashes and underscores), a display name, an e-mail address and the roles.
+AINECA then shows the setup link, once. Give it to its owner through a
+channel you trust, such as in person or by phone: whoever opens it first sets
+up the account. It expires after 72 hours.
+
+### Changing, disabling and resetting
+
+On an account's page you can change its name, e-mail address and roles, or
+clear **The account may sign in** to disable it. Disabling ends its sessions
+and stops its API tokens. To protect AINECA from a lock-out, you cannot remove
+your own administrator role or disable your own account, and the last active
+administrator stays one.
+
+**Reset and make a setup link** is for a lost security key or phone, or a
+credential that may have leaked. It removes the password, second factors, API
+tokens and client certificates, ends every session, and gives a new setup
+link.
+
+The same actions are available on the command line: `aineca-manage user
+list`, `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`)
+and `reset`. Every change, from wherever it comes, is recorded in the audit
+log with its values before and after.
+
+### Sessions and sign-in limits
+
+`auth_idle_minutes` (30 by default) and `auth_session_hours` (12) set when a
+session ends. After five failed sign-ins in a row an account is locked, from
+one minute up to an hour; an address with 30 failures in a quarter of an hour
+is refused for a while. Both are recorded in the audit log as
+`auth.login` `failed` or `refused`.
+
+### Client certificates
+
+Accounts can also present a client certificate, issued by a CA you choose
+(AINECA's own, later). The reverse proxy checks the certificate and passes it
+to AINECA in a header; AINECA only matches it with the certificates the users
+registered on their account page. On the web it replaces the password, not
+the second factor; on the API it is enough on its own.
+
+1. In the proxy, trust the client CA, ask for certificates without requiring
+   them, and pass the verified certificate in `X-Client-Cert`. The sample
+   configurations in `/usr/share/doc/aineca/examples/deploy/` have the lines
+   ready, commented out. For Nginx:
+
+   ```nginx
+   ssl_client_certificate /etc/ssl/aineca/client-ca.pem;
+   ssl_verify_client optional;
+   ...
+   proxy_set_header X-Client-Cert $ssl_client_escaped_cert;
+   ```
+
+2. Make sure the proxy **always** replaces or removes that header in incoming
+   requests, as the samples do: otherwise anyone could send one.
+3. In `/etc/aineca/aineca.toml`, set
+   `auth_client_cert_header = "X-Client-Cert"` and restart `aineca-web`.
+
+AINECA reads the header in the forms of RFC 9440 (`:base64:`, HAProxy), of
+Nginx (escaped PEM) and of Apache (PEM), and as plain base64 DER.
 
 ## Audit log
 
