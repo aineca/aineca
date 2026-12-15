@@ -27,6 +27,21 @@ does not revoke its certificates.
 If the account has another role too, you can only choose its profiles: an
 administrator does the rest.
 
+Next to an e-mail address, *confirmed* means that its owner proved they read it.
+An address that you type is *not confirmed*, until its owner confirms it from
+their account page.
+
+### Self-registration
+
+If an [administrator](admin) allows it, people can create their own subscriber
+account. Under **Self-registration**, at the bottom of
+[Subscribers](/ra/subscribers/), tick the profiles they may use. Only your own
+profiles are offered, and the choices of other officers for theirs stay.
+
+A confirmed address proves that the person reads that mailbox, nothing more: check
+who they are before you approve their first request. Closing a profile does not
+withdraw it from the accounts that have it already.
+
 ## Deciding on a request
 
 [Requests](/ra/) first shows those waiting for approval. The page of a request
@@ -94,7 +109,7 @@ accepted.
 ## Audit log
 
 The [audit log](/admin/audit/) records `request.create`, `request.approve`,
-`request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`
-and `subscriber.profiles`. It names requests by their number. Comments, reasons
+`request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`,
+`subscriber.profiles` and `profile.self-registration`. It names requests by their number. Comments, reasons
 and notes stay with the request only, since the log can never forget what
 it holds.

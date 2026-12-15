@@ -118,6 +118,7 @@ def init_app(app: Flask) -> Api:
         api_ca.profiles,
         api_ca.people,
         api_users.blp,
+        api_users.options,
         api_audit.blp,
     ):
         api.register_blueprint(blueprint)

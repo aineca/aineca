@@ -11,7 +11,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 
-from aineca import officers, registration, subscribers
+from aineca import officers, registration, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints._api_fields import computed
 from aineca.blueprints._certificates import pem
@@ -223,6 +223,11 @@ class SubscriberSchema(ma.Schema):
     username = ma.fields.String(required=True)
     display_name = ma.fields.String(required=True)
     email = ma.fields.String(required=True)
+    email_verified = computed(
+        "boolean",
+        lambda u: u.email_verified is not None,
+        "Whether the owner proved they read this address",
+    )
     active = ma.fields.Boolean(required=True)
     manageable = computed("boolean", subscribers.manageable, "False if the account has other roles")
     profiles = computed("array", _shown_profiles, "Only those you are attached to")
@@ -244,6 +249,16 @@ class SubscriberChangeSchema(ma.Schema):
     email = ma.fields.String()
     active = ma.fields.Boolean()
     profiles = ma.fields.List(ma.fields.String())
+
+
+class OpenProfilesSchema(ma.Schema):
+    """The caller's profiles that people who register by themselves may use."""
+
+    profiles = ma.fields.List(
+        ma.fields.String(),
+        required=True,
+        metadata={"description": "Among those you are attached to; your others are closed"},
+    )
 
 
 class SubscriberSetupSchema(ma.Schema):
@@ -503,6 +518,30 @@ class Revocation(MethodView):
             _refuse(exc)
         session.commit()
         return found
+
+
+@registry.route("/open-profiles")
+class SelfRegistration(MethodView):
+    """The profiles open to self-registration."""
+
+    @registry.response(200, OpenProfilesSchema)  # type: ignore[untyped-decorator]
+    def get(self) -> dict[str, Any]:
+        """List which of your profiles are open to self-registration."""
+        mine = officers.profiles_of(get_session(), _caller())
+        return {"profiles": [p.name for p in mine if p.self_registration]}
+
+    @registry.arguments(OpenProfilesSchema)  # type: ignore[untyped-decorator]
+    @registry.response(200, OpenProfilesSchema)  # type: ignore[untyped-decorator]
+    def put(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Choose which of your profiles are open to self-registration."""
+        session = get_session()
+        try:
+            signup.set_profiles(session, _caller(), actor=current_actor(), names=data["profiles"])
+        except signup.SignupError as exc:
+            session.rollback()
+            abort(422, message=str(exc))
+        session.commit()
+        return self.get()  # type: ignore[no-any-return]
 
 
 # Subscribers' accounts ----------------------------------------------------------------

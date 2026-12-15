@@ -70,6 +70,7 @@ Trust boundaries:
 | TB5 | Signer to key store (PKCS#11 or key files) | Signing operations, never key export |
 | TB6 | Air gap between the online instance and the offline root | Signed bundles on removable media |
 | TB7 | Operating system administrators of each host | Everything on that host |
+| TB8 | Job worker to the SMTP server, and on to mailboxes | One-time links, addresses |
 
 ## STRIDE by element
 
@@ -95,6 +96,18 @@ Trust boundaries:
 | I | Configuration secrets or keys exposed by the web process | Web tier never loads key store code (unit test) **[P0]**; secrets only from files or environment, masked by `describe()` **[P0]**; `/metrics` restricted at the proxy **[P0]**; HSTS, CSP and other headers on errors too **[P0]**; of the CAs, only certificates are public, never end-entity certificates (ADR 0030) **[P1]** |
 | D | Slow signing blocks web workers | Signing always queued, web workers only enqueue **[P0 design]** |
 | E | Officer escalates to CA admin; RA approves its own request | Deny-by-default access with one role-to-permission table, pinned by a test that every private route refuses anonymous requests **[P1]**; account changes audited with their before and after values; no one removes their own admin role **[P1]**; officers only reach the requests of the profiles a CA administrator attached them to, filtered on the server for the pages and the API **[P1]**; a profile can ask for several approvals, each from a different officer **[P1]**; approving one's own request refused, unless the profile allows it and asks for one approval only **[P1]**; the signer counts the approvals again **[P1]**; officers change subscribers' accounts only **[P1]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
+
+### Outgoing e-mail and self-registration (TB8)
+
+| Threat | Example | Mitigations |
+| --- | --- | --- |
+| S | Registering with someone else's address | The account is created only from a link sent to that address **[P1]**; the address is marked confirmed only then **[P1]** |
+| S | Taking over an account through its owner's mailbox | E-mail never resets an account; changing the address needs a recent sign-in and the same session, and tells the old address **[P1]** |
+| T | Message altered or redirected on the way | TLS with the server's certificate checked, never clear text except to a relay on the same machine **[P1]**; links built from `public_url` only **[P1]** |
+| I | Finding out who has an account | The page answers the same for every address **[P1]** |
+| I | Link or address read in the queue or the logs | Jobs carry a row's number, secrets are stored as hashes, errors are reported without addresses **[P1]** |
+| D | Flooding a mailbox, or the server | Three messages an hour per address, ten requests an hour per network address **[P1]** |
+| E | Strangers obtaining certificates | Off by default, opened by an administrator then per profile by an officer; every request still needs an officer's approval **[P1]** |
 
 ### Job queue: RQ on Valkey (TB3)
 
@@ -203,3 +216,4 @@ Trust boundaries:
 | 2026-12-15 | Phase 1 accounts: second factor for all, roles, API tokens, client certificates (ADR 0027). |
 | 2026-12-15 | Trusted proxies by address; WebAuthn and links from `public_url` only; mTLS on its own listener for the API and protocols (ADR 0027). |
 | 2026-12-15 | CA certificates and certification trees open to anyone (ADR 0030). |
+| 2026-12-15 | Outgoing e-mail, verified addresses and self-registration (ADR 0031). |

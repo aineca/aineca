@@ -43,6 +43,8 @@ PERMISSIONS: Final[dict[str, frozenset[str]]] = {
     # Accounts
     "users.read": frozenset({ADMIN, AUDITOR}),
     "users.manage": frozenset({ADMIN}),
+    # Settings of AINECA itself
+    "settings.manage": frozenset({ADMIN}),
     # Audit log
     "audit.read": frozenset({ADMIN, CA, AUDITOR}),
     "audit.verify": frozenset({ADMIN, CA, AUDITOR}),

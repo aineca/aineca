@@ -32,6 +32,7 @@ from aineca.blueprints import (
     public,
     ra,
     signin,
+    signup,
     subscribers,
     users,
 )
@@ -143,6 +144,7 @@ def register(app: Flask) -> None:
         users,
         account,
         signin,
+        signup,
         protocols,
         helpdocs,
         ops,

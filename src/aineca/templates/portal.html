@@ -10,6 +10,10 @@
 <p>{{ _("Your account cannot request certificates: an administrator can give it the subscriber role.") }}</p>
 {%- else %}
 <p><a class="button" href="{{ url_for('auth.login') }}">{{ _("Sign in") }}</a></p>
+{%- if registration_open %}
+<p>{{ _("No account yet?") }} <a href="{{ url_for('signup.index') }}">{{ _("Create an account") }}</a></p>
+{%- else %}
 <p>{{ _("No account yet? Ask the registration authority of your organisation for an invitation link.") }}</p>
+{%- endif %}
 {%- endif %}
 {% endblock %}

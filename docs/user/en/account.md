@@ -1,7 +1,18 @@
 # Your account
 
-Each person has their own account. An administrator creates it and gives you
-a **setup link**, which works once, for 72 hours.
+Each person has their own account. An administrator or a registration officer
+creates it and gives you a **setup link**, which works once, for 72 hours.
+
+## Creating your own account
+
+If your organisation allows it, the [portal](/) offers **Create an account**:
+
+1. Give your e-mail address. AINECA sends it a link that works once, for 24 hours.
+2. Open the link and choose a user name.
+3. Choose a password and a second factor, as below.
+
+If you closed the page before the end, ask for the link again: the new message
+takes you back to where you stopped.
 
 ## Setting up your account
 
@@ -39,6 +50,9 @@ Your name at the top right opens your account page. It shows your roles and
 lets you:
 
 - **change your password**. Your other sessions end;
+- **change your e-mail address**, or confirm the present one. AINECA sends a link to
+  the address; open it while signed in, then confirm. Your former address is told
+  about the change;
 - **add or remove second factors**: add a second security key as a spare, or
   replace your authenticator application. You cannot remove your last one;
 - **sign out everywhere else**, if you left a session open on another

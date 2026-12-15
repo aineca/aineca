@@ -14,6 +14,9 @@
   <dl class="facts">
     <dt>{{ _("State") }}</dt><dd>{% include "users/_state.html" %}</dd>
     <dt>{{ _("Created") }}</dt><dd>{{ utc(user.created) }}</dd>
+    {%- if user.email %}
+    <dt>{{ _("E-mail") }}</dt><dd>{{ user.email }} {% include "users/_email_state.html" %}</dd>
+    {%- endif %}
     <dt>{{ _("Last sign-in") }}</dt><dd>{{ utc(user.last_login) if user.last_login else _("never") }}</dd>
     <dt>{{ _("Security keys") }}</dt><dd>{{ user.webauthn|length }}</dd>
     <dt>{{ _("Authenticator application") }}</dt><dd>{{ _("yes") if user.totp else _("no") }}</dd>

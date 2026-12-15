@@ -1,9 +1,10 @@
 # Portail public
 
 Le portail est le point d'entrée des personnes qui ont besoin d'un certificat.
-Pour en demander un, il vous faut un compte avec le rôle d'abonné : demandez un
-lien d'invitation à l'autorité d'enregistrement de votre organisation, puis
-suivez [Votre compte](account).
+Pour en demander un, il vous faut un compte avec le rôle d'abonné. Si le portail
+propose **Créer un compte**, utilisez-le ; sinon, demandez un lien d'invitation à
+l'autorité d'enregistrement de votre organisation. Suivez ensuite
+[Votre compte](account).
 
 ## Créer une demande
 
@@ -93,7 +94,6 @@ refusera l'ancienne.
 ## Prévu
 
 - une page d'accueil rédigée par votre organisation ;
-- la création de votre propre compte ;
 - la demande de révocation depuis votre page ;
 - la consultation, l'export et la correction des données personnelles qu'AINECA
   détient sur vous.

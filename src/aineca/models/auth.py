@@ -45,6 +45,8 @@ class User(Base):
     username: Mapped[str] = mapped_column(Text, unique=True)
     display_name: Mapped[str] = mapped_column(Text, default="")
     email: Mapped[str] = mapped_column(Text, default="")
+    # When the owner proved they read this address; None: nobody checked it.
+    email_verified: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Argon2id, PHC string; empty until the account is set up.
     password_hash: Mapped[str] = mapped_column(Text, default="")
@@ -81,6 +83,30 @@ class User(Base):
     def label(self) -> str:
         """The display name, or the user name."""
         return self.display_name or self.username
+
+
+class EmailConfirmation(Base):
+    """A message sent to prove that someone reads an address (ADR 0031).
+
+    Without an account, it starts a self-registration; with one, it changes
+    the account's address.
+    """
+
+    __tablename__ = "email_confirmations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    email: Mapped[str] = mapped_column(Text, index=True)
+    # The address replaced, which is told about the change.
+    previous: Mapped[str] = mapped_column(Text, default="")
+    language: Mapped[str] = mapped_column(Text)
+    # SHA-256 of the link's secret, made when the message is sent.
+    secret_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), unique=True)
+    expires: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    used: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    created: Mapped[datetime.datetime] = _now_column()
 
 
 class UserRole(Base):
@@ -166,12 +192,14 @@ def describe(user: User) -> dict[str, Any]:
         user: The account.
 
     Returns:
-        User name, display name, e-mail, roles and whether it is active.
+        User name, display name, e-mail and whether it was checked, roles and
+        whether it is active.
     """
     return {
         "username": user.username,
         "display_name": user.display_name,
         "email": user.email,
+        "email_verified": user.email_verified is not None,
         "roles": sorted(user.role_names),
         "active": user.active,
     }

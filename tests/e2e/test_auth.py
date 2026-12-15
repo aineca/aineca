@@ -8,8 +8,8 @@ the browser API and the server meet for real.
 from __future__ import annotations
 
 import base64
-import itertools
 import re
+import uuid
 from collections.abc import Iterator
 
 import pytest
@@ -21,11 +21,10 @@ from aineca.db import get_session
 from tests.browser import BrowserErrors
 
 PASSWORD = "correct horse battery staple"
-_names = itertools.count()
 
 
 def _new_account(app: Flask, roles: tuple[str, ...] = ("ra",)) -> tuple[str, str]:
-    username = f"e2e-{next(_names)}"
+    username = f"e2e-{uuid.uuid4().hex[:8]}"
     with app.app_context():
         _user, secret = accounts.create(
             get_session(), actor="e2e", username=username, roles=roles, display_name="E2E"

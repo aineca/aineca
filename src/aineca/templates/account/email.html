@@ -1,0 +1,11 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Confirm your e-mail address") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Confirm your e-mail address") }}</h1>
+<p class="lead">{{ _("Use %(email)s for the account %(name)s?", email=email, name=user.username) }}</p>
+<form method="post" action="{{ url_for('account.email_confirm', secret=secret) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="button">{{ _("Confirm this address") }}</button>
+</form>
+{% endblock %}

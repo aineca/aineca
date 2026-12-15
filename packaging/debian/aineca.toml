@@ -32,6 +32,17 @@ trusted_proxies = ["127.0.0.1", "::1"]
 # auth_idle_minutes = 30
 # auth_session_hours = 12
 
+# Outgoing e-mail, for self-registration and verified addresses (see the
+# administration help page). The connection is always encrypted: "starttls" or
+# "tls"; "none" only for a relay on this machine. Put the password alone in its
+# file, readable by root and the aineca group only.
+# smtp_host = "smtp.example.org"
+# smtp_port = 587
+# smtp_security = "starttls"
+# smtp_username = "aineca"
+# smtp_password_file = "/etc/aineca/smtp_password"
+# mail_from = "AINECA <pki@example.org>"
+
 # Optional mTLS listener for the API and protocols (aineca-mtls service): it
 # terminates TLS itself and requires a client certificate from these CAs.
 # Reach it on its own port, or by its own name through a proxy in TCP

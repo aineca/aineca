@@ -71,6 +71,16 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # binds WebAuthn security keys and builds the links in setup messages;
     # WebAuthn is off until it is set.
     "PUBLIC_URL": "",
+    # Outgoing e-mail (ADR 0031): the SMTP server, how its connection is
+    # encrypted (starttls, tls, or none for a relay on this machine only), an
+    # optional login, and the sender's address. Nothing is sent until the
+    # server, the sender and PUBLIC_URL are set.
+    "SMTP_HOST": "",
+    "SMTP_PORT": 587,
+    "SMTP_SECURITY": "starttls",
+    "SMTP_USERNAME": "",
+    "SMTP_PASSWORD": str(),  # noqa: UP018
+    "MAIL_FROM": "",
     # Optional mTLS listener for the API and protocols (ADR 0027), run by
     # aineca-mtls: its address (host:port, empty: off), its server
     # certificate and key, and the CAs whose client certificates it accepts.
@@ -87,7 +97,11 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     "TESTING": False,
 }
 
-SECRET_KEYS: Final = frozenset({"SECRET_KEY", "DATABASE_URL", "REDIS_URL", "SIGNER_DATABASE_URL"})
+SECRET_KEYS: Final = frozenset(
+    {"SECRET_KEY", "DATABASE_URL", "REDIS_URL", "SIGNER_DATABASE_URL", "SMTP_PASSWORD"}
+)
+SMTP_SECURITY: Final = ("starttls", "tls", "none")
+_LOCAL_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # The signer's system user, and its PostgreSQL role.
 SIGNER_ROLE: Final = "aineca-signer"
@@ -296,6 +310,7 @@ def load_settings(
         raise ConfigError("SECRET_KEY is required (set AINECA_SECRET_KEY_FILE)")
     _check_public_url(settings["PUBLIC_URL"])
     _check_trusted_proxies(settings["TRUSTED_PROXIES"])
+    _check_mail(settings)
     for key in ("AUTH_IDLE_MINUTES", "AUTH_SESSION_HOURS"):
         if settings[key] < 1:
             raise ConfigError(f"{key} must be at least 1")
@@ -374,7 +389,7 @@ def _check_public_url(url: str) -> None:
     if not url:
         return
     parts = urllib.parse.urlsplit(url)
-    local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
+    local = parts.hostname in _LOCAL_HOSTS
     if (
         parts.scheme not in {"https", "http"}
         or (parts.scheme == "http" and not local)
@@ -385,6 +400,33 @@ def _check_public_url(url: str) -> None:
         or parts.username
     ):
         raise ConfigError("PUBLIC_URL must be https://host[:port], without a path")
+
+
+def _check_mail(settings: Mapping[str, Any]) -> None:
+    """Refuse e-mail settings that would expose messages or never work.
+
+    Args:
+        settings: The settings.
+
+    Raises:
+        ConfigError: If they are inconsistent.
+    """
+    security, host = settings["SMTP_SECURITY"], settings["SMTP_HOST"]
+    if security not in SMTP_SECURITY:
+        raise ConfigError(f"SMTP_SECURITY must be one of {', '.join(SMTP_SECURITY)}")
+    if not 0 < settings["SMTP_PORT"] < 65536:  # noqa: PLR2004
+        raise ConfigError("SMTP_PORT must be a port number")
+    if not host:
+        return
+    # Messages carry one-time links: they never cross a network in clear text.
+    if security == "none" and host not in _LOCAL_HOSTS:
+        raise ConfigError("SMTP_SECURITY can only be none for a relay on this machine")
+    if bool(settings["SMTP_USERNAME"]) != bool(settings["SMTP_PASSWORD"]):
+        raise ConfigError("SMTP_USERNAME and SMTP_PASSWORD go together")
+    if security == "none" and settings["SMTP_USERNAME"]:
+        raise ConfigError("SMTP_USERNAME needs SMTP_SECURITY starttls or tls")
+    if "@" not in settings["MAIL_FROM"] or not settings["MAIL_FROM"].isprintable():
+        raise ConfigError("MAIL_FROM must be the sender's address when SMTP_HOST is set")
 
 
 def _check_trusted_proxies(entries: tuple[str, ...]) -> None:

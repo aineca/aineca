@@ -1,6 +1,7 @@
 # ADR 0027: Accounts, sign-in and roles in phase 1
 
-- Status: Accepted (decided by Max on 2026-12-15)
+- Status: Accepted (decided by Max on 2026-12-15); "No self-registration" amended
+  by [ADR 0031](0031-mail-and-self-registration.md)
 - Date: 2026-12-15
 
 ## Context

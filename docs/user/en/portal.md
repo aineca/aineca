@@ -1,9 +1,9 @@
 # Public portal
 
 The portal is the entry point for people who need a certificate. To request
-one, you need an account with the subscriber role: ask your organisation's
-registration authority for an invitation link, then follow
-[Your account](account).
+one, you need an account with the subscriber role. If the portal offers
+**Create an account**, use it; otherwise ask your organisation's registration
+authority for an invitation link. Then follow [Your account](account).
 
 ## Making a request
 
@@ -89,6 +89,5 @@ revokes the certificate. Then make a new key: AINECA refuses the old one.
 ## Planned
 
 - a home page written by your organisation;
-- creating your own account;
 - asking for a revocation from your page;
 - seeing, exporting and correcting the personal data AINECA holds about you.

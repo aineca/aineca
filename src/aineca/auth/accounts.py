@@ -144,7 +144,7 @@ def create(
         username: Lower-case letters, digits, dot, dash and underscore.
         roles: Its roles.
         display_name: The name shown.
-        email: An e-mail address, for information only.
+        email: An e-mail address, which nobody has checked.
 
     Returns:
         The account and its setup link secret.
@@ -230,8 +230,10 @@ def update(
             user.session_epoch += 1
     if display_name is not None:
         user.display_name = display_name.strip()[:200]
-    if email is not None:
+    if email is not None and email.strip()[:200] != user.email:
         user.email = email.strip()[:200]
+        # Whoever typed it is not its owner, who has proved nothing yet.
+        user.email_verified = None
     session.flush()
     after = describe(user)
     changes = {
@@ -244,6 +246,33 @@ def update(
             session, actor=actor, action="user.update", target=target(user), details=changes
         )
     return changes
+
+
+def confirm_email(session: Session, user: User, *, actor: str, email: str) -> None:
+    """Give an account an address that its owner proved to read.
+
+    Args:
+        session: The database session; the caller commits.
+        user: The account.
+        actor: Who proved it.
+        email: The address.
+    """
+    before = describe(user)
+    user.email = email
+    user.email_verified = chain.now()
+    session.flush()
+    after = describe(user)
+    audit.record(
+        session,
+        actor=actor,
+        action="user.email.confirm",
+        target=target(user),
+        details={
+            name: {"before": before[name], "after": after[name]}
+            for name in ("email", "email_verified")
+            if before[name] != after[name]
+        },
+    )
 
 
 def reset(session: Session, user: User, *, actor: str) -> str:

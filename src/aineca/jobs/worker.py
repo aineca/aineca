@@ -57,4 +57,5 @@ def main(argv: Sequence[str] | None = None) -> None:
     app = create_app()
     with app.app_context():
         worker = Worker([DEFAULT_QUEUE], connection=get_redis(), serializer=SERIALIZER)
-        worker.work(with_scheduler=False)
+        # The scheduler puts messages refused for now back in the queue later.
+        worker.work(with_scheduler=True)

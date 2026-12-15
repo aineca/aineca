@@ -5,7 +5,7 @@ réglages. Les auditeurs voient les mêmes pages, en lecture seule.
 
 Fonctions prévues :
 
-- les réglages, dont le logo affiché en haut à gauche de chaque page ;
+- le logo affiché en haut à gauche de chaque page, parmi les réglages ;
 - la durée de conservation du journal d'audit.
 
 ## Comptes et rôles
@@ -39,16 +39,16 @@ chemin à ajouter à l'adresse d'AINECA.
 ### Créer un compte
 
 **Créer un compte** demande un nom d'utilisateur (lettres minuscules,
-chiffres, points, tirets et tirets bas), un nom affiché, une adresse de
-courriel et les rôles. AINECA affiche alors le lien de configuration, une
+chiffres, points, tirets et tirets bas), un nom affiché, une adresse
+e-mail et les rôles. AINECA affiche alors le lien de configuration, une
 seule fois. Transmettez-le à son titulaire par un canal de confiance, par
 exemple en personne ou par téléphone : la première personne qui l'ouvre
 configure le compte. Il expire au bout de 72 heures.
 
 ### Modifier, désactiver et réinitialiser
 
-Sur la page d'un compte, vous pouvez modifier son nom, son adresse de
-courriel et ses rôles, ou décocher **Le compte peut se connecter** pour le
+Sur la page d'un compte, vous pouvez modifier son nom, son adresse
+e-mail et ses rôles, ou décocher **Le compte peut se connecter** pour le
 désactiver. La désactivation met fin à ses sessions et arrête ses jetons
 d'API. Pour éviter qu'AINECA ne se retrouve sans administrateur, vous ne
 pouvez ni retirer votre propre rôle d'administrateur ni désactiver votre
@@ -72,6 +72,69 @@ fin des sessions. Après cinq échecs de connexion consécutifs, un compte est
 verrouillé, d'une minute jusqu'à une heure ; une adresse qui cumule 30 échecs
 en un quart d'heure est refusée un moment. Les deux sont inscrits au journal
 d'audit en `auth.login` `failed` ou `refused`.
+
+## E-mails et auto-enregistrement
+
+### Envoi d'e-mails
+
+AINECA envoie des messages pour confirmer une adresse, quand quelqu'un crée son
+compte ou change d'adresse. Il fonctionne aussi sans e-mail ; ces deux fonctions
+sont alors fermées.
+
+Dans `/etc/aineca/aineca.toml`, avec `public_url` renseigné aussi :
+
+```toml
+smtp_host = "smtp.example.org"
+smtp_port = 587
+smtp_security = "starttls"          # ou "tls" (souvent le port 465)
+smtp_username = "aineca"
+smtp_password_file = "/etc/aineca/smtp_password"
+mail_from = "AINECA <pki@example.org>"
+```
+
+Mettez le mot de passe seul dans son fichier, lisible par root et le groupe
+`aineca` (`chown root:aineca`, `chmod 640`). Omettez le nom d'utilisateur et le
+mot de passe si le serveur n'en demande pas. Redémarrez ensuite les services :
+
+```sh
+sudo systemctl restart aineca-web aineca-worker
+```
+
+La connexion est toujours chiffrée, et le certificat du serveur vérifié avec les
+certificats auxquels cette machine fait confiance. S'il vient d'une AC interne,
+ajoutez sa racine à la machine (voir [Portail public](portal)).
+`smtp_security = "none"` n'est accepté que pour un relais sur cette machine
+(`localhost`), comme Postfix.
+
+[Réglages](/admin/settings) montre le serveur et le résultat du dernier message.
+**Envoyer un message d'essai à mon adresse** vérifie toute la chaîne. Un message
+refusé provisoirement est renvoyé après 1, 5 et 15 minutes. `journalctl -u
+aineca-worker` donne les détails. *MailNotConfiguredError* signifie
+qu'`aineca-worker` n'a pas été redémarré après le changement de configuration.
+
+### Auto-enregistrement
+
+Par défaut, seuls les administrateurs et les opérateurs d'AE créent des comptes.
+Avec l'auto-enregistrement, chacun crée son compte d'abonné depuis le portail.
+Personne ne peut s'inscrire tant que :
+
+1. l'envoi d'e-mails ne fonctionne pas ;
+2. un administrateur n'a pas coché **Autoriser l'auto-enregistrement** dans
+   [Réglages](/admin/settings) ;
+3. un [opérateur d'AE](ra) n'y a pas ouvert au moins un profil de certificat.
+
+La personne prouve qu'elle lit son adresse e-mail, puis choisit un nom
+d'utilisateur, un mot de passe et un second facteur. Elle ne peut demander des
+certificats que sous les profils ouverts, et un opérateur approuve toujours chaque
+demande.
+
+Le portail ne dit jamais si une adresse a déjà un compte : seul un message envoyé
+à cette adresse l'indique. AINECA envoie au plus trois messages par heure à une
+même adresse. Décocher la case ferme aussitôt les inscriptions ; les comptes
+existants restent.
+
+Le journal d'audit inscrit `settings.change`, `profile.self-registration.allow`
+et `withdraw`, et `user.email.confirm`.
 
 ## Mandataire inverse, adresse publique et certificats clients
 

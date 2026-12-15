@@ -5,6 +5,9 @@ from __future__ import annotations
 
 from flask import Blueprint, render_template
 
+from aineca import mail, signup
+from aineca.db import get_session
+
 bp = Blueprint("public", __name__)
 
 
@@ -15,4 +18,6 @@ def index() -> str:
     Returns:
         The page.
     """
-    return render_template("portal.html")
+    # Without outgoing e-mail, the page needs no database.
+    registration_open = mail.ready() and signup.is_open(get_session())
+    return render_template("portal.html", registration_open=registration_open)

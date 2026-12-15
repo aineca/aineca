@@ -1,0 +1,24 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Create an account") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Create an account") }}</h1>
+{% include "auth/_error.html" %}
+<p class="lead">{{ _("With an account, you can request certificates. A registration officer approves or rejects each request.") }}</p>
+<p>{{ _("You will be able to request:") }}</p>
+<ul class="plain-list">
+  {%- for title in titles %}
+  <li>{{ title }}</li>
+  {%- endfor %}
+</ul>
+<form class="form-narrow" method="post" action="{{ url_for('signup.index') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="email">{{ _("E-mail address") }}</label>
+    <input id="email" name="email" type="email" value="{{ email }}" maxlength="200" autocomplete="email" aria-describedby="email-hint" required>
+    <p id="email-hint" class="hint">{{ _("AINECA sends it a link to go on. The registration officers will see this address.") }}</p>
+  </div>
+  <button type="submit" class="button">{{ _("Send me the link") }}</button>
+</form>
+<p><a href="{{ url_for('auth.login') }}">{{ _("I already have an account") }}</a></p>
+{% endblock %}
