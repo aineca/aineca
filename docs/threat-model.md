@@ -110,9 +110,10 @@ Trust boundaries:
 | S | A fake signer consumes the signer queue | Signer queue per key store; Valkey ACL per role (deployment guide) **[P1]** |
 | T | Signing a to-be-signed structure different from the approved one | Signer rebuilds the certificate from the database record and profile, never signs opaque bytes from the queue **[P1]** |
 | R | Signature without audit entry | Signer writes the audit entry in the same transaction as the issuance record **[P1]** |
-| I | Key theft from disk or memory | Separate `aineca-signer` user with a 0700 state directory **[P0]**; CA keys need a passphrase or HSM (ADR 0007) **[P1]**; non-exportable keys in PKCS#11 **[P1]**; interface has no export operation **[P0]** |
+| I | Key theft from disk or memory | Separate `aineca-signer` user with a 0700 state directory **[P0]**; software keys sealed with AES-256-GCM under an Argon2id-derived key, store directory and files refused unless private (ADR 0022) **[P1]**; every software key store has a passphrase of 16 characters or more, unattended ones from a systemd encrypted credential (ADR 0023) **[P1]**; non-exportable keys in PKCS#11 **[P1]**; interface has no export operation **[P0]** |
 | D | Slow or unplugged HSM | Jobs queue with visible progress **[P0 pattern]**; health checks per signer **[P1]** |
-| E | Weak algorithms slipping in | Key store interface cannot express algorithms below the floor **[P0]**; profile validation **[P1]** |
+| E | Weak algorithms slipping in | Key store interface cannot express algorithms below the floor **[P0]**; keys loaded from a store checked against the floor and their declared algorithm (ADR 0022) **[P1]**; profile validation **[P1]** |
+| T | Key file altered or swapped on disk | Header (label, algorithm, public key, store) authenticated by AES-GCM; the store refuses to open on any mismatch (ADR 0022) **[P1]** |
 
 ### PostgreSQL (TB3)
 

@@ -36,6 +36,7 @@ dependencies = [
   "nh3>=0.2.20",
   "prometheus-client>=0.21",
   "gunicorn>=23.0",
+  "cryptography>=51.0",
 ]
 
 [project.optional-dependencies]
