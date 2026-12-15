@@ -59,8 +59,9 @@ more than 15 minutes old.
 | --- | --- |
 | Administrator | Manages accounts and roles, and the settings of AINECA itself; reads and verifies the audit log |
 | CA administrator | Manages the certification authorities, their keys and profiles; reads, verifies and imports audit logs |
-| RA officer | Checks and approves certificate requests, and revokes certificates |
+| RA officer | Checks and approves certificate requests, revokes certificates, and manages the subscribers' accounts |
 | Auditor | Reads and verifies the audit log and the list of accounts, and changes nothing |
+| Subscriber | Requests certificates and downloads them |
 
 One person can hold several roles. The menu shows only the parts your roles
 open.

@@ -34,8 +34,8 @@ n'est pas détruite et son certificat reste valable.
 ## Profils de certificat
 
 Un profil dit ce qu'un certificat peut contenir, pour combien de temps, et
-quelle AC l'émet. Les demandes et l'émission selon ces profils arrivent avec la
-prochaine version d'AINECA.
+quelle AC l'émet. Les [opérateurs d'AE](ra) choisissent les abonnés qui peuvent
+l'utiliser.
 
 1. Ouvrez [Profils de certificat](/ca/profiles/), puis **Créer un profil**.
 2. Choisissez un modèle : serveur TLS, client TLS, messagerie (S/MIME) ou
@@ -63,6 +63,14 @@ est refusée au lieu d'écraser la sienne.
 
 Un profil ne peut pas être supprimé. **Désactivez**-le, et plus rien ne peut
 être émis selon lui.
+
+### Approbation de ses propres demandes
+
+Normalement, un opérateur d'AE ne peut pas approuver sa propre demande. La case
+sous **Approbation** le permet pour un profil, par exemple s'il n'y a qu'un
+opérateur. Personne d'autre ne vérifie alors ces demandes : le profil affiche
+donc un avertissement jaune. Le journal d'audit inscrit
+`profile.self-approval.allow` ou `profile.self-approval.withdraw`.
 
 ### Clés sous le plancher cryptographique
 

@@ -1,0 +1,6 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+<div class="report report--ok" role="status">
+  <p>{{ _("Account created.") if created else _("Password, second factors, API tokens and client certificates removed; every session of the account has ended.") }}</p>
+</div>
+<p>{{ _("Give this link to %(name)s through a channel you trust, such as in person or by phone. It works once, for 72 hours, and is not shown again.", name=user.label) }}</p>
+<p><code class="hash">{{ link }}</code></p>

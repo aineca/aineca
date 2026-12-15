@@ -355,7 +355,16 @@ def test_expired_and_malformed_tokens(app: Flask) -> None:
 @pytest.mark.parametrize(
     ("roles", "allowed", "refused"),
     [
-        (("ra",), ["/ra/"], ["/ca/", "/admin/", "/admin/audit/", "/admin/users/"]),
+        (
+            ("ra",),
+            ["/ra/", "/ra/certificates", "/ra/subscribers/", "/ra/subscribers/new"],
+            ["/my/", "/ca/", "/admin/", "/admin/audit/", "/admin/users/"],
+        ),
+        (
+            ("subscriber",),
+            ["/my/", "/my/requests", "/my/requests/new"],
+            ["/ra/", "/ra/certificates", "/ra/subscribers/", "/ca/", "/admin/", "/admin/users/"],
+        ),
         (
             ("ca",),
             ["/ca/", "/admin/", "/admin/audit/", "/admin/audit/import"],
@@ -364,14 +373,14 @@ def test_expired_and_malformed_tokens(app: Flask) -> None:
         (
             ("auditor",),
             ["/admin/", "/admin/audit/", "/admin/users/"],
-            ["/ra/", "/ca/", "/admin/audit/import", "/admin/users/new"],
+            ["/my/", "/ra/", "/ra/subscribers/", "/ca/", "/admin/audit/import", "/admin/users/new"],
         ),
         (
             ("admin",),
             ["/admin/", "/admin/users/", "/admin/users/new", "/admin/audit/import"],
-            ["/ra/", "/ca/"],
+            ["/my/", "/ra/", "/ra/subscribers/", "/ca/"],
         ),
-        ((), ["/account/"], ["/ra/", "/ca/", "/admin/"]),
+        ((), ["/account/"], ["/my/", "/ra/", "/ra/subscribers/", "/ca/", "/admin/"]),
     ],
 )
 def test_roles_open_their_pages(

@@ -16,6 +16,7 @@ from sqlalchemy import select
 from aineca import authorities as cas
 from aineca import profiles as rules
 from aineca.auth import current_actor
+from aineca.blueprints._api_fields import computed
 from aineca.db import get_session
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
 from aineca.profiles import store, templates
@@ -44,20 +45,19 @@ class AuthoritySchema(ma.Schema):
 
     name = ma.fields.String(required=True)
     subject = ma.fields.String(required=True)
-    parent = ma.fields.Function(
+    parent = computed(
+        ["string", "null"],
         lambda ca: ca.parent.name if ca.parent else None,
-        metadata={"description": "The issuer's name; null for a root"},
+        "The issuer's name; null for a root",
     )
     hierarchy = ma.fields.String(required=True, metadata={"description": "classical or ml-dsa"})
     algorithm = ma.fields.String(required=True)
     serial = ma.fields.String(required=True, metadata={"description": "Hexadecimal"})
-    sha256 = ma.fields.Function(
-        lambda ca: ca.fingerprint.hex(), metadata={"description": "The certificate's fingerprint"}
-    )
-    public_key_sha256 = ma.fields.Function(lambda ca: ca.public_key_sha256.hex())
+    sha256 = computed("string", lambda ca: ca.fingerprint.hex(), "The certificate's fingerprint")
+    public_key_sha256 = computed("string", lambda ca: ca.public_key_sha256.hex())
     not_before = ma.fields.AwareDateTime(required=True)
     not_after = ma.fields.AwareDateTime(required=True)
-    certificate = ma.fields.Function(_pem, metadata={"description": "PEM"})
+    certificate = computed("string", _pem, "PEM")
 
 
 class NewAuthoritySchema(ma.Schema):
@@ -183,6 +183,10 @@ class ProfileContentSchema(ma.Schema):
         metadata={"description": "Domains that DNS names and e-mail addresses must be in"},
     )
     wildcards = ma.fields.Boolean(load_default=False)
+    self_approval = ma.fields.Boolean(
+        load_default=False,
+        metadata={"description": "Whether an officer may approve their own requests"},
+    )
     max_days = ma.fields.Integer(required=True, strict=True)
     default_days = ma.fields.Integer(required=True, strict=True)
 
@@ -217,11 +221,12 @@ class ProfileSchema(ma.Schema):
     name = ma.fields.String(required=True)
     active = ma.fields.Boolean(required=True)
     version = ma.fields.Integer(required=True)
-    legacy = ma.fields.Function(
+    legacy = computed(
+        "boolean",
         lambda p: bool(p.current.content["legacy_key_types"]),
-        metadata={"description": "Whether it allows keys below the crypto floor"},
+        "Whether it allows keys below the crypto floor",
     )
-    content = ma.fields.Function(lambda p: p.current.content)
+    content = computed("object", lambda p: p.current.content)
     created = ma.fields.AwareDateTime(required=True)
 
 

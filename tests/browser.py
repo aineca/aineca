@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import threading
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,7 +21,11 @@ from flask import Flask
 from playwright.sync_api import ConsoleMessage, Page
 from werkzeug.serving import make_server
 
+from aineca.signer import service
 from tests.conftest import TEST_SECRET, make_app, sign_in
+from tests.registration import add_profile, allow, install, signer_store
+
+STAFF = ("admin", "ca", "ra", "auditor")
 
 # Pages every role shows, with their English and French headings.
 PLACEHOLDER_PAGES = {
@@ -66,10 +71,14 @@ def live_server(live_app: Flask) -> Iterator[str]:
 
 @pytest.fixture(scope="session")
 def signed_in_state(live_app: Flask, live_server: str) -> dict[str, Any]:
-    """A browser storage state signed in as "browser", with every role."""
-    client = live_app.test_client()
-    sign_in(live_app, client, "browser")
-    name = live_app.config["SESSION_COOKIE_NAME"]
+    """A browser storage state signed in as "browser", with every role but subscriber."""
+    return _state(live_app, "browser")
+
+
+def _state(app: Flask, username: str, roles: tuple[str, ...] = STAFF) -> dict[str, Any]:
+    client = app.test_client()
+    sign_in(app, client, username, roles)
+    name = app.config["SESSION_COOKIE_NAME"]
     cookie = client.get_cookie(name)
     assert cookie is not None
     return {
@@ -111,6 +120,34 @@ def worker(live_server: str) -> Iterator[None]:
     yield
     process.terminate()
     process.wait(timeout=10)
+
+
+@dataclass
+class Registration:
+    """A registration authority on the live server; every name ends with ``tag``."""
+
+    tag: str
+    profile: str
+    subscriber: str
+    subscriber_state: dict[str, Any]
+
+
+@pytest.fixture(scope="session")
+def live_registration(
+    live_app: Flask, live_server: str, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[Registration]:
+    """CAs, a profile, a subscriber, and a signer that tests run themselves."""
+    with signer_store(
+        tmp_path_factory.mktemp("signer") / "store", f"-{uuid.uuid4().hex[:8]}"
+    ) as signer:
+        tag = signer.suffix[1:]
+        install(live_app, signer)
+        profile, subscriber = f"web-{tag}", f"sam-{tag}"
+        add_profile(live_app, profile, suffix=signer.suffix, self_approval=True, title=f"Web {tag}")
+        state = _state(live_app, subscriber, ("subscriber",))
+        allow(live_app, subscriber, [profile])
+        yield Registration(tag, profile, subscriber, state)
+        service.detach()
 
 
 @dataclass

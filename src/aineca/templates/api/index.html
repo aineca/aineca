@@ -1,0 +1,98 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("REST API") }}{% endblock %}
+{%- macro field_table(caption, fields, answer=False) %}
+<table class="data-table">
+  <caption>{{ caption }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Name") }}</th>
+      <th scope="col">{{ _("Type") }}</th>
+      <th scope="col">{{ _("Description") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for f in fields %}
+    <tr>
+      <td data-label="{{ _('Name') }}" class="break"><code>{{ f.name }}</code>{% if f.required and not answer %} ({{ _("required") }}){% endif %}</td>
+      <td data-label="{{ _('Type') }}" lang="en">{{ f.type or "—" }}</td>
+      <td data-label="{{ _('Description') }}" lang="en">{{ f.description }}{% if f.choices %}{% if f.description %}: {% endif %}{% for c in f.choices %}<code>{{ c }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% elif not f.description %}—{% endif %}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- endmacro %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("REST API") }}</h1>
+<p class="lead">{{ _("Programs can do what the web pages do, with the same roles.") }}</p>
+<ul class="plain-list">
+  <li><a href="{{ url_for('help.show', page='api') }}">{{ _("How to sign in to the API, and what its errors mean") }}</a></li>
+  <li><a href="/api/openapi.json">{{ _("OpenAPI 3.1 specification (JSON)") }}</a></li>
+</ul>
+{%- if get_locale()|string != "en" %}
+<p>{{ _("The descriptions of the calls come from the specification, which is in English.") }}</p>
+{%- endif %}
+<section id="api-try" class="panel" aria-labelledby="token-heading" hidden>
+  <h2 id="token-heading">{{ _("Try the calls from this page") }}</h2>
+  <p>{{ _("Paste an API token to send calls from here. They are real: a call that changes something changes it.") }}{% if current_user() %} <a href="{{ url_for('account.index') }}">{{ _("Create a token on your account page") }}</a>{% endif %}</p>
+  <div class="field">
+    <label for="api-token">{{ _("API token") }}</label>
+    <input id="api-token" class="wide" type="password" autocomplete="off" spellcheck="false" aria-describedby="api-token-hint">
+    <p id="api-token-hint" class="hint">{{ _("It stays in this page and is forgotten when you leave it.") }}</p>
+  </div>
+</section>
+<nav aria-labelledby="contents-heading">
+  <h2 id="contents-heading">{{ _("Contents") }}</h2>
+  <ul class="plain-list">
+    {%- for group in groups %}
+    <li><a href="#{{ group.name }}">{{ group.title }}</a></li>
+    {%- endfor %}
+  </ul>
+</nav>
+{%- for group in groups %}
+<section aria-labelledby="{{ group.name }}">
+  <h2 id="{{ group.name }}">{{ group.title }}</h2>
+  <p lang="en">{{ group.description }}</p>
+  {%- for op in group.operations %}
+  <details class="api-call" id="{{ op.id }}">
+    <summary><span class="badge">{{ op.method }}</span> <code>{{ op.path }}</code> <span lang="en">{{ op.summary }}</span></summary>
+    <p>{% if op.public %}{{ _("Open to anyone, without a token.") }}{% elif op.roles %}{{ _("Role needed: %(roles)s.", roles=op.roles|join(", ")) }}{% else %}{{ _("Any account.") }}{% endif %}</p>
+    {%- if op.parameters %}
+    {{ field_table(_("Parameters"), op.parameters|map(attribute=1)|list) }}
+    {%- endif %}
+    {%- if op.body %}
+    {{ field_table(_("File to send (form)") if op.body_type == "file" else _("Body (JSON)"), op.body) }}
+    {%- endif %}
+    {%- if op.answer %}
+    {{ field_table(_("Answer %(status)s: a list, each with", status=op.status) if op.answer_list else _("Answer %(status)s", status=op.status), op.answer, answer=True) }}
+    {%- else %}
+    <p>{{ _("Answer: %(status)s.", status=op.status) }}</p>
+    {%- endif %}
+    <p id="{{ op.id }}-curl">{{ _("Example") }}</p>
+    <pre class="code-block" tabindex="0" role="region" aria-labelledby="{{ op.id }}-curl"><code>{{ op.curl }}</code></pre>
+    {%- if op.body_type != "file" %}
+    <form class="api-form" data-method="{{ op.method }}" data-path="{{ op.path }}" data-failed="{{ _('The call could not be sent.') }}" aria-label="{{ _('Try %(call)s', call=op.method ~ ' ' ~ op.path) }}" hidden>
+      {%- for place, f in op.parameters %}
+      <div class="field">
+        <label for="{{ op.id }}-{{ f.name }}">{{ f.name }}</label>
+        <input id="{{ op.id }}-{{ f.name }}" data-place="{{ place }}" name="{{ f.name }}" autocomplete="off"{% if f.required %} required{% endif %}>
+      </div>
+      {%- endfor %}
+      {%- if op.example %}
+      <div class="field">
+        <label for="{{ op.id }}-body">{{ _("Body (JSON)") }}</label>
+        <textarea id="{{ op.id }}-body" data-place="body" class="code" rows="8" spellcheck="false">{{ op.example }}</textarea>
+      </div>
+      {%- endif %}
+      <button type="submit" class="button">{{ _("Send") }}</button>
+      <p class="api-status" role="status"></p>
+      <pre class="code-block" tabindex="0" role="region" aria-label="{{ _('Answer') }}" hidden><code></code></pre>
+    </form>
+    {%- endif %}
+  </details>
+  {%- endfor %}
+</section>
+{%- endfor %}
+<script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='js/api-try.js') }}" defer></script>
+{% endblock %}

@@ -11,8 +11,9 @@ import pytest
 from flask import Flask
 from playwright.sync_api import Browser, Page
 
-from tests.browser import PLACEHOLDER_PAGES
+from tests.browser import PLACEHOLDER_PAGES, Registration
 from tests.pki import make_ca
+from tests.registration import approve, file_request, make_csr, run_signer
 
 AXE = Path(__file__).parent / "vendor" / "axe.min.js"
 WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]
@@ -24,6 +25,10 @@ PAGES = [
     "/ca/profiles/",
     "/ca/profiles/new",
     "/ca/profiles/new?template=tls-server",
+    "/ra/?status=all",
+    "/ra/certificates",
+    "/ra/subscribers/",
+    "/ra/subscribers/new",
     "/admin/demo-job",
     "/admin/audit/checkpoints",
     "/admin/audit/import",
@@ -193,3 +198,86 @@ def test_authority_and_legacy_profile_pages(
     _check(themed_page)
     width = themed_page.evaluate("document.documentElement.scrollWidth")
     assert width <= 320, "the form scrolls sideways"
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_registration_pages(  # noqa: PLR0917
+    themed_page: Page,
+    browser: Browser,
+    live_app: Flask,
+    live_server: str,
+    live_registration: Registration,
+    lang: str,
+) -> None:
+    """Officers' and subscribers' pages with data, and the form with its errors."""
+    from aineca import registration
+    from aineca.db import get_session
+    from aineca.models.ra import Certificate, CertificateRequest
+
+    ra = live_registration
+    csr = make_csr("www.example.org", ["www.example.org"])
+    waiting = file_request(live_app, ra.subscriber, csr, ra.profile, comment="For the new site")
+    done = file_request(live_app, ra.subscriber, csr, ra.profile)
+    approve(live_app, done, "browser", reason="By phone")
+    signing = file_request(live_app, ra.subscriber, csr, ra.profile)
+    run_signer(live_app)
+    approve(live_app, signing, "browser")
+    with live_app.app_context():
+        request = get_session().get(CertificateRequest, done)
+        assert request is not None
+        assert request.certificate is not None
+        certificate = request.certificate.id
+    for path in (
+        "/ra/",
+        f"/ra/requests/{waiting}",
+        f"/ra/requests/{signing}",
+        f"/ra/requests/{done}",
+        "/ra/certificates",
+        f"/ra/certificates/{certificate}",
+        f"/ra/subscribers/{ra.subscriber}",
+        f"/ca/profiles/{ra.profile}",
+    ):
+        themed_page.goto(f"{live_server}{path}?lang={lang}")
+        _check(themed_page)
+    with live_app.app_context():
+        session = get_session()
+        row = session.get(Certificate, certificate)
+        assert row is not None
+        registration.revoke(session, row, actor="a11y", reason="superseded")
+        session.commit()
+    theme = themed_page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")
+    context = browser.new_context(
+        color_scheme="dark" if theme else "light",
+        bypass_csp=True,
+        storage_state=ra.subscriber_state,
+    )
+    page = context.new_page()
+    for path in (
+        "/",
+        "/my/",
+        "/my/requests",
+        f"/my/requests/{waiting}",
+        f"/my/certificates/{certificate}",
+        "/my/requests/new",
+    ):
+        page.goto(f"{live_server}{path}?lang={lang}")
+        _check(page)
+    page.fill("#csr", "nothing like a request")
+    page.locator("main form button[type=submit]").click()
+    page.locator(".report--error").wait_for()
+    _check(page)
+    page.set_viewport_size({"width": 320, "height": 640})
+    _check(page)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    context.close()
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_api_reference_open(themed_page: Page, live_server: str, lang: str) -> None:
+    """Every call unfolded, on a narrow screen too."""
+    themed_page.goto(f"{live_server}/api/?lang={lang}")
+    themed_page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true })")
+    _check(themed_page)
+    themed_page.set_viewport_size({"width": 320, "height": 640})
+    _check(themed_page)
+    assert themed_page.evaluate("document.documentElement.scrollWidth") <= 320

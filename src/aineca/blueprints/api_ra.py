@@ -1,0 +1,569 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""REST API for certificate requests, certificates and subscribers."""
+
+from __future__ import annotations
+
+from typing import Any, NoReturn
+
+import marshmallow as ma
+from flask import abort as http_abort
+from flask.views import MethodView
+from flask_smorest import Blueprint as ApiBlueprint
+from flask_smorest import abort
+
+from aineca import registration, subscribers
+from aineca.auth import accounts, current_actor, current_user, flows
+from aineca.blueprints._api_fields import computed
+from aineca.blueprints._certificates import pem
+from aineca.blueprints.api_users import ERRORS
+from aineca.db import get_session
+from aineca.models.auth import User
+from aineca.models.pki import Profile
+from aineca.models.ra import STATUSES, Certificate, CertificateRequest
+from aineca.profiles import SAN_TYPES, ProfileError
+from aineca.profiles.identity import MAX_CSR
+
+my = ApiBlueprint(
+    "my-api",
+    __name__,
+    url_prefix="/api/v1/my",
+    description="The caller's own certificate requests and certificates (subscribers).",
+)
+registry = ApiBlueprint(
+    "registration-api",
+    __name__,
+    url_prefix="/api/v1/registration",
+    description="Deciding on requests and revoking certificates (registration officers).",
+)
+people = ApiBlueprint(
+    "subscribers-api",
+    __name__,
+    url_prefix="/api/v1/subscribers",
+    description="Subscribers' accounts (registration officers).",
+)
+
+
+class IdentitySchema(ma.Schema):
+    """Who a certificate names."""
+
+    subject = ma.fields.Dict(keys=ma.fields.String(), values=ma.fields.String())
+    san = ma.fields.Dict(
+        keys=ma.fields.String(validate=ma.validate.OneOf(SAN_TYPES)),
+        values=ma.fields.List(ma.fields.String()),
+    )
+
+
+class RequestSchema(ma.Schema):
+    """A certificate request."""
+
+    id = ma.fields.Integer(required=True)
+    subscriber = computed("string", lambda r: r.requester.username)
+    profile = computed("string", lambda r: r.profile.name)
+    profile_version = computed(
+        "integer",
+        lambda r: r.profile_version.number if r.profile_version else r.profile.version,
+        "The version approved, or the one now in force",
+    )
+    status = ma.fields.String(required=True, validate=ma.validate.OneOf(STATUSES))
+    identity = ma.fields.Nested(IdentitySchema)
+    key_type = ma.fields.String(required=True)
+    public_key_sha256 = computed("string", lambda r: r.public_key_sha256.hex())
+    days = ma.fields.Integer(required=True)
+    comment = ma.fields.String(required=True)
+    created = ma.fields.AwareDateTime(required=True)
+    decided_at = ma.fields.AwareDateTime(allow_none=True)
+    decision_reason = ma.fields.String(required=True)
+    self_approved = ma.fields.Boolean(required=True)
+    certificate = computed(
+        ["integer", "null"],
+        lambda r: r.certificate.id if r.certificate else None,
+        "The certificate's id, once issued",
+    )
+
+
+class OfficerRequestSchema(RequestSchema):
+    """A certificate request, as officers see it."""
+
+    decided_by = computed(
+        ["string", "null"], lambda r: r.decided_by.username if r.decided_by else None
+    )
+    failure = ma.fields.String(
+        required=True, metadata={"description": "Why the signer did not issue"}
+    )
+
+
+class CertificateSchema(ma.Schema):
+    """A certificate."""
+
+    id = ma.fields.Integer(required=True)
+    request = computed("integer", lambda c: c.request_id)
+    subscriber = computed("string", lambda c: c.owner.username)
+    authority = computed("string", lambda c: c.authority.name)
+    serial = ma.fields.String(required=True, metadata={"description": "Hexadecimal"})
+    subject = ma.fields.String(required=True)
+    sha256 = computed("string", lambda c: c.fingerprint.hex())
+    state = ma.fields.String(required=True, metadata={"description": "valid, expired or revoked"})
+    not_before = ma.fields.AwareDateTime(required=True)
+    not_after = ma.fields.AwareDateTime(required=True)
+    revoked_at = ma.fields.AwareDateTime(allow_none=True)
+    revocation_reason = ma.fields.String(allow_none=True)
+    certificate = computed("string", lambda c: pem([c.certificate]), "PEM")
+
+
+class CertificateChainSchema(CertificateSchema):
+    """A certificate with its chain."""
+
+    chain = computed(
+        "string",
+        lambda c: pem(registration.chain(c)),
+        "PEM: the certificate, then its CAs without the root",
+    )
+
+
+class NewRequestSchema(ma.Schema):
+    """A request to file."""
+
+    profile = ma.fields.String(required=True)
+    csr = ma.fields.String(
+        required=True,
+        validate=ma.validate.Length(max=MAX_CSR),
+        metadata={"description": "PKCS#10 in PEM"},
+    )
+    names = ma.fields.Dict(
+        keys=ma.fields.String(validate=ma.validate.OneOf(SAN_TYPES)),
+        values=ma.fields.List(ma.fields.String()),
+        load_default=dict,
+        metadata={"description": "Alternative names besides those in the request"},
+    )
+    days = ma.fields.Integer(
+        load_default=None,
+        allow_none=True,
+        strict=True,
+        metadata={"description": "The profile's usual validity by default"},
+    )
+    comment = ma.fields.String(load_default="")
+
+
+class PageSchema(ma.Schema):
+    """Where a list starts."""
+
+    before = ma.fields.Integer(metadata={"description": "Only ids smaller than this one"})
+    limit = ma.fields.Integer(load_default=50, validate=ma.validate.Range(1, 500))
+
+
+class RequestPageSchema(PageSchema):
+    """Which requests."""
+
+    status = ma.fields.String(load_default="", validate=ma.validate.OneOf(("", *STATUSES)))
+
+
+class CertificatePageSchema(PageSchema):
+    """Which certificates."""
+
+    text = ma.fields.String(
+        load_default="", metadata={"description": "In the subject, serial number or user name"}
+    )
+
+
+class MyProfileSchema(ma.Schema):
+    """A profile the caller may use."""
+
+    name = ma.fields.String(required=True)
+    version = ma.fields.Integer(required=True)
+    content = computed("object", lambda p: p.current.content)
+
+
+class ApprovalSchema(ma.Schema):
+    """An approval."""
+
+    profile_version = ma.fields.Integer(
+        required=True,
+        strict=True,
+        metadata={"description": "The profile version the decision is based on"},
+    )
+    reason = ma.fields.String(load_default="")
+
+
+class RejectionSchema(ma.Schema):
+    """A rejection."""
+
+    reason = ma.fields.String(required=True, metadata={"description": "The subscriber reads it"})
+
+
+class RevocationSchema(ma.Schema):
+    """A revocation."""
+
+    reason = ma.fields.String(
+        required=True, validate=ma.validate.OneOf(registration.REVOCATION_REASONS)
+    )
+
+
+class SubscriberSchema(ma.Schema):
+    """A subscriber."""
+
+    username = ma.fields.String(required=True)
+    display_name = ma.fields.String(required=True)
+    email = ma.fields.String(required=True)
+    active = ma.fields.Boolean(required=True)
+    manageable = computed("boolean", subscribers.manageable, "False if the account has other roles")
+    profiles = computed(
+        "array", lambda u: [p.name for p in subscribers.profiles_of(get_session(), u)]
+    )
+
+
+class NewSubscriberSchema(ma.Schema):
+    """A subscriber to invite."""
+
+    username = ma.fields.String(required=True)
+    display_name = ma.fields.String(load_default="")
+    email = ma.fields.String(load_default="")
+    profiles = ma.fields.List(ma.fields.String(), load_default=list)
+
+
+class SubscriberChangeSchema(ma.Schema):
+    """Changes to a subscriber; omitted fields stay as they are."""
+
+    display_name = ma.fields.String()
+    email = ma.fields.String()
+    active = ma.fields.Boolean()
+    profiles = ma.fields.List(ma.fields.String())
+
+
+class SubscriberSetupSchema(ma.Schema):
+    """A subscriber and their one-time setup link."""
+
+    subscriber = ma.fields.Nested(SubscriberSchema, required=True)
+    setup_link = ma.fields.String(
+        required=True, metadata={"description": "Works once, for 72 hours"}
+    )
+
+
+def _caller() -> User:
+    user = current_user()
+    if user is None:  # enforce() refused anonymous requests already
+        http_abort(401)
+    return user
+
+
+def _request(number: int, owner: User | None = None) -> CertificateRequest:
+    found = get_session().get(CertificateRequest, number)
+    if found is None or (owner is not None and found.requester_id != owner.id):
+        abort(404, message="no such request")
+    return found  # type: ignore[return-value]
+
+
+def _certificate(number: int, owner: User | None = None) -> Certificate:
+    found = get_session().get(Certificate, number)
+    if found is None or (owner is not None and found.owner_id != owner.id):
+        abort(404, message="no such certificate")
+    return found  # type: ignore[return-value]
+
+
+def _refuse(error: ProfileError | registration.RegistrationError) -> NoReturn:
+    get_session().rollback()
+    if isinstance(error, ProfileError):
+        fields: dict[str, list[str]] = {}
+        for problem in error.problems:
+            text = f"{problem.value}: {problem.message}" if problem.value else problem.message
+            fields.setdefault(problem.field, []).append(text)
+        abort(422, message="the request is refused", errors=fields)
+    else:
+        abort(422 if error.code in {"reason", "too-long"} else 409, message=str(error))
+    raise AssertionError  # abort() raised
+
+
+# Subscribers' own ---------------------------------------------------------------------
+
+
+@my.route("/profiles")
+class MyProfiles(MethodView):
+    """The profiles the caller may use."""
+
+    @my.response(200, MyProfileSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[Profile]:
+        """List the profiles the caller may request certificates under."""
+        return [p for p in subscribers.profiles_of(get_session(), _caller()) if p.active]
+
+
+@my.route("/requests")
+class MyRequests(MethodView):
+    """The caller's requests."""
+
+    @my.arguments(RequestPageSchema, location="query")  # type: ignore[untyped-decorator]
+    @my.response(200, RequestSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self, page: dict[str, Any]) -> list[CertificateRequest]:
+        """List the caller's requests, the newest first."""
+        return registration.requests(get_session(), requester=_caller(), **page)
+
+    @my.arguments(NewRequestSchema)  # type: ignore[untyped-decorator]
+    @my.response(201, RequestSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any]) -> CertificateRequest:
+        """File a certificate request."""
+        session = get_session()
+        data["csr"] = data["csr"].encode()
+        try:
+            filed = registration.file_request(session, _caller(), actor=current_actor(), **data)
+        except ProfileError as exc:
+            _refuse(exc)
+        session.commit()
+        return filed
+
+
+@my.route("/requests/<int:number>")
+class MyRequest(MethodView):
+    """One of the caller's requests."""
+
+    @my.response(200, RequestSchema)  # type: ignore[untyped-decorator]
+    def get(self, number: int) -> CertificateRequest:
+        """Return a request, to follow its state."""
+        return _request(number, _caller())
+
+
+@my.route("/requests/<int:number>/withdrawal")
+class MyWithdrawal(MethodView):
+    """Withdrawing a request."""
+
+    @my.response(200, RequestSchema)  # type: ignore[untyped-decorator]
+    def post(self, number: int) -> CertificateRequest:
+        """Withdraw a request before it is approved."""
+        session = get_session()
+        found = _request(number, _caller())
+        try:
+            registration.cancel(session, found, actor=current_actor())
+        except registration.RegistrationError as exc:
+            _refuse(exc)
+        session.commit()
+        return found
+
+
+@my.route("/certificates")
+class MyCertificates(MethodView):
+    """The caller's certificates."""
+
+    @my.arguments(PageSchema, location="query")  # type: ignore[untyped-decorator]
+    @my.response(200, CertificateSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self, page: dict[str, Any]) -> list[Certificate]:
+        """List the caller's certificates, the newest first."""
+        return registration.certificates(get_session(), owner=_caller(), **page)
+
+
+@my.route("/certificates/<int:number>")
+class MyCertificate(MethodView):
+    """One of the caller's certificates."""
+
+    @my.response(200, CertificateChainSchema)  # type: ignore[untyped-decorator]
+    def get(self, number: int) -> Certificate:
+        """Return a certificate and its chain."""
+        return _certificate(number, _caller())
+
+
+# Registration officers ----------------------------------------------------------------
+
+
+@registry.route("/requests")
+class Requests(MethodView):
+    """Every request."""
+
+    @registry.arguments(RequestPageSchema, location="query")  # type: ignore[untyped-decorator]
+    @registry.response(200, OfficerRequestSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self, page: dict[str, Any]) -> list[CertificateRequest]:
+        """List the requests, the newest first."""
+        return registration.requests(get_session(), **page)
+
+
+@registry.route("/requests/<int:number>")
+class Request(MethodView):
+    """One request."""
+
+    @registry.response(200, OfficerRequestSchema)  # type: ignore[untyped-decorator]
+    def get(self, number: int) -> CertificateRequest:
+        """Return a request."""
+        return _request(number)
+
+
+@registry.route("/requests/<int:number>/approval")
+class Approval(MethodView):
+    """Approving a request."""
+
+    @registry.arguments(ApprovalSchema)  # type: ignore[untyped-decorator]
+    @registry.response(202, OfficerRequestSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any], number: int) -> CertificateRequest:
+        """Approve a request; the signer then issues the certificate."""
+        session = get_session()
+        found = _request(number)
+        try:
+            registration.approve(
+                session,
+                found,
+                _caller(),
+                actor=current_actor(),
+                version=data["profile_version"],
+                reason=data["reason"],
+            )
+        except (ProfileError, registration.RegistrationError) as exc:
+            _refuse(exc)
+        session.commit()
+        if not registration.send(session, found):
+            abort(503, message="approved, but the signer's queue is out of reach: send it again")
+        return found
+
+
+@registry.route("/requests/<int:number>/signing")
+class Signing(MethodView):
+    """Sending an approved request to the signer again."""
+
+    @registry.response(202, OfficerRequestSchema)  # type: ignore[untyped-decorator]
+    def post(self, number: int) -> CertificateRequest:
+        """Send an approved request again; it is never issued twice."""
+        found = _request(number)
+        if found.status != "approved":
+            abort(409, message=f"the request is {found.status}")
+        if not registration.send(get_session(), found):
+            abort(503, message="the signer's queue is out of reach")
+        return found
+
+
+@registry.route("/requests/<int:number>/rejection")
+class Rejection(MethodView):
+    """Rejecting a request."""
+
+    @registry.arguments(RejectionSchema)  # type: ignore[untyped-decorator]
+    @registry.response(200, OfficerRequestSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any], number: int) -> CertificateRequest:
+        """Reject a request."""
+        session = get_session()
+        found = _request(number)
+        try:
+            registration.reject(session, found, _caller(), actor=current_actor(), **data)
+        except registration.RegistrationError as exc:
+            _refuse(exc)
+        session.commit()
+        return found
+
+
+@registry.route("/certificates")
+class Certificates(MethodView):
+    """Every certificate."""
+
+    @registry.arguments(CertificatePageSchema, location="query")  # type: ignore[untyped-decorator]
+    @registry.response(200, CertificateSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self, page: dict[str, Any]) -> list[Certificate]:
+        """List the certificates, the newest first."""
+        return registration.certificates(get_session(), **page)
+
+
+@registry.route("/certificates/<int:number>")
+class CertificateItem(MethodView):
+    """One certificate."""
+
+    @registry.response(200, CertificateChainSchema)  # type: ignore[untyped-decorator]
+    def get(self, number: int) -> Certificate:
+        """Return a certificate and its chain."""
+        return _certificate(number)
+
+
+@registry.route("/certificates/<int:number>/revocation")
+class Revocation(MethodView):
+    """Revoking a certificate."""
+
+    @registry.arguments(RevocationSchema)  # type: ignore[untyped-decorator]
+    @registry.response(200, CertificateSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any], number: int) -> Certificate:
+        """Revoke a certificate for good. CRLs and OCSP do not publish it yet."""
+        session = get_session()
+        found = _certificate(number)
+        try:
+            registration.revoke(session, found, actor=current_actor(), **data)
+        except registration.RegistrationError as exc:
+            _refuse(exc)
+        session.commit()
+        return found
+
+
+# Subscribers' accounts ----------------------------------------------------------------
+
+
+def _subscriber(username: str) -> User:
+    user = subscribers.find(get_session(), username)
+    if user is None:
+        abort(404, message="no such subscriber")
+    return user  # type: ignore[return-value]
+
+
+def _account_error(error: accounts.AccountError) -> NoReturn:
+    get_session().rollback()
+    message = str(error) if error.code == "profile" else ERRORS[error.code]
+    abort(409 if error.code in {"exists", "self"} else 422, message=message)
+    raise AssertionError  # abort() raised
+
+
+@people.route("")
+class Subscribers(MethodView):
+    """The subscribers."""
+
+    @people.response(200, SubscriberSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[User]:
+        """List the subscribers."""
+        return subscribers.list_all(get_session())
+
+    @people.arguments(NewSubscriberSchema)  # type: ignore[untyped-decorator]
+    @people.response(201, SubscriberSetupSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Create a subscriber's account; its owner sets it up from the link returned."""
+        session = get_session()
+        try:
+            user, secret = subscribers.create(session, actor=current_actor(), **data)
+        except accounts.AccountError as exc:
+            _account_error(exc)
+        session.commit()
+        return {"subscriber": user, "setup_link": flows.setup_link(secret)}
+
+
+@people.route("/<username>")
+class SubscriberItem(MethodView):
+    """One subscriber."""
+
+    @people.response(200, SubscriberSchema)  # type: ignore[untyped-decorator]
+    def get(self, username: str) -> User:
+        """Return a subscriber."""
+        return _subscriber(username)
+
+    @people.arguments(SubscriberChangeSchema)  # type: ignore[untyped-decorator]
+    @people.response(200, SubscriberSchema)  # type: ignore[untyped-decorator]
+    def patch(self, data: dict[str, Any], username: str) -> User:
+        """Change a subscriber's profiles, names or state."""
+        session = get_session()
+        user = _subscriber(username)
+        names = data.pop("profiles", None)
+        try:
+            if names is not None:
+                subscribers.set_profiles(session, user, actor=current_actor(), names=names)
+            if data:
+                subscribers.update(
+                    session, user, actor=current_actor(), acting_user=current_user(), **data
+                )
+        except accounts.AccountError as exc:
+            _account_error(exc)
+        except subscribers.NotManageableError as exc:
+            session.rollback()
+            abort(403, message=str(exc))
+        session.commit()
+        return user
+
+
+@people.route("/<username>/reset")
+class SubscriberReset(MethodView):
+    """Resetting a subscriber who lost a factor."""
+
+    @people.response(200, SubscriberSetupSchema)  # type: ignore[untyped-decorator]
+    def post(self, username: str) -> dict[str, Any]:
+        """Remove the password and second factors, and return a new setup link."""
+        session = get_session()
+        user = _subscriber(username)
+        try:
+            secret = subscribers.reset(session, user, actor=current_actor())
+        except subscribers.NotManageableError as exc:
+            session.rollback()
+            abort(403, message=str(exc))
+        session.commit()
+        return {"subscriber": user, "setup_link": flows.setup_link(secret)}

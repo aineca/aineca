@@ -33,8 +33,7 @@ is not destroyed and its certificate stays valid.
 ## Certificate profiles
 
 A profile says what a certificate may contain, for how long, and which CA
-issues it. Requests and issuance under these profiles come with the next
-version of AINECA.
+issues it. [Registration officers](ra) choose which subscribers may use it.
 
 1. Open [Certificate profiles](/ca/profiles/), then **Create a profile**.
 2. Choose a template: TLS server, TLS client, e-mail (S/MIME) or code signing.
@@ -61,6 +60,13 @@ refused instead of overwriting theirs.
 
 A profile cannot be deleted. **Disable** it, and nothing can be issued under it
 any more.
+
+### Officers approving their own requests
+
+Normally an officer cannot approve their own request. The box under **Approval**
+allows it for one profile, for example when there is only one officer. Nobody
+else then checks these requests, so the profile shows a yellow warning. The audit
+log records `profile.self-approval.allow` or `profile.self-approval.withdraw`.
 
 ### Keys below the crypto floor
 

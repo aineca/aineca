@@ -15,6 +15,7 @@ from sqlalchemy import select
 from aineca import audit
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
 from aineca.auth.roles import ROLES, permissions_of
+from aineca.blueprints._api_fields import computed
 from aineca.db import get_session
 from aineca.models.auth import ApiToken, User
 
@@ -46,21 +47,22 @@ class UserSchema(ma.Schema):
     username = ma.fields.String(required=True)
     display_name = ma.fields.String(required=True)
     email = ma.fields.String(required=True)
-    roles = ma.fields.Function(lambda u: sorted(u.role_names), metadata={"description": "Roles"})
+    roles = computed("array", lambda u: sorted(u.role_names), "Roles")
     active = ma.fields.Boolean(required=True)
-    set_up = ma.fields.Function(
+    set_up = computed(
+        "boolean",
         lambda u: u.setup_hash is None and bool(u.password_hash),
-        metadata={"description": "Whether the owner has set the account up"},
+        "Whether the owner has set the account up",
     )
-    webauthn_credentials = ma.fields.Function(lambda u: len(u.webauthn))
-    totp = ma.fields.Function(lambda u: u.totp is not None)
+    webauthn_credentials = computed("integer", lambda u: len(u.webauthn))
+    totp = computed("boolean", lambda u: u.totp is not None)
     created = ma.fields.AwareDateTime(required=True)
     last_login = ma.fields.AwareDateTime(allow_none=True)
 
 
 _ROLE_FIELD = ma.fields.List(
     ma.fields.String(validate=ma.validate.OneOf(ROLES)),
-    metadata={"description": "admin, ca, ra or auditor"},
+    metadata={"description": "admin, ca, ra, auditor or subscriber"},
 )
 
 
@@ -73,7 +75,7 @@ class NewUserSchema(ma.Schema):
     roles = ma.fields.List(
         ma.fields.String(validate=ma.validate.OneOf(ROLES)),
         load_default=list,
-        metadata={"description": "admin, ca, ra or auditor"},
+        metadata={"description": "admin, ca, ra, auditor or subscriber"},
     )
 
 

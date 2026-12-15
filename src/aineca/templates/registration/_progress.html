@@ -1,0 +1,28 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- from "audit/_time.html" import utc -%}
+{%- from "registration/_macros.html" import status -%}
+{#- Polls its own page while the signer works; the page works without it too. -#}
+{%- set page = url_for('ra.show_request' if officer else 'my.show_request', number=req.id) %}
+<section id="progress" class="panel" aria-labelledby="progress-heading"
+  {%- if req.status == "approved" %} hx-get="{{ page }}" hx-select="#progress" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <h2 id="progress-heading">{{ _("State") }}</h2>
+  <p role="status">{{ status(req, labels) }}</p>
+  {%- if req.status == "approved" %}
+  <noscript><p><a href="{{ page }}">{{ _("Refresh") }}</a></p></noscript>
+  {%- elif req.certificate %}
+  <p><a class="button" href="{{ url_for('ra.show_certificate' if officer else 'my.show', number=req.certificate.id) }}">{{ _("See the certificate") }}</a></p>
+  {%- elif req.status == "failed" and not officer %}
+  <p>{{ _("The registration authority has to look at this request again. You have nothing to do.") }}</p>
+  {%- elif req.status == "failed" %}
+  <p class="reason">{{ _("The signer's answer: %(reason)s", reason=req.failure) }}</p>
+  {%- endif %}
+  {%- if req.decided_by %}
+  <p>{{ _("Approved on %(time)s.", time=utc(req.decided_at)) if req.status != "rejected" else _("Rejected on %(time)s.", time=utc(req.decided_at)) }}{% if officer %} {{ _("Decided by %(name)s.", name=req.decided_by.username) }}{% endif %}</p>
+  {%- if req.decision_reason %}
+  <p class="reason">{{ _("Reason: %(reason)s", reason=req.decision_reason) if req.status == "rejected" else _("Note: %(note)s", note=req.decision_reason) }}</p>
+  {%- endif %}
+  {%- endif %}
+</section>
+{%- if req.self_approved %}
+<div class="notice"><p>{{ _("The requester approved this request.") }}</p></div>
+{%- endif %}

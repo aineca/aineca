@@ -87,8 +87,8 @@ systemctl enable --now aineca-web aineca-worker
 
 Settings are in `/etc/aineca/aineca.toml`. Then put the sample Nginx
 configuration from `/usr/share/doc/aineca/examples/deploy/nginx/` in front, with
-your TLS certificate. AINECA has no user accounts in phase 0: do not expose it
-beyond a test network.
+your TLS certificate. AINECA is not finished: do not expose it beyond a test
+network.
 
 ## Security
 

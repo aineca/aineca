@@ -1,32 +1,245 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Registration authority: request validation, approvals and revocation requests."""
+"""Registration authority: deciding on requests, and revoking certificates."""
 
 from __future__ import annotations
 
-from flask import Blueprint
-from flask_babel import lazy_gettext as _l
+from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from werkzeug.wrappers import Response as BaseResponse
 
-from aineca.blueprints._placeholder import placeholder
+from aineca import registration
+from aineca.auth import current_actor, current_user
+from aineca.blueprints import _certificates as common
+from aineca.blueprints._pki_labels import STATUS_LABELS, problem_label
+from aineca.db import get_session
+from aineca.models.auth import User
+from aineca.models.ra import Certificate, CertificateRequest
+from aineca.profiles import ProfileError
 
 bp = Blueprint("ra", __name__, url_prefix="/ra")
+bp.context_processor(common.context)
+
+
+def _officer() -> User:
+    user = current_user()
+    if user is None:  # enforce() refused anonymous requests already
+        abort(401)
+    return user
+
+
+def _request(number: int) -> CertificateRequest:
+    found = get_session().get(CertificateRequest, number)
+    if found is None:
+        abort(404)
+    return found
+
+
+def _certificate(number: int) -> Certificate:
+    found = get_session().get(Certificate, number)
+    if found is None:
+        abort(404)
+    return found
 
 
 @bp.get("/")
 def index() -> str:
-    """Show the registration authority's placeholder page.
+    """List the requests, by default those waiting for a decision.
 
     Returns:
         The page.
     """
-    return placeholder(
-        _l("Registration authority"),
-        _l(
-            "Registration officers check certificate requests against their "
-            "profiles and approve or reject them."
-        ),
-        [
-            _l("Queue of requests waiting for approval"),
-            _l("Approval workflows, with two-person approval where required"),
-            _l("Revocation requests"),
-        ],
+    status = request.args.get("status", "pending")
+    if status not in {*STATUS_LABELS, "all"}:
+        abort(404)
+    found = registration.requests(
+        get_session(),
+        status="" if status == "all" else status,
+        before=common.before(),
+        limit=common.PAGE + 1,
     )
+    return render_template(
+        "ra/index.html",
+        requests=found[: common.PAGE],
+        older=found[common.PAGE - 1].id if len(found) > common.PAGE else None,
+        status=status,
+    )
+
+
+def _request_page(number: int, error: str = "") -> str:
+    session = get_session()
+    found = _request(number)
+    decidable = found.status in registration.DECIDABLE
+    assessment = registration.assess(session, found) if decidable else None
+    return render_template(
+        "ra/request.html",
+        req=found,
+        error=error,
+        assessment=assessment,
+        problems=[problem_label(p) for p in assessment.problems] if assessment else [],
+        own=found.requester_id == _officer().id,
+        same_key=registration.same_key(session, found),
+    )
+
+
+@bp.get("/requests/<int:number>")
+def show_request(number: int) -> str:
+    """Show a request and what it would issue.
+
+    Args:
+        number: The request's number.
+
+    Returns:
+        The page.
+    """
+    return _request_page(number)
+
+
+@bp.post("/requests/<int:number>/approve")
+def approve(number: int) -> BaseResponse | tuple[str, int]:
+    """Approve a request and ask the signer to issue it.
+
+    Args:
+        number: The request's number.
+
+    Returns:
+        A redirect to the request, or its page with an error.
+    """
+    session = get_session()
+    found = _request(number)
+    try:
+        registration.approve(
+            session,
+            found,
+            _officer(),
+            actor=current_actor(),
+            version=request.form.get("version", 0, type=int),
+            reason=request.form.get("reason", ""),
+        )
+    except registration.RegistrationError as exc:
+        session.rollback()
+        return _request_page(number, common.message(exc)), 409
+    except ProfileError:
+        session.rollback()
+        return _request_page(number), 409
+    session.commit()
+    done = "approved" if registration.send(session, found) else "not-sent"
+    return redirect(url_for("ra.show_request", number=number, done=done), code=303)
+
+
+@bp.post("/requests/<int:number>/reject")
+def reject(number: int) -> BaseResponse | tuple[str, int]:
+    """Reject a request.
+
+    Args:
+        number: The request's number.
+
+    Returns:
+        A redirect to the request, or its page with an error.
+    """
+    session = get_session()
+    try:
+        registration.reject(
+            session,
+            _request(number),
+            _officer(),
+            actor=current_actor(),
+            reason=request.form.get("reason", ""),
+        )
+    except registration.RegistrationError as exc:
+        session.rollback()
+        return _request_page(number, common.message(exc)), 409
+    session.commit()
+    return redirect(url_for("ra.show_request", number=number, done="rejected"), code=303)
+
+
+@bp.post("/requests/<int:number>/send")
+def send(number: int) -> BaseResponse:
+    """Ask the signer again for an approved request.
+
+    Args:
+        number: The request's number.
+
+    Returns:
+        A redirect to the request.
+    """
+    done = "sent" if registration.send(get_session(), _request(number)) else "not-sent"
+    return redirect(url_for("ra.show_request", number=number, done=done), code=303)
+
+
+@bp.get("/certificates")
+def certificates() -> str:
+    """List the certificates.
+
+    Returns:
+        The page.
+    """
+    text = request.args.get("q", "").strip()[:200]
+    found = registration.certificates(
+        get_session(), text=text, before=common.before(), limit=common.PAGE + 1
+    )
+    return render_template(
+        "ra/certificates.html",
+        certificates=found[: common.PAGE],
+        older=found[common.PAGE - 1].id if len(found) > common.PAGE else None,
+        text=text,
+    )
+
+
+def _certificate_page(number: int, error: str = "") -> str:
+    return render_template(
+        "ra/certificate.html",
+        certificate=_certificate(number),
+        error=error,
+        reasons=registration.REVOCATION_REASONS,
+    )
+
+
+@bp.get("/certificates/<int:number>")
+def show_certificate(number: int) -> str:
+    """Show a certificate.
+
+    Args:
+        number: The certificate's number.
+
+    Returns:
+        The page.
+    """
+    return _certificate_page(number)
+
+
+@bp.get("/certificates/<int:number>/<form>")
+def download(number: int, form: str) -> Response:
+    """Download a certificate.
+
+    Args:
+        number: The certificate's number.
+        form: ``pem``, ``crt`` or ``chain``.
+
+    Returns:
+        The file.
+    """
+    return common.download(_certificate(number), form)
+
+
+@bp.post("/certificates/<int:number>/revoke")
+def revoke(number: int) -> BaseResponse | tuple[str, int]:
+    """Revoke a certificate.
+
+    Args:
+        number: The certificate's number.
+
+    Returns:
+        A redirect to the certificate, or its page with an error.
+    """
+    session = get_session()
+    try:
+        registration.revoke(
+            session,
+            _certificate(number),
+            actor=current_actor(),
+            reason=request.form.get("reason", ""),
+        )
+    except registration.RegistrationError as exc:
+        session.rollback()
+        return _certificate_page(number, common.message(exc)), 409
+    session.commit()
+    return redirect(url_for("ra.show_certificate", number=number, done="revoked"), code=303)

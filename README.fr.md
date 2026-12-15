@@ -95,8 +95,7 @@ systemctl enable --now aineca-web aineca-worker
 Les réglages se trouvent dans `/etc/aineca/aineca.toml`. Placez ensuite devant
 l'application l'exemple de configuration Nginx fourni dans
 `/usr/share/doc/aineca/examples/deploy/nginx/`, avec votre certificat TLS.
-AINECA n'a pas encore de comptes utilisateurs en phase 0 : ne l'exposez pas
-au-delà d'un réseau de test.
+AINECA n'est pas terminé : ne l'exposez pas au-delà d'un réseau de test.
 
 ## Sécurité
 

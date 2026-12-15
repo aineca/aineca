@@ -72,6 +72,7 @@ def _content(form: MultiDict[str, str]) -> dict[str, Any]:
         "san": {k: form.get(f"san-{k}", "forbidden") for k in profiles.SAN_TYPES},
         "domains": form.get("domains", "").split(),
         "wildcards": bool(form.get("wildcards")),
+        "self_approval": bool(form.get("self_approval")),
         "max_days": _int(form.get("max_days", "")),
         "default_days": _int(form.get("default_days", "")),
     }

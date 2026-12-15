@@ -1,0 +1,12 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+<fieldset class="field">
+  <legend>{{ _("Certificate profiles") }}</legend>
+  {%- for profile, title in choices %}
+  <div class="check">
+    <input id="profile-{{ profile.name }}" name="profiles" type="checkbox" value="{{ profile.name }}"{% if profile.name in chosen %} checked{% endif %}>
+    <label for="profile-{{ profile.name }}">{{ title }} ({{ profile.name }}){% if not profile.active %}, {{ _("disabled") }}{% endif %}</label>
+  </div>
+  {%- else %}
+  <p>{{ _("There is no certificate profile yet: a CA administrator creates them.") }}</p>
+  {%- endfor %}
+</fieldset>

@@ -1,0 +1,32 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% from "registration/_macros.html" import names %}
+{% block title %}{{ _("Request %(number)s", number=req.id) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Request %(number)s", number=req.id) }}</h1>
+<p><a href="{{ url_for('my.index') }}">{{ _("My certificates") }}</a></p>
+{%- set messages = {"filed": _("Request filed. The registration authority will look at it; its state is shown here."), "cancelled": _("Request withdrawn.")} %}
+{%- if request.args.get("done") in messages %}
+<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
+{%- endif %}
+{% include "auth/_error.html" %}
+{% include "registration/_progress.html" %}
+<h2>{{ _("What you asked for") }}</h2>
+<dl class="facts">
+  {{- names(req.identity, labels) }}
+  <dt>{{ _("Profile") }}</dt><dd>{{ req.profile.name }}</dd>
+  <dt>{{ _("Key") }}</dt><dd>{{ req.key_type|pki_key_type }}</dd>
+  <dt>{{ _("Validity") }}</dt><dd>{{ ngettext("%(num)d day", "%(num)d days", req.days) }}</dd>
+  <dt>{{ _("Filed") }}</dt><dd>{{ utc(req.created) }}</dd>
+  {%- if req.comment %}
+  <dt>{{ _("Comment") }}</dt><dd class="reason">{{ req.comment }}</dd>
+  {%- endif %}
+</dl>
+{%- if req.status in ("pending", "failed") %}
+<form method="post" action="{{ url_for('my.cancel', number=req.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="button button--secondary">{{ _("Withdraw the request") }}</button>
+</form>
+{%- endif %}
+{% endblock %}

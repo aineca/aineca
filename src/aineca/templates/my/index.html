@@ -1,0 +1,25 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("My certificates") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("My certificates") }}</h1>
+{%- if profiles %}
+<p><a class="button" href="{{ url_for('my.create') }}">{{ _("Request a certificate") }}</a></p>
+{%- else %}
+<div class="notice"><p>{{ _("You cannot request certificates yet: ask the registration authority for a certificate profile.") }}</p></div>
+{%- endif %}
+{%- if certificates %}
+{% include "registration/_certificates.html" %}
+{%- if older %}
+<p><a href="{{ url_for('my.index', before=older) }}">{{ _("Older certificates") }}</a></p>
+{%- endif %}
+{%- else %}
+<p>{{ _("You have no certificate yet.") }}</p>
+{%- endif %}
+{%- if requests %}
+<h2>{{ _("Latest requests") }}</h2>
+{% include "registration/_requests.html" %}
+<p><a href="{{ url_for('my.requests') }}">{{ _("All my requests") }}</a></p>
+{%- endif %}
+{% endblock %}

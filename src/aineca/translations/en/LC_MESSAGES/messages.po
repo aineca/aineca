@@ -30,6 +30,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #, python-format
+msgid "%(num)d day at most."
+msgid_plural "%(num)d days at most."
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
 msgid ""
 "%(num)d line was written before key event logs were chained, so it could "
 "not be checked."
@@ -52,9 +58,6 @@ msgstr ""
 msgid "A country is two capital letters, such as FR."
 msgstr ""
 
-msgid "A home page that administrators write in Markdown"
-msgstr ""
-
 msgid ""
 "A name has 1 to 64 lower-case letters, digits, dots, dashes or "
 "underscores, and starts with a letter or a digit."
@@ -71,7 +74,19 @@ msgid ""
 " these pages."
 msgstr ""
 
-msgid "A role: admin, ca, ra or auditor; repeat for more."
+msgid "A registration officer approves each request."
+msgstr ""
+
+msgid "A request has 100 alternative names at most."
+msgstr ""
+
+msgid ""
+"A revocation cannot be undone. AINECA records it now, but does not "
+"publish revocations yet (CRL and OCSP): until then, programs still accept"
+" the certificate."
+msgstr ""
+
+msgid "A role: admin, ca, ra, auditor or subscriber; repeat for more."
 msgstr ""
 
 msgid "A root only certifies CAs: choose a subordinate CA."
@@ -81,6 +96,12 @@ msgid "A root valid for 25 years:"
 msgstr ""
 
 msgid "A server certificate needs DNS names or IP addresses."
+msgstr ""
+
+msgid "A server certificate needs a DNS name or an IP address."
+msgstr ""
+
+msgid "A server's common name must also be one of its alternative names."
 msgstr ""
 
 msgid ""
@@ -105,8 +126,18 @@ msgid "AINECA does not know the CA that signed this certificate. Import it first
 msgstr ""
 
 msgid ""
+"AINECA does not publish revocations yet (CRL and OCSP): programs that "
+"check this certificate still accept it."
+msgstr ""
+
+msgid ""
 "AINECA is free software under the GNU General Public License, version 3 "
 "or later."
+msgstr ""
+
+msgid ""
+"AINECA makes a one-time link. The subscriber opens it to choose a "
+"password and a second factor."
 msgstr ""
 
 msgid "AINECA needs at least one active administrator."
@@ -118,13 +149,16 @@ msgstr ""
 msgid "API"
 msgstr ""
 
+msgid "API token"
+msgstr ""
+
 msgid "API tokens"
 msgstr ""
 
 msgid "Aborted!"
 msgstr ""
 
-msgid "Access, export and correction of your personal data"
+msgid "Account"
 msgstr ""
 
 #, python-format
@@ -198,10 +232,16 @@ msgstr ""
 msgid "Algorithm"
 msgstr ""
 
+msgid "All"
+msgstr ""
+
 msgid "All accounts"
 msgstr ""
 
 msgid "All help topics"
+msgstr ""
+
+msgid "All my requests"
 msgstr ""
 
 msgid "Allow at least one key type."
@@ -231,6 +271,9 @@ msgstr ""
 msgid "An e-mail address."
 msgstr ""
 
+msgid "An e-mail certificate needs an e-mail address."
+msgstr ""
+
 msgid "An e-mail certificate needs e-mail addresses."
 msgstr ""
 
@@ -240,10 +283,35 @@ msgid ""
 "same log again adds only its new lines."
 msgstr ""
 
+msgid "Answer"
+msgstr ""
+
+#, python-format
+msgid "Answer %(status)s"
+msgstr ""
+
+#, python-format
+msgid "Answer %(status)s: a list, each with"
+msgstr ""
+
+#, python-format
+msgid "Answer: %(status)s."
+msgstr ""
+
+msgid "Any account."
+msgstr ""
+
 msgid "Apply every migration:"
 msgstr ""
 
-msgid "Approval workflows, with two-person approval where required"
+msgid "Approval"
+msgstr ""
+
+msgid "Approve and issue"
+msgstr ""
+
+#, python-format
+msgid "Approved on %(time)s."
 msgstr ""
 
 msgid "Ask the audit key's signer to sign a checkpoint."
@@ -274,9 +342,6 @@ msgstr ""
 msgid "Auditor"
 msgstr ""
 
-msgid "Authentication with client certificates or tokens"
-msgstr ""
-
 msgid "Authenticator application"
 msgstr ""
 
@@ -299,6 +364,12 @@ msgid "Back to the portal"
 msgstr ""
 
 msgid "Back to the profile"
+msgstr ""
+
+msgid "Back to the subscriber"
+msgstr ""
+
+msgid "Body (JSON)"
 msgstr ""
 
 msgid "Bring the schema up to date after an upgrade:"
@@ -331,6 +402,13 @@ msgstr ""
 msgid "Cancelled"
 msgstr ""
 
+msgid "Certificate"
+msgstr ""
+
+#, python-format
+msgid "Certificate %(name)s"
+msgstr ""
+
 msgid "Certificate SHA-256"
 msgstr ""
 
@@ -346,13 +424,23 @@ msgstr ""
 msgid "Certificate registered."
 msgstr ""
 
-msgid "Certificate requests and downloads"
+msgid "Certificate request (PKCS#10)"
 msgstr ""
 
-msgid "Certificate requests, issuance and revocation"
+msgid "Certificate revoked."
+msgstr ""
+
+msgid "Certificates"
+msgstr ""
+
+#, python-format
+msgid "Certificates of %(name)s"
 msgstr ""
 
 msgid "Certification"
+msgstr ""
+
+msgid "Certification authorities"
 msgstr ""
 
 msgid "Certification authority"
@@ -377,6 +465,11 @@ msgstr ""
 msgid "Change the profile %(name)s"
 msgstr ""
 
+msgid ""
+"Check that the subscriber is who they claim to be, and controls the names"
+" above. AINECA only checks them against the profile."
+msgstr ""
+
 msgid "Check the whole chain:"
 msgstr ""
 
@@ -399,13 +492,24 @@ msgstr ""
 msgid "Checkpoints, newest first"
 msgstr ""
 
-msgid "Checks and approves certificate requests, and revokes certificates."
+msgid ""
+"Checks and approves certificate requests, revokes certificates, and "
+"manages the subscribers' accounts."
+msgstr ""
+
+msgid "Choose"
 msgstr ""
 
 msgid "Choose a certificate file, or paste the certificate."
 msgstr ""
 
 msgid "Choose a key event log file."
+msgstr ""
+
+msgid "Choose a reason."
+msgstr ""
+
+msgid "Choose a request file, or paste the request."
 msgstr ""
 
 msgid "Choose at least one purpose."
@@ -418,6 +522,9 @@ msgstr ""
 msgid "Choose from 1 to %(days)s days."
 msgstr ""
 
+msgid "Choose one of your profiles."
+msgstr ""
+
 msgid "Classical hierarchy"
 msgstr ""
 
@@ -428,6 +535,12 @@ msgid "Code signing"
 msgstr ""
 
 msgid "Commands"
+msgstr ""
+
+msgid "Comment"
+msgstr ""
+
+msgid "Comment for the registration officer"
 msgstr ""
 
 msgid "Common name (CN)"
@@ -447,6 +560,9 @@ msgstr ""
 msgid "Content commitment (non-repudiation)"
 msgstr ""
 
+msgid "Contents"
+msgstr ""
+
 msgid "Continue"
 msgstr ""
 
@@ -462,6 +578,9 @@ msgid ""
 msgstr ""
 
 msgid "Create a token"
+msgstr ""
+
+msgid "Create a token on your account page"
 msgstr ""
 
 msgid "Create an account"
@@ -500,6 +619,13 @@ msgstr ""
 msgid "Date"
 msgstr ""
 
+#, python-format
+msgid "Decided by %(name)s."
+msgstr ""
+
+msgid "Decision"
+msgstr ""
+
 msgid "Demo job"
 msgstr ""
 
@@ -523,6 +649,9 @@ msgid ""
 "automatically. No protocol is enabled yet."
 msgstr ""
 
+msgid "Did the key leak?"
+msgstr ""
+
 #, python-brace-format
 msgid "Did you mean {possibility}?"
 msgid_plural "(Did you mean one of: {possibilities}?)"
@@ -535,6 +664,9 @@ msgstr ""
 msgid "Disable"
 msgstr ""
 
+msgid "Disabling an account does not revoke its certificates."
+msgstr ""
+
 msgid "Domains"
 msgstr ""
 
@@ -542,6 +674,9 @@ msgid "Download the certificate (DER)"
 msgstr ""
 
 msgid "Download the certificate (PEM)"
+msgstr ""
+
+msgid "Download the certificate and its chain (PEM)"
 msgstr ""
 
 msgid "E-mail"
@@ -614,9 +749,7 @@ msgid ""
 "changed or deleted entry is detected."
 msgstr ""
 
-msgid ""
-"Everything the web pages do will also be available through a REST API, "
-"described by an OpenAPI 3.1 specification."
+msgid "Example"
 msgstr ""
 
 msgid "Examples"
@@ -643,6 +776,15 @@ msgstr ""
 msgid "File"
 msgstr ""
 
+msgid "File the request"
+msgstr ""
+
+msgid "File to send (form)"
+msgstr ""
+
+msgid "Filed"
+msgstr ""
+
 msgid "Filter"
 msgstr ""
 
@@ -653,6 +795,9 @@ msgid "Finished"
 msgstr ""
 
 msgid "Fixed value"
+msgstr ""
+
+msgid "For"
 msgstr ""
 
 msgid ""
@@ -672,6 +817,13 @@ msgid "Give the fixed value."
 msgstr ""
 
 msgid "Give the profile a title."
+msgstr ""
+
+msgid ""
+"Give the signer's database ROLE the rights it needs: append to the audit "
+"chain, read approved requests with their profile and CA, and add "
+"certificates. The package and 'db upgrade' do it for a local PostgreSQL; "
+"otherwise, run it once the role exists."
 msgstr ""
 
 #, python-format
@@ -707,10 +859,24 @@ msgid ""
 "later. Lower-case letters, digits, dots, dashes and underscores."
 msgstr ""
 
+msgid "How to make a request"
+msgstr ""
+
 msgid "How to run a key ceremony"
 msgstr ""
 
+msgid "How to sign in to the API, and what its errors mean"
+msgstr ""
+
 msgid "IP addresses"
+msgstr ""
+
+msgid "If the key leaked, AINECA also refuses it in new requests."
+msgstr ""
+
+msgid ""
+"If the signer or Valkey was stopped meanwhile, send the request again. It"
+" is never issued twice."
 msgstr ""
 
 msgid "Import"
@@ -733,10 +899,16 @@ msgstr ""
 msgid "Invalid value: {message}"
 msgstr ""
 
+msgid "Invite a subscriber"
+msgstr ""
+
 msgid "Issued by"
 msgstr ""
 
 msgid "Issuing CA"
+msgstr ""
+
+msgid "It stays in this page and is forgotten when you leave it."
 msgstr ""
 
 #, python-format
@@ -787,11 +959,7 @@ msgstr ""
 msgid "Last used"
 msgstr ""
 
-msgid ""
-"Let the signer's database ROLE append to the audit chain: read the chain,"
-" append entries and checkpoints, and move the chain's head; nothing else."
-" The package and 'db upgrade' do it for a local PostgreSQL; otherwise, "
-"run it once the role exists."
+msgid "Latest requests"
 msgstr ""
 
 msgid "Lifetime in days"
@@ -848,6 +1016,11 @@ msgstr ""
 msgid "Make alice a CA administrator only:"
 msgstr ""
 
+msgid ""
+"Make the key and the request on your machine, and send the request only. "
+"The key never leaves it."
+msgstr ""
+
 msgid "Manage AINECA: database schema, audit chain and accounts."
 msgstr ""
 
@@ -872,6 +1045,12 @@ msgstr ""
 msgid "My account"
 msgstr ""
 
+msgid "My certificates"
+msgstr ""
+
+msgid "My requests"
+msgstr ""
+
 msgid "NAME"
 msgstr ""
 
@@ -879,6 +1058,9 @@ msgid "Name"
 msgstr ""
 
 msgid "Name of this key, to recognise it later"
+msgstr ""
+
+msgid "Name, serial number or subscriber"
 msgstr ""
 
 msgid "New password"
@@ -894,11 +1076,19 @@ msgid "No CA yet."
 msgstr ""
 
 msgid ""
+"No account yet? Ask the registration authority of your organisation for "
+"an invitation link."
+msgstr ""
+
+msgid ""
 "No audit key is configured, so the chain is not signed: see the "
 "administration help page."
 msgstr ""
 
 msgid "No audit key is configured: see the administration help page."
+msgstr ""
+
+msgid "No certificate."
 msgstr ""
 
 msgid "No checkpoint yet."
@@ -910,13 +1100,33 @@ msgstr ""
 msgid "No key type allowed belongs to this hierarchy: choose no CA for it."
 msgstr ""
 
+msgid "No longer used"
+msgstr ""
+
+msgid "No particular reason"
+msgstr ""
+
 msgid "No profile yet."
 msgstr ""
 
 msgid "No readable certificate was given."
 msgstr ""
 
+msgid "No request is waiting for approval."
+msgstr ""
+
+msgid "No request."
+msgstr ""
+
 msgid "No role yet: ask an administrator."
+msgstr ""
+
+msgid ""
+"No signer serves the key of this profile's CA. Check that the signer of "
+"its key store runs, and restart it if the CA is new."
+msgstr ""
+
+msgid "No subscriber yet."
 msgstr ""
 
 #, python-brace-format
@@ -930,6 +1140,11 @@ msgstr ""
 msgid "No."
 msgstr ""
 
+msgid ""
+"Nobody else then checks these requests. The profile shows this warning, "
+"and the audit log says who approved their own request."
+msgstr ""
+
 msgid "None"
 msgstr ""
 
@@ -941,10 +1156,23 @@ msgstr ""
 msgid "None."
 msgstr ""
 
+msgid "Normal for a renewal. If another subscriber made them, ask why."
+msgstr ""
+
 msgid "Not allowed"
 msgstr ""
 
+msgid "Note, such as how you checked"
+msgstr ""
+
+#, python-format
+msgid "Note: %(note)s"
+msgstr ""
+
 msgid "Nothing had changed: no version was added."
+msgstr ""
+
+msgid "Nothing happens?"
 msgstr ""
 
 #, python-format
@@ -956,10 +1184,22 @@ msgstr ""
 msgid "Nothing was saved. Please correct:"
 msgstr ""
 
+msgid "Officers may approve their own requests"
+msgstr ""
+
+msgid "Officers may approve their own requests under this profile."
+msgstr ""
+
+msgid "Older certificates"
+msgstr ""
+
 msgid "Older checkpoints"
 msgstr ""
 
 msgid "Older entries"
+msgstr ""
+
+msgid "Older requests"
 msgstr ""
 
 msgid "On the offline root machine, with the key event log on a USB key:"
@@ -973,10 +1213,16 @@ msgstr ""
 msgid "Only if entries are waiting, as the timer does:"
 msgstr ""
 
+msgid "Only those that are not in the request already, one per line."
+msgstr ""
+
 msgid "Only when entries are waiting (for a timer)."
 msgstr ""
 
-msgid "OpenAPI specification at /api/openapi.json"
+msgid "Open to anyone, without a token."
+msgstr ""
+
+msgid "OpenAPI 3.1 specification (JSON)"
 msgstr ""
 
 #, python-brace-format
@@ -993,10 +1239,19 @@ msgid ""
 "import is refused. The ceremony printed it as “certificate sha256”."
 msgstr ""
 
+msgid "Optional. The subscriber can read it."
+msgstr ""
+
+msgid "Optional: what the certificate is for, or who can confirm it."
+msgstr ""
+
 msgid "Options"
 msgstr ""
 
 msgid "Or paste the certificate (PEM)"
+msgstr ""
+
+msgid "Or paste the request (PEM)"
 msgstr ""
 
 msgid "Or type this key into it:"
@@ -1008,6 +1263,9 @@ msgstr ""
 msgid "Organisational unit (OU)"
 msgstr ""
 
+msgid "Other requests with the same key"
+msgstr ""
+
 msgid "Outcome"
 msgstr ""
 
@@ -1015,6 +1273,9 @@ msgid "PEM file to write"
 msgstr ""
 
 msgid "PEM or DER. Never the private key."
+msgstr ""
+
+msgid "Parameters"
 msgstr ""
 
 msgid "Password"
@@ -1026,6 +1287,11 @@ msgstr ""
 msgid ""
 "Password, second factors, API tokens and client certificates removed; "
 "every session of the account has ended."
+msgstr ""
+
+msgid ""
+"Paste an API token to send calls from here. They are real: a call that "
+"changes something changes it."
 msgstr ""
 
 msgid "People, devices or programs that prove who they are to a server."
@@ -1049,6 +1315,9 @@ msgstr ""
 msgid "Problems"
 msgstr ""
 
+msgid "Profile"
+msgstr ""
+
 #, python-format
 msgid "Profile %(name)s"
 msgstr ""
@@ -1060,6 +1329,9 @@ msgid "Profile disabled."
 msgstr ""
 
 msgid "Profile enabled."
+msgstr ""
+
+msgid "Programs can do what the web pages do, with the same roles."
 msgstr ""
 
 msgid "Progress"
@@ -1081,9 +1353,6 @@ msgid "Purposes and key usage"
 msgstr ""
 
 msgid "QR code for your authenticator application"
-msgstr ""
-
-msgid "Queue of requests waiting for approval"
 msgstr ""
 
 msgid "RA officer"
@@ -1112,6 +1381,9 @@ msgstr ""
 msgid "Reason"
 msgstr ""
 
+msgid "Reason for rejecting"
+msgstr ""
+
 #, python-format
 msgid "Reason: %(reason)s"
 msgstr ""
@@ -1134,9 +1406,11 @@ msgstr ""
 msgid "Registration authority"
 msgstr ""
 
-msgid ""
-"Registration officers check certificate requests against their profiles "
-"and approve or reject them."
+msgid "Reject"
+msgstr ""
+
+#, python-format
+msgid "Rejected on %(time)s."
 msgstr ""
 
 #, python-format
@@ -1160,6 +1434,46 @@ msgstr ""
 msgid "Replace the authenticator application"
 msgstr ""
 
+msgid "Replaced by another certificate"
+msgstr ""
+
+msgid "Request"
+msgstr ""
+
+#, python-format
+msgid "Request %(number)s"
+msgstr ""
+
+msgid "Request a certificate"
+msgstr ""
+
+#, python-format
+msgid "Request a certificate: %(title)s"
+msgstr ""
+
+msgid "Request approved and sent to the signer."
+msgstr ""
+
+msgid "Request file"
+msgstr ""
+
+msgid ""
+"Request filed. The registration authority will look at it; its state is "
+"shown here."
+msgstr ""
+
+msgid "Request rejected."
+msgstr ""
+
+msgid "Request withdrawn."
+msgstr ""
+
+msgid "Requests"
+msgstr ""
+
+msgid "Requests certificates and downloads them."
+msgstr ""
+
 msgid "Required"
 msgstr ""
 
@@ -1171,11 +1485,18 @@ msgstr ""
 msgid "Reset and make a setup link"
 msgstr ""
 
-msgid "Revocation requests"
+msgid "Revoke"
 msgstr ""
 
 #, python-format
 msgid "Revoke %(name)s"
+msgstr ""
+
+msgid "Revoke the certificate"
+msgstr ""
+
+#, python-format
+msgid "Role needed: %(roles)s."
 msgstr ""
 
 msgid "Roles"
@@ -1217,6 +1538,9 @@ msgstr ""
 msgid "Save as a new version"
 msgstr ""
 
+msgid "Save the profiles"
+msgstr ""
+
 #, python-format
 msgid "Saved as version %(number)s."
 msgstr ""
@@ -1231,7 +1555,13 @@ msgstr ""
 msgid "Say why keys below the crypto floor are needed."
 msgstr ""
 
+msgid "Say why: the subscriber will read it."
+msgstr ""
+
 msgid "Scan this code with your authenticator application:"
+msgstr ""
+
+msgid "Search"
 msgstr ""
 
 msgid "Second factor"
@@ -1259,10 +1589,28 @@ msgstr ""
 msgid "See how many entries wait for a checkpoint:"
 msgstr ""
 
+msgid "See the certificate"
+msgstr ""
+
+msgid "See the request"
+msgstr ""
+
 msgid "Self-sign a root CA certificate with a key of the store."
 msgstr ""
 
+msgid "Send"
+msgstr ""
+
+msgid "Send to the signer again"
+msgstr ""
+
+msgid "Sent to the signer again."
+msgstr ""
+
 msgid "Serial number"
+msgstr ""
+
+msgid "Service health"
 msgstr ""
 
 msgid "Sessions"
@@ -1342,6 +1690,10 @@ msgstr ""
 msgid "Signing programs and scripts."
 msgstr ""
 
+#, python-format
+msgid "Since %(time)s. Reason: %(reason)s."
+msgstr ""
+
 msgid "Six-digit code"
 msgstr ""
 
@@ -1386,10 +1738,28 @@ msgid ""
 "account page."
 msgstr ""
 
+msgid ""
+"Stop using the certificate and tell the registration authority at once: "
+"it revokes the certificate. Then make a new key."
+msgstr ""
+
 msgid "Stopped"
 msgstr ""
 
 msgid "Subject"
+msgstr ""
+
+msgid "Subscriber"
+msgstr ""
+
+#, python-format
+msgid "Subscriber %(name)s"
+msgstr ""
+
+msgid "Subscribers"
+msgstr ""
+
+msgid "Subscribers request certificates under the profiles you choose for them."
 msgstr ""
 
 msgid "TEXT"
@@ -1410,6 +1780,9 @@ msgstr ""
 msgid "The CA that signed this certificate may not certify other CAs."
 msgstr ""
 
+msgid "The account is disabled, or may no longer use this profile."
+msgstr ""
+
 msgid "The account may sign in"
 msgstr ""
 
@@ -1422,6 +1795,9 @@ msgstr ""
 msgid "The audit chain: status, verification, checkpoints."
 msgstr ""
 
+msgid "The call could not be sent."
+msgstr ""
+
 msgid ""
 "The certificate does not have the fingerprint you gave. Check the "
 "ceremony record: the file may have been replaced."
@@ -1431,6 +1807,11 @@ msgid "The certificate's signature does not verify."
 msgstr ""
 
 msgid "The current password is wrong."
+msgstr ""
+
+msgid ""
+"The descriptions of the calls come from the specification, which is in "
+"English."
 msgstr ""
 
 msgid "The file holds several certificates. Import them one by one, root first."
@@ -1454,15 +1835,27 @@ msgid ""
 "%(address)s."
 msgstr ""
 
+msgid "The issuing CA expires before that: ask for a shorter validity."
+msgstr ""
+
 msgid ""
 "The key in the request decides the hierarchy: the post-quantum CA "
 "certifies ML-DSA keys, the classical CA all the others."
+msgstr ""
+
+msgid "The key leaked, or may have leaked"
 msgstr ""
 
 msgid "The name shown."
 msgstr ""
 
 msgid "The new roles; repeat for more."
+msgstr ""
+
+msgid "The owner left or changed organisation"
+msgstr ""
+
+msgid "The owner may no longer have it"
 msgstr ""
 
 msgid "The password cannot be the user name."
@@ -1475,9 +1868,36 @@ msgstr ""
 msgid "The password needs at least %(num)d characters."
 msgstr ""
 
+msgid "The profile changed while you were reading. Check the request again."
+msgstr ""
+
+msgid "The profile does not allow this type or size of key."
+msgstr ""
+
+msgid "The profile does not allow this validity."
+msgstr ""
+
+msgid "The profile does not allow this."
+msgstr ""
+
+msgid "The profile does not allow wildcard names."
+msgstr ""
+
+msgid "The profile has no CA for this kind of key."
+msgstr ""
+
+msgid "The profile is disabled."
+msgstr ""
+
+msgid "The profile requires this."
+msgstr ""
+
+msgid "The profile, as it is now, does not allow this request"
+msgstr ""
+
 msgid ""
-"The portal is where people request certificates, download them, and "
-"manage their personal data."
+"The registration authority has to look at this request again. You have "
+"nothing to do."
 msgstr ""
 
 msgid ""
@@ -1485,7 +1905,27 @@ msgid ""
 "page and try again."
 msgstr ""
 
+msgid "The request has a kind of alternative name that AINECA does not support."
+msgstr ""
+
+msgid ""
+"The request is approved, but the signer's queue cannot be reached. Send "
+"it again once Valkey and the signer run."
+msgstr ""
+
+msgid "The request is not signed by its own key."
+msgstr ""
+
+msgid "The request names nobody: add a subject or an alternative name."
+msgstr ""
+
 msgid "The request of an issuing CA, to carry to the root machine:"
+msgstr ""
+
+msgid "The request was not filed. Please correct:"
+msgstr ""
+
+msgid "The requester approved this request."
 msgstr ""
 
 msgid "The safest choice: a security key cannot be phished."
@@ -1500,10 +1940,23 @@ msgstr ""
 msgid "The sign-in took too long. Start again."
 msgstr ""
 
+#, python-format
+msgid "The signer's answer: %(reason)s"
+msgstr ""
+
+msgid "The subject has an attribute that AINECA does not support."
+msgstr ""
+
+msgid "The subscriber reads it."
+msgstr ""
+
 msgid "The two passwords differ."
 msgstr ""
 
 msgid "The user name or the password is wrong."
+msgstr ""
+
+msgid "There is no certificate profile yet: a CA administrator creates them."
 msgstr ""
 
 msgid ""
@@ -1529,10 +1982,18 @@ msgid ""
 "larger, or ML-DSA, signed with SHA-256 or stronger."
 msgstr ""
 
+msgid ""
+"This account has other roles: only an administrator can change or reset "
+"it."
+msgstr ""
+
 msgid "This account is locked after too many failed sign-ins. Try again later."
 msgstr ""
 
 msgid "This account is not set up yet. Ask an administrator for a setup link."
+msgstr ""
+
+msgid "This attribute appears twice in the subject."
 msgstr ""
 
 msgid ""
@@ -1543,10 +2004,19 @@ msgstr ""
 msgid "This certificate has expired."
 msgstr ""
 
+msgid "This certificate has expired: there is nothing to revoke."
+msgstr ""
+
 msgid "This certificate is already registered."
 msgstr ""
 
 msgid "This certificate is not valid now."
+msgstr ""
+
+msgid "This certificate is revoked"
+msgstr ""
+
+msgid "This certificate is revoked already."
 msgstr ""
 
 msgid "This code is wrong or was already used. Wait for the next one."
@@ -1560,6 +2030,11 @@ msgid ""
 "travelled: import only the certificate, and consider replacing the key."
 msgstr ""
 
+msgid ""
+"This holds a private key: it was not kept. Send the certificate request "
+"only. If this key left your machine, make a new one."
+msgstr ""
+
 #, python-format
 msgid "This is an earlier version. The profile is now at version %(number)s."
 msgstr ""
@@ -1570,9 +2045,37 @@ msgstr ""
 msgid "This is not a certificate in PEM or DER format."
 msgstr ""
 
+msgid "This is not a certificate request (PKCS#10) that AINECA can read."
+msgstr ""
+
+msgid ""
+"This is where you request certificates, follow your requests and download"
+" your certificates."
+msgstr ""
+
+msgid ""
+"This is your own request. The profile lets you approve it, and the audit "
+"log will say so."
+msgstr ""
+
+msgid "This is your own request: another registration officer must approve it."
+msgstr ""
+
 msgid ""
 "This job runs on the job queue and reports its progress, the way "
 "certificate signing will."
+msgstr ""
+
+msgid "This key is below the crypto floor. The profile allows it as an exception."
+msgstr ""
+
+msgid "This key was reported as compromised. Make a new one."
+msgstr ""
+
+msgid "This name is not valid."
+msgstr ""
+
+msgid "This name is outside the profile's domains."
 msgstr ""
 
 msgid "This name is taken."
@@ -1588,7 +2091,13 @@ msgstr ""
 msgid "This profile accepts weak keys: %(keys)s."
 msgstr ""
 
+msgid "This profile does not exist."
+msgstr ""
+
 msgid "This purpose needs the digital signature usage."
+msgstr ""
+
+msgid "This request was decided or withdrawn already."
 msgstr ""
 
 msgid "This text is too long."
@@ -1598,6 +2107,9 @@ msgid "This took too long. Start again."
 msgstr ""
 
 msgid "This user name is taken."
+msgstr ""
+
+msgid "This value is too long or not valid."
 msgstr ""
 
 msgid "This value is unknown or not allowed."
@@ -1621,8 +2133,18 @@ msgid ""
 "hour."
 msgstr ""
 
+#, python-format
+msgid "Try %(call)s"
+msgstr ""
+
 #, python-brace-format
 msgid "Try '{command} {option}' for help."
+msgstr ""
+
+msgid "Try the calls from this page"
+msgstr ""
+
+msgid "Type"
 msgstr ""
 
 msgid "Type the code the application shows:"
@@ -1675,6 +2197,12 @@ msgstr ""
 msgid "Validity"
 msgstr ""
 
+msgid "Validity and comment"
+msgstr ""
+
+msgid "Validity, in days"
+msgstr ""
+
 msgid "Value, if fixed"
 msgstr ""
 
@@ -1707,7 +2235,25 @@ msgid ""
 "change everything afterwards."
 msgstr ""
 
+msgid "What is the certificate for?"
+msgstr ""
+
+msgid "What the certificate will say"
+msgstr ""
+
 msgid "What the token is for"
+msgstr ""
+
+msgid "What this profile accepts"
+msgstr ""
+
+msgid "What this subscriber may request"
+msgstr ""
+
+msgid "What was asked for"
+msgstr ""
+
+msgid "What you asked for"
 msgstr ""
 
 msgid ""
@@ -1716,7 +2262,13 @@ msgid ""
 "certificates, end every session, and make a new setup link."
 msgstr ""
 
+msgid "Who asks"
+msgstr ""
+
 msgid "Wildcard names"
+msgstr ""
+
+msgid "Withdraw the request"
 msgstr ""
 
 msgid "Write one domain per line, such as example.org, 100 at most."
@@ -1725,13 +2277,35 @@ msgstr ""
 msgid "YEARS"
 msgstr ""
 
+msgid "You cannot disable your own account."
+msgstr ""
+
 msgid "You cannot remove your own administrator role or disable your own account."
+msgstr ""
+
+msgid ""
+"You cannot request certificates yet: ask the registration authority for a"
+" certificate profile."
+msgstr ""
+
+msgid "You have no certificate yet."
 msgstr ""
 
 msgid "Your API tokens"
 msgstr ""
 
+msgid "Your account"
+msgstr ""
+
+msgid ""
+"Your account cannot request certificates: an administrator can give it "
+"the subscriber role."
+msgstr ""
+
 msgid "Your other sessions have ended."
+msgstr ""
+
+msgid "Your requests and certificates"
 msgstr ""
 
 msgid "Your second factors"
@@ -1760,6 +2334,9 @@ msgid "ambiguous option: %(option)s could match %(matches)s"
 msgstr ""
 
 msgid "any"
+msgstr ""
+
+msgid "approved, being signed"
 msgstr ""
 
 #, python-format
@@ -1813,6 +2390,9 @@ msgstr ""
 
 #, python-format
 msgid "invalid choice: %(value)r (choose from %(choices)s)"
+msgstr ""
+
+msgid "issued"
 msgstr ""
 
 msgid "itself (root)"
@@ -1869,7 +2449,19 @@ msgstr ""
 msgid "refused"
 msgstr ""
 
+msgid "refused by the signer"
+msgstr ""
+
+msgid "rejected"
+msgstr ""
+
 msgid "requested"
+msgstr ""
+
+msgid "required"
+msgstr ""
+
+msgid "revoked"
 msgstr ""
 
 msgid "show this help message and exit"
@@ -1914,6 +2506,9 @@ msgstr ""
 msgid "usage: "
 msgstr ""
 
+msgid "valid"
+msgstr ""
+
 #, python-format
 msgid "validity in years, default %(default)s"
 msgstr ""
@@ -1922,10 +2517,16 @@ msgstr ""
 msgid "version %(number)s"
 msgstr ""
 
+msgid "waiting for approval"
+msgstr ""
+
 msgid "waiting for setup"
 msgstr ""
 
 msgid "why, for the key event log"
+msgstr ""
+
+msgid "withdrawn"
 msgstr ""
 
 msgid "yes"

@@ -1,0 +1,17 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Request a certificate") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Request a certificate") }}</h1>
+<p><a href="{{ url_for('my.index') }}">{{ _("My certificates") }}</a></p>
+{%- if profiles %}
+<p class="lead">{{ _("What is the certificate for?") }}</p>
+<ul class="plain-list">
+  {%- for profile, spec in profiles %}
+  <li><a href="{{ url_for('my.create', profile=profile.name) }}">{{ spec.title }}</a>{% if spec.description %}<br>{{ spec.description }}{% endif %}</li>
+  {%- endfor %}
+</ul>
+{%- else %}
+<div class="notice"><p>{{ _("You cannot request certificates yet: ask the registration authority for a certificate profile.") }}</p></div>
+{%- endif %}
+{% endblock %}

@@ -708,6 +708,7 @@ fieldset.field legend {
   width: 100%;
 }
 
+.field input,
 .field select {
   max-width: 100%;
 }
@@ -771,6 +772,40 @@ fieldset.field legend {
   border-color: var(--color-error);
   color: var(--color-bg);
   font-weight: 600;
+}
+
+/* API reference */
+.api-call {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.api-call summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.api-call caption {
+  text-align: left;
+  font-weight: 600;
+  padding: var(--space-2) 0;
+}
+
+.api-call code,
+.code-block code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
+.code-block {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  max-height: 30rem;
 }
 
 /* Footer */

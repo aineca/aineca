@@ -1,12 +1,80 @@
 # Autorité d'enregistrement
 
-Les opérateurs d'enregistrement vérifient que chaque demande de certificat
-correspond à son profil et que le demandeur est bien celui qu'il prétend être,
-puis l'approuvent ou la rejettent.
+Les opérateurs d'AE vérifient que chaque demande de certificat correspond à son
+profil et que le demandeur est bien celui qu'il prétend être, puis l'approuvent
+ou la refusent. Ils gèrent aussi les comptes des abonnés et révoquent les
+certificats. Les pages [Enregistrement](/ra/) demandent le rôle d'opérateur
+d'AE.
 
-Fonctions prévues :
+## Abonnés
 
-- une file des demandes en attente de décision ;
-- des circuits d'approbation, y compris l'approbation à deux personnes pour les
-  profils sensibles ;
-- le traitement des demandes de révocation.
+Un abonné est un compte qui demande des certificats pour lui-même. Pour en
+inviter un :
+
+1. Ouvrez [Abonnés](/ra/subscribers/), puis **Inviter un abonné**.
+2. Choisissez un nom d'utilisateur et cochez les profils de certificat que
+   l'abonné peut utiliser. Sans profil, il ne peut rien demander.
+3. Transmettez-lui le lien de configuration par un canal de confiance. Le lien
+   fonctionne une seule fois, pendant 72 heures. L'abonné choisit un mot de passe
+   et un second facteur.
+
+La page d'un abonné permet de modifier ses profils, son nom et son adresse
+e-mail, de désactiver son compte, ou de le réinitialiser s'il a perdu un
+facteur. Désactiver un compte ne révoque pas ses certificats.
+
+Si le compte a aussi un autre rôle, vous ne pouvez choisir que ses profils : un
+administrateur s'occupe du reste.
+
+## Traiter une demande
+
+[Demandes](/ra/) affiche d'abord celles qui attendent une approbation. La page
+d'une demande montre ce que dira le certificat, qui le demande, et les autres
+demandes faites avec la même clé.
+
+AINECA a déjà vérifié que la demande est signée par sa propre clé, et que sa clé
+et ses noms respectent le profil. Il ne peut vérifier ni l'identité de la
+personne, ni qu'elle contrôle ces noms : **c'est votre rôle**.
+
+- **Approuver et émettre** envoie la demande au service de signature, qui
+  revérifie tout puis émet le certificat, en général en quelques secondes. La
+  page suit l'avancement.
+- **Refuser** demande un motif, que l'abonné lira.
+
+Si le profil a changé depuis le dépôt de la demande, la page montre ce que le
+certificat dirait maintenant, et c'est cela que vous approuvez.
+
+Vous ne pouvez pas approuver votre propre demande, sauf si le profil le permet.
+Un administrateur d'AC en décide dans le profil, où un cadre jaune l'avertit. Le
+journal d'audit indique alors que le demandeur a approuvé lui-même la demande.
+
+## Quand le certificat n'arrive pas
+
+- **Aucun service de signature ne détient la clé de l'AC de ce profil** : le
+  service qui détient la clé de l'AC n'a pas démarré depuis l'installation ou la
+  mise à jour d'AINECA. Un administrateur vérifie
+  `systemctl status aineca-signer@<magasin>`.
+- **approuvée, en cours de signature** depuis plus d'une minute : le service de
+  signature ou Valkey est sans doute arrêté. Une fois relancés, utilisez
+  **Renvoyer au service de signature**. Le certificat n'est jamais émis deux
+  fois.
+- **refusée par le service de signature** : la page indique pourquoi. Une fois le
+  problème réglé, vous pouvez approuver de nouveau la demande.
+
+## Révoquer un certificat
+
+Ouvrez le certificat depuis [Certificats](/ra/certificates), choisissez un motif
+et révoquez-le. Une révocation est définitive. Si vous choisissez *La clé a
+fuité*, AINECA refuse aussi cette clé dans les nouvelles demandes.
+
+**AINECA ne publie pas encore les révocations.** Il les enregistre, mais les
+programmes qui vérifient un certificat ne les connaîtront que lorsqu'AINECA
+publiera des CRL et répondra aux requêtes OCSP. D'ici là, retirez aussi le
+certificat des endroits où il est accepté.
+
+## Journal d'audit
+
+Le [journal d'audit](/admin/audit/) inscrit `request.create`, `request.approve`,
+`request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke` et
+`subscriber.profiles`. Il désigne les demandes par leur numéro. Les
+commentaires, motifs et notes restent avec la demande, car le journal ne peut
+jamais oublier ce qu'il contient.

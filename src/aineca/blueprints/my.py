@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A subscriber's own requests and certificates."""
+
+from __future__ import annotations
+
+from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from flask_babel import gettext as _
+from werkzeug.wrappers import Response as BaseResponse
+
+from aineca import registration, subscribers
+from aineca.auth import current_actor, current_user
+from aineca.blueprints import _certificates as common
+from aineca.blueprints._pki_labels import problem_label
+from aineca.db import get_session
+from aineca.models.auth import User
+from aineca.models.pki import Profile
+from aineca.models.ra import Certificate, CertificateRequest
+from aineca.profiles import SAN_TYPES, ProfileError, store
+from aineca.profiles.identity import MAX_CSR
+
+bp = Blueprint("my", __name__, url_prefix="/my")
+bp.context_processor(common.context)
+
+
+def _me() -> User:
+    user = current_user()
+    if user is None:  # enforce() refused anonymous requests already
+        abort(401)
+    return user
+
+
+def _profiles() -> list[Profile]:
+    return [p for p in subscribers.profiles_of(get_session(), _me()) if p.active]
+
+
+def _request(number: int) -> CertificateRequest:
+    found = get_session().get(CertificateRequest, number)
+    if found is None or found.requester_id != _me().id:
+        abort(404)
+    return found
+
+
+def _certificate(number: int) -> Certificate:
+    found = get_session().get(Certificate, number)
+    if found is None or found.owner_id != _me().id:
+        abort(404)
+    return found
+
+
+@bp.get("/")
+def index() -> str:
+    """List the subscriber's certificates and latest requests.
+
+    Returns:
+        The page.
+    """
+    session, me, before = get_session(), _me(), common.before()
+    found = registration.certificates(session, owner=me, before=before, limit=common.PAGE + 1)
+    return render_template(
+        "my/index.html",
+        certificates=found[: common.PAGE],
+        older=found[common.PAGE - 1].id if len(found) > common.PAGE else None,
+        requests=registration.requests(session, requester=me, limit=10) if not before else [],
+        profiles=_profiles(),
+    )
+
+
+@bp.get("/requests")
+def requests() -> str:
+    """List all the subscriber's requests.
+
+    Returns:
+        The page.
+    """
+    found = registration.requests(
+        get_session(), requester=_me(), before=common.before(), limit=common.PAGE + 1
+    )
+    return render_template(
+        "my/requests.html",
+        requests=found[: common.PAGE],
+        older=found[common.PAGE - 1].id if len(found) > common.PAGE else None,
+    )
+
+
+def _form_page(profile: Profile, form: dict[str, str], errors: list[str]) -> str:
+    return render_template(
+        "my/new.html",
+        profile=profile,
+        spec=store.spec_of(profile.current),
+        form=form,
+        errors=errors,
+    )
+
+
+@bp.route("/requests/new", methods=["GET", "POST"])
+def create() -> str | tuple[str, int] | BaseResponse:
+    """Choose a profile, then file a request under it.
+
+    Returns:
+        The profiles, the form, or a redirect to the new request.
+    """
+    profiles = {p.name: p for p in _profiles()}
+    name = request.values.get("profile", "")
+    if not name and len(profiles) == 1:
+        name = next(iter(profiles))
+    if not name:
+        specs = [(p, store.spec_of(p.current)) for p in profiles.values()]
+        return render_template("my/choose.html", profiles=specs)
+    profile = profiles.get(name)
+    if profile is None:
+        abort(404)
+    if request.method == "GET":
+        return _form_page(profile, {}, [])
+    form = {k: request.form.get(k, "") for k in ("csr", "days", "comment")}
+    form |= {f"san-{kind}": request.form.get(f"san-{kind}", "") for kind in SAN_TYPES}
+    upload = request.files.get("file")
+    data = upload.read(MAX_CSR + 1) if upload and upload.filename else b""
+    data = data or form["csr"].strip().encode()
+    if not data or len(data) > MAX_CSR:
+        return _form_page(profile, form, [_("Choose a request file, or paste the request.")]), 400
+    days = form["days"].strip()
+    session = get_session()
+    try:
+        filed = registration.file_request(
+            session,
+            _me(),
+            actor=current_actor(),
+            profile=name,
+            csr=data,
+            names={kind: form[f"san-{kind}"].splitlines() for kind in SAN_TYPES},
+            days=(int(days) if days.isascii() and days.isdigit() and len(days) < 6 else 0)  # noqa: PLR2004
+            if days
+            else None,
+            comment=form["comment"].replace("\r\n", "\n"),
+        )
+    except ProfileError as exc:
+        session.rollback()
+        if any(p.code == "private-key" for p in exc.problems):
+            form["csr"] = ""
+        return _form_page(profile, form, [problem_label(p) for p in exc.problems]), 400
+    session.commit()
+    return redirect(url_for("my.show_request", number=filed.id, done="filed"), code=303)
+
+
+@bp.get("/requests/<int:number>")
+def show_request(number: int) -> str:
+    """Show one of the subscriber's requests.
+
+    Args:
+        number: The request's number.
+
+    Returns:
+        The page.
+    """
+    return render_template("my/request.html", req=_request(number))
+
+
+@bp.post("/requests/<int:number>/cancel")
+def cancel(number: int) -> BaseResponse | tuple[str, int]:
+    """Withdraw a request.
+
+    Args:
+        number: The request's number.
+
+    Returns:
+        A redirect to the request, or its page with an error.
+    """
+    session = get_session()
+    try:
+        registration.cancel(session, _request(number), actor=current_actor())
+    except registration.RegistrationError as exc:
+        session.rollback()
+        page = render_template("my/request.html", req=_request(number), error=common.message(exc))
+        return page, 409
+    session.commit()
+    return redirect(url_for("my.show_request", number=number, done="cancelled"), code=303)
+
+
+@bp.get("/certificates/<int:number>")
+def show(number: int) -> str:
+    """Show one of the subscriber's certificates.
+
+    Args:
+        number: The certificate's number.
+
+    Returns:
+        The page.
+    """
+    return render_template("my/certificate.html", certificate=_certificate(number))
+
+
+@bp.get("/certificates/<int:number>/<form>")
+def download(number: int, form: str) -> Response:
+    """Download one of the subscriber's certificates.
+
+    Args:
+        number: The certificate's number.
+        form: ``pem``, ``crt`` or ``chain``.
+
+    Returns:
+        The file.
+    """
+    return common.download(_certificate(number), form)

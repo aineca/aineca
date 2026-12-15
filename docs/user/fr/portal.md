@@ -1,11 +1,65 @@
 # Portail public
 
 Le portail est le point d'entrée des personnes qui ont besoin d'un certificat.
+Pour en demander un, il vous faut un compte avec le rôle d'abonné : demandez un
+lien d'invitation à l'autorité d'enregistrement de votre organisation, puis
+suivez [Votre compte](account).
 
-Lorsqu'il sera prêt, vous pourrez :
+## Créer une demande
 
-- lire la page d'accueil que votre organisation rédige pour vous ;
-- demander un certificat et suivre votre demande ;
-- télécharger vos certificats et leur chaîne de certification ;
-- consulter, exporter et corriger les données personnelles qu'AINECA détient sur
-  vous.
+Un certificat certifie une clé que vous créez sur votre propre machine. AINECA
+ne voit jamais la clé : vous ne lui envoyez qu'une *demande de certificat*
+(PKCS#10, aussi appelée CSR).
+
+Avec OpenSSL, pour un serveur web nommé `www.example.org` :
+
+```sh
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
+  -keyout www.key -out www.csr \
+  -subj "/CN=www.example.org" -addext "subjectAltName=DNS:www.example.org"
+```
+
+`www.key` est votre clé privée : gardez-la sur la machine, lisible par le seul
+service qui l'utilise. `www.csr` est la demande.
+
+## Demander un certificat
+
+1. Ouvrez [Mes certificats](/my/), puis **Demander un certificat**.
+2. Choisissez à quoi servira le certificat. La page montre ce que le profil
+   accepte : types de clé, champs du sujet, noms et domaines.
+3. Choisissez le fichier `www.csr`, ou collez son contenu.
+4. Ajoutez des noms alternatifs s'il en manque dans la demande, et choisissez la
+   durée de validité.
+5. **Déposer la demande**. Si quelque chose ne respecte pas le profil, la page
+   indique quoi, et rien n'est déposé.
+
+Seuls la clé, le sujet et les noms alternatifs sont repris de la demande. Le
+profil décide de tout le reste, par exemple de l'usage du certificat.
+
+## Suivre une demande
+
+Un opérateur d'AE approuve ou refuse la demande. Sa page montre son état, et le
+motif en cas de refus. Vous pouvez la retirer tant qu'elle n'est pas approuvée.
+
+Une fois le certificat émis, téléchargez-le :
+
+- **le certificat et sa chaîne (PEM)** : ce qu'attendent la plupart des serveurs
+  web ;
+- le certificat seul, en PEM ou en DER.
+
+La racine n'est pas dans la chaîne : les machines qui lui font confiance doivent
+déjà l'avoir.
+
+## Si votre clé fuite
+
+Cessez d'utiliser le certificat et prévenez tout de suite l'autorité
+d'enregistrement, qui le révoquera. Créez ensuite une nouvelle clé : AINECA
+refusera l'ancienne.
+
+## Prévu
+
+- une page d'accueil rédigée par votre organisation ;
+- la création de votre propre compte ;
+- la demande de révocation depuis votre page ;
+- la consultation, l'export et la correction des données personnelles qu'AINECA
+  détient sur vous.

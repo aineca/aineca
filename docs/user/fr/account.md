@@ -67,8 +67,9 @@ dernière connexion date de plus de 15 minutes.
 | --- | --- |
 | Administrateur | Gère les comptes et les rôles, ainsi que les réglages d'AINECA lui-même ; lit et vérifie le journal d'audit |
 | Administrateur d'AC | Gère les autorités de certification, leurs clés et leurs profils ; lit, vérifie et importe les journaux d'audit |
-| Opérateur d'AE | Vérifie et approuve les demandes de certificat, et révoque les certificats |
+| Opérateur d'AE | Vérifie et approuve les demandes de certificat, révoque les certificats et gère les comptes des abonnés |
 | Auditeur | Lit et vérifie le journal d'audit et la liste des comptes, sans rien modifier |
+| Abonné | Demande des certificats et les télécharge |
 
 Une même personne peut avoir plusieurs rôles. Le menu n'affiche que les
 parties que vos rôles ouvrent.
