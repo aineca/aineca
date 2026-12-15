@@ -41,6 +41,7 @@ Statuses:
 | [0023](0023-passphrase-for-every-software-key-store.md) | A passphrase for every software key store | Accepted |
 | [0024](0024-pkcs11-key-store.md) | PKCS#11 key store | Accepted in part |
 | [0025](0025-signer-and-ca-ceremonies.md) | Signer service and CA key ceremonies | Proposed |
+| [0026](0026-audit-chain.md) | Audit chain, signed checkpoints and syslog copy | Proposed |
 
 ## Runtime dependencies
 

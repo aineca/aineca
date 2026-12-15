@@ -33,7 +33,7 @@ def make_app(**overrides: Any) -> Flask:
     """Create an application configured for tests."""
     from aineca import create_app
 
-    settings: dict[str, Any] = {"SECRET_KEY": TEST_SECRET, "TESTING": True}
+    settings: dict[str, Any] = {"SECRET_KEY": TEST_SECRET, "TESTING": True, "AUDIT_SYSLOG": "off"}
     settings.update(overrides)
     return create_app(settings)
 
@@ -77,3 +77,20 @@ def redis_url() -> Iterator[str]:
 @pytest.fixture
 def service_app(database_url: str, redis_url: str) -> Flask:
     return make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_MODE=True)
+
+
+@pytest.fixture
+def audit_app(database_url: str, redis_url: str) -> Flask:
+    """An application on a freshly migrated database (the audit chain is
+    append-only, so each test starts from an empty schema)."""
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    engine.dispose()
+    app = make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, AUDIT_SYSLOG="off")
+    result = app.test_cli_runner().invoke(args=["db", "upgrade"])
+    assert result.exit_code == 0, result.output
+    return app

@@ -58,14 +58,22 @@ démarrer.
 ## Cérémonies de clés
 
 Lancez les cérémonies sous l'utilisateur du service de signature, par exemple
-`sudo -u aineca-signer /opt/aineca/venv/bin/aineca-signer …`. Sur une machine
-racine hors ligne, utilisez un fichier de configuration qui ne déclare que les
-magasins des racines. Chaque étape affiche des valeurs à reporter dans le
-procès-verbal de la cérémonie (identifiants de clés et empreintes SHA-256) et
-les ajoute à `/var/lib/aineca-signer/key-events.jsonl`. Sans identifiant
-systemd, la commande demande la phrase de passe.
+`sudo -u aineca-signer /opt/aineca/venv/bin/aineca-signer …`. Chaque étape
+affiche des valeurs à reporter dans le procès-verbal de la cérémonie
+(identifiants de clés et empreintes SHA-256) et les inscrit au
+[journal d'audit](/admin/audit/) (voir la page d'aide de l'administration pour
+donner au service de signature l'accès à la base). Sans identifiant systemd,
+la commande demande la phrase de passe.
 
-1. Créez le magasin et la clé, sur la machine racine hors ligne :
+Sur une machine racine hors ligne, utilisez un fichier de configuration qui ne
+déclare que les magasins des racines. Comme elle n'a pas de base de données,
+donnez `--audit-log FICHIER` avant la commande, par exemple
+`aineca-signer --audit-log /var/lib/aineca-signer/key-events.jsonl init-store root-p384`.
+Chaque étape est alors ajoutée à ce fichier chaîné, que vous importez ensuite
+dans le journal d'audit.
+
+1. Créez le magasin et la clé, sur la machine racine hors ligne (avec
+   `--audit-log`, omis ici) :
 
    ```sh
    aineca-signer init-store root-p384
@@ -94,6 +102,9 @@ systemd, la commande demande la phrase de passe.
      --issuer root-p384.pem --request issuing-p384.csr \
      --request-sha256 <empreinte> --years 10 --out issuing-p384.pem
    ```
+
+De retour en ligne, importez le journal d'événements de clés de la machine
+racine depuis [Importer un journal d'événements de clés](/admin/audit/import).
 
 Refaites la cérémonie avec des clés `ml-dsa-87`, dans leur propre magasin
 racine, pour la hiérarchie post-quantique. `aineca-signer list-keys <magasin>`

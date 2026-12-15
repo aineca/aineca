@@ -44,6 +44,13 @@ def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
             app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops, x_port=hops
         )
 
+    from aineca.audit import syslog  # noqa: PLC0415
+    from aineca.config import ConfigError  # noqa: PLC0415
+
+    try:
+        syslog.configure(app.config)
+    except syslog.SyslogConfigError as exc:
+        raise ConfigError(str(exc)) from exc
     security.init_app(app)
     i18n.init_app(app)
     db.init_app(app)

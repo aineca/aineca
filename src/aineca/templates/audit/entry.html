@@ -1,0 +1,30 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc, outcome %}
+{% block title %}{{ _("Audit entry %(seq)s", seq=entry.seq) }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Audit entry %(seq)s", seq=entry.seq) }}</h1>
+{% include "audit/_nav.html" %}
+<dl class="facts facts--wide">
+  <dt>{{ _("Time") }}</dt><dd>{{ utc(entry.time) }}</dd>
+  <dt>{{ _("Actor") }}</dt><dd>{{ entry.actor }}</dd>
+  <dt>{{ _("Action") }}</dt><dd><code>{{ entry.action }}</code></dd>
+  <dt>{{ _("Outcome") }}</dt><dd>{{ outcome(entry.outcome) }}</dd>
+  <dt>{{ _("Target") }}</dt><dd class="break">{{ entry.target or "—" }}</dd>
+  <dt>{{ _("Hash") }}</dt><dd><code class="hash">{{ entry.hash.hex() }}</code></dd>
+  <dt>{{ _("Previous hash") }}</dt><dd><code class="hash">{{ entry.prev_hash.hex() }}</code></dd>
+  <dt>{{ _("Signed by") }}</dt>
+  <dd>{% if checkpoint %}{{ _("the checkpoint at entry %(seq)s, %(time)s", seq=checkpoint.seq, time=utc(checkpoint.time)) }}{% else %}{{ _("not signed yet") }}{% endif %}</dd>
+</dl>
+<h2>{{ _("Details") }}</h2>
+{%- if entry.details %}
+<pre class="details">{{ entry.details|tojson(indent=2) }}</pre>
+{%- else %}
+<p>{{ _("None.") }}</p>
+{%- endif %}
+<p class="pager">
+  {%- if entry.seq > 1 %}<a href="{{ url_for('audit.entry', seq=entry.seq - 1) }}">{{ _("Previous entry") }}</a>{% endif %}
+  <a href="{{ url_for('audit.entry', seq=entry.seq + 1) }}">{{ _("Next entry") }}</a>
+</p>
+{% endblock %}

@@ -13,7 +13,15 @@ from tests.browser import PLACEHOLDER_PAGES
 
 AXE = Path(__file__).parent / "vendor" / "axe.min.js"
 WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]
-PAGES = [*PLACEHOLDER_PAGES, "/help/ca", "/admin/demo-job", "/does-not-exist"]
+PAGES = [
+    *PLACEHOLDER_PAGES,
+    "/help/ca",
+    "/help/admin",
+    "/admin/demo-job",
+    "/admin/audit/checkpoints",
+    "/admin/audit/import",
+    "/does-not-exist",
+]
 
 
 def _violations(page: Page) -> list[dict[str, Any]]:
@@ -61,4 +69,24 @@ def test_explicit_theme_choice(browser: Browser, live_server: str, target: str) 
     assert page.get_attribute("html", "data-theme") == target
     violations = _violations(page)
     context.close()
+    assert not violations, _describe(violations)
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_audit_log_pages(themed_page: Page, live_server: str, lang: str) -> None:
+    """The audit log with entries, a verification report and an entry page."""
+    themed_page.goto(f"{live_server}/admin/audit/?lang={lang}")
+    themed_page.locator("form[action$='/verify'] button").click()
+    themed_page.locator("#audit-result .report").wait_for()
+    violations = _violations(themed_page)
+    assert not violations, _describe(violations)
+    themed_page.goto(f"{live_server}/admin/audit/?lang={lang}")
+    violations = _violations(themed_page)
+    assert not violations, _describe(violations)
+    themed_page.locator("#audit-entries tbody a").first.click()
+    themed_page.wait_for_url("**/admin/audit/entries/*")
+    violations = _violations(themed_page)
+    assert not violations, _describe(violations)
+    themed_page.set_viewport_size({"width": 320, "height": 640})
+    violations = _violations(themed_page)
     assert not violations, _describe(violations)

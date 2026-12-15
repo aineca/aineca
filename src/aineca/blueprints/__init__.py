@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import datetime
+import hashlib
+
 from flask import Flask, render_template
 from flask_babel import lazy_gettext as _l
 from werkzeug.exceptions import HTTPException
 
-from aineca.blueprints import admin, api, ca, helpdocs, ops, protocols, public, ra
+from aineca.blueprints import admin, api, audit, ca, helpdocs, ops, protocols, public, ra
 
 # Navigation, in display order: (endpoint, label). Labels are lazy so they are
 # translated per request.
@@ -40,9 +43,11 @@ def register(app: Flask) -> None:
     Args:
         app: The application.
     """
-    for module in (public, ra, ca, admin, protocols, helpdocs, ops):
+    for module in (public, ra, ca, admin, audit, protocols, helpdocs, ops):
         app.register_blueprint(module.bp)
     api.init_app(app)
     app.jinja_env.globals["NAVIGATION"] = NAVIGATION
     app.jinja_env.globals["help_section"] = helpdocs.section_for
+    app.jinja_env.globals["utc_zone"] = datetime.UTC
+    app.jinja_env.globals["sha256_hex"] = lambda data: hashlib.sha256(data).hexdigest()
     app.register_error_handler(HTTPException, _render_error)

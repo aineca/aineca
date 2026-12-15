@@ -6,12 +6,10 @@ from __future__ import annotations
 import re
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
-from flask_babel import lazy_gettext as _l
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from werkzeug.wrappers import Response
 
-from aineca.blueprints._placeholder import placeholder
 from aineca.jobs import SERIALIZER, get_queue, get_redis
 from aineca.jobs.demo import PROGRESS, demo_progress
 
@@ -22,20 +20,12 @@ JOB_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 @bp.get("/")
 def index() -> str:
-    """Show the administration placeholder page.
+    """Show the administration page.
 
     Returns:
         The page.
     """
-    return placeholder(
-        _l("Administration"),
-        _l("Administrators manage user accounts, roles and settings, and review the audit log."),
-        [
-            _l("Users and roles, with multi-factor authentication"),
-            _l("Settings, including the logo shown on every page"),
-            _l("Audit log viewer and retention"),
-        ],
-    )
+    return render_template("admin/index.html")
 
 
 def _require_demo() -> None:

@@ -13,6 +13,7 @@ from flask_smorest import Api
 from flask_smorest import Blueprint as ApiBlueprint
 
 from aineca import __version__, db, jobs
+from aineca.blueprints import api_audit
 from aineca.blueprints._placeholder import placeholder
 from aineca.security import csrf
 
@@ -95,5 +96,7 @@ def init_app(app: Flask) -> None:
     app.register_blueprint(bp)
     api = Api(app)
     api.register_blueprint(health)
+    api.register_blueprint(api_audit.blp)
     # The API authenticates with client certificates or tokens, not cookies.
     csrf.exempt(health)
+    csrf.exempt(api_audit.blp)

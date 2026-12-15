@@ -44,7 +44,8 @@ def _setup(
     secret.write_text(SECRET + "\n")
     config = tmp_path / "aineca.toml"
     config.write_text(
-        f"demo_mode = {str(demo).lower()}\n" + tables.format(dir=tmp_path, secret=secret)
+        f'demo_mode = {str(demo).lower()}\naudit_syslog = "off"\n'
+        + tables.format(dir=tmp_path, secret=secret)
     )
     for name in list(os.environ):
         if name.startswith("AINECA_") or name == "CREDENTIALS_DIRECTORY":
@@ -178,10 +179,11 @@ def test_parallel_hierarchies_ceremony(
     assert "classical CA cannot certify a ml-dsa-87 key" in err
     assert not (tmp_path / "mixed.pem").exists()
     actions = [event["action"] for event in _events(events)]
-    assert actions.count("ceremony.init-store") == 3
+    assert actions.count("keystore.create") == 3
     assert actions.count("key.generate") == 4
-    assert actions.count("ceremony.create-root") == 2
-    assert actions.count("ceremony.sign-subordinate") == 2
+    assert actions.count("ca.create-root") == 2
+    assert actions.count("ca.create-request") == 2
+    assert actions.count("ca.sign-subordinate") == 2
     assert oct(events.stat().st_mode & 0o777) == "0o600"
 
 
@@ -237,7 +239,8 @@ def test_destroy_key_asks_for_the_key_id(
     assert _ok(run("list-keys", "ca")) == ""
     destroy = [e for e in _events(one_store) if e["action"].startswith("key.destroy")]
     assert [e["outcome"] for e in destroy] == ["requested", "done"]
-    assert destroy[0]["reason"] == "rehearsal"
+    assert destroy[0]["details"]["reason"] == "rehearsal"
+    assert destroy[0]["target"] == f"key:ca/{key_id}"
 
 
 def test_passphrase_is_prompted_without_a_secret_file(
@@ -499,7 +502,7 @@ def test_unwritable_key_event_log_is_reported(
 ) -> None:
     log = "/var/lib/aineca-signer/key-events.jsonl"
 
-    def refuse(_self: object, _entry: object) -> None:
+    def refuse(_self: object, *_args: object, **_kwargs: object) -> None:
         raise PermissionError(13, "Permission denied", log)
 
     monkeypatch.setattr("aineca.signer.audit.JsonLinesAudit.write", refuse)

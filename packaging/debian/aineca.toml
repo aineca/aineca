@@ -29,6 +29,25 @@ proxy_fix_hops = 1
 # software key stores without a passphrase. Never turn it on in production.
 demo_mode = false
 
+# The signer records key and CA actions in the audit chain, connecting as
+# its own PostgreSQL role, which may only append audit entries:
+#   sudo -u postgres createuser aineca-signer
+#   sudo -u aineca aineca-manage db grant-signer aineca-signer
+# signer_database_url = "postgresql+psycopg://aineca-signer@/aineca"
+
+# The key that signs audit checkpoints, in a store of the online signer (see
+# the administration help page), then:
+#   systemctl enable --now aineca-audit-checkpoint.timer
+# audit_keystore = "issuing-p384"
+# audit_key_id = "<key identifier printed by aineca-signer generate-key>"
+
+# Copy of every audit entry to syslog: "journald" (default), "unix:/dev/log",
+# "udp:host:port", "tcp:host:port" or "off". Forward it to a central server
+# over TLS with rsyslog (example on the administration help page).
+# audit_syslog = "journald"
+# audit_syslog_facility = "authpriv"
+# audit_syslog_sd_id = "aineca@32473"
+
 # Key stores the signer may open; one aineca-signer@<name> service per store.
 # The passphrase or PIN comes from a systemd encrypted credential (see the CA
 # help page), never from this file.

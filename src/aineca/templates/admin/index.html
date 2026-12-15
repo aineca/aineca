@@ -1,0 +1,16 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Administration") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Administration") }}</h1>
+<p class="lead">{{ _("Administrators manage user accounts, roles and settings, and review the audit log.") }}</p>
+<ul class="plain-list">
+  <li><a href="{{ url_for('audit.index') }}">{{ _("Audit log") }}</a>: {{ _("every action on a key or a CA, chained and signed") }}</li>
+</ul>
+<h2>{{ _("Planned") }}</h2>
+<ul class="plain-list">
+  <li>{{ _("Users and roles, with multi-factor authentication") }}</li>
+  <li>{{ _("Settings, including the logo shown on every page") }}</li>
+  <li>{{ _("Audit log retention") }}</li>
+</ul>
+{% endblock %}

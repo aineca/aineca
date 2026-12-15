@@ -1,0 +1,34 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% from "audit/_time.html" import utc, outcome %}
+{%- if entries %}
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("Audit entries, newest first") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("No.") }}</th>
+      <th scope="col">{{ _("Time") }}</th>
+      <th scope="col">{{ _("Actor") }}</th>
+      <th scope="col">{{ _("Action") }}</th>
+      <th scope="col">{{ _("Outcome") }}</th>
+      <th scope="col">{{ _("Target") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for entry in entries %}
+    <tr>
+      <td data-label="{{ _("No.") }}"><a href="{{ url_for('audit.entry', seq=entry.seq) }}">{{ entry.seq }}</a></td>
+      <td data-label="{{ _("Time") }}">{{ utc(entry.time) }}</td>
+      <td data-label="{{ _("Actor") }}">{{ entry.actor }}</td>
+      <td data-label="{{ _("Action") }}"><code>{{ entry.action }}</code></td>
+      <td data-label="{{ _("Outcome") }}">{{ outcome(entry.outcome) }}</td>
+      <td data-label="{{ _("Target") }}" class="break">{{ entry.target }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- if next_url %}
+<p><a href="{{ next_url }}">{{ _("Older entries") }}</a></p>
+{%- endif %}
+{%- else %}
+<p>{{ _("No entry matches.") }}</p>
+{%- endif %}

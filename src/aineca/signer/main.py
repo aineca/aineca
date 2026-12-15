@@ -35,15 +35,16 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from rq import Worker
 from rq.job import Job
+from sqlalchemy import create_engine
 
+from aineca.audit import syslog
 from aineca.config import ConfigError, load_settings
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
 from aineca.signer import certificates as certs
-from aineca.signer.audit import JsonLinesAudit
+from aineca.signer.audit import CeremonyAudit, DatabaseAudit, JsonLinesAudit, key_target
 from aineca.signer.stores import (
-    STATE_DIRECTORY,
     StoreConfig,
     StoreConfigError,
     build,
@@ -52,8 +53,6 @@ from aineca.signer.stores import (
 )
 
 log = logging.getLogger("aineca.signer")
-
-DEFAULT_AUDIT_LOG = STATE_DIRECTORY / "key-events.jsonl"
 
 
 class SignerJob(Job):
@@ -92,8 +91,22 @@ class _Context:
             raise CommandError(str(exc)) from exc
         self.args = args
         self.demo: bool = self.settings["DEMO_MODE"]
+        try:
+            syslog.configure(self.settings)
+        except syslog.SyslogConfigError as exc:
+            raise CommandError(str(exc)) from exc
         actor = f"{_user_name(os.geteuid())} via aineca-signer {args.command}"
-        self.audit = JsonLinesAudit(Path(args.audit_log), actor)
+        self.audit: CeremonyAudit
+        if args.audit_log:
+            self.audit = JsonLinesAudit(Path(args.audit_log), actor)
+        else:
+            url = self.settings["SIGNER_DATABASE_URL"] or self.settings["DATABASE_URL"]
+            if not url:
+                raise CommandError(
+                    "no database to record this step in: on an offline machine, "
+                    "give --audit-log FILE (see the CA help page)"
+                )
+            self.audit = DatabaseAudit(create_engine(url, pool_pre_ping=True), actor)
 
     def config(self) -> StoreConfig:
         name: str = self.args.store
@@ -257,13 +270,12 @@ def _certificate_done(
         "written to": str(ctx.args.out),
     }
     ctx.audit.write(
-        {
-            "action": f"ceremony.{step}",
-            "actor": ctx.audit.actor,
-            "store": key.store,
-            "key_id": key.key_id,
+        f"ca.{step}",
+        target=f"ca:{certificate.subject.rfc4514_string()}",
+        details={
+            "key": key_target(key.store, key.key_id),
             **{name.replace(" ", "_"): value for name, value in lines.items()},
-        }
+        },
     )
     _report(lines)
 
@@ -285,17 +297,27 @@ def _serve(args: argparse.Namespace) -> None:
             f"no secret for key store {config.name}: give the service its "
             "keystore-secret credential (LoadCredentialEncrypted=, see the CA help page)"
         )
+    target = f"keystore:{config.name}"
     try:
         store.open(secret)
     except KeyStoreError as exc:
+        ctx.audit.write(
+            "signer.start", target=target, outcome="failed", details={"error": str(exc)}
+        )
         raise CommandError(f"key store {config.name}: {exc}") from exc
-    app = create_app()
+    signer_url = ctx.settings["SIGNER_DATABASE_URL"]
+    app = create_app({"DATABASE_URL": signer_url} if signer_url else None)
     try:
         service.attach(store)
         keys = store.list_keys()
         log.info("key store %r open: %d keys", store.name, len(keys))
         for key in keys:
             log.info("key %s %r %s", key.key_id, key.label, key.algorithm.value)
+        ctx.audit.write(
+            "signer.start",
+            target=target,
+            details={"keys": [key_target(key.store, key.key_id) for key in keys]},
+        )
         with app.app_context():
             worker = Worker(
                 [queue_name(store.name)],
@@ -307,6 +329,7 @@ def _serve(args: argparse.Namespace) -> None:
     finally:
         service.detach()
         store.close()
+        ctx.audit.write("signer.stop", target=target)
 
 
 def _init_store(args: argparse.Namespace) -> None:
@@ -336,7 +359,9 @@ def _init_store(args: argparse.Namespace) -> None:
     except KeyStoreError as exc:
         raise CommandError(f"cannot create key store {config.name}: {exc}") from exc
     ctx.audit.write(
-        {"action": "ceremony.init-store", "actor": ctx.audit.actor, "store": config.name}
+        "keystore.create",
+        target=f"keystore:{config.name}",
+        details={"backend": config.backend, "protected": passphrase is not None},
     )
     _report({"key store": config.name, "directory": str(config.directory)})
 
@@ -350,12 +375,9 @@ def _generate_key(args: argparse.Namespace) -> None:
             raise CommandError(str(exc)) from exc
         lines = _key_lines(store, key)
         ctx.audit.write(
-            {
-                "action": "key.generate",
-                "actor": ctx.audit.actor,
-                "outcome": "done",
-                **{name.replace(" ", "_"): value for name, value in lines.items()},
-            }
+            "key.generate",
+            target=key_target(key.store, key.key_id),
+            details={name.replace(" ", "_"): value for name, value in lines.items()},
         )
         _report(lines)
 
@@ -413,13 +435,12 @@ def _create_request(args: argparse.Namespace) -> None:
             "written to": str(args.out),
         }
         ctx.audit.write(
-            {
-                "action": "ceremony.create-request",
-                "actor": ctx.audit.actor,
-                "store": key.store,
-                "key_id": key.key_id,
+            "ca.create-request",
+            target=f"ca:{request.subject.rfc4514_string()}",
+            details={
+                "key": key_target(key.store, key.key_id),
                 **{name.replace(" ", "_"): value for name, value in lines.items()},
-            }
+            },
         )
         _report(lines)
 
@@ -450,8 +471,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--audit-log",
-        default=str(DEFAULT_AUDIT_LOG),
-        help="key event log (JSON Lines), default %(default)s",
+        metavar="FILE",
+        help="on an offline machine: record each step in this key event log "
+        "instead of the database's audit chain",
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 

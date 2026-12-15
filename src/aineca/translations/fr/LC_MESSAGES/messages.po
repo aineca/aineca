@@ -20,6 +20,23 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#, python-format
+msgid ""
+"%(num)d line was written before key event logs were chained, so it could "
+"not be checked."
+msgid_plural ""
+"%(num)d lines were written before key event logs were chained, so they "
+"could not be checked."
+msgstr[0] ""
+"%(num)d ligne a été écrite avant le chaînage des journaux d'événements de"
+" clés : elle n'a pas pu être vérifiée."
+msgstr[1] ""
+"%(num)d lignes ont été écrites avant le chaînage des journaux "
+"d'événements de clés : elles n'ont pas pu être vérifiées."
+msgstr[2] ""
+"%(num)d lignes ont été écrites avant le chaînage des journaux "
+"d'événements de clés : elles n'ont pas pu être vérifiées."
+
 msgid "A home page that administrators write in Markdown"
 msgstr "Une page d'accueil rédigée en Markdown par les administrateurs"
 
@@ -39,6 +56,18 @@ msgstr "API"
 msgid "Access, export and correction of your personal data"
 msgstr "Consultation, export et correction de vos données personnelles"
 
+msgid "Action"
+msgstr "Action"
+
+msgid "Action starts with"
+msgstr "L'action commence par"
+
+msgid "Actor"
+msgstr "Auteur"
+
+msgid "Actor contains"
+msgstr "L'auteur contient"
+
 msgid "Administration"
 msgstr "Administration"
 
@@ -49,14 +78,43 @@ msgstr ""
 "Les administrateurs gèrent les comptes, les rôles et les réglages, et "
 "consultent le journal d'audit."
 
+msgid "Algorithm"
+msgstr "Algorithme"
+
 msgid "All help topics"
 msgstr "Toutes les rubriques d'aide"
+
+msgid ""
+"An offline root machine records its key ceremonies in a key event log. "
+"Bring the file here to add its entries to the audit chain. Importing the "
+"same log again adds only its new lines."
+msgstr ""
+"Une machine racine hors ligne consigne ses cérémonies de clés dans un "
+"journal d'événements de clés. Apportez ce fichier ici pour ajouter ses "
+"entrées à la chaîne d'audit. Importer de nouveau le même journal n'ajoute"
+" que ses nouvelles lignes."
 
 msgid "Approval workflows, with two-person approval where required"
 msgstr "Circuits d'approbation, avec approbation à deux personnes si nécessaire"
 
-msgid "Audit log viewer and retention"
-msgstr "Consultation et conservation du journal d'audit"
+msgid "Audit chain verification"
+msgstr "Vérification de la chaîne d'audit"
+
+msgid "Audit checkpoints"
+msgstr "Points de contrôle de l'audit"
+
+msgid "Audit entries, newest first"
+msgstr "Entrées d'audit, les plus récentes d'abord"
+
+#, python-format
+msgid "Audit entry %(seq)s"
+msgstr "Entrée d'audit %(seq)s"
+
+msgid "Audit log"
+msgstr "Journal d'audit"
+
+msgid "Audit log retention"
+msgstr "Durée de conservation du journal d'audit"
 
 msgid "Authentication with client certificates or tokens"
 msgstr "Authentification par certificat client ou par jeton"
@@ -89,6 +147,37 @@ msgstr "Certification"
 msgid "Certification authority"
 msgstr "Autorité de certification"
 
+msgid "Chain status"
+msgstr "État de la chaîne"
+
+#, python-format
+msgid "Checkpoint at entry %(seq)s:"
+msgstr "Point de contrôle à l'entrée %(seq)s :"
+
+msgid "Checkpoint requested. The signer adds it in a few seconds."
+msgstr ""
+"Point de contrôle demandé. Le service de signature l'ajoute dans quelques"
+" secondes."
+
+msgid "Checkpoints"
+msgstr "Points de contrôle"
+
+msgid "Checkpoints checked"
+msgstr "Points de contrôle vérifiés"
+
+msgid "Checkpoints, newest first"
+msgstr "Points de contrôle, les plus récents d'abord"
+
+msgid "Choose a key event log file."
+msgstr "Choisissez un fichier de journal d'événements de clés."
+
+msgid ""
+"Compare the audit key fingerprints with the ones written down at the key "
+"ceremony:"
+msgstr ""
+"Comparez les empreintes des clés d'audit avec celles notées lors de la "
+"cérémonie de clés :"
+
 msgid "Dark theme"
 msgstr "Thème sombre"
 
@@ -97,6 +186,9 @@ msgstr "Tâche de démonstration"
 
 msgid "Demo mode."
 msgstr "Mode démo."
+
+msgid "Details"
+msgstr "Détails"
 
 msgid ""
 "Devices and servers will be able to obtain and renew certificates "
@@ -108,12 +200,44 @@ msgstr ""
 msgid "EST, for devices with client certificates"
 msgstr "EST, pour les équipements disposant d'un certificat client"
 
+msgid ""
+"Each checkpoint is signed by the audit key in the signer and fixes the "
+"chain up to one entry."
+msgstr ""
+"Chaque point de contrôle est signé par la clé d'audit du service de "
+"signature et fige la chaîne jusqu'à une entrée."
+
 msgid "Enrolment protocols"
 msgstr "Protocoles d'inscription"
+
+msgid "Entries"
+msgstr "Entrées"
+
+msgid "Entries added"
+msgstr "Entrées ajoutées"
+
+msgid "Entries checked"
+msgstr "Entrées vérifiées"
+
+msgid "Entries not yet signed"
+msgstr "Entrées pas encore signées"
+
+#, python-format
+msgid "Entry %(seq)s:"
+msgstr "Entrée %(seq)s :"
 
 #, python-format
 msgid "Error %(code)s"
 msgstr "Erreur %(code)s"
+
+msgid ""
+"Every action on a key or a CA is recorded here. Each entry is chained to "
+"the one before it, and the signer signs the chain regularly, so that a "
+"changed or deleted entry is detected."
+msgstr ""
+"Toute action sur une clé ou une AC est consignée ici. Chaque entrée est "
+"chaînée à la précédente, et le service de signature signe régulièrement "
+"la chaîne : une entrée modifiée ou supprimée est ainsi détectée."
 
 msgid ""
 "Everything the web pages do will also be available through a REST API, "
@@ -125,18 +249,39 @@ msgstr ""
 msgid "Failed"
 msgstr "Échec"
 
+msgid "File"
+msgstr "Fichier"
+
+msgid "Filter"
+msgstr "Filtrer"
+
 msgid "Finished"
 msgstr "Terminée"
 
+msgid "Hash"
+msgstr "Empreinte"
+
 msgid "Help"
 msgstr "Aide"
+
+msgid "Import"
+msgstr "Importer"
+
+msgid "Import a key event log"
+msgstr "Importer un journal d'événements de clés"
 
 #, python-format
 msgid "Job %(id)s"
 msgstr "Tâche %(id)s"
 
+msgid "Key"
+msgstr "Clé"
+
 msgid "Key ceremonies"
 msgstr "Cérémonies de clés"
+
+msgid "Key event log (key-events.jsonl)"
+msgstr "Journal d'événements de clés (key-events.jsonl)"
 
 msgid ""
 "Keys may be stored without a passphrase and certificates issued here must"
@@ -149,14 +294,73 @@ msgstr ""
 msgid "Language"
 msgstr "Langue"
 
+msgid "Last checkpoint"
+msgstr "Dernier point de contrôle"
+
 msgid "Light theme"
 msgstr "Thème clair"
+
+msgid "Lines"
+msgstr "Lignes"
+
+msgid "Lines imported before"
+msgstr "Lignes déjà importées"
+
+msgid "Log imported"
+msgstr "Journal importé"
+
+msgid "Log refused"
+msgstr "Journal refusé"
 
 msgid "Main"
 msgstr "Principal"
 
+msgid "Next entry"
+msgstr "Entrée suivante"
+
+msgid ""
+"No audit key is configured, so the chain is not signed: see the "
+"administration help page."
+msgstr ""
+"Aucune clé d'audit n'est configurée : la chaîne n'est donc pas signée. "
+"Voir la page d'aide de l'administration."
+
+msgid "No audit key is configured: see the administration help page."
+msgstr ""
+"Aucune clé d'audit n'est configurée : voir la page d'aide de "
+"l'administration."
+
+msgid "No checkpoint yet."
+msgstr "Aucun point de contrôle pour l'instant."
+
+msgid "No entry matches."
+msgstr "Aucune entrée ne correspond."
+
+msgid "No."
+msgstr "N°"
+
+msgid "None."
+msgstr "Aucun."
+
+#, python-format
+msgid ""
+"Nothing was imported: the log does not verify (%(reason)s). Keep the file"
+" and the offline machine as they are, and report it."
+msgstr ""
+"Rien n'a été importé : le journal ne se vérifie pas (%(reason)s). "
+"Conservez le fichier et la machine hors ligne en l'état, et signalez-le."
+
+msgid "Older checkpoints"
+msgstr "Points de contrôle plus anciens"
+
+msgid "Older entries"
+msgstr "Entrées plus anciennes"
+
 msgid "OpenAPI specification at /api/openapi.json"
 msgstr "Spécification OpenAPI à l'adresse /api/openapi.json"
+
+msgid "Outcome"
+msgstr "Résultat"
 
 msgid "Planned"
 msgstr "Prévu"
@@ -164,11 +368,23 @@ msgstr "Prévu"
 msgid "Portal"
 msgstr "Portail"
 
+msgid "Previous entry"
+msgstr "Entrée précédente"
+
+msgid "Previous hash"
+msgstr "Empreinte précédente"
+
+msgid "Problems"
+msgstr "Problèmes"
+
 msgid "Progress"
 msgstr "Avancement"
 
 msgid "Protocols"
 msgstr "Protocoles"
+
+msgid "Public key SHA-256"
+msgstr "SHA-256 de la clé publique"
 
 msgid "Public portal"
 msgstr "Portail public"
@@ -207,8 +423,23 @@ msgstr "En cours"
 msgid "SCEP, for older devices, off unless enabled"
 msgstr "SCEP, pour les équipements anciens, désactivé sauf activation explicite"
 
+msgid "SHA-256"
+msgstr "SHA-256"
+
 msgid "Settings, including the logo shown on every page"
 msgstr "Réglages, dont le logo affiché sur chaque page"
+
+msgid "Sign a checkpoint now"
+msgstr "Signer un point de contrôle maintenant"
+
+msgid "Signed"
+msgstr "Signé"
+
+msgid "Signed by"
+msgstr "Signée par"
+
+msgid "Signed up to entry"
+msgstr "Signée jusqu'à l'entrée"
 
 msgid "Skip to main content"
 msgstr "Aller au contenu principal"
@@ -221,6 +452,21 @@ msgstr "Lancer une tâche de démonstration"
 
 msgid "Stopped"
 msgstr "Arrêtée"
+
+msgid "Target"
+msgstr "Cible"
+
+msgid "Target contains"
+msgstr "La cible contient"
+
+msgid "The audit chain does not verify"
+msgstr "La chaîne d'audit ne se vérifie pas"
+
+msgid "The audit chain verifies"
+msgstr "La chaîne d'audit se vérifie"
+
+msgid "The file is larger than 1 MiB."
+msgstr "Le fichier dépasse 1 Mio."
 
 msgid ""
 "The portal is where people request certificates, download them, and "
@@ -249,9 +495,50 @@ msgstr "Cette page n'existe pas."
 msgid "This part of AINECA is not available yet."
 msgstr "Cette partie d'AINECA n'est pas encore disponible."
 
+msgid "Time"
+msgstr "Date"
+
+msgid "Up to entry"
+msgstr "Jusqu'à l'entrée"
+
 msgid "Users and roles, with multi-factor authentication"
 msgstr "Utilisateurs et rôles, avec authentification multifacteur"
 
+msgid "Verify the chain"
+msgstr "Vérifier la chaîne"
+
 msgid "Waiting in the queue"
 msgstr "En attente dans la file"
+
+msgid "any"
+msgstr "tous"
+
+msgid "done"
+msgstr "fait"
+
+#, python-format
+msgid "entry %(seq)s, signed %(time)s"
+msgstr "entrée %(seq)s, signée le %(time)s"
+
+msgid "every action on a key or a CA, chained and signed"
+msgstr "toute action sur une clé ou une AC, chaînée et signée"
+
+msgid "failed"
+msgstr "échec"
+
+msgid "none yet"
+msgstr "aucun pour l'instant"
+
+msgid "not signed yet"
+msgstr "pas encore signée"
+
+msgid "refused"
+msgstr "refusé"
+
+msgid "requested"
+msgstr "demandé"
+
+#, python-format
+msgid "the checkpoint at entry %(seq)s, %(time)s"
+msgstr "le point de contrôle à l'entrée %(seq)s, le %(time)s"
 
