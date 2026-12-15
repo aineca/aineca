@@ -166,12 +166,13 @@ def test_password_alone_opens_nothing(app: Flask, ready: bytes) -> None:
 
 
 def test_totp_code_works_once(app: Flask, ready: bytes) -> None:
-    client = app.test_client()
-    _sign_in(client, ready, offset=1)
-    other = app.test_client()
-    other.post("/login", data={"username": "max", "password": PASSWORD})
-    response = other.post("/login/verify/totp", data={"code": _next_code(ready, 1)})
-    assert response.status_code == 401
+    # The very same code twice: made again, it could be the next step's.
+    code = _next_code(ready, 1)
+    for expected in (302, 401):
+        client = app.test_client()
+        client.post("/login", data={"username": "max", "password": PASSWORD})
+        response = client.post("/login/verify/totp", data={"code": code})
+        assert response.status_code == expected
     assert "already used" in response.get_data(as_text=True)
 
 
