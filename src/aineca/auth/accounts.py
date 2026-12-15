@@ -27,7 +27,7 @@ USERNAME: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 SETUP_HOURS: Final = 72
 MAX_SECRET_LENGTH: Final = 100
 # An empty hash: no password is set, and none can match.
-NO_PASSWORD: Final = ""  # noqa: S105  # nosec B105
+NO_PASSWORD: Final = ""  # nosec B105
 # Failed sign-ins in a row before the account locks; each further failure
 # doubles the lock, up to an hour.
 FREE_FAILURES: Final = 5
