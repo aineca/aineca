@@ -85,9 +85,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_webauthn_credentials")),
         sa.UniqueConstraint("credential_id", name=op.f("uq_webauthn_credentials_credential_id")),
     )
-    op.create_index(
-        op.f("ix_webauthn_credentials_user_id"), "webauthn_credentials", ["user_id"]
-    )
+    op.create_index(op.f("ix_webauthn_credentials_user_id"), "webauthn_credentials", ["user_id"])
     op.create_table(
         "totp_secrets",
         *_owner("totp_secrets"),
