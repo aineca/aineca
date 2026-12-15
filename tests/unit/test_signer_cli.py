@@ -178,7 +178,8 @@ def test_parallel_hierarchies_ceremony(
     assert status == 1
     assert "classical CA cannot certify a ml-dsa-87 key" in err
     assert not (tmp_path / "mixed.pem").exists()
-    actions = [event["action"] for event in _events(events)]
+    assert _events(events)[-1]["outcome"] == "failed"  # the refused certificate
+    actions = [event["action"] for event in _events(events) if event["outcome"] == "done"]
     assert actions.count("keystore.create") == 3
     assert actions.count("key.generate") == 4
     assert actions.count("ca.create-root") == 2
@@ -480,8 +481,12 @@ def test_write_errors_name_the_user(
     target = tmp_path / "out" / "root.pem"
     target.parent.mkdir()
 
-    def refuse(*_args: object, **_kwargs: object) -> int:
-        raise PermissionError(13, "Permission denied", str(target))
+    really_open = os.open
+
+    def refuse(path: str | Path, *args: int) -> int:
+        if Path(path) == target:
+            raise PermissionError(13, "Permission denied", str(target))
+        return really_open(path, *args)
 
     monkeypatch.setattr(signer_main.os, "open", refuse)
     status, _, err = run("create-root", "ca", "root", "--subject", "CN=Root", "--out", str(target))

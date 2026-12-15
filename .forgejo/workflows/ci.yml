@@ -282,6 +282,18 @@ jobs:
           apt-get install -y -qq --reinstall ./dist/aineca_*.deb
           grep -q '^redis_url = "redis://valkey' /etc/aineca/aineca.toml
           runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -qx 0
+      - name: Say at installation when PostgreSQL keeps the signer out
+        run: |
+          hba=$(runuser -u postgres -- psql -XAtc 'SHOW hba_file')
+          ident=$(runuser -u postgres -- psql -XAtc 'SHOW ident_file')
+          cp -p "$hba" /tmp/hba && cp -p "$ident" /tmp/ident
+          sed -i '1i local aineca all peer map=aineca' "$hba"
+          echo 'aineca aineca aineca' >> "$ident"
+          service postgresql reload
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/install.log 2>&1
+          grep 'PostgreSQL refuses the signer: .*Peer authentication failed.*pg_ident.conf' /tmp/install.log
+          cp -p /tmp/hba "$hba" && cp -p /tmp/ident "$ident"
+          service postgresql reload
       - name: Start gunicorn and the worker as the aineca user
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics

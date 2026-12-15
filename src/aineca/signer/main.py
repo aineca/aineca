@@ -27,7 +27,7 @@ import os
 import pwd
 import sys
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +45,13 @@ from aineca.cryptofloor import KeyAlgorithm
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
 from aineca.signer import certificates as certs
-from aineca.signer.audit import CeremonyAudit, DatabaseAudit, JsonLinesAudit, key_target
+from aineca.signer.audit import (
+    AuditUnavailableError,
+    CeremonyAudit,
+    DatabaseAudit,
+    JsonLinesAudit,
+    key_target,
+)
 from aineca.signer.stores import (
     StoreConfig,
     StoreConfigError,
@@ -256,12 +262,61 @@ def _key_lines(store: KeyStore, key: KeyHandle) -> dict[str, str]:
     }
 
 
-def _certificate_done(
-    ctx: _Context, step: str, key: KeyHandle, certificate: x509.Certificate
+@contextmanager
+def _requested(ctx: _Context, action: str, target: str, details: dict[str, Any]) -> Iterator[None]:
+    """Record a step before it is carried out, and its failure.
+
+    Nothing is done when the request cannot be recorded. The caller records
+    the result.
+
+    Args:
+        ctx: The command's context.
+        action: What happens.
+        target: What it happens to.
+        details: What is known beforehand.
+
+    Raises:
+        CommandError: If the request cannot be recorded, or the step fails.
+    """
+    try:
+        ctx.audit.write(action, target=target, outcome="requested", details=details)
+    except AuditUnavailableError as exc:
+        raise CommandError(f"nothing was done, because {exc}") from exc
+    try:
+        yield
+    except BaseException as exc:
+        error = str(exc) or type(exc).__name__
+        with suppress(AuditUnavailableError, OSError):
+            ctx.audit.write(
+                action, target=target, outcome="failed", details={**details, "error": error}
+            )
+        if isinstance(exc, certs.CertificateError | KeyStoreError | ValueError):
+            raise CommandError(error) from exc
+        raise
+
+
+def _certify(
+    ctx: _Context,
+    step: str,
+    key: KeyHandle,
+    subject: x509.Name,
+    make: Callable[[], x509.Certificate],
 ) -> None:
+    """Issue a CA certificate, write it, and record it.
+
+    Args:
+        ctx: The command's context.
+        step: The ceremony step.
+        key: The signing key.
+        subject: The certificate's subject.
+        make: Signs the certificate.
+    """
+    target = f"ca:{subject.rfc4514_string()}"
+    with _requested(ctx, f"ca.{step}", target, {"key": key_target(key.store, key.key_id)}):
+        certificate = make()
+        _write_new(Path(ctx.args.out), certificate.public_bytes(serialization.Encoding.PEM))
     der = certificate.public_bytes(serialization.Encoding.DER)
     signature_oid = certificate.signature_algorithm_oid
-    _write_new(Path(ctx.args.out), certificate.public_bytes(serialization.Encoding.PEM))
     lines = {
         "subject": certificate.subject.rfc4514_string(),
         "issuer": certificate.issuer.rfc4514_string(),
@@ -273,13 +328,20 @@ def _certificate_done(
     }
     ctx.audit.write(
         f"ca.{step}",
-        target=f"ca:{certificate.subject.rfc4514_string()}",
+        target=target,
         details={
             "key": key_target(key.store, key.key_id),
             **{name.replace(" ", "_"): value for name, value in lines.items()},
         },
     )
     _report(lines)
+
+
+def _subject(text: str) -> x509.Name:
+    try:
+        return certs.parse_subject(text)
+    except certs.CertificateError as exc:
+        raise CommandError(str(exc)) from exc
 
 
 # Subcommands ----------------------------------------------------------------
@@ -354,27 +416,25 @@ def _init_store(args: argparse.Namespace) -> None:
                 raise CommandError("the passphrases differ")
     if config.directory is None:
         raise CommandError(f"key store {config.name} has no directory")
-    try:
-        SoftwareKeyStore.create(config.name, config.directory, passphrase, demo=ctx.demo)
-    except OSError as exc:
-        raise _file_error("write", exc.filename or config.directory, exc) from exc
-    except KeyStoreError as exc:
-        raise CommandError(f"cannot create key store {config.name}: {exc}") from exc
-    ctx.audit.write(
-        "keystore.create",
-        target=f"keystore:{config.name}",
-        details={"backend": config.backend, "protected": passphrase is not None},
-    )
+    target = f"keystore:{config.name}"
+    details = {"backend": config.backend, "protected": passphrase is not None}
+    with _requested(ctx, "keystore.create", target, details):
+        try:
+            SoftwareKeyStore.create(config.name, config.directory, passphrase, demo=ctx.demo)
+        except OSError as exc:
+            raise _file_error("write", exc.filename or config.directory, exc) from exc
+        except KeyStoreError as exc:
+            raise CommandError(f"cannot create key store {config.name}: {exc}") from exc
+    ctx.audit.write("keystore.create", target=target, details=details)
     _report({"key store": config.name, "directory": str(config.directory)})
 
 
 def _generate_key(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
     with ctx.store() as store:
-        try:
+        details = {"label": args.label, "algorithm": args.algorithm}
+        with _requested(ctx, "key.generate", f"keystore:{store.name}", details):
             key = store.generate_key(args.label, KeyAlgorithm(args.algorithm))
-        except (KeyStoreError, ValueError) as exc:
-            raise CommandError(str(exc)) from exc
         lines = _key_lines(store, key)
         ctx.audit.write(
             "key.generate",
@@ -411,25 +471,27 @@ def _create_root(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
     with ctx.store() as store:
         key = _find_key(store, args.key)
-        try:
-            certificate = certs.create_root(
-                store, key, certs.parse_subject(args.subject), args.years
-            )
-        except (certs.CertificateError, KeyStoreError) as exc:
-            raise CommandError(str(exc)) from exc
-        _certificate_done(ctx, "create-root", key, certificate)
+        subject = _subject(args.subject)
+        _certify(
+            ctx,
+            "create-root",
+            key,
+            subject,
+            lambda: certs.create_root(store, key, subject, args.years),
+        )
 
 
 def _create_request(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
     with ctx.store() as store:
         key = _find_key(store, args.key)
-        try:
-            request = certs.create_request(store, key, certs.parse_subject(args.subject))
-        except (certs.CertificateError, KeyStoreError) as exc:
-            raise CommandError(str(exc)) from exc
+        subject = _subject(args.subject)
+        target = f"ca:{subject.rfc4514_string()}"
+        details = {"key": key_target(key.store, key.key_id)}
+        with _requested(ctx, "ca.create-request", target, details):
+            request = certs.create_request(store, key, subject)
+            _write_new(Path(args.out), request.public_bytes(serialization.Encoding.PEM))
         der = request.public_bytes(serialization.Encoding.DER)
-        _write_new(Path(args.out), request.public_bytes(serialization.Encoding.PEM))
         lines = {
             "subject": request.subject.rfc4514_string(),
             "public key sha256": _fingerprint(store.public_key(key)),
@@ -438,9 +500,9 @@ def _create_request(args: argparse.Namespace) -> None:
         }
         ctx.audit.write(
             "ca.create-request",
-            target=f"ca:{request.subject.rfc4514_string()}",
+            target=target,
             details={
-                "key": key_target(key.store, key.key_id),
+                **details,
                 **{name.replace(" ", "_"): value for name, value in lines.items()},
             },
         )
@@ -459,11 +521,13 @@ def _sign_subordinate(args: argparse.Namespace) -> None:
         )
     with ctx.store() as store:
         key = _find_key(store, args.key)
-        try:
-            certificate = certs.sign_subordinate(store, key, issuer, request, args.years)
-        except (certs.CertificateError, KeyStoreError) as exc:
-            raise CommandError(str(exc)) from exc
-        _certificate_done(ctx, "sign-subordinate", key, certificate)
+        _certify(
+            ctx,
+            "sign-subordinate",
+            key,
+            request.subject,
+            lambda: certs.sign_subordinate(store, key, issuer, request, args.years),
+        )
 
 
 PROG = "aineca-signer"
@@ -738,6 +802,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         # A key file or the key event log that cannot be written or read.
         error = _file_error("use", exc.filename, exc) if exc.filename else CommandError(str(exc))
         print(f"aineca-signer {args.command}: {error}", file=sys.stderr)
+        return 1
+    except AuditUnavailableError as exc:
+        # A ceremony recorded its request first, so the step was carried out.
+        what = "" if args.command == "serve" else "done, but its result is not recorded: "
+        print(f"aineca-signer {args.command}: {what}{exc}", file=sys.stderr)
         return 1
     except CommandError as exc:
         print(f"aineca-signer {args.command}: {exc}", file=sys.stderr)

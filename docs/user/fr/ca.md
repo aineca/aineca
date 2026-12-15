@@ -65,6 +65,11 @@ affiche des valeurs à reporter dans le procès-verbal de la cérémonie
 [journal d'audit](/admin/audit/). Sans identifiant systemd, la commande
 demande la phrase de passe.
 
+Chaque étape est consignée deux fois : comme *demandée* avant toute action, puis
+avec son résultat. Si la demande ne peut pas être consignée, par exemple parce
+que la base refuse le service de signature, la commande s'arrête et rien n'est
+fait.
+
 Sur une machine racine hors ligne, utilisez un fichier de configuration qui ne
 déclare que les magasins des racines. Comme elle n'a pas de base de données,
 donnez `--audit-log FICHIER` avant la commande, par exemple

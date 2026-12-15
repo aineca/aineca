@@ -59,6 +59,10 @@ must be within that user's reach. Each step prints values to write in the ceremo
 fingerprints) and records them in the [audit log](/admin/audit/). If no
 credential is available, the command asks for the passphrase.
 
+Each step is recorded twice: as *requested* before anything is done, then with
+its result. If the request cannot be recorded, for example because the database
+refuses the signer, the command stops and nothing is done.
+
 On an offline root machine, use a configuration file that only declares the
 root key stores. With no database there, give `--audit-log FILE` before the
 command, for example

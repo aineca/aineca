@@ -15,8 +15,8 @@ from flask import Flask
 from flask.testing import FlaskClient
 from redis import Redis
 from rq import Queue
-from sqlalchemy import make_url, text
-from sqlalchemy.exc import DBAPIError, ProgrammingError
+from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from aineca import audit
@@ -27,7 +27,7 @@ from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.audit import AuditCheckpoint
 from aineca.signer import jobs, service
-from aineca.signer.audit import DatabaseAudit, JsonLinesAudit
+from aineca.signer.audit import AuditUnavailableError, DatabaseAudit, JsonLinesAudit
 from tests.conftest import api_headers, make_app, sign_in
 
 pytestmark = pytest.mark.services
@@ -567,8 +567,24 @@ def test_db_upgrade_renews_the_signer_rights(audit_app: Flask, signer_role: str)
     assert "createuser no-such-role" in result.output
 
 
+def test_refused_peer_authentication_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
+    class RefusingSession:
+        def __init__(self, _engine: object) -> None:
+            cause = Exception('FATAL:  Peer authentication failed for user "aineca-signer"')
+            raise OperationalError("connect", {}, cause)
+
+    monkeypatch.setattr("aineca.signer.audit.Session", RefusingSession)
+    engine = create_engine("postgresql+psycopg://aineca-signer@/aineca")
+    with pytest.raises(AuditUnavailableError, match=r"as the role aineca-signer: .*pg_ident\.conf"):
+        DatabaseAudit(engine, "tester").write("key.generate")
+
+
 def test_signer_ceremony_writes_to_the_chain(
-    audit_app: Flask, tmp_path: Path, database_url: str, monkeypatch: pytest.MonkeyPatch
+    audit_app: Flask,
+    tmp_path: Path,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     from aineca.signer import main as signer_main
 
@@ -585,11 +601,29 @@ def test_signer_ceremony_writes_to_the_chain(
     assert signer_main.main(["generate-key", "ca", "root", "ec-p384"]) == 0
     with audit_app.app_context():
         entries = audit.list_entries(get_session(), audit.EntryFilter())
-    assert [e.action for e in entries] == ["key.generate", "keystore.create"]
+    assert [(e.action, e.outcome) for e in entries] == [
+        ("key.generate", "done"),
+        ("key.generate", "requested"),
+        ("keystore.create", "done"),
+        ("keystore.create", "requested"),
+    ]
+    assert entries[1].details == {"label": "root", "algorithm": "ec-p384"}
     assert entries[0].target.startswith("key:ca/")
     assert entries[0].details["label"] == "root"
     assert _verify(audit_app).ok
-    config.write_text(config.read_text().replace(f'database_url = "{database_url}"\n', ""))
+
+    # No trace, no key: the request is recorded before anything is done.
+    unreachable = "postgresql+psycopg://aineca@localhost:1/aineca"
+    original = config.read_text()
+    config.write_text(original.replace(database_url, unreachable))
+    capsys.readouterr()
+    assert signer_main.main(["generate-key", "ca", "lost", "ec-p384"]) == 1
+    error = capsys.readouterr().err
+    assert "nothing was done, because the audit log cannot be written: " in error
+    assert "Traceback" not in error
+    assert len(list((tmp_path / "ca").glob("*.key"))) == 1
+
+    config.write_text(original.replace(f'database_url = "{database_url}"\n', ""))
     assert signer_main.main(["list-keys", "ca"]) == 1  # no database, no --audit-log
 
 
