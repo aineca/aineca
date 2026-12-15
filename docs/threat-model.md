@@ -120,8 +120,9 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Another local user connects as AINECA | Peer authentication over the local socket in the Debian sample config **[P0]** |
-| T | Direct edits to issuance records or audit entries | Hash chain with signed checkpoints detects tampering **[P1]**; least-privilege database roles **[P1]** |
-| R | Audit entries deleted | Append-only table, checkpoints, offline verifier **[P1/P2]** |
+| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries **[P1]**; least-privilege role for the web tier **[P1]** |
+| R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server **[P1]**; offline verifier **[P2]** |
+| S | Chain rewritten and re-signed with a forged key stored in the database | Verification lists the fingerprints of the keys that signed checkpoints, to compare with the ceremony record (ADR 0026) **[P1]**; offline verifier with a pinned key **[P2]** |
 | I | Personal data in backups and dumps | Pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |
 | D | Connection exhaustion | Connection pooling with pre-ping **[P0]** |
 | E | SQL injection | SQLAlchemy bound parameters only **[P0]**; bandit **[P0]** |
@@ -141,7 +142,7 @@ Trust boundaries:
 | --- | --- | --- |
 | S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
 | T | Bundle altered on the medium | Signatures over the whole bundle **[P1]** |
-| R | Ceremony without record | Ceremony steps and fingerprints appended and synced to `key-events.jsonl` (ADR 0025) **[P1]**; imported into the online audit chain **[P1]** |
+| R | Ceremony without record | Ceremony steps and fingerprints appended, chained and synced to the key event log (ADR 0025, 0026) **[P1]**; imported into the online audit chain after a check of the whole file, the refusal itself recorded **[P1]** |
 | I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
 | E | Malware via removable media | Minimal instance, no network, plain-file bundle format parsed strictly **[P1]** |
 
@@ -157,8 +158,11 @@ Trust boundaries:
 
 - **No authentication.** Every page is public. Phase 0 must run only on a test
   network; demo mode (and its demo job page) is off by default.
-- **The signer** opens its key store and runs the key ceremonies (ADR 0025),
-  but its job allow-list is still empty: it issues nothing on request yet.
+- **The signer** opens its key store and runs the key ceremonies (ADR 0025).
+  Its job allow-list holds only the audit checkpoint: it issues nothing on
+  request yet.
+- **The audit log pages are public** until authentication (step 5), like
+  every other page, and record web actions as `anonymous@<address>`.
 - **Valkey protection** is left to the deployment. Debian's default binds it to
   loopback, which suits the all-in-one shape; split deployments need ACLs and
   TLS before phase 1 goes live.
@@ -171,3 +175,4 @@ Trust boundaries:
 | --- | --- |
 | 2026-12-14 | First STRIDE pass over the roadmap architecture (phase 0). |
 | 2026-12-14 | Phase 1 key stores and ceremonies: software and PKCS#11 stores, offline root (ADR 0022 to 0025). |
+| 2026-12-15 | Phase 1 audit chain: checkpoints, signer database role, offline log import, syslog copy (ADR 0026). |
