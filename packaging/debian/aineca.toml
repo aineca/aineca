@@ -19,6 +19,21 @@ redis_url = "redis://127.0.0.1:6379/0"
 # One reverse proxy (Nginx, Apache or HAProxy) sits in front of gunicorn.
 proxy_fix_hops = 1
 
+# The address users type, without a path: setup links and WebAuthn (security
+# keys and passkeys, which work only on this exact address) need it. Then
+# create the first administrator, who receives a one-time setup link:
+#   aineca-manage user create <name> --role admin
+# public_url = "https://pki.example.org"
+
+# Sessions end after this much inactivity, and after this long in all.
+# auth_idle_minutes = 30
+# auth_session_hours = 12
+
+# Optional client certificates, checked by the reverse proxy, which passes the
+# verified certificate in this header and strips it from incoming requests
+# (examples in the sample proxy configurations and the administration help).
+# auth_client_cert_header = "X-Client-Cert"
+
 # Optional logos shown at the top left, in place of the built-in ones: PNG,
 # WebP or SVG files, about 40 pixels high when displayed. logo_path is for the
 # light theme; logo_dark_path for the dark theme (logo_path when not set).
