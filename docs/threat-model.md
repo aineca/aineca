@@ -93,13 +93,13 @@ Trust boundaries:
 | R | Changes made without a trace | Every action in the audit chain **[P1]** |
 | I | Configuration secrets or keys exposed by the web process | Web tier never loads key store code (unit test) **[P0]**; secrets only from files or environment, masked by `describe()` **[P0]**; `/metrics` restricted at the proxy **[P0]**; HSTS, CSP and other headers on errors too **[P0]** |
 | D | Slow signing blocks web workers | Signing always queued, web workers only enqueue **[P0 design]** |
-| E | Officer escalates to CA admin; RA approves its own request | Deny-by-default access with one role-to-permission table, pinned by a test that every private route refuses anonymous requests **[P1]**; account changes audited with their before and after values; no one removes their own admin role **[P1]**; per-CA scoping and dual control **[later]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
+| E | Officer escalates to CA admin; RA approves its own request | Deny-by-default access with one role-to-permission table, pinned by a test that every private route refuses anonymous requests **[P1]**; account changes audited with their before and after values; no one removes their own admin role **[P1]**; approving one's own request refused unless the profile allows it, by the web tier and by the signer (ADR 0030) **[P1]**; officers change subscribers' accounts only **[P1]**; per-CA scoping and dual control **[later]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
 
 ### Job queue: RQ on Valkey (TB3)
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; signing jobs carry signed approvals checked by the signer **[P1]** |
+| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; a job only carries a request's number, and the signer checks the request and its approval in the database (ADR 0030) **[P1]**; approvals signed by the officer **[later]** |
 | T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; signer allow-list **[P0]** |
 | R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
@@ -123,7 +123,7 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Another local user connects as AINECA | Peer authentication over the local socket in the Debian sample config **[P0]** |
-| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries **[P1]**; least-privilege role for the web tier **[P1]** |
+| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries, read approved requests, add certificates and set a request's state (ADR 0030) **[P1]**; issued certificates cannot be changed or deleted, only revoked once **[P1]**; least-privilege role for the web tier **[P1]** |
 | R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server **[P1]**; offline verifier **[P2]** |
 | S | Chain rewritten and re-signed with a forged key stored in the database | Verification lists the fingerprints of the keys that signed checkpoints, to compare with the ceremony record (ADR 0026) **[P1]**; offline verifier with a pinned key **[P2]** |
 | I | Personal data in backups and dumps | Pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |

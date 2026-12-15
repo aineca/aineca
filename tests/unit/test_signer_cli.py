@@ -366,7 +366,7 @@ def test_serve_attaches_the_open_store(
             store = service.current_store()
             seen.append(store.list_keys()[0].label)
 
-    monkeypatch.setattr(signer_main, "Worker", Worker)
+    monkeypatch.setattr(signer_main, "SignerWorker", Worker)
     monkeypatch.setattr("aineca.jobs.get_redis", lambda: None)
     _ok(run("serve", "ca"))
     assert seen == ["signer:ca", "root"]

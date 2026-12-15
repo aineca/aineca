@@ -347,6 +347,21 @@ def _subject(text: str) -> x509.Name:
 # Subcommands ----------------------------------------------------------------
 
 
+class SignerWorker(Worker):
+    """A worker that lists the keys it serves, at once and every ten minutes.
+
+    The list may fail at first: after an upgrade, the signer starts before
+    ``aineca-manage db upgrade`` has run.
+    """
+
+    def run_maintenance_tasks(self) -> None:
+        """List the keys, besides RQ's own maintenance."""
+        from aineca.signer import service  # noqa: PLC0415
+
+        super().run_maintenance_tasks()  # type: ignore[no-untyped-call]
+        service.register_keys(service.current_store())
+
+
 def _serve(args: argparse.Namespace) -> None:
     from aineca import create_app  # noqa: PLC0415
     from aineca.jobs import SERIALIZER, get_redis  # noqa: PLC0415
@@ -383,7 +398,7 @@ def _serve(args: argparse.Namespace) -> None:
             details={"keys": [key_target(key.store, key.key_id) for key in keys]},
         )
         with app.app_context():
-            worker = Worker(
+            worker = SignerWorker(
                 [queue_name(store.name)],
                 connection=get_redis(),
                 job_class=SignerJob,

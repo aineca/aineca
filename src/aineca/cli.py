@@ -94,6 +94,11 @@ def _grant_signer(engine: Engine, role: str) -> None:
     the chain before signing it, and moves the head, which is what links an
     entry to the one before.
 
+    To issue, it reads the request, its profile and its CA, adds the
+    certificate and says how the request ended. It also lists the keys it
+    serves. It never reads the accounts. Tables that a pending migration will
+    create are left for ``db upgrade``, which calls this again.
+
     Args:
         engine: The database, as the owner of the tables.
         role: The signer's role.
@@ -109,13 +114,24 @@ def _grant_signer(engine: Engine, role: str) -> None:
             f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
         ):
             connection.execute(text(statement))
+        if connection.scalar(text("SELECT to_regclass('public.certificate_requests')")) is None:
+            return
+        for statement in (
+            "GRANT SELECT ON certificate_authorities, profiles, profile_versions, "
+            f"certificate_requests TO {quoted}",
+            f"GRANT UPDATE (status, failure) ON certificate_requests TO {quoted}",
+            f"GRANT SELECT, INSERT ON certificates TO {quoted}",
+            f"GRANT USAGE ON SEQUENCE certificates_id_seq TO {quoted}",
+            f"GRANT SELECT, INSERT, DELETE ON signer_keys TO {quoted}",
+        ):
+            connection.execute(text(statement))
 
 
 @db_cli.command(
     "grant-signer",
     help=N_(
-        "Let the signer's database ROLE append to the audit chain: read the chain, "
-        "append entries and checkpoints, and move the chain's head; nothing else. The "
+        "Give the signer's database ROLE the rights it needs: append to the audit chain, "
+        "read approved requests with their profile and CA, and add certificates. The "
         "package and 'db upgrade' do it for a local PostgreSQL; otherwise, run it once "
         "the role exists."
     ),
@@ -270,7 +286,7 @@ def user_list() -> None:
     "roles",
     multiple=True,
     type=click.Choice(ROLES),
-    help=N_("A role: admin, ca, ra or auditor; repeat for more."),
+    help=N_("A role: admin, ca, ra, auditor or subscriber; repeat for more."),
 )
 @click.option("--name", "display_name", default="", help=N_("The name shown."))
 @click.option("--email", default="", help=N_("An e-mail address."))

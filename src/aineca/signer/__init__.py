@@ -4,7 +4,9 @@
 One signer runs per key store and consumes that store's queue,
 ``signer:<store>``. It executes only the functions listed in
 :data:`ALLOWED_FUNCTIONS`, so that write access to Valkey cannot make it run
-arbitrary code. Each job on the list takes no key from its caller.
+arbitrary code. No job on the list takes a key from its caller, nor anything
+to sign: at most the number of an approved request, which the signer reads and
+checks itself.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from typing import Final
 QUEUE_PREFIX: Final = "signer:"
 ALLOWED_FUNCTIONS: Final[frozenset[str]] = frozenset(
     {
+        "aineca.signer.jobs.issue_certificate",
         "aineca.signer.jobs.sign_audit_checkpoint",
     }
 )

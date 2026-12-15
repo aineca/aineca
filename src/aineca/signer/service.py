@@ -8,7 +8,18 @@ store themselves.
 
 from __future__ import annotations
 
+import hashlib
+import logging
+
+from sqlalchemy import delete
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from aineca.db import get_engine
 from aineca.keystore import KeyStore, KeyStoreClosedError
+from aineca.models.ra import SignerKey
+
+log = logging.getLogger("aineca.signer")
 
 _store: KeyStore | None = None
 
@@ -41,3 +52,42 @@ def current_store() -> KeyStore:
     if _store is None or not _store.is_open:
         raise KeyStoreClosedError("this process serves no open key store")
     return _store
+
+
+def register_keys(store: KeyStore) -> bool:
+    """List the keys this signer serves, so the web application can find it.
+
+    A failure does not stop the signer, which may have other work, such as
+    audit checkpoints: after an upgrade it starts before ``db upgrade`` has
+    made the table.
+
+    Args:
+        store: The open store.
+
+    Returns:
+        Whether the keys are listed.
+    """
+    try:
+        with Session(get_engine()) as session:
+            session.execute(delete(SignerKey).where(SignerKey.key_store == store.name))
+            session.add_all(
+                SignerKey(
+                    public_key_sha256=hashlib.sha256(store.public_key(key)).digest(),
+                    key_store=store.name,
+                    key_id=key.key_id,
+                )
+                for key in store.list_keys()
+            )
+            session.commit()
+    except SQLAlchemyError as exc:
+        cause = str(getattr(exc, "orig", None) or exc).strip().splitlines()[0]
+        log.error(
+            "this signer's keys are not listed, so no certificate can be issued with them "
+            "(%s): run 'aineca-manage db upgrade'; the signer tries again within minutes",
+            cause,
+        )
+        return False
+    finally:
+        # Each job runs in a forked process, which must open its own connection.
+        get_engine().dispose()
+    return True

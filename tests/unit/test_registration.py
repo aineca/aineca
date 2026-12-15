@@ -1,0 +1,451 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Requests, approvals, issuance by the signer, and revocation."""
+
+from __future__ import annotations
+
+import datetime
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa, rsa
+from flask import Flask
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ProgrammingError
+
+from aineca import audit, registration, subscribers
+from aineca.auth import accounts
+from aineca.db import get_engine, get_session
+from aineca.models.ra import Certificate, CertificateRequest, SignerKey
+from aineca.profiles import ProfileError
+from aineca.profiles import store as profile_store
+from aineca.signer import jobs, service
+from tests.conftest import make_app, sign_in
+from tests.registration import (
+    SignerStore,
+    add_profile,
+    allow,
+    approve,
+    certificate_of,
+    file_request,
+    install,
+    make_csr,
+    run_signer,
+    signer_store,
+)
+
+pytestmark = pytest.mark.services
+CSR = make_csr("www.example.org", ["www.example.org"])
+
+
+@pytest.fixture(scope="module")
+def keys(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SignerStore]:
+    with signer_store(tmp_path_factory.mktemp("signer") / "store") as made:
+        yield made
+
+
+@pytest.fixture
+def app(db_app: Flask, keys: SignerStore) -> Iterator[Flask]:
+    install(db_app, keys)
+    add_profile(db_app)
+    sign_in(db_app, db_app.test_client(), "sam", ("subscriber",))
+    sign_in(db_app, db_app.test_client(), "rita", ("ra",))
+    allow(db_app, "sam", ["web"])
+    yield db_app
+    service.detach()
+
+
+def _sql(app: Flask, statement: str, **values: Any) -> None:
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(text(statement), values)
+
+
+def _audit(app: Flask, prefix: str) -> list[tuple[str, str, str, dict[str, Any]]]:
+    with app.app_context():
+        entries = audit.list_entries(get_session(), audit.EntryFilter(), 500)
+        return [
+            (e.action, e.outcome, e.target, e.details)
+            for e in reversed(entries)
+            if e.action.startswith(prefix)
+        ]
+
+
+def _request(app: Flask, number: int) -> CertificateRequest:
+    with app.app_context():
+        request = get_session().get(CertificateRequest, number)
+        assert request is not None
+        return request
+
+
+def _refused(app: Flask, number: int, officer: str = "rita", **more: Any) -> str:
+    with pytest.raises(registration.RegistrationError) as caught:
+        approve(app, number, officer, **more)
+    return caught.value.code
+
+
+# Issuance ------------------------------------------------------------------------------
+
+
+def test_from_request_to_certificate(app: Flask, keys: SignerStore) -> None:
+    number = file_request(app, "sam", CSR, names={"dns": ["api.example.org"]}, days=30)
+    assert approve(app, number, "rita")
+    run_signer(app)
+    row = certificate_of(app, number)
+    certificate = x509.load_der_x509_certificate(row.certificate)
+    certificate.verify_directly_issued_by(keys.hierarchies["classical"].issuing)
+    names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    assert names.get_values_for_type(x509.DNSName) == ["www.example.org", "api.example.org"]
+    lifetime = certificate.not_valid_after_utc - certificate.not_valid_before_utc
+    assert lifetime == datetime.timedelta(days=30)
+    assert f"{certificate.serial_number:x}" == row.serial
+    with app.app_context():
+        assert registration.chain(get_session().merge(row))[0] == row.certificate
+    steps = [a for a, _o, _t, _d in _audit(app, "")][-3:]
+    assert steps == ["request.create", "request.approve", "certificate.issue"]
+    issued = _audit(app, "certificate.issue")[0]
+    assert issued[1:3] == ("done", f"certificate:{row.serial}")
+    assert issued[3]["request"] == number
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        ec.generate_private_key(ec.SECP521R1()),
+        rsa.generate_private_key(65537, 3072),
+        mldsa.MLDSA65PrivateKey.generate(),
+        mldsa.MLDSA87PrivateKey.generate(),
+    ],
+    ids=["ec-p521", "rsa-3072", "ml-dsa-65", "ml-dsa-87"],
+)
+def test_the_key_chooses_the_hierarchy(app: Flask, keys: SignerStore, key: Any) -> None:
+    number = file_request(app, "sam", make_csr(dns=["www.example.org"], key=key))
+    approve(app, number, "rita")
+    run_signer(app)
+    certificate = x509.load_der_x509_certificate(certificate_of(app, number).certificate)
+    name = "ml-dsa" if "mldsa" in type(key).__module__ else "classical"
+    certificate.verify_directly_issued_by(keys.hierarchies[name].issuing)
+    assert certificate.public_key() == key.public_key()
+
+
+def test_extensions_in_the_request_are_ignored(app: Flask) -> None:
+    csr = make_csr(
+        dns=["www.example.org"],
+        extensions=[
+            x509.BasicConstraints(ca=True, path_length=None),
+            x509.ExtendedKeyUsage([x509.ExtendedKeyUsageOID.CODE_SIGNING]),
+        ],
+    )
+    number = file_request(app, "sam", csr)
+    approve(app, number, "rita")
+    run_signer(app)
+    extensions = x509.load_der_x509_certificate(certificate_of(app, number).certificate).extensions
+    assert not extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+    purposes = extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+    assert list(purposes) == [x509.ExtendedKeyUsageOID.SERVER_AUTH]
+
+
+def test_a_request_queued_twice_is_issued_once(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    with app.app_context():
+        request = get_session().get(CertificateRequest, number)
+        assert request is not None
+        assert registration.send(get_session(), request)
+    run_signer(app)
+    assert certificate_of(app, number)
+    assert len(_audit(app, "certificate.issue")) == 1
+
+
+def _signer_refuses(app: Flask, number: int, why: str) -> None:
+    with app.app_context(), pytest.raises(jobs.IssuanceError, match=why):
+        jobs.issue_certificate(number)
+    request = _request(app, number)
+    assert request.status == "failed"
+    assert why in request.failure
+    action, outcome, target, details = _audit(app, "certificate.issue")[-1]
+    assert (action, outcome, target) == ("certificate.issue", "refused", f"request:{number}")
+    assert why in details["reason"]
+    with app.app_context():
+        assert get_session().query(Certificate).count() == 0
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ("decided_by_id = requester_id", "approved their own request"),
+        ("days = 5000", "days"),
+        ('identity = \'{"subject": {}, "san": {"dns": ["evil.test"]}}\'', "not the one"),
+        ('names = \'{"dns": ["evil.test"]}\'', "not the one"),
+        (
+            "authority_id = (SELECT id FROM certificate_authorities WHERE name = 'root-classical')",
+            "does not issue from this CA",
+        ),
+    ],
+)
+def test_the_signer_checks_the_database_again(app: Flask, change: str, why: str) -> None:
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    _sql(app, f"UPDATE certificate_requests SET {change} WHERE id = :id", id=number)  # noqa: S608
+    _signer_refuses(app, number, why)
+
+
+def test_the_signer_refuses_a_profile_disabled_meanwhile(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    _sql(app, "UPDATE profiles SET active = false")
+    _signer_refuses(app, number, "disabled")
+
+
+def test_the_signer_ignores_requests_nobody_approved(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    with app.app_context():
+        assert jobs.issue_certificate(number) is None
+        assert jobs.issue_certificate(9999) is None
+    assert _request(app, number).status == "pending"
+
+
+def test_a_refused_request_can_be_approved_again(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    _sql(app, "UPDATE profiles SET active = false")
+    run_signer(app)
+    assert _request(app, number).status == "failed"
+    _sql(app, "UPDATE profiles SET active = true")
+    approve(app, number, "rita")
+    run_signer(app)
+    assert certificate_of(app, number)
+    assert _request(app, number).failure == ""
+
+
+def test_the_signer_role_is_enough_and_no_more(app: Flask, database_url: str) -> None:
+    role = "aineca-signer-ra-test"
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    _sql(app, f'DROP ROLE IF EXISTS "{role}"')
+    _sql(app, f'CREATE ROLE "{role}" LOGIN')
+    try:
+        result = app.test_cli_runner().invoke(args=["db", "grant-signer", role])
+        assert result.exit_code == 0, result.output
+        url = make_url(database_url).update_query_dict({"options": f"-c role={role}"})
+        signer = make_app(DATABASE_URL=url.render_as_string(hide_password=False))
+        with signer.app_context():
+            assert service.register_keys(service.current_store())
+            assert jobs.issue_certificate(number)
+            for statement in (
+                "SELECT * FROM users",
+                "UPDATE certificate_requests SET decided_by_id = 1",
+                "UPDATE certificates SET revoked_at = NULL",
+                "INSERT INTO profiles (name) VALUES ('x')",
+            ):
+                with (
+                    pytest.raises(ProgrammingError, match="permission denied"),
+                    get_engine().begin() as connection,
+                ):
+                    connection.execute(text(statement))
+    finally:
+        _sql(app, f'DROP OWNED BY "{role}"')
+        _sql(app, f'DROP ROLE "{role}"')
+    assert certificate_of(app, number)
+
+
+# Filing --------------------------------------------------------------------------------
+
+
+def _problems(app: Flask, csr: bytes = CSR, **more: Any) -> set[tuple[str, str]]:
+    with pytest.raises(ProfileError) as caught:
+        file_request(app, "sam", csr, **more)
+    return {(p.field, p.code) for p in caught.value.problems}
+
+
+def test_requests_refused_when_filed(app: Flask) -> None:
+    add_profile(app, "other")
+    assert _problems(app, profile="other") == {("profile", "profile")}
+    assert _problems(app, profile="missing") == {("profile", "profile")}
+    assert _problems(app, days=0) == {("days", "days")}
+    assert _problems(app, days=5000) >= {("days", "days"), ("days", "outlives")}
+    assert _problems(app, comment="x" * 2001) == {("comment", "too-long")}
+    add_profile(app, "classic", authorities={"classical": "issuing-classical"})
+    allow(app, "sam", ["classic", "web"])
+    pq = make_csr(dns=["www.example.org"], key=mldsa.MLDSA65PrivateKey.generate())
+    assert _problems(app, pq, profile="classic") == {("csr", "no-authority")}
+    _sql(app, "UPDATE profiles SET active = false")
+    assert _problems(app) == {("profile", "profile")}
+
+
+def test_a_compromised_key_is_never_certified_again(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    waiting = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    run_signer(app)
+    with app.app_context():
+        certificate = get_session().get(CertificateRequest, number).certificate  # type: ignore[union-attr]
+        registration.revoke(get_session(), certificate, actor="rita", reason="key_compromise")  # type: ignore[arg-type]
+        get_session().commit()
+    assert _problems(app) == {("csr", "compromised")}
+    with pytest.raises(ProfileError):
+        approve(app, waiting, "rita")
+
+
+# Deciding ------------------------------------------------------------------------------
+
+
+def test_self_approval_is_a_profile_setting(app: Flask) -> None:
+    sign_in(app, app.test_client(), "both", ("ra", "subscriber"))
+    add_profile(app, "lax", self_approval=True)
+    allow(app, "both", ["web", "lax"])
+    assert _refused(app, file_request(app, "both", CSR), "both") == "self-approval"
+    number = file_request(app, "both", CSR, "lax")
+    approve(app, number, "both")
+    run_signer(app)
+    assert certificate_of(app, number)
+    assert _request(app, number).self_approved
+    assert _audit(app, "request.approve")[-1][3]["self_approved"] is True
+    allowed = _audit(app, "profile.self-approval")
+    assert [(a, t) for a, _o, t, _d in allowed] == [("profile.self-approval.allow", "profile:lax")]
+
+
+def test_approval_holds_for_the_version_seen(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    with app.app_context():
+        session = get_session()
+        profile = profile_store.find(session, "web")
+        assert profile is not None
+        content = {
+            **profile.current.content,
+            "subject": {"O": {"rule": "fixed", "value": "New"}, "CN": {"rule": "optional"}},
+        }
+        profile_store.update(session, profile, actor="tests", base=1, content=content)
+        session.commit()
+    assert _refused(app, number, version=1) == "stale"
+    approve(app, number, "rita", version=2)
+    run_signer(app)
+    assert certificate_of(app, number).subject == "CN=www.example.org,O=New"
+
+
+def test_approvals_refused(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    assert _refused(app, number, reason="x" * 2001) == "too-long"
+    _sql(app, "UPDATE users SET active = false WHERE username = 'sam'")
+    assert _refused(app, number) == "not-allowed"
+    _sql(app, "UPDATE users SET active = true")
+    allow(app, "sam", [])
+    assert _refused(app, number) == "not-allowed"
+    allow(app, "sam", ["web"])
+    _sql(app, "DELETE FROM signer_keys")
+    assert _refused(app, number) == "no-signer"
+    _sql(app, "UPDATE profiles SET active = false")
+    assert _refused(app, number) == "profile-disabled"
+    assert _audit(app, "request.approve") == []
+
+
+def test_reject_and_cancel(app: Flask) -> None:
+    first, second = file_request(app, "sam", CSR), file_request(app, "sam", CSR)
+    with app.app_context():
+        session = get_session()
+        rita = accounts.find(session, "rita")
+        assert rita is not None
+        rejected, cancelled = (session.get(CertificateRequest, n) for n in (first, second))
+        assert rejected is not None
+        assert cancelled is not None
+        with pytest.raises(registration.RegistrationError, match="why"):
+            registration.reject(session, rejected, rita, actor="rita", reason=" ")
+        registration.reject(session, rejected, rita, actor="rita", reason="Who are you?")
+        registration.cancel(session, cancelled, actor="sam")
+        session.commit()
+        assert not registration.send(session, rejected)
+        with pytest.raises(registration.RegistrationError, match="rejected"):
+            registration.cancel(session, rejected, actor="sam")
+    assert _refused(app, first) == "status"
+    assert _refused(app, second) == "status"
+    assert "Who are you?" not in str(_audit(app, "request."))
+
+
+def test_the_queue_may_be_down(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    def down(name: str) -> Any:
+        raise RedisConnectionError
+
+    number = file_request(app, "sam", CSR)
+    with monkeypatch.context() as patch:
+        patch.setattr(registration, "get_queue", down)
+        assert not approve(app, number, "rita")
+    with app.app_context():
+        request = get_session().get(CertificateRequest, number)
+        assert request is not None
+        assert request.status == "approved"
+        assert registration.send(get_session(), request)
+    run_signer(app)
+    assert certificate_of(app, number)
+
+
+# Certificates --------------------------------------------------------------------------
+
+
+def test_revocation_is_final(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    run_signer(app)
+    with app.app_context():
+        session = get_session()
+        certificate = session.get(Certificate, 1)
+        assert certificate is not None
+        with pytest.raises(registration.RegistrationError, match="reason"):
+            registration.revoke(session, certificate, actor="rita", reason="certificate_hold")
+        registration.revoke(session, certificate, actor="rita", reason="superseded")
+        session.commit()
+        assert certificate.state == "revoked"
+        with pytest.raises(registration.RegistrationError, match="revoked"):
+            registration.revoke(session, certificate, actor="rita", reason="superseded")
+    for statement in (
+        "UPDATE certificates SET revoked_at = NULL",
+        "UPDATE certificates SET subject = 'x'",
+        "DELETE FROM certificates",
+        "TRUNCATE certificates",
+    ):
+        with pytest.raises(ProgrammingError, match="cannot be changed"):
+            _sql(app, statement)
+    assert _audit(app, "certificate.revoke")[0][3]["reason"] == "superseded"
+
+
+def test_signers_list_their_keys(app: Flask, keys: SignerStore) -> None:
+    with app.app_context():
+        assert service.register_keys(keys.store)
+        rows = get_session().query(SignerKey).all()
+        assert {r.key_id for r in rows} == {k.key_id for k in keys.store.list_keys()}
+    _sql(app, "DROP TABLE signer_keys")
+    with app.app_context():
+        assert not service.register_keys(keys.store)
+
+
+# Subscribers ---------------------------------------------------------------------------
+
+
+def test_officers_manage_pure_subscribers_only(app: Flask) -> None:
+    sign_in(app, app.test_client(), "mixed", ("subscriber", "admin"))
+    with app.app_context():
+        session = get_session()
+        user, secret = subscribers.create(
+            session, actor="rita", username="nina", display_name="Nina", profiles=["web"]
+        )
+        assert secret
+        assert set(user.role_names) == {"subscriber"}
+        assert [p.name for p in subscribers.profiles_of(session, user)] == ["web"]
+        with pytest.raises(accounts.AccountError):
+            subscribers.set_profiles(session, user, actor="rita", names=["missing"])
+        with pytest.raises(TypeError):
+            subscribers.update(session, user, actor="rita", acting_user=None, roles=["admin"])
+        mixed = subscribers.find(session, "mixed")
+        assert mixed is not None
+        for attempt in (
+            lambda: subscribers.reset(session, mixed, actor="rita"),
+            lambda: subscribers.update(
+                session, mixed, actor="rita", acting_user=None, active=False
+            ),
+        ):
+            with pytest.raises(subscribers.NotManageableError):
+                attempt()
+        assert subscribers.find(session, "rita") is None
+        assert [u.username for u in subscribers.list_all(session)] == ["mixed", "nina", "sam"]

@@ -260,7 +260,7 @@ def test_versions_are_immutable(app: Flask, with_cas: FlaskClient) -> None:
     for statement in (
         "UPDATE profile_versions SET author = 'x'",
         "DELETE FROM profile_versions",
-        "TRUNCATE profile_versions",
+        "TRUNCATE profile_versions CASCADE",
     ):
         with app.app_context(), pytest.raises(ProgrammingError, match="cannot be changed"):
             get_session().execute(text(statement))

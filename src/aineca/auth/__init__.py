@@ -27,7 +27,7 @@ from werkzeug.wrappers import Response
 from aineca import proxies
 from aineca.audit import chain
 from aineca.auth import mtls, tokens
-from aineca.auth.roles import permissions_of
+from aineca.auth.roles import PERMISSIONS, permissions_of
 from aineca.db import get_session
 from aineca.models.auth import ClientCertificate, User
 
@@ -39,6 +39,11 @@ PUBLIC_BLUEPRINTS: Final = frozenset(
 # Blueprints that need a permission besides a signed-in account.
 BLUEPRINT_PERMISSIONS: Final = {
     "ra": "ra.access",
+    "registration-api": "ra.access",
+    "subscribers": "subscribers.manage",
+    "subscribers-api": "subscribers.manage",
+    "my": "certificates.own",
+    "my-api": "certificates.own",
     "ca": "ca.access",
     "profiles": "ca.access",
     "authorities-api": "ca.access",
@@ -124,7 +129,7 @@ def require(permission: str) -> Callable[[F], F]:
     Returns:
         The decorator.
     """
-    if permission not in permissions_of(["admin", "ca", "ra", "auditor"]):
+    if permission not in PERMISSIONS:
         raise ValueError(f"unknown permission {permission}")
 
     def decorator(view: F) -> F:
@@ -136,6 +141,7 @@ def require(permission: str) -> Callable[[F], F]:
                 abort(403)
             return view(*args, **kwargs)
 
+        wrapper.aineca_permission = permission  # type: ignore[attr-defined]
         return cast("F", wrapper)
 
     return decorator

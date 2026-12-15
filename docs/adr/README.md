@@ -45,6 +45,7 @@ Statuses:
 | [0027](0027-accounts-sign-in-and-roles.md) | Accounts, sign-in and roles in phase 1 | Proposed |
 | [0028](0028-command-line-help-and-completion.md) | Command-line help and shell completion | Proposed |
 | [0029](0029-authorities-and-certificate-profiles.md) | Authorities and certificate profiles in phase 1 | Proposed |
+| [0030](0030-requests-approval-and-issuance.md) | Subscribers, requests, approval and issuance | Proposed |
 
 ## Runtime dependencies
 

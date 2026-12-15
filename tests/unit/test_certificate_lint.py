@@ -15,6 +15,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cryptography import x509
@@ -26,6 +27,7 @@ from aineca import profiles
 from aineca.keystore import KeyAlgorithm, KeyHandle
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.profiles import templates
+from aineca.profiles.identity import Identity
 from aineca.signer import certificates as certs
 
 FAST = Argon2Parameters(iterations=3, memory_kib=65536, lanes=1)
@@ -113,10 +115,7 @@ def test_ca_certificates_lint_clean(
     assert _lint(zlint, subordinate, tmp_path / "subordinate.pem") == []
 
 
-SAMPLE_NAMES: dict[str, x509.GeneralName] = {
-    "dns": x509.DNSName("www.example.org"),
-    "email": x509.RFC822Name("max@example.org"),
-}
+SAMPLE_NAMES = {"dns": "www.example.org", "email": "max@example.org"}
 SUBJECT = {"CN": "www.example.org", "O": "AINECA Tests"}
 KEYS = {
     "ec": lambda: ec.generate_private_key(ec.SECP384R1()),
@@ -125,39 +124,26 @@ KEYS = {
 }
 
 
-def _end_entity(
-    store: SoftwareKeyStore, hierarchy: Hierarchy, spec: profiles.ProfileSpec, public_key: object
+def _issue(
+    store: SoftwareKeyStore,
+    hierarchy: Hierarchy,
+    spec: profiles.ProfileSpec,
+    public_key: Any,
+    *,
+    named: bool = True,
 ) -> x509.Certificate:
     _root, issuer_key, issuer = hierarchy
-    start = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
-    subject = ",".join(f"{a}={SUBJECT[a]}" for a, w in spec.subject.items())
-    builder = (
-        x509.CertificateBuilder()
-        .subject_name(x509.Name.from_rfc4514_string(subject))
-        .issuer_name(issuer.subject)
-        .public_key(public_key)  # type: ignore[arg-type]
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(start)
-        .not_valid_after(start + datetime.timedelta(days=spec.default_days))
-        .add_extension(
-            x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(
-                issuer.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
-            ),
-            critical=False,
-        )
-        .add_extension(
-            x509.SubjectKeyIdentifier.from_public_key(public_key),  # type: ignore[arg-type]
-            critical=False,
-        )
+    subject = {a: SUBJECT[a] for a in spec.subject} if named else {}
+    san = {k: (SAMPLE_NAMES[k],) for k, rule in spec.san.items() if rule == "required"}
+    return certs.issue(
+        store,
+        issuer_key,
+        issuer,
+        spec,
+        public_key,
+        identity=Identity(subject, san),
+        days=spec.default_days,
     )
-    for extension, critical in profiles.usage_extensions(spec, public_key):  # type: ignore[arg-type]
-        builder = builder.add_extension(extension, critical)
-    names = [SAMPLE_NAMES[k] for k, rule in spec.san.items() if rule == "required"]
-    if names:
-        builder = builder.add_extension(x509.SubjectAlternativeName(names), critical=False)
-    certificate = certs._certificate_signed_by(store, issuer_key, builder)
-    certificate.verify_directly_issued_by(issuer)
-    return certificate
 
 
 @pytest.mark.parametrize("kind", KEYS)
@@ -173,7 +159,18 @@ def test_every_template_lints_clean(  # noqa: PLR0917
     content = {**templates.content(template, profiles.HIERARCHIES), "title": template}
     spec = profiles.parse(content)
     hierarchy = hierarchies["ml-dsa" if kind == "ml-dsa" else "classical"]
-    certificate = _end_entity(store, hierarchy, spec, KEYS[kind]().public_key())
+    certificate = _issue(store, hierarchy, spec, KEYS[kind]().public_key())
+    assert _lint(zlint, certificate, tmp_path / "certificate.pem") == []
+
+
+def test_a_certificate_without_a_subject_lints_clean(
+    store: SoftwareKeyStore, hierarchies: dict[str, Hierarchy], zlint: str, tmp_path: Path
+) -> None:
+    """Its alternative names are then critical."""
+    spec = profiles.parse({**templates.content("tls-server"), "title": "x"})
+    key = KEYS["ec"]().public_key()
+    certificate = _issue(store, hierarchies["classical"], spec, key, named=False)
+    assert certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).critical
     assert _lint(zlint, certificate, tmp_path / "certificate.pem") == []
 
 

@@ -1,0 +1,538 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Certificate requests: filing, deciding, signing and revoking (ADR 0030).
+
+Every change is recorded in the audit chain in the caller's transaction; the
+caller commits, then calls :func:`send` for an approved request. The audit
+log names requests by number and leaves out free text, which may hold
+personal data that the chain could never forget (ADR 0019).
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any, Final
+
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+from flask import current_app
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from aineca import audit, authorities, subscribers
+from aineca.audit.chain import now
+from aineca.cryptofloor import hierarchy
+from aineca.jobs import get_queue
+from aineca.models.auth import User
+from aineca.models.pki import CertificateAuthority, Profile
+from aineca.models.ra import Certificate, CertificateRequest, SignerKey
+from aineca.profiles import Problem, ProfileError, ProfileSpec, store
+from aineca.profiles.identity import Identity, check, load_csr
+
+ISSUE_JOB: Final = "aineca.signer.jobs.issue_certificate"
+SIGNER_QUEUE_PREFIX: Final = "signer:"
+MAX_TEXT: Final = 2000
+# RFC 5280, 5.3.1, without what only suits a CA or a certificate on hold.
+REVOCATION_REASONS: Final = (
+    "unspecified",
+    "key_compromise",
+    "affiliation_changed",
+    "superseded",
+    "cessation_of_operation",
+    "privilege_withdrawn",
+)
+# A request still to be decided. One the signer refused can be approved again.
+DECIDABLE: Final = frozenset({"pending", "failed"})
+
+
+class RegistrationError(ValueError):
+    """Raised for an action that is refused; ``code`` names the reason."""
+
+    def __init__(self, code: str, message: str) -> None:
+        """Create the error.
+
+        Args:
+            code: A short reason, such as ``self-approval``.
+            message: The explanation.
+        """
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """What a request is worth under its profile, as it is now.
+
+    Attributes:
+        spec: The profile's version in force.
+        identity: Who the certificate would name; None if it is refused.
+        key_type: The key's type, if it is allowed.
+        authority: The CA that would issue; None if there is none.
+        problems: Why the profile refuses the request.
+    """
+
+    spec: ProfileSpec
+    identity: Identity | None
+    key_type: str
+    authority: CertificateAuthority | None
+    problems: tuple[Problem, ...]
+
+
+def target(request: CertificateRequest) -> str:
+    """The audit target naming a request.
+
+    Args:
+        request: The request.
+
+    Returns:
+        ``request:<number>``.
+    """
+    return f"request:{request.id}"
+
+
+def _compromised(session: Session, public_key_sha256: bytes) -> bool:
+    query = (
+        select(Certificate.id)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .where(
+            CertificateRequest.public_key_sha256 == public_key_sha256,
+            Certificate.revocation_reason == "key_compromise",
+        )
+    )
+    return session.scalars(query.limit(1)).first() is not None
+
+
+def _key_digest(csr: x509.CertificateSigningRequest) -> bytes:
+    try:
+        spki = csr.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    except Exception:  # noqa: BLE001 (a key that cannot be read: check() refuses it)
+        return b""
+    return hashlib.sha256(spki).digest()
+
+
+def _assess(
+    session: Session,
+    profile: Profile,
+    csr: x509.CertificateSigningRequest,
+    names: Mapping[str, Iterable[str]],
+    days: int,
+) -> Assessment:
+    spec = store.spec_of(profile.current)
+    problems: list[Problem] = []
+    identity, key_type, authority = None, "", None
+    try:
+        identity, found = check(spec, csr, names)
+    except ProfileError as exc:
+        problems += exc.problems
+    else:
+        key_type = found.value
+        name = spec.authorities.get(hierarchy(found), "")
+        authority = authorities.find(session, name) if name else None
+        if authority is None:
+            problems.append(
+                Problem("csr", "no-authority", "the profile has no CA for this kind of key")
+            )
+        elif now() + datetime.timedelta(days=days) > authority.not_after:
+            problems.append(Problem("days", "outlives", "the CA expires before that"))
+    if _compromised(session, _key_digest(csr)):
+        problems.append(Problem("csr", "compromised", "this key was reported as compromised"))
+    if not 1 <= days <= spec.max_days:
+        problems.append(Problem("days", "days", f"the profile allows 1 to {spec.max_days} days"))
+    return Assessment(spec, identity, key_type, authority, tuple(problems))
+
+
+def assess(session: Session, request: CertificateRequest) -> Assessment:
+    """Check a request against its profile as it is now.
+
+    Args:
+        session: The database session.
+        request: The request.
+
+    Returns:
+        What an approval would issue, or why it cannot.
+    """
+    csr = load_csr(request.csr)
+    return _assess(session, request.profile, csr, request.names, request.days)
+
+
+def file_request(
+    session: Session,
+    user: User,
+    *,
+    actor: str,
+    profile: str,
+    csr: bytes,
+    names: Mapping[str, Iterable[str]] | None = None,
+    days: int | None = None,
+    comment: str = "",
+) -> CertificateRequest:
+    """File a certificate request.
+
+    Args:
+        session: The database session; the caller commits.
+        user: The subscriber.
+        actor: Who files it, for the audit log.
+        profile: The profile's name.
+        csr: The PKCS#10 request, in PEM or DER.
+        names: Alternative names asked for besides those in the request.
+        days: The validity wanted; the profile's usual one by default.
+        comment: A word for the registration officer.
+
+    Returns:
+        The request, waiting for a decision.
+
+    Raises:
+        ProfileError: If the profile does not allow the request.
+    """
+    allowed = {p.name: p for p in subscribers.profiles_of(session, user) if p.active}
+    chosen = allowed.get(profile)
+    if chosen is None:
+        raise ProfileError([Problem("profile", "profile", "you cannot use this profile")])
+    problems = []
+    if len(comment) > MAX_TEXT:
+        problems.append(Problem("comment", "too-long", f"at most {MAX_TEXT} characters"))
+    parsed = load_csr(csr)
+    wanted = {k: [v.strip() for v in vs if v.strip()] for k, vs in (names or {}).items()}
+    if days is None:
+        days = store.spec_of(chosen.current).default_days
+    found = _assess(session, chosen, parsed, wanted, days)
+    problems += found.problems
+    if problems or found.identity is None:
+        raise ProfileError(problems)
+    request = CertificateRequest(
+        requester_id=user.id,
+        profile_id=chosen.id,
+        csr=parsed.public_bytes(serialization.Encoding.DER),
+        names={k: v for k, v in wanted.items() if v},
+        identity=found.identity.content(),
+        key_type=found.key_type,
+        public_key_sha256=_key_digest(parsed),
+        days=days,
+        comment=comment.strip(),
+        status="pending",
+        decision_reason="",
+        self_approved=False,
+        failure="",
+    )
+    session.add(request)
+    session.flush()
+    audit.record(
+        session,
+        actor=actor,
+        action="request.create",
+        target=target(request),
+        details={
+            "profile": chosen.name,
+            "key_type": found.key_type,
+            "public_key_sha256": request.public_key_sha256.hex(),
+            "days": days,
+        },
+    )
+    return request
+
+
+def _lock(session: Session, request: CertificateRequest, statuses: Iterable[str]) -> None:
+    session.refresh(request, with_for_update=True)
+    if request.status not in statuses:
+        raise RegistrationError("status", f"the request is {request.status}")
+
+
+def _check_text(text: str) -> str:
+    text = text.strip()
+    if len(text) > MAX_TEXT:
+        raise RegistrationError("too-long", f"at most {MAX_TEXT} characters")
+    return text
+
+
+def served_by(session: Session, authority: CertificateAuthority) -> str:
+    """The key store whose signer holds a CA's key.
+
+    Args:
+        session: The database session.
+        authority: The CA.
+
+    Returns:
+        The key store's name, or nothing if no signer said it holds the key.
+    """
+    query = (
+        select(SignerKey.key_store)
+        .where(SignerKey.public_key_sha256 == authority.public_key_sha256)
+        .order_by(SignerKey.registered.desc())
+    )
+    return session.scalars(query.limit(1)).first() or ""
+
+
+def approve(
+    session: Session,
+    request: CertificateRequest,
+    officer: User,
+    *,
+    actor: str,
+    version: int,
+    reason: str = "",
+) -> None:
+    """Approve a request under the profile version the officer saw.
+
+    Args:
+        session: The database session; the caller commits, then calls
+            :func:`send`.
+        request: The request.
+        officer: Who approves it.
+        actor: The same, for the audit log.
+        version: The profile version shown to the officer.
+        reason: A note kept with the request.
+
+    Raises:
+        RegistrationError: If it cannot be approved, or not by this officer.
+        ProfileError: If the profile does not allow it any more.
+    """
+    reason = _check_text(reason)
+    _lock(session, request, DECIDABLE)
+    # Locked too, so that the profile does not change or stop meanwhile.
+    profile = request.profile
+    session.refresh(profile, with_for_update={"read": True})
+    if not profile.active:
+        raise RegistrationError("profile-disabled", "the profile is disabled")
+    if profile.version != version:
+        raise RegistrationError("stale", f"the profile is now at version {profile.version}")
+    session.refresh(request.requester)
+    granted = {p.id for p in subscribers.profiles_of(session, request.requester)}
+    if not request.requester.active or profile.id not in granted:
+        raise RegistrationError("not-allowed", "the subscriber may no longer use this profile")
+    found = assess(session, request)
+    own = officer.id == request.requester_id
+    if own and not found.spec.self_approval:
+        raise RegistrationError("self-approval", "you cannot approve your own request")
+    if found.problems or found.identity is None or found.authority is None:
+        raise ProfileError(found.problems)
+    if not served_by(session, found.authority):
+        raise RegistrationError(
+            "no-signer", f"no signer holds the key of CA {found.authority.name}"
+        )
+    request.identity = found.identity.content()
+    request.key_type = found.key_type
+    request.profile_version_id = profile.current.id
+    request.authority_id = found.authority.id
+    request.decided_by_id = officer.id
+    request.decided_at = now()
+    request.decision_reason = reason
+    request.self_approved = own
+    request.failure = ""
+    request.status = "approved"
+    session.flush()
+    session.expire(request, ["decided_by", "authority", "profile_version"])
+    audit.record(
+        session,
+        actor=actor,
+        action="request.approve",
+        target=target(request),
+        details={
+            "profile": profile.name,
+            "version": profile.version,
+            "authority": found.authority.name,
+            "self_approved": own,
+        },
+    )
+
+
+def send(session: Session, request: CertificateRequest) -> bool:
+    """Ask the signer to issue an approved request; safe to repeat.
+
+    Args:
+        session: The database session.
+        request: The request, approved and committed.
+
+    Returns:
+        Whether the signer's queue took it.
+    """
+    if request.status != "approved" or request.authority is None:
+        return False
+    key_store = served_by(session, request.authority)
+    if not key_store:
+        return False
+    try:
+        get_queue(SIGNER_QUEUE_PREFIX + key_store).enqueue(
+            ISSUE_JOB, request.id, job_timeout=300, result_ttl=86400, failure_ttl=86400
+        )
+    except RedisError:
+        current_app.logger.exception("request %d: the signer's queue is out of reach", request.id)
+        return False
+    return True
+
+
+def reject(
+    session: Session, request: CertificateRequest, officer: User, *, actor: str, reason: str
+) -> None:
+    """Reject a request.
+
+    Args:
+        session: The database session; the caller commits.
+        request: The request.
+        officer: Who rejects it.
+        actor: The same, for the audit log.
+        reason: Why; the subscriber reads it.
+
+    Raises:
+        RegistrationError: If there is no reason, or nothing to decide.
+    """
+    reason = _check_text(reason)
+    if not reason:
+        raise RegistrationError("reason", "say why")
+    _lock(session, request, DECIDABLE)
+    request.status = "rejected"
+    request.decided_by_id = officer.id
+    request.decided_at = now()
+    request.decision_reason = reason
+    session.flush()
+    session.expire(request, ["decided_by"])
+    audit.record(session, actor=actor, action="request.reject", target=target(request))
+
+
+def cancel(session: Session, request: CertificateRequest, *, actor: str) -> None:
+    """Withdraw a request before it is approved.
+
+    Args:
+        session: The database session; the caller commits.
+        request: The request.
+        actor: Who withdraws it.
+
+    Raises:
+        RegistrationError: If it was decided already.
+    """
+    _lock(session, request, DECIDABLE)
+    request.status = "cancelled"
+    session.flush()
+    audit.record(session, actor=actor, action="request.cancel", target=target(request))
+
+
+def revoke(session: Session, certificate: Certificate, *, actor: str, reason: str) -> None:
+    """Revoke a certificate, for good.
+
+    Args:
+        session: The database session; the caller commits.
+        certificate: The certificate.
+        actor: Who revokes it.
+        reason: One of :data:`REVOCATION_REASONS`.
+
+    Raises:
+        RegistrationError: If it is revoked or expired already.
+    """
+    if reason not in REVOCATION_REASONS:
+        raise RegistrationError("revocation-reason", "choose a reason")
+    session.refresh(certificate, with_for_update=True)
+    if certificate.state != "valid":
+        raise RegistrationError(certificate.state, f"the certificate is {certificate.state}")
+    certificate.revoked_at = now()
+    certificate.revocation_reason = reason
+    certificate.revoked_by = actor
+    session.flush()
+    audit.record(
+        session,
+        actor=actor,
+        action="certificate.revoke",
+        target=f"certificate:{certificate.serial}",
+        details={"reason": reason, "authority": certificate.authority.name},
+    )
+
+
+def same_key(session: Session, request: CertificateRequest) -> list[CertificateRequest]:
+    """Other requests made with the same key.
+
+    Args:
+        session: The database session.
+        request: The request.
+
+    Returns:
+        The requests, the newest first: a renewal, or a copied key.
+    """
+    query = select(CertificateRequest).where(
+        CertificateRequest.public_key_sha256 == request.public_key_sha256,
+        CertificateRequest.id != request.id,
+    )
+    return list(session.scalars(query.order_by(CertificateRequest.id.desc()).limit(10)))
+
+
+def requests(
+    session: Session,
+    *,
+    requester: User | None = None,
+    status: str = "",
+    before: int | None = None,
+    limit: int = 50,
+) -> list[CertificateRequest]:
+    """List requests, the newest first.
+
+    Args:
+        session: The database session.
+        requester: Only this subscriber's.
+        status: Only those in this state.
+        before: Only those with a smaller number.
+        limit: How many at most.
+
+    Returns:
+        The requests.
+    """
+    query: Any = select(CertificateRequest)
+    if requester is not None:
+        query = query.where(CertificateRequest.requester_id == requester.id)
+    if status:
+        query = query.where(CertificateRequest.status == status)
+    if before is not None:
+        query = query.where(CertificateRequest.id < before)
+    return list(session.scalars(query.order_by(CertificateRequest.id.desc()).limit(limit)))
+
+
+def certificates(
+    session: Session,
+    *,
+    owner: User | None = None,
+    before: int | None = None,
+    limit: int = 50,
+    text: str = "",
+) -> list[Certificate]:
+    """List certificates, the newest first.
+
+    Args:
+        session: The database session.
+        owner: Only this subscriber's.
+        before: Only those with a smaller number.
+        limit: How many at most.
+        text: Only those whose subject, serial number or owner contains this.
+
+    Returns:
+        The certificates.
+    """
+    query: Any = select(Certificate)
+    if owner is not None:
+        query = query.where(Certificate.owner_id == owner.id)
+    if before is not None:
+        query = query.where(Certificate.id < before)
+    if text:
+        query = query.join(User, Certificate.owner_id == User.id).where(
+            Certificate.subject.icontains(text, autoescape=True)
+            | Certificate.serial.icontains(text.replace(":", ""), autoescape=True)
+            | User.username.icontains(text, autoescape=True)
+        )
+    return list(session.scalars(query.order_by(Certificate.id.desc()).limit(limit)))
+
+
+def chain(certificate: Certificate) -> list[bytes]:
+    """The certificate and the CAs above it, without the root.
+
+    Args:
+        certificate: The certificate.
+
+    Returns:
+        Certificates in DER, the end entity's first.
+    """
+    found = [certificate.certificate]
+    ca: CertificateAuthority | None = certificate.authority
+    while ca is not None and not ca.is_root:
+        found.append(ca.certificate)
+        ca = ca.parent
+    return found

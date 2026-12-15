@@ -28,7 +28,7 @@ from sqlalchemy.types import DateTime
 
 from aineca.models import Base
 
-ROLE_NAMES = ("admin", "ca", "ra", "auditor")
+ROLE_NAMES = ("admin", "ca", "ra", "auditor", "subscriber")
 
 
 def _now_column() -> Mapped[datetime.datetime]:
@@ -87,7 +87,12 @@ class UserRole(Base):
     """One role held by an account."""
 
     __tablename__ = "user_roles"
-    __table_args__ = (CheckConstraint("role IN ('admin', 'ca', 'ra', 'auditor')", name="role"),)
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('admin', 'ca', 'ra', 'auditor', 'subscriber')",
+            name="role",
+        ),
+    )
 
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
