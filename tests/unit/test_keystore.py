@@ -5,6 +5,7 @@ import pytest
 
 from aineca.keystore import (
     KeyAlgorithm,
+    KeyEvent,
     KeyHandle,
     KeyStore,
     MechanismError,
@@ -67,6 +68,9 @@ class _Fake(KeyStore):
     def list_keys(self) -> list[KeyHandle]:
         return []
 
+    def supported_algorithms(self) -> frozenset[KeyAlgorithm]:
+        return frozenset(KeyAlgorithm)
+
     def get_key(self, key_id: str) -> KeyHandle:
         return KeyHandle(self.name, key_id, "x", KeyAlgorithm.EC_P384)
 
@@ -77,6 +81,8 @@ class _Fake(KeyStore):
         return b""
 
     def _destroy_key(self, key: KeyHandle) -> None:
+        if key.label == "stuck":
+            raise OSError("token removed")
         self.calls.append(("destroy", key.key_id))
 
 
@@ -92,3 +98,17 @@ def test_session_opens_and_closes() -> None:
         use()
     assert store.calls == [("open", b"pin"), "close"]
     assert not store.is_open
+
+
+def test_failed_destruction_is_audited() -> None:
+    events: list[tuple[str, str]] = []
+
+    class Audit:
+        def record(self, event: KeyEvent) -> None:
+            events.append((event.action, event.outcome))
+
+    store = _Fake()
+    stuck = KeyHandle("fake", "ab" * 16, "stuck", KeyAlgorithm.EC_P384)
+    with pytest.raises(OSError, match="token removed"):
+        store.destroy_key(stuck, confirm=stuck.key_id, reason="rotation", audit=Audit())
+    assert events == [("destroy", "requested"), ("destroy", "failed")]

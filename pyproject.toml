@@ -37,6 +37,7 @@ dependencies = [
   "prometheus-client>=0.21",
   "gunicorn>=23.0",
   "cryptography>=51.0",
+  "python-pkcs11>=0.10",
 ]
 
 [project.optional-dependencies]
@@ -98,7 +99,7 @@ ignore = [
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "D", "PLR2004", "PLC0415", "S603", "S607"]
+"tests/**" = ["S101", "S105", "S106", "D", "PLR2004", "PLC0415", "S603", "S607"]
 "migrations/**" = ["D", "ERA"]
 "scripts/**" = ["T20", "S603", "S607"]
 

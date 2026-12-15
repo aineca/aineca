@@ -359,6 +359,14 @@ class SoftwareKeyStore(KeyStore):
 
     # Keys
 
+    def supported_algorithms(self) -> frozenset[KeyAlgorithm]:
+        """Tell which algorithms the store holds: all of them.
+
+        Returns:
+            Every :class:`KeyAlgorithm`.
+        """
+        return frozenset(KeyAlgorithm)
+
     def generate_key(self, label: str, algorithm: KeyAlgorithm) -> KeyHandle:
         """Generate a key pair and store it sealed.
 

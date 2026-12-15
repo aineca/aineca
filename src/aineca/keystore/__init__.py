@@ -8,7 +8,8 @@ The interface is shaped by PKCS#11 so that both backends fit it:
 
 * the software key store (:mod:`aineca.keystore.software`), with keys
   encrypted under a passphrase (ADR 0022, 0023);
-* PKCS#11 tokens through python-pkcs11, starting with SoftHSMv2.
+* PKCS#11 tokens (:mod:`aineca.keystore.pkcs11`), through python-pkcs11,
+  starting with SoftHSMv2.
 
 A store is opened with its secret (a PKCS#11 user PIN, or the software store's
 passphrase), which the caller reads from a file or the environment. While open
@@ -47,6 +48,7 @@ __all__ = [
     "SecretRequiredError",
     "SignatureMechanism",
     "UnprotectedStoreError",
+    "UnsupportedAlgorithmError",
     "WeakSecretError",
     "WrongSecretError",
     "check_label",
@@ -127,6 +129,10 @@ class KeyNotFoundError(KeyStoreError):
 
 class MechanismError(KeyStoreError):
     """The mechanism does not fit the key's algorithm."""
+
+
+class UnsupportedAlgorithmError(KeyStoreError):
+    """The store cannot hold keys of this algorithm (a token without ML-DSA)."""
 
 
 class CorruptKeyError(KeyStoreError):
@@ -237,6 +243,14 @@ class KeyStore(abc.ABC):
         """Log out, and forget the secret and every unlocked key."""
 
     @abc.abstractmethod
+    def supported_algorithms(self) -> frozenset[KeyAlgorithm]:
+        """Tell which algorithms the store can generate and sign with.
+
+        Returns:
+            The algorithms; for a PKCS#11 token, those its mechanisms allow.
+        """
+
+    @abc.abstractmethod
     def generate_key(self, label: str, algorithm: KeyAlgorithm) -> KeyHandle:
         """Generate a non-exportable key pair in the store.
 
@@ -246,6 +260,9 @@ class KeyStore(abc.ABC):
 
         Returns:
             A handle to the new private key.
+
+        Raises:
+            UnsupportedAlgorithmError: If the store cannot hold the algorithm.
         """
 
     @abc.abstractmethod

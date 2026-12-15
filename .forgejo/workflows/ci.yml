@@ -58,7 +58,7 @@ jobs:
         run: mypy
 
   tests:
-    name: 3. Unit tests and coverage
+    name: 3. Unit tests, SoftHSMv2 and coverage
     runs-on: docker
     container:
       image: debian:trixie
@@ -79,7 +79,8 @@ jobs:
       - name: Install system packages
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv \
+            softhsm2
       - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Create the virtual environment
         run: |
@@ -89,7 +90,7 @@ jobs:
           echo /opt/venv/bin >> "$GITHUB_PATH"
       - name: Compile translations
         run: pybabel -q compile -d src/aineca/translations
-      - name: pytest with coverage gate
+      - name: pytest with coverage gate (PKCS#11 tests on SoftHSMv2)
         run: pytest tests/unit --cov --cov-report=term --cov-report=xml --cov-report=html
       - name: Upload the coverage report
         if: always()
