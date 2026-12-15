@@ -467,3 +467,55 @@ def test_a_swapped_request_is_refused(tmp_path: Path, one_store: Path, run: Run)
         "--out", str(tmp_path / "sub.pem"),
     )  # fmt: skip
     assert "is not a PEM certificate" in err
+
+
+def test_write_errors_name_the_user(
+    tmp_path: Path, one_store: Path, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed write says who the command runs as, and whom to run it as."""
+    me = signer_main._user_name(os.geteuid())
+    target = tmp_path / "out" / "root.pem"
+    target.parent.mkdir()
+
+    def refuse(*_args: object, **_kwargs: object) -> int:
+        raise PermissionError(13, "Permission denied", str(target))
+
+    monkeypatch.setattr(signer_main.os, "open", refuse)
+    status, _, err = run("create-root", "ca", "root", "--subject", "CN=Root", "--out", str(target))
+    assert status == 1
+    assert f"cannot write {target}: Permission denied (running as {me})" in err
+    assert "belongs to" not in err
+
+    monkeypatch.setattr(signer_main.os, "geteuid", lambda: 4242)
+    error = signer_main._file_error("write", target, PermissionError(13, "Permission denied"))
+    assert f"(running as {signer_main._user_name(4242)}); {target.parent} belongs to {me}" in str(
+        error
+    )
+    assert f"sudo -u {me}" in str(error)
+
+
+def test_unwritable_key_event_log_is_reported(
+    tmp_path: Path, one_store: Path, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = "/var/lib/aineca-signer/key-events.jsonl"
+
+    def refuse(_self: object, _entry: object) -> None:
+        raise PermissionError(13, "Permission denied", log)
+
+    monkeypatch.setattr("aineca.signer.audit.JsonLinesAudit.write", refuse)
+    status, _, err = run("generate-key", "ca", "other", "ec-p384")
+    assert status == 1
+    assert f"cannot use {log}: Permission denied (running as " in err
+    assert "Traceback" not in err
+
+
+def test_store_of_another_user_is_named(
+    tmp_path: Path, one_store: Path, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aineca.keystore import software
+
+    monkeypatch.setattr(software.os, "geteuid", lambda: 4242)
+    status, _, err = run("list-keys", "ca")
+    assert status == 1
+    me = signer_main._user_name((tmp_path / "ca").stat().st_uid)
+    assert f"belongs to {me}, not to {software._user_name(4242)}: run the command as {me}" in err

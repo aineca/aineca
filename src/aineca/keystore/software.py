@@ -24,6 +24,7 @@ import base64
 import binascii
 import json
 import os
+import pwd
 import secrets
 import stat
 from collections.abc import Callable
@@ -212,6 +213,13 @@ def _sync_directory(path: Path) -> None:
         os.close(directory)
 
 
+def _user_name(uid: int) -> str:
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return f"uid {uid}"
+
+
 def _check_private_directory(directory: Path) -> None:
     """Refuse a store directory that other users could read or write.
 
@@ -229,7 +237,10 @@ def _check_private_directory(directory: Path) -> None:
     if not stat.S_ISDIR(info.st_mode):
         raise KeyStoreError(f"{directory} is not a directory")
     if info.st_uid != os.geteuid():
-        raise KeyStoreError(f"key store directory {directory} belongs to another user")
+        raise KeyStoreError(
+            f"key store directory {directory} belongs to {_user_name(info.st_uid)}, "
+            f"not to {_user_name(os.geteuid())}: run the command as {_user_name(info.st_uid)}"
+        )
     if info.st_mode & 0o077:
         raise KeyStoreError(f"key store directory {directory} must have mode 0700")
 

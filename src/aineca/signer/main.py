@@ -92,7 +92,7 @@ class _Context:
             raise CommandError(str(exc)) from exc
         self.args = args
         self.demo: bool = self.settings["DEMO_MODE"]
-        actor = f"{pwd.getpwuid(os.geteuid()).pw_name} via aineca-signer {args.command}"
+        actor = f"{_user_name(os.geteuid())} via aineca-signer {args.command}"
         self.audit = JsonLinesAudit(Path(args.audit_log), actor)
 
     def config(self) -> StoreConfig:
@@ -152,6 +152,44 @@ def _find_key(store: KeyStore, wanted: str) -> KeyHandle:
     raise CommandError(f"no key {wanted!r} in key store {store.name}")
 
 
+def _user_name(uid: int) -> str:
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return f"uid {uid}"
+
+
+def _file_error(verb: str, path: str | os.PathLike[str], exc: OSError) -> CommandError:
+    """Explain a file that cannot be used, naming the user the command runs as.
+
+    When the file, or the nearest directory above it that exists, belongs to
+    another user, the message says which one to run the command as.
+
+    Args:
+        verb: What failed: ``write``, ``read`` or ``use``.
+        path: The file.
+        exc: The error.
+
+    Returns:
+        The error to report.
+    """
+    target = Path(path)
+    me = _user_name(os.geteuid())
+    message = f"cannot {verb} {target}: {exc.strerror} (running as {me})"
+    for place in (target, *target.parents):
+        try:
+            owner = _user_name(place.stat().st_uid)
+        except OSError:
+            continue
+        if owner != me:
+            message += (
+                f"; {place} belongs to {owner}: run the command as {owner}, "
+                f"for example with sudo -u {owner}"
+            )
+        break
+    return CommandError(message)
+
+
 def _fingerprint(der: bytes) -> str:
     return hashlib.sha256(der).hexdigest()
 
@@ -171,7 +209,7 @@ def _write_new(path: Path, data: bytes) -> None:
     except FileExistsError:
         raise CommandError(f"{path} exists: choose another file") from None
     except OSError as exc:
-        raise CommandError(f"cannot write {path}: {exc.strerror}") from exc
+        raise _file_error("write", path, exc) from exc
     with os.fdopen(descriptor, "wb") as handle:
         handle.write(data)
         handle.flush()
@@ -182,7 +220,7 @@ def _read_pem(path: Path, loader: Callable[[bytes], Any], what: str) -> Any:
     try:
         return loader(path.read_bytes())
     except OSError as exc:
-        raise CommandError(f"cannot read {path}: {exc.strerror}") from exc
+        raise _file_error("read", path, exc) from exc
     except ValueError:
         raise CommandError(f"{path} is not a PEM {what}") from None
 
@@ -293,7 +331,9 @@ def _init_store(args: argparse.Namespace) -> None:
         raise CommandError(f"key store {config.name} has no directory")
     try:
         SoftwareKeyStore.create(config.name, config.directory, passphrase, demo=ctx.demo)
-    except (KeyStoreError, OSError) as exc:
+    except OSError as exc:
+        raise _file_error("write", exc.filename or config.directory, exc) from exc
+    except KeyStoreError as exc:
         raise CommandError(f"cannot create key store {config.name}: {exc}") from exc
     ctx.audit.write(
         {"action": "ceremony.init-store", "actor": ctx.audit.actor, "store": config.name}
@@ -474,6 +514,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
         args.handler(args)
+    except OSError as exc:
+        # A key file or the key event log that cannot be written or read.
+        error = _file_error("use", exc.filename, exc) if exc.filename else CommandError(str(exc))
+        print(f"aineca-signer {args.command}: {error}", file=sys.stderr)
+        return 1
     except CommandError as exc:
         print(f"aineca-signer {args.command}: {exc}", file=sys.stderr)
         return 1
