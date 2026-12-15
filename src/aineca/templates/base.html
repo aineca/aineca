@@ -54,7 +54,7 @@
       </ul>
     </nav>
   </header>
-  <main id="main" class="content" tabindex="-1">
+  <main id="main" class="content {% block content_class %}{% endblock %}" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
   <footer class="site-footer">

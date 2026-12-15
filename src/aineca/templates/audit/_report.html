@@ -1,0 +1,25 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+<section class="report report--{{ 'ok' if report.ok else 'error' }}" aria-labelledby="report-heading" role="status">
+  <h2 id="report-heading">{% if report.ok %}{{ _("The audit chain verifies") }}{% else %}{{ _("The audit chain does not verify") }}{% endif %}</h2>
+  <dl class="facts">
+    <dt>{{ _("Entries checked") }}</dt><dd>{{ report.entries }}</dd>
+    <dt>{{ _("Checkpoints checked") }}</dt><dd>{{ report.checkpoints }}</dd>
+    <dt>{{ _("Signed up to entry") }}</dt><dd>{{ report.signed_up_to }}</dd>
+  </dl>
+  {%- if report.key_fingerprints %}
+  <p>{{ _("Compare the audit key fingerprints with the ones written down at the key ceremony:") }}</p>
+  <ul class="plain-list">
+    {%- for fingerprint in report.key_fingerprints %}
+    <li><code class="hash">{{ fingerprint }}</code></li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {%- if report.problems %}
+  <h3>{{ _("Problems") }}</h3>
+  <ul>
+    {%- for problem in report.problems[:100] %}
+    <li>{% if problem.kind == "checkpoint" %}{{ _("Checkpoint at entry %(seq)s:", seq=problem.seq) }}{% else %}{{ _("Entry %(seq)s:", seq=problem.seq) }}{% endif %} {{ problem.message }}</li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</section>

@@ -24,6 +24,7 @@ SECTION_FOR_BLUEPRINT = {
     "ra": "ra",
     "ca": "ca",
     "admin": "admin",
+    "audit": "admin",
     "api": "api",
     "protocols": "protocols",
 }

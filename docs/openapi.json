@@ -41,12 +41,312 @@
           "health"
         ]
       }
+    },
+    "/api/v1/audit/entries": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "action",
+            "description": "Actions starting with this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "description": "Actors containing this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "description": "Targets containing this",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "type": "string",
+              "default": "",
+              "enum": [
+                "",
+                "done",
+                "failed",
+                "refused",
+                "requested"
+              ]
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Entry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List entries, newest first; page with ``before``.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/entries/{seq}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return one entry.",
+        "tags": [
+          "audit-log"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "seq",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/audit/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Count the entries and return the latest checkpoint.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/checkpoints": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Checkpoint"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List checkpoints, newest first.",
+        "tags": [
+          "audit-log"
+        ]
+      },
+      "post": {
+        "responses": {
+          "409": {
+            "description": "No audit key is configured"
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Ask the audit key's signer to sign a checkpoint now.",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/verifications": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Recompute every hash and check every checkpoint (recorded in the chain).",
+        "tags": [
+          "audit-log"
+        ]
+      }
+    },
+    "/api/v1/audit/imports": {
+      "post": {
+        "responses": {
+          "422": {
+            "description": "The log does not verify; nothing was imported"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFile"
+              }
+            }
+          }
+        },
+        "summary": "Add an offline machine's key event log to the chain.",
+        "tags": [
+          "audit-log"
+        ]
+      }
     }
   },
   "tags": [
     {
       "name": "health",
       "description": "Service health, including the database and the job queue."
+    },
+    {
+      "name": "audit-log",
+      "description": "The audit chain: entries, signed checkpoints, verification and import."
     }
   ],
   "openapi": "3.1.0",
@@ -131,11 +431,260 @@
           "status"
         ],
         "additionalProperties": false
+      },
+      "Entry": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "Entry number, from 1"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "description": "Such as key.generate"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "done, requested, failed or refused"
+          },
+          "target": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "hash": {
+            "readOnly": true,
+            "description": "SHA-256, hex"
+          },
+          "prev_hash": {
+            "readOnly": true
+          }
+        },
+        "required": [
+          "action",
+          "actor",
+          "details",
+          "outcome",
+          "seq",
+          "target",
+          "time"
+        ],
+        "additionalProperties": false
+      },
+      "Checkpoint": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "Last entry covered"
+          },
+          "entry_hash": {
+            "readOnly": true
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "key_store": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "mechanism": {
+            "type": "string"
+          },
+          "public_key_sha256": {
+            "readOnly": true
+          },
+          "public_key": {
+            "readOnly": true,
+            "description": "DER SPKI, hex"
+          },
+          "statement": {
+            "readOnly": true,
+            "description": "Signed bytes, hex"
+          },
+          "signature": {
+            "readOnly": true
+          }
+        },
+        "required": [
+          "algorithm",
+          "key_id",
+          "key_store",
+          "mechanism",
+          "seq",
+          "time"
+        ],
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "integer"
+          },
+          "unsigned": {
+            "type": "integer",
+            "description": "Entries after the last checkpoint"
+          },
+          "last_checkpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Checkpoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "unsigned"
+        ],
+        "additionalProperties": false
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "description": "entry or checkpoint"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "message",
+          "seq"
+        ],
+        "additionalProperties": false
+      },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "integer"
+          },
+          "checkpoints": {
+            "type": "integer"
+          },
+          "signed_up_to": {
+            "type": "integer"
+          },
+          "key_fingerprints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "required": [
+          "checkpoints",
+          "entries",
+          "key_fingerprints",
+          "ok",
+          "problems",
+          "signed_up_to"
+        ],
+        "additionalProperties": false
+      },
+      "ImportFile": {
+        "type": "object",
+        "properties": {
+          "log": {
+            "description": "key-events.jsonl, at most 1 MiB",
+            "type": "string",
+            "format": "binary"
+          }
+        },
+        "required": [
+          "log"
+        ],
+        "additionalProperties": false
+      },
+      "ImportResult": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "integer"
+          },
+          "added": {
+            "type": "integer"
+          },
+          "already": {
+            "type": "integer"
+          },
+          "unchained": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "added",
+          "already",
+          "lines",
+          "sha256",
+          "unchained"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
       "DEFAULT_ERROR": {
         "description": "Default error response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UNPROCESSABLE_CONTENT": {
+        "description": "Unprocessable Content",
         "content": {
           "application/json": {
             "schema": {

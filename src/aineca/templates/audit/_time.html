@@ -1,0 +1,8 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- macro utc(moment) -%}
+<time datetime="{{ moment.isoformat() }}">{{ moment.astimezone(utc_zone).strftime("%Y-%m-%d %H:%M:%S") }} UTC</time>
+{%- endmacro -%}
+{%- macro outcome(value) -%}
+{%- set labels = {"done": _("done"), "requested": _("requested"), "failed": _("failed"), "refused": _("refused")} -%}
+<span class="outcome outcome--{{ value }}">{{ labels.get(value, value) }}</span>
+{%- endmacro -%}

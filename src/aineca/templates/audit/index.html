@@ -1,0 +1,66 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Audit log") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Audit log") }}</h1>
+{% include "audit/_nav.html" %}
+<p class="lead">{{ _("Every action on a key or a CA is recorded here. Each entry is chained to the one before it, and the signer signs the chain regularly, so that a changed or deleted entry is detected.") }}</p>
+
+<section class="panel" aria-labelledby="status-heading">
+  <h2 id="status-heading">{{ _("Chain status") }}</h2>
+  <dl class="facts">
+    <dt>{{ _("Entries") }}</dt><dd>{{ status.entries }}</dd>
+    <dt>{{ _("Last checkpoint") }}</dt>
+    <dd>{% if status.last_checkpoint %}{{ _("entry %(seq)s, signed %(time)s", seq=status.last_checkpoint.seq, time=utc(status.last_checkpoint.time)) }}{% else %}{{ _("none yet") }}{% endif %}</dd>
+    <dt>{{ _("Entries not yet signed") }}</dt><dd>{{ status.unsigned }}</dd>
+  </dl>
+  <div class="actions">
+    <form method="post" action="{{ url_for('audit.verify') }}" hx-post="{{ url_for('audit.verify') }}" hx-target="#audit-result" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="button">{{ _("Verify the chain") }}</button>
+    </form>
+    {%- if checkpoints_configured %}
+    <form method="post" action="{{ url_for('audit.checkpoint') }}" hx-post="{{ url_for('audit.checkpoint') }}" hx-target="#audit-result" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="button button--secondary">{{ _("Sign a checkpoint now") }}</button>
+    </form>
+    {%- else %}
+    <p>{{ _("No audit key is configured, so the chain is not signed: see the administration help page.") }}</p>
+    {%- endif %}
+  </div>
+  <div id="audit-result" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="entries-heading">
+  <h2 id="entries-heading">{{ _("Entries") }}</h2>
+  <form class="filters" method="get" action="{{ url_for('audit.index') }}" hx-get="{{ url_for('audit.index') }}" hx-target="#audit-entries" hx-push-url="true">
+    <div class="field">
+      <label for="filter-action">{{ _("Action starts with") }}</label>
+      <input id="filter-action" name="action" value="{{ where.action }}" maxlength="100" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="filter-actor">{{ _("Actor contains") }}</label>
+      <input id="filter-actor" name="actor" value="{{ where.actor }}" maxlength="100" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="filter-target">{{ _("Target contains") }}</label>
+      <input id="filter-target" name="target" value="{{ where.target }}" maxlength="200" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="filter-outcome">{{ _("Outcome") }}</label>
+      <select id="filter-outcome" name="outcome">
+        <option value="">{{ _("any") }}</option>
+        {%- for value in outcomes %}
+        <option value="{{ value }}"{% if where.outcome == value %} selected{% endif %}>{{ {"done": _("done"), "requested": _("requested"), "failed": _("failed"), "refused": _("refused")}[value] }}</option>
+        {%- endfor %}
+      </select>
+    </div>
+    <div class="field field--button">
+      <button type="submit" class="button">{{ _("Filter") }}</button>
+    </div>
+  </form>
+  <div id="audit-entries">{% include "audit/_entries.html" %}</div>
+</section>
+{% endblock %}

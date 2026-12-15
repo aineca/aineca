@@ -19,6 +19,16 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#, python-format
+msgid ""
+"%(num)d line was written before key event logs were chained, so it could "
+"not be checked."
+msgid_plural ""
+"%(num)d lines were written before key event logs were chained, so they "
+"could not be checked."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "A home page that administrators write in Markdown"
 msgstr ""
 
@@ -36,6 +46,18 @@ msgstr ""
 msgid "Access, export and correction of your personal data"
 msgstr ""
 
+msgid "Action"
+msgstr ""
+
+msgid "Action starts with"
+msgstr ""
+
+msgid "Actor"
+msgstr ""
+
+msgid "Actor contains"
+msgstr ""
+
 msgid "Administration"
 msgstr ""
 
@@ -44,13 +66,38 @@ msgid ""
 "audit log."
 msgstr ""
 
+msgid "Algorithm"
+msgstr ""
+
 msgid "All help topics"
+msgstr ""
+
+msgid ""
+"An offline root machine records its key ceremonies in a key event log. "
+"Bring the file here to add its entries to the audit chain. Importing the "
+"same log again adds only its new lines."
 msgstr ""
 
 msgid "Approval workflows, with two-person approval where required"
 msgstr ""
 
-msgid "Audit log viewer and retention"
+msgid "Audit chain verification"
+msgstr ""
+
+msgid "Audit checkpoints"
+msgstr ""
+
+msgid "Audit entries, newest first"
+msgstr ""
+
+#, python-format
+msgid "Audit entry %(seq)s"
+msgstr ""
+
+msgid "Audit log"
+msgstr ""
+
+msgid "Audit log retention"
 msgstr ""
 
 msgid "Authentication with client certificates or tokens"
@@ -82,6 +129,33 @@ msgstr ""
 msgid "Certification authority"
 msgstr ""
 
+msgid "Chain status"
+msgstr ""
+
+#, python-format
+msgid "Checkpoint at entry %(seq)s:"
+msgstr ""
+
+msgid "Checkpoint requested. The signer adds it in a few seconds."
+msgstr ""
+
+msgid "Checkpoints"
+msgstr ""
+
+msgid "Checkpoints checked"
+msgstr ""
+
+msgid "Checkpoints, newest first"
+msgstr ""
+
+msgid "Choose a key event log file."
+msgstr ""
+
+msgid ""
+"Compare the audit key fingerprints with the ones written down at the key "
+"ceremony:"
+msgstr ""
+
 msgid "Dark theme"
 msgstr ""
 
@@ -89,6 +163,9 @@ msgid "Demo job"
 msgstr ""
 
 msgid "Demo mode."
+msgstr ""
+
+msgid "Details"
 msgstr ""
 
 msgid ""
@@ -99,11 +176,38 @@ msgstr ""
 msgid "EST, for devices with client certificates"
 msgstr ""
 
+msgid ""
+"Each checkpoint is signed by the audit key in the signer and fixes the "
+"chain up to one entry."
+msgstr ""
+
 msgid "Enrolment protocols"
+msgstr ""
+
+msgid "Entries"
+msgstr ""
+
+msgid "Entries added"
+msgstr ""
+
+msgid "Entries checked"
+msgstr ""
+
+msgid "Entries not yet signed"
+msgstr ""
+
+#, python-format
+msgid "Entry %(seq)s:"
 msgstr ""
 
 #, python-format
 msgid "Error %(code)s"
+msgstr ""
+
+msgid ""
+"Every action on a key or a CA is recorded here. Each entry is chained to "
+"the one before it, and the signer signs the chain regularly, so that a "
+"changed or deleted entry is detected."
 msgstr ""
 
 msgid ""
@@ -114,17 +218,38 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
+msgid "File"
+msgstr ""
+
+msgid "Filter"
+msgstr ""
+
 msgid "Finished"
 msgstr ""
 
+msgid "Hash"
+msgstr ""
+
 msgid "Help"
+msgstr ""
+
+msgid "Import"
+msgstr ""
+
+msgid "Import a key event log"
 msgstr ""
 
 #, python-format
 msgid "Job %(id)s"
 msgstr ""
 
+msgid "Key"
+msgstr ""
+
 msgid "Key ceremonies"
+msgstr ""
+
+msgid "Key event log (key-events.jsonl)"
 msgstr ""
 
 msgid ""
@@ -135,13 +260,66 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+msgid "Last checkpoint"
+msgstr ""
+
 msgid "Light theme"
+msgstr ""
+
+msgid "Lines"
+msgstr ""
+
+msgid "Lines imported before"
+msgstr ""
+
+msgid "Log imported"
+msgstr ""
+
+msgid "Log refused"
 msgstr ""
 
 msgid "Main"
 msgstr ""
 
+msgid "Next entry"
+msgstr ""
+
+msgid ""
+"No audit key is configured, so the chain is not signed: see the "
+"administration help page."
+msgstr ""
+
+msgid "No audit key is configured: see the administration help page."
+msgstr ""
+
+msgid "No checkpoint yet."
+msgstr ""
+
+msgid "No entry matches."
+msgstr ""
+
+msgid "No."
+msgstr ""
+
+msgid "None."
+msgstr ""
+
+#, python-format
+msgid ""
+"Nothing was imported: the log does not verify (%(reason)s). Keep the file"
+" and the offline machine as they are, and report it."
+msgstr ""
+
+msgid "Older checkpoints"
+msgstr ""
+
+msgid "Older entries"
+msgstr ""
+
 msgid "OpenAPI specification at /api/openapi.json"
+msgstr ""
+
+msgid "Outcome"
 msgstr ""
 
 msgid "Planned"
@@ -150,10 +328,22 @@ msgstr ""
 msgid "Portal"
 msgstr ""
 
+msgid "Previous entry"
+msgstr ""
+
+msgid "Previous hash"
+msgstr ""
+
+msgid "Problems"
+msgstr ""
+
 msgid "Progress"
 msgstr ""
 
 msgid "Protocols"
+msgstr ""
+
+msgid "Public key SHA-256"
 msgstr ""
 
 msgid "Public portal"
@@ -191,7 +381,22 @@ msgstr ""
 msgid "SCEP, for older devices, off unless enabled"
 msgstr ""
 
+msgid "SHA-256"
+msgstr ""
+
 msgid "Settings, including the logo shown on every page"
+msgstr ""
+
+msgid "Sign a checkpoint now"
+msgstr ""
+
+msgid "Signed"
+msgstr ""
+
+msgid "Signed by"
+msgstr ""
+
+msgid "Signed up to entry"
 msgstr ""
 
 msgid "Skip to main content"
@@ -204,6 +409,21 @@ msgid "Start a demo job"
 msgstr ""
 
 msgid "Stopped"
+msgstr ""
+
+msgid "Target"
+msgstr ""
+
+msgid "Target contains"
+msgstr ""
+
+msgid "The audit chain does not verify"
+msgstr ""
+
+msgid "The audit chain verifies"
+msgstr ""
+
+msgid "The file is larger than 1 MiB."
 msgstr ""
 
 msgid ""
@@ -227,9 +447,50 @@ msgstr ""
 msgid "This part of AINECA is not available yet."
 msgstr ""
 
+msgid "Time"
+msgstr ""
+
+msgid "Up to entry"
+msgstr ""
+
 msgid "Users and roles, with multi-factor authentication"
 msgstr ""
 
+msgid "Verify the chain"
+msgstr ""
+
 msgid "Waiting in the queue"
+msgstr ""
+
+msgid "any"
+msgstr ""
+
+msgid "done"
+msgstr ""
+
+#, python-format
+msgid "entry %(seq)s, signed %(time)s"
+msgstr ""
+
+msgid "every action on a key or a CA, chained and signed"
+msgstr ""
+
+msgid "failed"
+msgstr ""
+
+msgid "none yet"
+msgstr ""
+
+msgid "not signed yet"
+msgstr ""
+
+msgid "refused"
+msgstr ""
+
+msgid "requested"
+msgstr ""
+
+#, python-format
+msgid "the checkpoint at entry %(seq)s, %(time)s"
 msgstr ""
 

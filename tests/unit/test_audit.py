@@ -1,0 +1,525 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The audit chain in PostgreSQL: append, tamper detection, checkpoints, import,
+syslog copy, web pages and API."""
+
+from __future__ import annotations
+
+import io
+import itertools
+import socket
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from flask import Flask
+from redis import Redis
+from rq import Queue
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+
+from aineca import audit
+from aineca.audit import syslog
+from aineca.db import get_engine, get_session
+from aineca.jobs import SERIALIZER
+from aineca.keystore import KeyAlgorithm
+from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
+from aineca.models.audit import AuditCheckpoint
+from aineca.signer import jobs, service
+from aineca.signer.audit import JsonLinesAudit
+
+pytestmark = pytest.mark.services
+
+FAST = Argon2Parameters(iterations=3, memory_kib=65536, lanes=1)
+SECRET = b"correct horse battery staple"
+
+
+def _add(app: Flask, count: int, action: str = "key.generate") -> None:
+    with app.app_context():
+        session = get_session()
+        for number in range(count):
+            audit.record(
+                session,
+                actor="tester",
+                action=action,
+                target=f"key:s/{number}",
+                details={"n": number},
+            )
+        session.commit()
+
+
+def _verify(app: Flask) -> audit.VerifyReport:
+    with app.app_context():
+        return audit.verify(get_session())
+
+
+def _sql(app: Flask, *statements: str) -> None:
+    """Run SQL as the tables' owner, triggers off: what an attacker with the
+    database could do."""
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(text("ALTER TABLE audit_entries DISABLE TRIGGER USER"))
+        connection.execute(text("ALTER TABLE audit_checkpoints DISABLE TRIGGER USER"))
+        for statement in statements:
+            connection.execute(text(statement))
+        connection.execute(text("ALTER TABLE audit_entries ENABLE TRIGGER USER"))
+        connection.execute(text("ALTER TABLE audit_checkpoints ENABLE TRIGGER USER"))
+
+
+def test_entries_are_chained(audit_app: Flask) -> None:
+    _add(audit_app, 5)
+    report = _verify(audit_app)
+    assert report.ok
+    assert report.entries == 5
+    with audit_app.app_context():
+        session = get_session()
+        entries = audit.list_entries(session, audit.EntryFilter())
+        assert [e.seq for e in entries] == [5, 4, 3, 2, 1]
+        assert entries[-1].prev_hash == bytes(32)
+        assert all(a.prev_hash == b.hash for a, b in itertools.pairwise(entries))
+        assert audit.status(session).unsigned == 5
+
+
+def test_a_rolled_back_action_leaves_no_entry(audit_app: Flask) -> None:
+    with audit_app.app_context():
+        session = get_session()
+        audit.record(session, actor="tester", action="key.generate")
+        session.rollback()
+        assert audit.status(session).entries == 0
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE audit_entries SET actor = 'someone else'",
+        "DELETE FROM audit_entries",
+        "TRUNCATE audit_entries CASCADE",
+    ],
+)
+def test_the_chain_is_append_only(audit_app: Flask, statement: str) -> None:
+    _add(audit_app, 2)
+    with (
+        audit_app.app_context(),
+        pytest.raises(DBAPIError, match="append-only"),
+        get_engine().begin() as connection,
+    ):
+        connection.execute(text(statement))
+    assert _verify(audit_app).entries == 2
+
+
+def test_changed_entry_is_detected(audit_app: Flask) -> None:
+    _add(audit_app, 4)
+    _sql(audit_app, "UPDATE audit_entries SET details = '{\"n\": 99}' WHERE seq = 2")
+    report = _verify(audit_app)
+    assert [(p.seq, p.message) for p in report.problems] == [
+        (2, "the entry was changed after it was written")
+    ]
+
+
+def test_deleted_entry_is_detected(audit_app: Flask) -> None:
+    _add(audit_app, 4)
+    _sql(audit_app, "DELETE FROM audit_entries WHERE seq = 2")
+    messages = [p.message for p in _verify(audit_app).problems]
+    assert "entries 2 to 2 are missing" in messages
+    assert "the entry does not follow the previous one" in messages
+
+
+def test_rewritten_tail_is_detected_through_the_head(audit_app: Flask) -> None:
+    _add(audit_app, 3)
+    _sql(audit_app, "DELETE FROM audit_entries WHERE seq = 3")
+    assert [p.message for p in _verify(audit_app).problems] == [
+        "the chain's head does not match its last entry"
+    ]
+
+
+# Checkpoints ---------------------------------------------------------------
+
+
+@pytest.fixture
+def signer(audit_app: Flask, tmp_path: Path) -> Iterator[tuple[Flask, SoftwareKeyStore]]:
+    """A running signer's state: the audit key's store attached, in an app context."""
+    SoftwareKeyStore.create("audit", tmp_path / "audit", SECRET, kdf=FAST)
+    store = SoftwareKeyStore("audit", tmp_path / "audit")
+    store.open(SECRET)
+    service.attach(store)
+    yield audit_app, store
+    service.detach()
+    store.close()
+
+
+def _configure(app: Flask, store: SoftwareKeyStore, algorithm: KeyAlgorithm) -> str:
+    key = store.generate_key("audit", algorithm)
+    app.config.update(AUDIT_KEYSTORE=store.name, AUDIT_KEY_ID=key.key_id)
+    return key.key_id
+
+
+@pytest.mark.parametrize("algorithm", [KeyAlgorithm.EC_P384, KeyAlgorithm.ML_DSA_87], ids=str)
+def test_signer_signs_checkpoints(
+    signer: tuple[Flask, SoftwareKeyStore], algorithm: KeyAlgorithm
+) -> None:
+    app, store = signer
+    _configure(app, store, algorithm)
+    _add(app, 3)
+    with app.app_context():
+        assert jobs.sign_audit_checkpoint() == {"seq": 3, "hash": _head_hash(app)}
+        assert jobs.sign_audit_checkpoint() is None  # nothing new
+    _add(app, 2)
+    with app.app_context():
+        assert jobs.sign_audit_checkpoint()["seq"] == 5  # type: ignore[index]
+    report = _verify(app)
+    assert report.ok
+    assert (report.checkpoints, report.signed_up_to) == (2, 5)
+    assert len(report.key_fingerprints) == 1
+    with app.app_context():
+        checkpoint = get_session().get(AuditCheckpoint, 1)
+        assert checkpoint is not None
+        assert checkpoint.algorithm == algorithm.value
+
+
+def _head_hash(app: Flask) -> str:
+    with app.app_context():
+        return audit.list_entries(get_session(), audit.EntryFilter(), 1)[0].hash.hex()
+
+
+def test_signer_refuses_to_sign_a_changed_chain(signer: tuple[Flask, SoftwareKeyStore]) -> None:
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    _add(app, 2)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    _add(app, 2)
+    _sql(app, "UPDATE audit_entries SET actor = 'forger' WHERE seq = 3")
+    with app.app_context(), pytest.raises(jobs.CheckpointError, match="entry 3 was changed"):
+        jobs.sign_audit_checkpoint()
+    with app.app_context():
+        last = audit.list_entries(get_session(), audit.EntryFilter(action="audit.checkpoint"), 1)
+        assert last[0].outcome == "refused"
+
+
+def test_signer_without_the_audit_key_refuses(signer: tuple[Flask, SoftwareKeyStore]) -> None:
+    app, _store = signer
+    app.config.update(AUDIT_KEYSTORE="elsewhere", AUDIT_KEY_ID="x")
+    with app.app_context(), pytest.raises(jobs.CheckpointError, match="does not hold"):
+        jobs.sign_audit_checkpoint()
+    app.config.update(AUDIT_KEYSTORE="audit", AUDIT_KEY_ID="0" * 32)
+    with app.app_context(), pytest.raises(jobs.CheckpointError, match="not usable"):
+        jobs.sign_audit_checkpoint()
+
+
+def test_rewritten_and_resigned_chain_shows_another_key(
+    signer: tuple[Flask, SoftwareKeyStore],
+) -> None:
+    """Someone with the database and a key of their own can re-sign a rewritten
+    chain: the report then lists their key's fingerprint next to the real one."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    _add(app, 2)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    _configure(app, store, KeyAlgorithm.EC_P384)  # another key
+    _add(app, 1)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    assert len(_verify(app).key_fingerprints) == 2
+
+
+def test_forged_or_removed_checkpoints_are_detected(signer: tuple[Flask, SoftwareKeyStore]) -> None:
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    for _ in range(3):
+        _add(app, 1)
+        with app.app_context():
+            jobs.sign_audit_checkpoint()
+    _sql(app, "UPDATE audit_checkpoints SET signature = signature || '\\x00'::bytea WHERE seq = 2")
+    problems = _verify(app).problems
+    assert [(p.kind, p.seq, p.message) for p in problems] == [
+        ("checkpoint", 2, "the checkpoint's signature is not valid")
+    ]
+    assert _verify(app).signed_up_to == 3
+    _sql(app, "DELETE FROM audit_checkpoints WHERE seq = 2")
+    problems = _verify(app).problems
+    assert [(p.seq, p.message) for p in problems] == [
+        (3, "the checkpoint does not follow the previous one")
+    ]
+
+
+# Import ----------------------------------------------------------------------
+
+
+def _offline_log(tmp_path: Path, count: int) -> bytes:
+    log = JsonLinesAudit(tmp_path / "key-events.jsonl", "max via aineca-signer")
+    for number in range(count):
+        log.write("key.generate", target=f"key:root/{number}", details={"label": f"root {number}"})
+    return (tmp_path / "key-events.jsonl").read_bytes()
+
+
+def test_import_is_idempotent(audit_app: Flask, tmp_path: Path) -> None:
+    data = _offline_log(tmp_path, 2)
+    with audit_app.app_context():
+        session = get_session()
+        first = audit.import_key_event_log(session, data, actor="auditor", name="k.jsonl")
+        session.commit()
+        assert (first.added, first.already) == (2, 0)
+    JsonLinesAudit(tmp_path / "key-events.jsonl", "max").write("ca.create-root", target="ca:CN=R")
+    data = (tmp_path / "key-events.jsonl").read_bytes()
+    with audit_app.app_context():
+        session = get_session()
+        again = audit.import_key_event_log(session, data, actor="auditor", name="k.jsonl")
+        session.commit()
+        assert (again.lines, again.added, again.already) == (3, 1, 2)
+        imported = audit.list_entries(session, audit.EntryFilter(actor="max"))
+        assert [e.target for e in imported] == ["ca:CN=R", "key:root/1", "key:root/0"]
+        assert imported[0].details["imported"]["by"] == "auditor"
+        assert imported[0].details["original"]["action"] == "ca.create-root"
+    assert _verify(audit_app).ok
+
+
+# Syslog copy -------------------------------------------------------------------
+
+
+@pytest.fixture
+def syslog_socket(tmp_path: Path) -> Iterator[socket.socket]:
+    path = tmp_path / "syslog.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as server:
+        server.bind(str(path))
+        server.settimeout(0.5)
+        syslog._copier.target = syslog.parse_target(f"unix:{path}", "authpriv", "aineca@32473")
+        yield server
+    syslog.disable()
+
+
+def test_committed_entries_are_copied_to_syslog(
+    audit_app: Flask, syslog_socket: socket.socket
+) -> None:
+    _add(audit_app, 1)
+    message = syslog_socket.recv(65536).decode()
+    assert " aineca-audit " in message
+    assert '[aineca@32473 seq="1" action="key.generate"' in message
+    with audit_app.app_context():
+        session = get_session()
+        audit.record(session, actor="tester", action="key.destroy")
+        session.rollback()
+    with pytest.raises(TimeoutError):
+        syslog_socket.recv(65536)
+
+
+def test_syslog_outage_never_blocks_and_is_recorded(audit_app: Flask, tmp_path: Path) -> None:
+    syslog._copier.target = syslog.parse_target(f"unix:{tmp_path / 'none.sock'}", "authpriv", "a@1")
+    try:
+        _add(audit_app, 2)
+        with audit_app.app_context():
+            actions = [e.action for e in audit.list_entries(get_session(), audit.EntryFilter())]
+        # Newest first: the outage is recorded once, after the first lost copy.
+        assert actions == ["audit.syslog.failed", "key.generate", "key.generate"]
+        path = tmp_path / "back.sock"
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as server:
+            server.bind(str(path))
+            syslog._copier.target = syslog.parse_target(f"unix:{path}", "authpriv", "a@1")
+            _add(audit_app, 1)
+        with audit_app.app_context():
+            last = audit.list_entries(get_session(), audit.EntryFilter(), 1)[0]
+        assert (last.action, last.details) == ("audit.syslog.restored", {"lost": 3})
+    finally:
+        syslog.disable()
+
+
+# Web pages -------------------------------------------------------------------
+
+
+def test_pages(audit_app: Flask) -> None:
+    _add(audit_app, 3)
+    _add(audit_app, 1, action="ca.create-root")
+    client = audit_app.test_client()
+    html = client.get("/admin/audit/").get_data(as_text=True)
+    assert "<h1>Audit log</h1>" in html
+    assert html.count('href="/admin/audit/entries/') == 4
+    html = client.get("/admin/audit/?action=ca.&lang=fr").get_data(as_text=True)
+    assert html.count('href="/admin/audit/entries/') == 1
+    assert "<h1>Journal d'audit</h1>" in html
+    html = client.get("/admin/audit/entries/2?lang=en").get_data(as_text=True)
+    assert "key:s/1" in html
+    assert "not signed yet" in html
+    assert client.get("/admin/audit/entries/99").status_code == 404
+    assert "No checkpoint yet." in client.get("/admin/audit/checkpoints").get_data(as_text=True)
+
+
+def test_paging(audit_app: Flask) -> None:
+    _add(audit_app, 55)
+    client = audit_app.test_client()
+    html = client.get("/admin/audit/").get_data(as_text=True)
+    assert html.count('href="/admin/audit/entries/') == 50
+    assert 'href="/admin/audit/?before=6"' in html
+    html = client.get("/admin/audit/?before=6").get_data(as_text=True)
+    assert html.count('href="/admin/audit/entries/') == 5
+
+
+def test_verify_from_the_page(audit_app: Flask) -> None:
+    audit_app.config["WTF_CSRF_ENABLED"] = False
+    _add(audit_app, 2)
+    client = audit_app.test_client()
+    fragment = client.post("/admin/audit/verify", headers={"HX-Request": "true"}).get_data(
+        as_text=True
+    )
+    assert "The audit chain verifies" in fragment
+    assert "<html" not in fragment
+    _sql(audit_app, "UPDATE audit_entries SET actor = 'x' WHERE seq = 1")
+    page = client.post("/admin/audit/verify").get_data(as_text=True)
+    assert "The audit chain does not verify" in page
+    assert "Entry 1:" in page
+    with audit_app.app_context():
+        verifications = audit.list_entries(get_session(), audit.EntryFilter(action="audit.verify"))
+    assert [e.outcome for e in verifications] == ["failed", "done"]
+
+
+def test_checkpoint_request(audit_app: Flask, redis_url: str) -> None:
+    audit_app.config["WTF_CSRF_ENABLED"] = False
+    client = audit_app.test_client()
+    html = client.post("/admin/audit/checkpoint", headers={"HX-Request": "true"}).get_data(
+        as_text=True
+    )
+    assert "No audit key is configured" in html
+    audit_app.config.update(AUDIT_KEYSTORE="audit", AUDIT_KEY_ID="ab")
+    html = client.post("/admin/audit/checkpoint", headers={"HX-Request": "true"}).get_data(
+        as_text=True
+    )
+    assert "Checkpoint requested" in html
+    queue = Queue("signer:audit", connection=Redis.from_url(redis_url), serializer=SERIALIZER)
+    assert [job.func_name for job in queue.get_jobs()] == [
+        "aineca.signer.jobs.sign_audit_checkpoint"
+    ]
+    assert client.post("/admin/audit/checkpoint").status_code == 303
+
+
+def test_import_from_the_page(audit_app: Flask, tmp_path: Path) -> None:
+    audit_app.config["WTF_CSRF_ENABLED"] = False
+    client = audit_app.test_client()
+    data = _offline_log(tmp_path, 2)
+    response = client.post(
+        "/admin/audit/import", data={"log": (io.BytesIO(data), "key-events.jsonl")}
+    )
+    assert response.status_code == 200
+    assert "Log imported" in response.get_data(as_text=True)
+    tampered = data.replace(b"root 1", b"root X")
+    response = client.post(
+        "/admin/audit/import", data={"log": (io.BytesIO(tampered), "key-events.jsonl")}
+    )
+    assert response.status_code == 422
+    assert "Log refused" in response.get_data(as_text=True)
+    assert client.post("/admin/audit/import", data={}).status_code == 400
+    with audit_app.app_context():
+        imports = audit.list_entries(get_session(), audit.EntryFilter(action="audit.import"))
+    assert [e.outcome for e in imports] == ["refused", "done"]
+
+
+# API ----------------------------------------------------------------------------
+
+
+def test_api(audit_app: Flask, tmp_path: Path) -> None:
+    _add(audit_app, 3)
+    client = audit_app.test_client()
+    entries = client.get("/api/v1/audit/entries?limit=2").get_json()
+    assert [e["seq"] for e in entries] == [3, 2]
+    assert len(entries[0]["hash"]) == 64
+    assert client.get("/api/v1/audit/entries?before=2").get_json()[0]["seq"] == 1
+    assert client.get("/api/v1/audit/entries?outcome=bogus").status_code == 422
+    assert client.get("/api/v1/audit/entries/2").get_json()["target"] == "key:s/1"
+    assert client.get("/api/v1/audit/entries/9").status_code == 404
+    assert client.get("/api/v1/audit/status").get_json() == {
+        "entries": 3,
+        "unsigned": 3,
+        "last_checkpoint": None,
+    }
+    report = client.post("/api/v1/audit/verifications").get_json()
+    assert report["ok"] is True
+    assert report["entries"] == 3
+    assert client.post("/api/v1/audit/checkpoints").status_code == 409
+    response = client.post(
+        "/api/v1/audit/imports",
+        data={"log": (io.BytesIO(_offline_log(tmp_path, 1)), "k.jsonl")},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 201
+    assert response.get_json()["added"] == 1
+    response = client.post(
+        "/api/v1/audit/imports",
+        data={"log": (io.BytesIO(b"{bad\n"), "k.jsonl")},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 422
+
+
+# Command line -------------------------------------------------------------------
+
+
+def test_cli(audit_app: Flask) -> None:
+    _add(audit_app, 2)
+    runner = audit_app.test_cli_runner()
+    assert "entries: 2" in runner.invoke(args=["audit", "status"]).output
+    result = runner.invoke(args=["audit", "verify"])
+    assert result.exit_code == 0
+    assert "the audit chain verifies" in result.output
+    result = runner.invoke(args=["audit", "checkpoint"])
+    assert result.exit_code == 1
+    assert "audit_keystore" in result.output
+    _sql(audit_app, "UPDATE audit_entries SET actor = 'x' WHERE seq = 1")
+    assert runner.invoke(args=["audit", "verify"]).exit_code == 1
+
+
+def test_grant_signer(audit_app: Flask) -> None:
+    with audit_app.app_context(), get_engine().begin() as connection:
+        connection.execute(text('DROP ROLE IF EXISTS "aineca-signer-test"'))
+        connection.execute(text('CREATE ROLE "aineca-signer-test"'))
+    try:
+        result = audit_app.test_cli_runner().invoke(
+            args=["db", "grant-signer", "aineca-signer-test"]
+        )
+        assert result.exit_code == 0, result.output
+        with audit_app.app_context(), Session(get_engine()) as session:
+
+            def can(table: str, privilege: str) -> bool:
+                query = text("SELECT has_table_privilege('aineca-signer-test', :t, :p)")
+                return bool(session.execute(query, {"t": table, "p": privilege}).scalar_one())
+
+            assert can("audit_entries", "INSERT")
+            assert can("audit_head", "UPDATE")
+            assert not can("audit_entries", "UPDATE")
+            assert not can("audit_entries", "DELETE")
+        bad = audit_app.test_cli_runner().invoke(args=["db", "grant-signer", "x; DROP"])
+        assert bad.exit_code != 0
+    finally:
+        with audit_app.app_context(), get_engine().begin() as connection:
+            connection.execute(text('DROP OWNED BY "aineca-signer-test"'))
+            connection.execute(text('DROP ROLE "aineca-signer-test"'))
+
+
+def test_signer_ceremony_writes_to_the_chain(
+    audit_app: Flask, tmp_path: Path, database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aineca.signer import main as signer_main
+
+    (tmp_path / "secret").write_bytes(SECRET)
+    config = tmp_path / "aineca.toml"
+    config.write_text(
+        f'database_url = "{database_url}"\naudit_syslog = "off"\n\n'
+        f'[keystores.ca]\nbackend = "software"\ndirectory = "{tmp_path}/ca"\n'
+        f'secret_file = "{tmp_path}/secret"\n'
+    )
+    monkeypatch.setenv("AINECA_CONFIG", str(config))
+    monkeypatch.setattr(SoftwareKeyStore, "create", classmethod(_fast_create))
+    assert signer_main.main(["init-store", "ca"]) == 0
+    assert signer_main.main(["generate-key", "ca", "root", "ec-p384"]) == 0
+    with audit_app.app_context():
+        entries = audit.list_entries(get_session(), audit.EntryFilter())
+    assert [e.action for e in entries] == ["key.generate", "keystore.create"]
+    assert entries[0].target.startswith("key:ca/")
+    assert entries[0].details["label"] == "root"
+    assert _verify(audit_app).ok
+    config.write_text(config.read_text().replace(f'database_url = "{database_url}"\n', ""))
+    assert signer_main.main(["list-keys", "ca"]) == 1  # no database, no --audit-log
+
+
+_ORIGINAL_CREATE = SoftwareKeyStore.create.__func__  # type: ignore[attr-defined]
+
+
+def _fast_create(cls: type[SoftwareKeyStore], *args: object, **kwargs: object) -> object:
+    kwargs.setdefault("kdf", FAST)
+    return _ORIGINAL_CREATE(cls, *args, **kwargs)

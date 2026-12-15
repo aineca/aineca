@@ -1,0 +1,38 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Import a key event log") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Import a key event log") }}</h1>
+{% include "audit/_nav.html" %}
+<p class="lead">{{ _("An offline root machine records its key ceremonies in a key event log. Bring the file here to add its entries to the audit chain. Importing the same log again adds only its new lines.") }}</p>
+{%- if result %}
+<section class="report report--ok" role="status" aria-labelledby="import-heading">
+  <h2 id="import-heading">{{ _("Log imported") }}</h2>
+  <dl class="facts">
+    <dt>{{ _("File") }}</dt><dd>{{ name }}</dd>
+    <dt>{{ _("SHA-256") }}</dt><dd><code class="hash">{{ result.sha256 }}</code></dd>
+    <dt>{{ _("Lines") }}</dt><dd>{{ result.lines }}</dd>
+    <dt>{{ _("Entries added") }}</dt><dd>{{ result.added }}</dd>
+    <dt>{{ _("Lines imported before") }}</dt><dd>{{ result.already }}</dd>
+  </dl>
+  {%- if result.unchained %}
+  <p>{{ ngettext("%(num)d line was written before key event logs were chained, so it could not be checked.", "%(num)d lines were written before key event logs were chained, so they could not be checked.", result.unchained) }}</p>
+  {%- endif %}
+</section>
+{%- elif refused %}
+<div class="report report--error" role="alert">
+  <h2>{{ _("Log refused") }}</h2>
+  <p>{{ _("Nothing was imported: the log does not verify (%(reason)s). Keep the file and the offline machine as they are, and report it.", reason=refused) }}</p>
+</div>
+{%- elif error %}
+<div class="report report--error" role="alert"><p>{{ error }}</p></div>
+{%- endif %}
+<form method="post" enctype="multipart/form-data" action="{{ url_for('audit.import_log') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="log-file">{{ _("Key event log (key-events.jsonl)") }}</label>
+    <input id="log-file" name="log" type="file" accept=".jsonl,application/jsonl,text/plain" required>
+  </div>
+  <button type="submit" class="button">{{ _("Import") }}</button>
+</form>
+{% endblock %}
