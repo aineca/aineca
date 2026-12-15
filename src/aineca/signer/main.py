@@ -43,6 +43,7 @@ from aineca.clitext import N_, _
 from aineca.config import ConfigError, load_settings, signer_database_url
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
+from aineca.profiles import ca as ca_profiles
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
 from aineca.signer import certificates as certs
 from aineca.signer.audit import (
@@ -295,12 +296,68 @@ def _requested(ctx: _Context, action: str, target: str, details: dict[str, Any])
         raise
 
 
+def _profile(args: argparse.Namespace, kind: str) -> ca_profiles.ProfileFile | None:
+    """Read the profile file given on the command line, if there is one.
+
+    Args:
+        args: The arguments.
+        kind: The kind of CA that the command is about.
+
+    Returns:
+        The profile version, or None.
+
+    Raises:
+        CommandError: If the file is not the one expected, or is for the other
+            kind of CA.
+    """
+    if args.profile is None and args.profile_sha256 is None:
+        return None
+    if args.profile is None or args.profile_sha256 is None:
+        raise CommandError(
+            "give both --profile and --profile-sha256, as the profile's page shows them"
+        )
+    path = Path(args.profile)
+    try:
+        with path.open("rb") as handle:
+            data = handle.read(ca_profiles.MAX_FILE + 1)
+    except OSError as exc:
+        raise _file_error("read", path, exc) from exc
+    if len(data) > ca_profiles.MAX_FILE:
+        raise CommandError(f"{path} is too large to be a profile")
+    try:
+        found = ca_profiles.read_file(data, args.profile_sha256)
+    except ca_profiles.ProfileFileError as exc:
+        raise CommandError(f"{path}: {exc}") from exc
+    if found.spec.kind != kind:
+        raise CommandError(f"{path} is a profile for a {found.spec.kind} CA, not a {kind} CA")
+    return found
+
+
+def _profile_lines(profile: ca_profiles.ProfileFile | None) -> dict[str, str]:
+    """What the ceremony record and the audit chain say of the profile used.
+
+    Args:
+        profile: The profile, if any.
+
+    Returns:
+        The lines, none without a profile.
+    """
+    if profile is None:
+        return {}
+    return {
+        "profile": f"{profile.name} version {profile.version}",
+        "profile sha256": profile.sha256,
+    }
+
+
 def _certify(
     ctx: _Context,
     step: str,
     key: KeyHandle,
     subject: x509.Name,
     make: Callable[[], x509.Certificate],
+    *,
+    profile: ca_profiles.ProfileFile | None,
 ) -> None:
     """Issue a CA certificate, write it, and record it.
 
@@ -310,9 +367,15 @@ def _certify(
         key: The signing key.
         subject: The certificate's subject.
         make: Signs the certificate.
+        profile: The profile followed, if any.
     """
     target = f"ca:{subject.rfc4514_string()}"
-    with _requested(ctx, f"ca.{step}", target, {"key": key_target(key.store, key.key_id)}):
+    followed = _profile_lines(profile)
+    details = {
+        "key": key_target(key.store, key.key_id),
+        **{name.replace(" ", "_"): value for name, value in followed.items()},
+    }
+    with _requested(ctx, f"ca.{step}", target, details):
         certificate = make()
         _write_new(Path(ctx.args.out), certificate.public_bytes(serialization.Encoding.PEM))
     der = certificate.public_bytes(serialization.Encoding.DER)
@@ -324,6 +387,7 @@ def _certify(
         "not after": certificate.not_valid_after_utc.isoformat(),
         "signed with": f"{key.algorithm.value} ({signature_oid.dotted_string})",
         "certificate sha256": _fingerprint(der),
+        **followed,
         "written to": str(ctx.args.out),
     }
     ctx.audit.write(
@@ -337,11 +401,40 @@ def _certify(
     _report(lines)
 
 
-def _subject(text: str) -> x509.Name:
+def _subject(text: str, profile: ca_profiles.ProfileFile | None) -> x509.Name:
+    """Read a CA's name, and complete it with what the profile fixes.
+
+    Args:
+        text: The name, in RFC 4514 form.
+        profile: The profile, if any.
+
+    Returns:
+        The name.
+
+    Raises:
+        CommandError: If it is not a name, or not one the profile allows.
+    """
     try:
-        return certs.parse_subject(text)
-    except certs.CertificateError as exc:
+        name = certs.parse_subject(text)
+        return ca_profiles.subject(profile.spec, name, complete=True) if profile else name
+    except (certs.CertificateError, ca_profiles.SubjectRefusedError) as exc:
         raise CommandError(str(exc)) from exc
+
+
+def _years(args: argparse.Namespace, profile: ca_profiles.ProfileFile | None, usual: int) -> int:
+    """The validity asked for, else the profile's usual one, else AINECA's.
+
+    Args:
+        args: The arguments.
+        profile: The profile, if any.
+        usual: The validity without a profile.
+
+    Returns:
+        A number of years.
+    """
+    if args.years is not None:
+        return int(args.years)
+    return profile.spec.default_years if profile else usual
 
 
 # Subcommands ----------------------------------------------------------------
@@ -484,25 +577,35 @@ def _destroy_key(args: argparse.Namespace) -> None:
 
 def _create_root(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
+    profile = _profile(args, ca_profiles.ROOT)
+    spec = profile.spec if profile else None
+    subject, years = _subject(args.subject, profile), _years(args, profile, _ROOT_YEARS)
     with ctx.store() as store:
         key = _find_key(store, args.key)
-        subject = _subject(args.subject)
         _certify(
             ctx,
             "create-root",
             key,
             subject,
-            lambda: certs.create_root(store, key, subject, args.years),
+            lambda: certs.create_root(store, key, subject, years, spec),
+            profile=profile,
         )
 
 
 def _create_request(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
+    profile = _profile(args, ca_profiles.SUBORDINATE)
+    subject = _subject(args.subject, profile)
     with ctx.store() as store:
         key = _find_key(store, args.key)
-        subject = _subject(args.subject)
+        if profile and key.algorithm.value not in profile.spec.key_types:
+            raise CommandError(f"the profile does not allow {key.algorithm} keys")
         target = f"ca:{subject.rfc4514_string()}"
-        details = {"key": key_target(key.store, key.key_id)}
+        followed = _profile_lines(profile)
+        details = {
+            "key": key_target(key.store, key.key_id),
+            **{name.replace(" ", "_"): value for name, value in followed.items()},
+        }
         with _requested(ctx, "ca.create-request", target, details):
             request = certs.create_request(store, key, subject)
             _write_new(Path(args.out), request.public_bytes(serialization.Encoding.PEM))
@@ -511,6 +614,7 @@ def _create_request(args: argparse.Namespace) -> None:
             "subject": request.subject.rfc4514_string(),
             "public key sha256": _fingerprint(store.public_key(key)),
             "request sha256": _fingerprint(der),
+            **followed,
             "written to": str(args.out),
         }
         ctx.audit.write(
@@ -534,6 +638,13 @@ def _sign_subordinate(args: argparse.Namespace) -> None:
             f"the request's sha256 is {received}, not the one given: "
             "it is not the request made on the subordinate's key store"
         )
+    profile = _profile(args, ca_profiles.SUBORDINATE)
+    spec, years = profile.spec if profile else None, _years(args, profile, _SUBORDINATE_YEARS)
+    if profile:
+        try:
+            ca_profiles.subject(profile.spec, request.subject, complete=False)
+        except ca_profiles.SubjectRefusedError as exc:
+            raise CommandError(f"the request's name is refused: {exc}") from exc
     with ctx.store() as store:
         key = _find_key(store, args.key)
         _certify(
@@ -541,12 +652,17 @@ def _sign_subordinate(args: argparse.Namespace) -> None:
             "sign-subordinate",
             key,
             request.subject,
-            lambda: certs.sign_subordinate(store, key, issuer, request, args.years),
+            lambda: certs.sign_subordinate(store, key, issuer, request, years, spec),
+            profile=profile,
         )
 
 
 PROG = "aineca-signer"
 _REQUEST_SHA256 = "9f2c4e0b7d1a5f8e3c6b2a9d4e7f1c0b8a5d2e9f6c3b0a7d4e1f8c5b2a9e6d3f"
+_PROFILE_SHA256 = "3b8e1f6a0c9d4e7b2a5f8c1d6e9b0a3f7c2d5e8b1a4f9c6d0e3b7a2f5c8d1e4b"
+# Validity without a profile and without --years.
+_ROOT_YEARS = 20
+_SUBORDINATE_YEARS = 10
 
 # What each subcommand does, and real examples of it.
 COMMANDS: dict[str, tuple[str, list[clitext.Example]]] = {
@@ -594,6 +710,11 @@ COMMANDS: dict[str, tuple[str, list[clitext.Example]]] = {
                 N_("A root valid for 25 years:"),
                 f'{PROG} create-root root-p384 root-p384-2026 --subject "CN=Example Root '
                 f'P-384,O=Example,C=FR" --years 25 --out root-p384.pem',
+            ),
+            (
+                N_("The same, under a profile made in the web pages:"),
+                f'{PROG} create-root root-p384 root-p384-2026 --subject "CN=Example Root P-384" '
+                f"--profile root-v1.json --profile-sha256 {_PROFILE_SHA256} --out root-p384.pem",
             ),
         ],
     ),
@@ -687,6 +808,21 @@ def parser() -> argparse.ArgumentParser:
             "file",
         )
 
+    def profile(sub: argparse.ArgumentParser) -> None:
+        clitext.complete(
+            sub.add_argument(
+                "--profile",
+                metavar=_("FILE"),
+                help=_("a CA certificate profile, downloaded from the web pages"),
+            ),
+            "file",
+        )
+        sub.add_argument(
+            "--profile-sha256",
+            metavar="SHA256",
+            help=_("the profile file's sha256, as its page shows it; needed with --profile"),
+        )
+
     subs["init-store"].add_argument(
         "--no-passphrase", action="store_true", help=_("demo mode only: keys in clear")
     )
@@ -717,14 +853,16 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument(
         "--years",
         type=int,
-        default=20,
         metavar=_("YEARS"),
-        help=_("validity in years, default %(default)s"),
+        help=_("validity in years; by default the profile's, or %(years)s without a profile")
+        % {"years": _ROOT_YEARS},
     )
+    profile(sub)
     out(sub)
     sub = subs["create-request"]
     key(sub)
     sub.add_argument("--subject", required=True, metavar=_("NAME"), help=_("RFC 4514 name"))
+    profile(sub)
     out(sub)
     sub = subs["sign-subordinate"]
     key(sub, N_("the issuer's key id or label"))
@@ -749,10 +887,11 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument(
         "--years",
         type=int,
-        default=10,
         metavar=_("YEARS"),
-        help=_("validity in years, default %(default)s"),
+        help=_("validity in years; by default the profile's, or %(years)s without a profile")
+        % {"years": _SUBORDINATE_YEARS},
     )
+    profile(sub)
     out(sub)
     return top
 

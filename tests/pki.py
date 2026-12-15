@@ -35,12 +35,14 @@ def make_ca(
     ca: bool = True,
     days: int = 365,
     digest: Any = None,
+    age: int = 2,
+    identifier: bytes = b"",
 ) -> TestCA:
     """Make a root, or a CA signed by ``issuer``."""
     key = key or ec.generate_private_key(ec.SECP384R1())
     subject = x509.Name.from_rfc4514_string(f"CN={name},O=AINECA Tests,C=FR")
     signer = issuer.key if issuer else key
-    start = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=2)
+    start = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=age)
     builder = (
         x509.CertificateBuilder()
         .subject_name(subject)
@@ -66,7 +68,12 @@ def make_ca(
             ),
             critical=True,
         )
-        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        .add_extension(
+            x509.SubjectKeyIdentifier(identifier)
+            if identifier
+            else x509.SubjectKeyIdentifier.from_public_key(key.public_key()),
+            critical=False,
+        )
     )
     if isinstance(signer, mldsa.MLDSA65PrivateKey | mldsa.MLDSA87PrivateKey):
         return TestCA(builder.sign(signer, None), key)

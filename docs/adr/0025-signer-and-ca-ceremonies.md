@@ -1,6 +1,7 @@
 # ADR 0025: Signer service and CA key ceremonies
 
-- Status: Proposed
+- Status: Proposed; path length of subordinate CAs amended by
+  [ADR 0032](0032-ca-profiles-and-renewal.md)
 - Date: 2026-12-14
 
 ## Context

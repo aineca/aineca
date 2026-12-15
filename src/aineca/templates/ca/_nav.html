@@ -1,7 +1,7 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 <nav class="subnav" aria-label="{{ _('Certification') }}">
   <ul>
-    {%- for endpoint, label in (("ca.index", _("Authorities")), ("profiles.index", _("Certificate profiles")), ("officers.index", _("Registration officers"))) %}
+    {%- for endpoint, label in (("ca.index", _("Authorities")), ("ca_profiles.index", _("CA profiles")), ("profiles.index", _("Certificate profiles")), ("officers.index", _("Registration officers"))) %}
     <li><a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a></li>
     {%- endfor %}
   </ul>

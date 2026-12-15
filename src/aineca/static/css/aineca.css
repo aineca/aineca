@@ -443,13 +443,15 @@ pre {
 
 .facts {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  /* As wide as the longest name, but never more than half: long names wrap. */
+  grid-template-columns: fit-content(50%) 1fr;
   gap: var(--space-1) var(--space-3);
   margin: 0 0 var(--space-3);
 }
 
 .facts dt {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .facts dd {

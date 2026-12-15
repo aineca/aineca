@@ -190,6 +190,13 @@ def load(data: bytes) -> x509.Certificate:
         raise AuthorityError("unreadable", "this is not a certificate in PEM or DER") from None
 
 
+def _key_sha256(certificate: x509.Certificate) -> bytes:
+    spki = certificate.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return hashlib.sha256(spki).digest()
+
+
 def _check_ca(certificate: x509.Certificate) -> tuple[str, int | None]:
     """Check that a certificate is a CA's, valid, and on the crypto floor.
 
@@ -262,6 +269,37 @@ def _parent(session: Session, certificate: x509.Certificate) -> CertificateAutho
     raise AuthorityError("issuer", f"import its issuer first: {issuer}")
 
 
+def _read(data: bytes, expected_sha256: str) -> tuple[x509.Certificate, bytes]:
+    """Read a certificate and compare it with the ceremony record.
+
+    Args:
+        data: The certificate, in PEM or DER.
+        expected_sha256: The fingerprint in the ceremony record, if given.
+
+    Returns:
+        The certificate and its fingerprint.
+
+    Raises:
+        AuthorityError: If it is not a certificate, or is another one.
+    """
+    certificate = load(data)
+    fingerprint = certificate.fingerprint(hashes.SHA256())
+    expected = "".join(expected_sha256.split()).replace(":", "").lower()
+    if expected and expected != fingerprint.hex():
+        raise AuthorityError(
+            "fingerprint", f"the certificate's fingerprint is {fingerprint.hex()}, not this one"
+        )
+    return certificate, fingerprint
+
+
+def _check_new(session: Session, fingerprint: bytes) -> None:
+    known = session.scalars(
+        select(CertificateAuthority).where(CertificateAuthority.fingerprint == fingerprint)
+    ).first()
+    if known is not None:
+        raise AuthorityError("known", f"this certificate is already here, as {known.name}")
+
+
 def import_certificate(
     session: Session, *, actor: str, name: str, data: bytes, expected_sha256: str = ""
 ) -> CertificateAuthority:
@@ -283,32 +321,18 @@ def import_certificate(
     name = name.strip()
     if not NAME.fullmatch(name):
         raise AuthorityError("name", "invalid CA name")
-    certificate = load(data)
-    der = certificate.public_bytes(serialization.Encoding.DER)
-    fingerprint = hashlib.sha256(der).digest()
-    expected = "".join(expected_sha256.split()).replace(":", "").lower()
-    if expected and expected != fingerprint.hex():
-        raise AuthorityError(
-            "fingerprint", f"the certificate's fingerprint is {fingerprint.hex()}, not this one"
-        )
+    certificate, fingerprint = _read(data, expected_sha256)
     algorithm, path_length = _check_ca(certificate)
     if find(session, name) is not None:
         raise AuthorityError("exists", "this name is taken")
-    known = session.scalars(
-        select(CertificateAuthority).where(CertificateAuthority.fingerprint == fingerprint)
-    ).first()
-    if known is not None:
-        raise AuthorityError("known", f"this CA is already here, as {known.name}")
+    _check_new(session, fingerprint)
     parent = _parent(session, certificate)
-    spki = certificate.public_key().public_bytes(
-        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
     ca = CertificateAuthority(
         name=name,
         parent_id=parent.id if parent else None,
-        certificate=der,
+        certificate=certificate.public_bytes(serialization.Encoding.DER),
         fingerprint=fingerprint,
-        public_key_sha256=hashlib.sha256(spki).digest(),
+        public_key_sha256=_key_sha256(certificate),
         subject=certificate.subject.rfc4514_string(),
         serial=f"{certificate.serial_number:x}",
         algorithm=algorithm,
@@ -334,6 +358,117 @@ def import_certificate(
         },
     )
     return ca
+
+
+def _levels_below(session: Session, ca: CertificateAuthority) -> int:
+    children = session.scalars(
+        select(CertificateAuthority).where(CertificateAuthority.parent_id == ca.id)
+    ).all()
+    return max((1 + _levels_below(session, child) for child in children), default=0)
+
+
+def _check_same_ca(ca: CertificateAuthority, certificate: x509.Certificate) -> None:
+    """Check that a certificate is for the same CA as the one in place.
+
+    The certificates it issued name it by its subject and its key identifier,
+    and are verified with its key: all three must stay.
+
+    Args:
+        ca: The CA.
+        certificate: The new certificate.
+
+    Raises:
+        AuthorityError: If it is not.
+    """
+    present = x509.load_der_x509_certificate(ca.certificate)
+    if _key_sha256(certificate) != ca.public_key_sha256:
+        raise AuthorityError("other-key", "this certificate is for another key")
+    if certificate.subject != present.subject:
+        raise AuthorityError("other-subject", f"this CA's name is {ca.subject}")
+    identifiers = [
+        c.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+        for c in (present, certificate)
+    ]
+    if identifiers[0] != identifiers[1]:
+        raise AuthorityError("identifier", "its key identifier is not the same")
+    if certificate.not_valid_before_utc < ca.not_before:
+        raise AuthorityError("older", "this certificate is older than the one in place")
+
+
+def update_certificate(
+    session: Session,
+    ca: CertificateAuthority,
+    *,
+    actor: str,
+    data: bytes,
+    expected_sha256: str = "",
+) -> None:
+    """Replace a CA's certificate by a newer one, for the same key and name.
+
+    What the CA issued stays valid, and its profiles go on. A CA with a new
+    key is another CA: import it under another name.
+
+    Args:
+        session: The database session; the caller commits.
+        ca: The CA.
+        actor: Who does it.
+        data: The new certificate, in PEM or DER.
+        expected_sha256: The fingerprint in the ceremony record, if given.
+
+    Raises:
+        AuthorityError: If the certificate is refused.
+    """
+    session.refresh(ca, with_for_update=True)
+    certificate, fingerprint = _read(data, expected_sha256)
+    _algorithm, path_length = _check_ca(certificate)
+    _check_new(session, fingerprint)
+    _check_same_ca(ca, certificate)
+    parent = _parent(session, certificate)
+    if (parent is None) != ca.is_root:
+        raise AuthorityError("kind", "a root stays a root, and a subordinate CA subordinate")
+    above = parent
+    while above is not None:
+        if above.id == ca.id:
+            raise AuthorityError("loop", "this CA is above its new issuer")
+        above = above.parent
+    if path_length is not None and path_length < _levels_below(session, ca):
+        raise AuthorityError("too-short", "this certificate does not allow the CAs below this one")
+    before = _summary(ca)
+    ca.parent_id = parent.id if parent else None
+    ca.certificate = certificate.public_bytes(serialization.Encoding.DER)
+    ca.fingerprint = fingerprint
+    ca.serial = f"{certificate.serial_number:x}"
+    ca.path_length = path_length
+    ca.not_before = certificate.not_valid_before_utc
+    ca.not_after = certificate.not_valid_after_utc
+    session.flush()
+    session.expire(ca, ["parent"])
+    audit.record(
+        session,
+        actor=actor,
+        action="ca.update",
+        target=target(ca),
+        details={"name": ca.name, "before": before, "after": _summary(ca)},
+    )
+
+
+def _summary(ca: CertificateAuthority) -> dict[str, str]:
+    """What the audit log says of a CA's certificate, which is kept nowhere else.
+
+    Args:
+        ca: The CA.
+
+    Returns:
+        The certificate, its issuer and what identifies it.
+    """
+    der = x509.load_der_x509_certificate(ca.certificate)
+    return {
+        "sha256": ca.fingerprint.hex(),
+        "serial": ca.serial,
+        "issuer": ca.parent.name if ca.parent else "",
+        "not_after": ca.not_after.isoformat(),
+        "certificate": der.public_bytes(serialization.Encoding.PEM).decode("ascii"),
+    }
 
 
 def remove(session: Session, ca: CertificateAuthority, *, actor: str) -> None:

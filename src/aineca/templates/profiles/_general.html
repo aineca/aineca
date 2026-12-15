@@ -1,0 +1,23 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- from "profiles/_fields.html" import described, error with context %}
+  <section class="panel" aria-labelledby="general-heading">
+    <h2 id="general-heading">{{ _("General") }}</h2>
+    {%- if not profile %}
+    <div class="field">
+      <label for="name">{{ _("Name") }}</label>
+      <input id="name" name="name" value="{{ name }}" maxlength="64" autocapitalize="none" spellcheck="false" autocomplete="off" required{{ described("name", "name") }}>
+      {{- error("name", "name") }}
+      <p id="name-hint" class="hint">{{ _("Used by the API and the audit log, such as web-server. It cannot be changed later. Lower-case letters, digits, dots, dashes and underscores.") }}</p>
+    </div>
+    {%- endif %}
+    <div class="field">
+      <label for="title">{{ _("Title") }}</label>
+      <input id="title" name="title" class="wide" value="{{ content.title }}" maxlength="200" autocomplete="off" required{{ described("title", "title", False) }}>
+      {{- error("title", "title") }}
+    </div>
+    <div class="field">
+      <label for="description">{{ _("Description") }}</label>
+      <textarea id="description" name="description" rows="3" maxlength="2000"{{ described("description", "description", False) }}>{{ content.description }}</textarea>
+      {{- error("description", "description") }}
+    </div>
+  </section>

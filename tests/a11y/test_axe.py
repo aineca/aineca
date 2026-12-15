@@ -23,6 +23,9 @@ PAGES = [
     "/help/ca",
     "/help/admin",
     "/ca/import",
+    "/ca/ca-profiles/",
+    "/ca/ca-profiles/new/root",
+    "/ca/ca-profiles/new/subordinate",
     "/ca/profiles/",
     "/ca/profiles/new",
     "/ca/profiles/new?template=tls-server",
@@ -185,6 +188,7 @@ def test_authority_and_legacy_profile_pages(
         "/ca/",
         "/authorities/",
         f"/ca/authorities/i-{tag}",
+        f"/ca/authorities/i-{tag}/update",
         "/ca/profiles/",
         f"/ca/profiles/mail-{tag}",
         f"/ca/profiles/mail-{tag}/versions/1",
@@ -202,6 +206,31 @@ def test_authority_and_legacy_profile_pages(
     _check(themed_page)
     width = themed_page.evaluate("document.documentElement.scrollWidth")
     assert width <= 320, "the form scrolls sideways"
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_ca_profile_pages(themed_page: Page, live_app: Flask, live_server: str, lang: str) -> None:
+    """A CA profile, one of its versions, and the form with its errors."""
+    from aineca.db import get_session
+    from aineca.profiles import ca, ca_store
+
+    name = f"sub-{uuid.uuid4().hex[:8]}"
+    with live_app.app_context():
+        content = {**ca.template("subordinate"), "title": "Issuing CAs"}
+        ca_store.create(get_session(), actor="a11y", name=name, content=content)
+        get_session().commit()
+    for path in ("", f"{name}", f"{name}/versions/1", f"{name}/edit"):
+        themed_page.goto(f"{live_server}/ca/ca-profiles/{path}?lang={lang}")
+        _check(themed_page)
+    themed_page.fill("#crl_url", "ftp://pki.example.org/root.crl")
+    themed_page.locator("main form button[type=submit]").click()
+    themed_page.locator(".report--error").wait_for()
+    _check(themed_page)
+    themed_page.set_viewport_size({"width": 320, "height": 640})
+    themed_page.goto(f"{live_server}/ca/ca-profiles/{name}?lang={lang}")
+    _check(themed_page)
+    width = themed_page.evaluate("document.documentElement.scrollWidth")
+    assert width <= 320, "the page scrolls sideways"
 
 
 @pytest.mark.parametrize("lang", ["en", "fr"])

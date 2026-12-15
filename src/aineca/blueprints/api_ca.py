@@ -89,6 +89,16 @@ class NewAuthoritySchema(ma.Schema):
     )
 
 
+class AuthorityUpdateSchema(ma.Schema):
+    """A CA's renewed certificate."""
+
+    certificate = ma.fields.String(required=True, metadata={"description": "PEM"})
+    sha256 = ma.fields.String(
+        load_default="",
+        metadata={"description": "The expected fingerprint, from the ceremony record"},
+    )
+
+
 def _authority(name: str) -> CertificateAuthority:
     ca = cas.find(get_session(), name)
     if ca is None:
@@ -155,6 +165,25 @@ class Authority(MethodView):
     def get(self, name: str) -> CertificateAuthority:
         """Return a CA."""
         return _authority(name)
+
+    @authorities.arguments(AuthorityUpdateSchema)  # type: ignore[untyped-decorator]
+    @authorities.response(200, AuthoritySchema)  # type: ignore[untyped-decorator]
+    def put(self, data: dict[str, Any], name: str) -> CertificateAuthority:
+        """Replace a CA's certificate by a newer one, for the same key and name."""
+        session, ca = get_session(), _authority(name)
+        try:
+            cas.update_certificate(
+                session,
+                ca,
+                actor=current_actor(),
+                data=data["certificate"].encode(),
+                expected_sha256=data["sha256"],
+            )
+        except cas.AuthorityError as exc:
+            session.rollback()
+            abort(409 if exc.code == "known" else 422, message=str(exc))
+        session.commit()
+        return ca
 
     @authorities.response(204)  # type: ignore[untyped-decorator]
     def delete(self, name: str) -> None:
@@ -323,7 +352,15 @@ def _profile(name: str) -> Profile:
     return profile  # type: ignore[return-value]
 
 
-def _refuse(error: rules.ProfileError) -> NoReturn:
+def refuse(error: rules.ProfileError) -> NoReturn:
+    """Answer that a profile is refused, with what is wrong in each field.
+
+    Args:
+        error: The refusal.
+
+    Raises:
+        HTTPException: 409 if the name is taken, 422 otherwise.
+    """
     get_session().rollback()
     fields: dict[str, list[str]] = {}
     for problem in error.problems:
@@ -350,7 +387,7 @@ class Profiles(MethodView):
         try:
             profile = store.create(session, actor=current_actor(), **data)
         except rules.ProfileError as exc:
-            _refuse(exc)
+            refuse(exc)
         session.commit()
         return profile
 
@@ -395,7 +432,7 @@ class ProfileItem(MethodView):
                 content=data["content"],
             )
         except rules.ProfileError as exc:
-            _refuse(exc)
+            refuse(exc)
         except store.StaleVersionError as exc:
             session.rollback()
             abort(409, message=str(exc))

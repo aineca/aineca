@@ -14,6 +14,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
+from aineca.profiles import ca
 from aineca.signer import main as signer_main
 from aineca.signer import service, stores
 from tests.softhsm import PIN, SoftHsm, softhsm
@@ -442,6 +443,102 @@ def test_sub_ca_key_on_a_token(
     )
     sub_cert = x509.load_pem_x509_certificate(sub.read_bytes())
     sub_cert.verify_directly_issued_by(x509.load_pem_x509_certificate(root.read_bytes()))
+
+
+def _profile(path: Path, kind: str, **changes: object) -> list[str]:
+    """Write a profile file, and return the options that name it."""
+    fixed = {"rule": "fixed", "value": "Example"}
+    content = {**ca.template(kind), "title": kind, **changes}
+    content["subject"] = {"CN": {"rule": "required"}, "O": fixed}
+    made = ca.ProfileFile(kind, 2, ca.parse(content))
+    path.write_bytes(made.dump())
+    return ["--profile", str(path), "--profile-sha256", made.sha256]
+
+
+def test_ceremony_under_profiles(tmp_path: Path, one_store: Path, run: Run) -> None:
+    """Root, intermediate and issuing CA, each as its profile says."""
+    for label in ("middle", "low"):
+        _ok(run("generate-key", "ca", label, "ec-p384"))
+    files = {n: str(tmp_path / f"{n}.pem") for n in ("root", "middle", "low", "bad")}
+    under = _profile(tmp_path / "root.json", "root", path_length=2, default_years=12)
+    out = _ok(
+        run("create-root", "ca", "root", "--subject", "CN=Root", *under, "--out", files["root"])
+    )
+    assert "profile             root version 2" in out
+    assert f"profile sha256      {under[-1]}" in out
+    root = x509.load_pem_x509_certificate(Path(files["root"]).read_bytes())
+    assert root.subject.rfc4514_string() == "CN=Root,O=Example"
+    assert root.not_valid_after_utc.year - root.not_valid_before_utc.year == 12
+    urls = {
+        "crl_url": "http://pki.example.org/root.crl",
+        "issuer_url": "http://pki.example.org/root.crt",
+    }
+
+    def certify(issuer: str, name: str, options: list[str], out: str) -> tuple[int, str, str]:
+        csr = tmp_path / f"{name}-{len(list(tmp_path.iterdir()))}.csr"
+        command = ("create-request", "ca", name, "--subject", f"CN={name}", "--out", str(csr))
+        made = _ok(run(*command, *options))
+        return run(
+            "sign-subordinate", "ca", issuer, "--issuer", files[issuer], "--request", str(csr),
+            "--request-sha256", _printed(made, "request sha256"), *options, "--out", files[out],
+        )  # fmt: skip
+
+    middle = _profile(tmp_path / "middle.json", "subordinate", path_length=1, **urls)
+    _ok(certify("root", "middle", middle, "middle"))
+    low = _profile(tmp_path / "low.json", "subordinate", path_length=0, default_years=5)
+    _ok(certify("middle", "low", low, "low"))
+    found = x509.load_pem_x509_certificate(Path(files["middle"]).read_bytes()).extensions
+    assert found.get_extension_for_class(x509.BasicConstraints).value.path_length == 1
+    (point,) = found.get_extension_for_class(x509.CRLDistributionPoints).value
+    assert [n.value for n in point.full_name or ()] == [urls["crl_url"]]
+    (access,) = found.get_extension_for_class(x509.AuthorityInformationAccess).value
+    assert access.access_location.value == urls["issuer_url"]
+
+    # The intermediate allows one level below: not two.
+    status, _, err = certify("middle", "low", middle, "bad")
+    assert (status, "path length is 1" in err) == (1, True)
+    event = next(
+        e for e in _events(one_store) if e["action"] == "ca.create-root" and e["outcome"] == "done"
+    )
+    assert event["details"]["profile_sha256"] == under[-1]  # type: ignore[index]
+
+
+def test_profile_refusals(tmp_path: Path, one_store: Path, run: Run) -> None:
+    root = _profile(tmp_path / "root.json", "root", key_types=["ec-p384"], max_years=20)
+    low = _profile(tmp_path / "low.json", "subordinate", key_types=["rsa-3072"])
+    _ok(run("generate-key", "ca", "big", "ec-p521"))
+
+    def create(*options: str, key: str = "root", subject: str = "CN=Root") -> str:
+        out = str(tmp_path / "out.pem")
+        command = ("create-root", "ca", key, "--subject", subject, "--out", out)
+        status, _, err = run(*command, *options)
+        assert status == 1
+        assert not Path(out).exists()
+        return err
+
+    assert "give both --profile and --profile-sha256" in create(*root[:2])
+    assert "not the one given" in create(*root[:3], "00" * 32)
+    assert "for a subordinate CA, not a root CA" in create(*low)
+    assert "1 to 20 years under this profile" in create(*root, "--years", "25")
+    assert "does not allow ec-p521 keys" in create(*root, key="big")
+    assert "wants O=Example" in create(*root, subject="CN=Root,O=Other")
+    assert "cannot read" in create("--profile", str(tmp_path / "none"), "--profile-sha256", "0")
+    (tmp_path / "huge").write_bytes(b" " * (ca.MAX_FILE + 1))
+    assert "too large" in create("--profile", str(tmp_path / "huge"), "--profile-sha256", "0")
+    command = ("create-request", "ca", "root", "--subject", "CN=Low")
+    status, _, err = run(*command, *low, "--out", str(tmp_path / "low.csr"))
+    assert (status, "does not allow ec-p384 keys" in err) == (1, True)
+    # A request made without the profile lacks the fixed organisation.
+    under = _profile(tmp_path / "ok.json", "subordinate")
+    made = _ok(run(*command, "--out", str(tmp_path / "low.csr")))
+    _ok(run("create-root", "ca", "root", "--subject", "CN=R", "--out", str(tmp_path / "r.pem")))
+    status, _, err = run(
+        "sign-subordinate", "ca", "root", "--issuer", str(tmp_path / "r.pem"),
+        "--request", str(tmp_path / "low.csr"),
+        "--request-sha256", _printed(made, "request sha256"), *under,
+        "--out", str(tmp_path / "low.pem"),
+    )  # fmt: skip
+    assert (status, "requires O=Example" in err) == (1, True)
 
 
 def test_a_swapped_request_is_refused(tmp_path: Path, one_store: Path, run: Run) -> None:

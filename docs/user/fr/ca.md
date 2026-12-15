@@ -35,11 +35,74 @@ téléchargements. **Retirer** fait oublier à AINECA une AC importée par erreu
 tant qu'aucune autre AC ni aucune version de profil ne l'utilise. La clé de l'AC
 n'est pas détruite et son certificat reste valable.
 
+### Renouveler le certificat d'une AC
+
+Le certificat d'une AC se renouvelle avant son expiration, ou après, avec la même
+clé et le même nom :
+
+1. Refaites la cérémonie avec la même clé et le même `--subject` : `create-root`
+   pour une racine ; `create-request`, puis `sign-subordinate`, pour une AC
+   subordonnée. Écrivez le résultat dans un nouveau fichier.
+2. Sur la page de l'AC, choisissez **Mettre à jour le certificat** et importez le
+   nouveau.
+
+Les certificats émis par l'AC restent valides, ses profils continuent, et le
+nouveau certificat est publié aux mêmes adresses. Le journal d'audit inscrit
+`ca.update` et conserve l'ancien certificat.
+
+AINECA refuse un certificat fait pour une autre clé, un autre nom ou un autre
+identifiant de clé, un certificat plus ancien que celui en place, et un certificat
+qui interdit les AC placées en dessous. Une AC avec une nouvelle clé est une autre
+AC : importez-la sous un autre nom, puis choisissez-la dans les profils.
+
+## Profils d'AC
+
+Un profil d'AC dit ce que contient le certificat d'une racine ou d'une AC
+subordonnée. La cérémonie des clés le lit dans un fichier : il sert donc aussi sur
+la machine racine hors ligne. Il est facultatif : sans profil, la cérémonie suit
+les règles données plus bas sous **Sans profil**.
+
+1. Ouvrez [Profils d'AC](/ca/ca-profiles/), puis **Créer un profil de racine** ou
+   **Créer un profil d'AC subordonnée**.
+2. Choisissez les types de clé, les champs du nom et la durée : 30 ans au plus
+   pour une racine, 15 pour une AC subordonnée. Les champs fixes, comme le nom de
+   votre organisation, sont ajoutés au nom de l'AC pendant la cérémonie.
+3. Choisissez combien de niveaux d'AC sont autorisés en dessous. Une AC émettrice
+   n'en a pas besoin. Une AC intermédiaire, entre la racine et des AC émettrices,
+   en demande 1.
+4. Pour une AC subordonnée, vous pouvez donner les adresses de la liste de
+   révocation et du certificat de l'AC qui signe. Elles restent dans le certificat
+   pour toute sa vie, et les changer demande un nouveau certificat.
+
+Chaque modification crée une nouvelle version, avec son propre fichier. La page du
+profil propose le fichier et affiche son SHA-256. Notez cette empreinte dans le
+procès-verbal, à part du fichier, puis ajoutez les deux à la commande :
+
+```sh
+aineca-signer create-root root-p384 root-p384-2026 --subject "CN=Example Root P-384" \
+  --profile root-v1.json --profile-sha256 <empreinte> --out root-p384.pem
+```
+
+La commande refuse tout autre fichier, un nom ou une clé que le profil n'autorise
+pas, et une durée trop longue. Donnez le profil de l'AC subordonnée à
+`create-request` et à `sign-subordinate`. Le procès-verbal et le journal d'audit
+nomment le profil, sa version et son empreinte.
+
+Un profil désactivé ne propose plus son fichier, mais les fichiers déjà
+téléchargés fonctionnent toujours.
+
+### Sans profil
+
+Une racine n'a pas de limite de niveaux d'AC en dessous, et dure 20 ans. Une AC
+subordonnée ne certifie aucune autre AC, et dure 10 ans. `--years` choisit une
+autre durée. Aucune adresse n'est inscrite dans le certificat.
+
 ## Profils de certificat
 
 Un profil dit ce qu'un certificat peut contenir, pour combien de temps, et
-quelle AC l'émet. Les [opérateurs d'AE](ra) choisissent les abonnés qui peuvent
-l'utiliser.
+quelle AC l'émet. Il concerne les personnes, les serveurs et les programmes ; les
+AC elles-mêmes suivent les [profils d'AC](/ca/ca-profiles/). Les [opérateurs
+d'AE](ra) choisissent les abonnés qui peuvent l'utiliser.
 
 1. Ouvrez [Profils de certificat](/ca/profiles/), puis **Créer un profil**.
 2. Choisissez un modèle : serveur TLS, client TLS, messagerie (S/MIME) ou

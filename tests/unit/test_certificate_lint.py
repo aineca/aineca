@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from aineca import profiles
 from aineca.keystore import KeyAlgorithm, KeyHandle
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
-from aineca.profiles import templates
+from aineca.profiles import ca, templates
 from aineca.profiles.identity import Identity
 from aineca.signer import certificates as certs
 
@@ -111,6 +111,30 @@ def test_ca_certificates_lint_clean(
     store: SoftwareKeyStore, zlint: str, tmp_path: Path, algorithm: KeyAlgorithm
 ) -> None:
     root, _key, subordinate = _hierarchy(store, algorithm)
+    assert _lint(zlint, root, tmp_path / "root.pem") == []
+    assert _lint(zlint, subordinate, tmp_path / "subordinate.pem") == []
+
+
+@pytest.mark.parametrize("algorithm", CA_KEYS.values(), ids=str)
+def test_profiled_ca_certificates_lint_clean(
+    store: SoftwareKeyStore, zlint: str, tmp_path: Path, algorithm: KeyAlgorithm
+) -> None:
+    """With a path length on the root, and addresses in the subordinate CA."""
+
+    def spec(kind: str, **changes: Any) -> ca.CASpec:
+        content = {**ca.template(kind), "title": kind, "key_types": [algorithm.value]}
+        return ca.parse({**content, **changes})
+
+    root_key, key = (store.generate_key(f"{n} {algorithm}", algorithm) for n in ("pr", "pi"))
+    name = certs.parse_subject("CN=Profiled Root,O=AINECA Tests,C=FR")
+    root = certs.create_root(store, root_key, name, 20, spec("root", path_length=2))
+    request = certs.create_request(store, key, certs.parse_subject("CN=Profiled CA,C=FR"))
+    addresses = {
+        "crl_url": "http://pki.example.org/root.crl",
+        "issuer_url": "http://pki.example.org/root.crt",
+    }
+    under = spec("subordinate", path_length=1, **addresses)
+    subordinate = certs.sign_subordinate(store, root_key, root, request, 10, under)
     assert _lint(zlint, root, tmp_path / "root.pem") == []
     assert _lint(zlint, subordinate, tmp_path / "subordinate.pem") == []
 

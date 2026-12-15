@@ -23,7 +23,7 @@ def _message(error: authorities.AuthorityError) -> str:
             "and starts with a letter or a digit."
         ),
         "exists": _("This name is taken."),
-        "known": _("This CA has already been imported."),
+        "known": _("This certificate has already been imported."),
         "private-key": _(
             "This file holds a private key. Nothing was kept, but the key has travelled: "
             "import only the certificate, and consider replacing the key."
@@ -44,6 +44,19 @@ def _message(error: authorities.AuthorityError) -> str:
         "issuer": _("AINECA does not know the CA that signed this certificate. Import it first."),
         "path-length": _("The CA that signed this certificate may not certify other CAs."),
         "hierarchy": _("A CA never certifies a key of the other hierarchy."),
+        "other-key": _(
+            "This certificate is for another key. A CA with a new key is another CA: import it "
+            "under another name."
+        ),
+        "other-subject": _("This certificate is for another CA name."),
+        "identifier": _(
+            "This certificate has another key identifier: clients would no longer link the "
+            "certificates already issued to this CA."
+        ),
+        "older": _("This certificate is older than the one in place."),
+        "kind": _("A root stays a root, and a subordinate CA stays subordinate."),
+        "loop": _("This certificate is signed by a CA that this one certified."),
+        "too-short": _("This certificate does not allow the CAs that are below this one."),
         "in-use": _("This CA cannot be removed: another CA or a profile version uses it."),
     }
     return str(messages[error.code])
@@ -71,6 +84,18 @@ def index() -> str:
     return render_template("ca/index.html", groups=groups, key_labels=KEY_TYPE_LABELS)
 
 
+def _submitted() -> tuple[dict[str, str], bytes]:
+    """Read the form that carries a CA's certificate.
+
+    Returns:
+        The text fields, and the certificate file or the text pasted instead.
+    """
+    form = {key: request.form.get(key, "") for key in ("name", "sha256", "pem")}
+    upload = request.files.get("certificate")
+    data = upload.read(authorities.MAX_CERTIFICATE) if upload and upload.filename else b""
+    return form, data or form["pem"].strip().encode()
+
+
 @bp.route("/import", methods=["GET", "POST"])
 def import_ca() -> str | tuple[str, int] | BaseResponse:
     """Import a CA's certificate.
@@ -80,10 +105,7 @@ def import_ca() -> str | tuple[str, int] | BaseResponse:
     """
     if request.method == "GET":
         return render_template("ca/import.html", form={})
-    form = {key: request.form.get(key, "") for key in ("name", "sha256", "pem")}
-    upload = request.files.get("certificate")
-    data = upload.read(authorities.MAX_CERTIFICATE) if upload and upload.filename else b""
-    data = data or form["pem"].strip().encode()
+    form, data = _submitted()
     if not data:
         error = _("Choose a certificate file, or paste the certificate.")
         return render_template("ca/import.html", form=form, error=error), 400
@@ -126,6 +148,39 @@ def _page(ca: CertificateAuthority, error: str = "") -> str:
         hierarchy=HIERARCHY_LABELS[ca.hierarchy],
         key_label=KEY_TYPE_LABELS[ca.algorithm],
     )
+
+
+@bp.route("/authorities/<name>/update", methods=["GET", "POST"])
+def update(name: str) -> str | tuple[str, int] | BaseResponse:
+    """Replace a CA's certificate by a newer one, for the same key.
+
+    Args:
+        name: The CA's name.
+
+    Returns:
+        The form, or a redirect to the CA.
+    """
+    ca = _load(name)
+    if request.method == "GET":
+        return render_template("ca/update.html", ca=ca, form={})
+    form, data = _submitted()
+    if not data:
+        error = _("Choose a certificate file, or paste the certificate.")
+        return render_template("ca/update.html", ca=ca, form=form, error=error), 400
+    session = get_session()
+    try:
+        authorities.update_certificate(
+            session, ca, actor=current_actor(), data=data, expected_sha256=form["sha256"]
+        )
+    except authorities.AuthorityError as exc:
+        session.rollback()
+        if exc.code == "private-key":
+            form["pem"] = ""
+        return render_template(
+            "ca/update.html", ca=_load(name), form=form, error=_message(exc)
+        ), 400
+    session.commit()
+    return redirect(url_for("ca.show", name=name, done="updated"), code=303)
 
 
 @bp.post("/authorities/<name>/remove")

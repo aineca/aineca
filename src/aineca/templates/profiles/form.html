@@ -1,28 +1,6 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 {% extends "base.html" %}
-{%- macro error(id, field) %}
-{%- if errors.get(field) %}
-<p id="{{ id }}-error" class="field-error">{{ errors[field] }}</p>
-{%- endif %}
-{%- endmacro %}
-{#- aria-describedby and aria-invalid for an input, from its hint and its error. #}
-{%- macro described(id, field, hint=True) %}
-{%- set ids = ([id ~ "-error"] if errors.get(field) else []) + ([id ~ "-hint"] if hint else []) %}
-{%- if ids %} aria-describedby="{{ ids|join(' ') }}"{% endif %}{% if errors.get(field) %} aria-invalid="true"{% endif %}
-{%- endmacro %}
-{%- macro checks(name, options, selected) %}
-{%- for value, label in options %}
-<div class="check">
-  <input id="{{ name }}-{{ value }}" name="{{ name }}" type="checkbox" value="{{ value }}"{% if value in selected %} checked{% endif %}>
-  <label for="{{ name }}-{{ value }}">{{ label }}</label>
-</div>
-{%- endfor %}
-{%- endmacro %}
-{%- macro rules(name, values, chosen) %}
-{%- for value in values %}
-<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ labels.RULE_LABELS[value] }}</option>
-{%- endfor %}
-{%- endmacro %}
+{%- from "profiles/_fields.html" import checks, described, error, rules with context %}
 {%- set heading = _("Change the profile %(name)s", name=profile.name) if profile else _("Create a profile") %}
 {% block title %}{{ _("Change the profile %(name)s", name=profile.name) if profile else _("Create a profile") }}{% endblock %}
 {% block content %}
@@ -48,27 +26,7 @@
   <input type="hidden" name="base" value="{{ base }}">
   {%- endif %}
 
-  <section class="panel" aria-labelledby="general-heading">
-    <h2 id="general-heading">{{ _("General") }}</h2>
-    {%- if not profile %}
-    <div class="field">
-      <label for="name">{{ _("Name") }}</label>
-      <input id="name" name="name" value="{{ name }}" maxlength="64" autocapitalize="none" spellcheck="false" autocomplete="off" required{{ described("name", "name") }}>
-      {{- error("name", "name") }}
-      <p id="name-hint" class="hint">{{ _("Used by the API and the audit log, such as web-server. It cannot be changed later. Lower-case letters, digits, dots, dashes and underscores.") }}</p>
-    </div>
-    {%- endif %}
-    <div class="field">
-      <label for="title">{{ _("Title") }}</label>
-      <input id="title" name="title" class="wide" value="{{ content.title }}" maxlength="200" autocomplete="off" required{{ described("title", "title", False) }}>
-      {{- error("title", "title") }}
-    </div>
-    <div class="field">
-      <label for="description">{{ _("Description") }}</label>
-      <textarea id="description" name="description" rows="3" maxlength="2000"{{ described("description", "description", False) }}>{{ content.description }}</textarea>
-      {{- error("description", "description") }}
-    </div>
-  </section>
+  {% include "profiles/_general.html" %}
 
   <section class="panel" aria-labelledby="issuer-heading">
     <h2 id="issuer-heading">{{ _("Issuing CA") }}</h2>
@@ -128,26 +86,7 @@
     </fieldset>
   </section>
 
-  <section class="panel" aria-labelledby="subject-heading">
-    <h2 id="subject-heading">{{ _("Subject") }}</h2>
-    {{- error("subject", "subject") }}
-    {%- for attribute, label in labels.SUBJECT_LABELS.items() %}
-    {%- set wanted = (content.subject or {}).get(attribute, {"rule": "forbidden", "value": ""}) %}
-    {%- set id = "subject-" ~ attribute %}
-    <fieldset class="field pair">
-      <legend>{{ label }}</legend>
-      <div>
-        <label for="{{ id }}-rule">{{ _("Rule") }}</label>
-        <select id="{{ id }}-rule" name="{{ id }}-rule">{{ rules(id, known.SUBJECT_RULES, wanted.rule) }}</select>
-      </div>
-      <div>
-        <label for="{{ id }}-value">{{ _("Value, if fixed") }}</label>
-        <input id="{{ id }}-value" name="{{ id }}-value" value="{{ wanted.value }}" maxlength="{{ known.SUBJECT_ATTRIBUTES[attribute] }}" autocomplete="off"{{ described(id ~ "-value", "subject." ~ attribute, False) }}>
-        {{- error(id ~ "-value", "subject." ~ attribute) }}
-      </div>
-    </fieldset>
-    {%- endfor %}
-  </section>
+  {% include "profiles/_subject.html" %}
 
   <section class="panel" aria-labelledby="san-heading">
     <h2 id="san-heading">{{ _("Alternative names") }}</h2>

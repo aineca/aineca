@@ -1,0 +1,42 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Profile %(name)s", name=profile.name) }}{% endblock %}
+{% block content %}
+<h1>{{ spec.title }}</h1>
+{% include "ca/_nav.html" %}
+{%- set messages = {"created": _("Profile created."), "saved": _("Saved as version %(number)s.", number=profile.version), "unchanged": _("Nothing had changed: no version was added."), "enabled": _("Profile enabled."), "disabled": _("Profile disabled.")} %}
+{%- if request.args.get("done") in messages %}
+<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
+{%- endif %}
+<p><code>{{ profile.name }}</code>, {{ _("version %(number)s", number=profile.version) }} {% if not profile.active %}<span class="badge">{{ _("disabled") }}</span>{% endif %}</p>
+{% include "ca_profiles/_content.html" %}
+<div class="actions">
+  <a class="button" href="{{ url_for('ca_profiles.edit', name=profile.name) }}">{{ _("Change") }}</a>
+  <form method="post" action="{{ url_for('ca_profiles.set_state', name=profile.name) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="active" value="{{ 0 if profile.active else 1 }}">
+    <button type="submit" class="button button--secondary">{{ _("Disable") if profile.active else _("Enable") }}</button>
+  </form>
+</div>
+{% include "ca_profiles/_file.html" %}
+<h2 id="versions-heading">{{ _("Versions") }}</h2>
+<table class="data-table" aria-labelledby="versions-heading">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Version") }}</th>
+      <th scope="col">{{ _("Date") }}</th>
+      <th scope="col">{{ _("Author") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for v in versions %}
+    <tr>
+      <td data-label="{{ _('Version') }}"><a href="{{ url_for('ca_profiles.show_version', name=profile.name, number=v.number) }}">{{ _("version %(number)s", number=v.number) }}</a></td>
+      <td data-label="{{ _('Date') }}">{{ utc(v.created) }}</td>
+      <td data-label="{{ _('Author') }}">{{ v.author }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{% endblock %}

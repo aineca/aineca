@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+<section class="panel" aria-labelledby="file-heading">
+  <h2 id="file-heading">{{ _("Use it in a ceremony") }}</h2>
+  {%- if profile.active %}
+  <p>{{ _("Carry this file to the machine where the ceremony takes place, and write its fingerprint down separately, in the ceremony record: the command refuses any other file.") }}</p>
+  <p><a class="button button--secondary" href="{{ url_for('ca_profiles.download', name=file.name, number=file.version) }}">{{ _("Download %(file)s", file=file.filename) }}</a></p>
+  <dl class="facts"><dt>{{ _("File SHA-256") }}</dt><dd><code class="hash">{{ file.sha256 }}</code></dd></dl>
+  <p>{{ _("Add these options to the ceremony command:") }}</p>
+  <pre><code>--profile {{ file.filename }} \
+--profile-sha256 {{ file.sha256 }}</code></pre>
+  <p>{% if spec.kind == rules.ROOT %}{{ _("The command is %(command)s.", command="aineca-signer create-root") }}{% else %}{{ _("The commands are %(first)s, then %(second)s.", first="aineca-signer create-request", second="aineca-signer sign-subordinate") }}{% endif %} <a href="{{ url_for('help.show', page='ca') }}">{{ _("How to run a key ceremony") }}</a></p>
+  {%- else %}
+  <p>{{ _("This profile is disabled: its file is not offered. Files downloaded before still work.") }}</p>
+  {%- endif %}
+</section>

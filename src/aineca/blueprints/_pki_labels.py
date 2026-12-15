@@ -11,6 +11,7 @@ from flask_babel import lazy_gettext as _l
 
 from aineca.officers import OfficerError
 from aineca.profiles import MAX_DAYS, Problem
+from aineca.profiles.ca import MAX_YEARS
 
 HIERARCHY_LABELS: Final[dict[str, LazyString]] = {
     "classical": _l("Classical hierarchy"),
@@ -26,6 +27,14 @@ KEY_TYPE_LABELS: Final[dict[str, str]] = {
     "ml-dsa-87": "ML-DSA-87",
     "ec-p256": "EC P-256",
     "rsa-2048": "RSA 2048",
+}
+CA_KIND_LABELS: Final[dict[str, LazyString]] = {
+    "root": _l("Root CA"),
+    "subordinate": _l("Subordinate CA"),
+}
+CA_KIND_HEADINGS: Final[dict[str, LazyString]] = {
+    "root": _l("Create a root profile"),
+    "subordinate": _l("Create a subordinate CA profile"),
 }
 KEY_USAGE_LABELS: Final[dict[str, LazyString]] = {
     "digital_signature": _l("Digital signature"),
@@ -96,6 +105,18 @@ PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "domain": _l("Write one domain per line, such as example.org, 100 at most."),
     "days": _l("Choose from 1 to %(days)s days.", days=MAX_DAYS),
     "default-days": _l("Choose from 1 day to the longest validity."),
+    "ca-name": _l("A CA needs a common name: make it required or fixed."),
+    "one-hierarchy": _l(
+        "The addresses belong to one CA, which certifies one hierarchy only: allow either "
+        "ML-DSA keys or the others."
+    ),
+    "path-length": _l("Choose one of the levels offered."),
+    "years-root": _l("Choose from 1 to %(years)s years.", years=MAX_YEARS["root"]),
+    "years-subordinate": _l("Choose from 1 to %(years)s years.", years=MAX_YEARS["subordinate"]),
+    "default-years": _l("Choose from 1 year to the longest validity."),
+    "address": _l("Give an http:// address, such as http://pki.example.org/root.crl."),
+    "root-address": _l("A root is signed by no other CA: leave the addresses empty."),
+    "kind-change": _l("A profile keeps its kind: root or subordinate CA."),
     "several-approvals": _l(
         "This profile asks for several approvals: officers cannot approve their own requests."
     ),

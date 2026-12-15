@@ -12,7 +12,7 @@ from flask_smorest import Api
 from flask_smorest import Blueprint as ApiBlueprint
 
 from aineca import __version__, db, jobs
-from aineca.blueprints import _api_reference, api_audit, api_ca, api_ra, api_users
+from aineca.blueprints import _api_reference, api_audit, api_ca, api_ca_profiles, api_ra, api_users
 from aineca.security import csrf
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -115,6 +115,7 @@ def init_app(app: Flask) -> Api:
         api_ra.registry,
         api_ra.people,
         api_ca.authorities,
+        api_ca_profiles.blp,
         api_ca.profiles,
         api_ca.people,
         api_users.blp,

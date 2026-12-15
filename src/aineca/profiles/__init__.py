@@ -151,7 +151,7 @@ def _usages_for(key_type: KeyAlgorithm | LegacyKeyType, usages: Iterable[str]) -
     return [u for u in usages if _USAGE_FAMILY.get(u, family) == family]
 
 
-def _ordered(values: Iterable[str], known: Iterable[str]) -> tuple[str, ...]:
+def ordered(values: Iterable[str], known: Iterable[str]) -> tuple[str, ...]:
     """Drop duplicates and put values in a fixed order, so versions compare.
 
     Args:
@@ -166,8 +166,36 @@ def _ordered(values: Iterable[str], known: Iterable[str]) -> tuple[str, ...]:
     return (*first, *sorted(chosen - set(first)))
 
 
-def _days(value: Any) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+def whole_number(value: Any, wrong: int = 0) -> int:
+    """Read a whole number.
+
+    Args:
+        value: What was given.
+        wrong: What anything else gives, such as a number out of range.
+
+    Returns:
+        The number.
+    """
+    return value if isinstance(value, int) and not isinstance(value, bool) else wrong
+
+
+def normalise_subject(rules: Mapping[str, Any]) -> dict[str, dict[str, str]]:
+    """Read the rules of subject attributes, without checking them.
+
+    Args:
+        rules: For each attribute, its rule and its value.
+
+    Returns:
+        The same, without the forbidden ones nor the values that no rule uses.
+    """
+    subject = {}
+    for attribute, wanted in rules.items():
+        rule = {"rule": str(wanted.get("rule", "")), "value": str(wanted.get("value", "")).strip()}
+        if rule["rule"] != "fixed":
+            rule["value"] = ""
+        if rule["rule"] != "forbidden":
+            subject[str(attribute)] = rule
+    return subject
 
 
 def load(data: Mapping[str, Any]) -> ProfileSpec:
@@ -181,31 +209,24 @@ def load(data: Mapping[str, Any]) -> ProfileSpec:
     Returns:
         The profile, normalised.
     """
-    subject = {}
-    for attribute, wanted in (data.get("subject") or {}).items():
-        rule = {"rule": str(wanted.get("rule", "")), "value": str(wanted.get("value", "")).strip()}
-        if rule["rule"] != "fixed":
-            rule["value"] = ""
-        if rule["rule"] != "forbidden":
-            subject[str(attribute)] = rule
-    legacy = _ordered(data.get("legacy_key_types") or (), LEGACY_KEY_TYPES)
+    legacy = ordered(data.get("legacy_key_types") or (), LEGACY_KEY_TYPES)
     domains = {str(d).strip().lower().rstrip(".") for d in data.get("domains") or ()}
     return ProfileSpec(
         title=str(data.get("title", "")).strip(),
         description=str(data.get("description", "")).strip(),
         authorities={str(h): str(n) for h, n in (data.get("authorities") or {}).items() if n},
-        key_types=_ordered(data.get("key_types") or (), KEY_TYPES),
+        key_types=ordered(data.get("key_types") or (), KEY_TYPES),
         legacy_key_types=legacy,
         legacy_reason=str(data.get("legacy_reason", "")).strip() if legacy else "",
-        key_usage=_ordered(data.get("key_usage") or (), KEY_USAGES),
-        extended_key_usage=_ordered(data.get("extended_key_usage") or (), EXTENDED_KEY_USAGES),
-        subject=subject,
+        key_usage=ordered(data.get("key_usage") or (), KEY_USAGES),
+        extended_key_usage=ordered(data.get("extended_key_usage") or (), EXTENDED_KEY_USAGES),
+        subject=normalise_subject(data.get("subject") or {}),
         san={str(k): str(r) for k, r in (data.get("san") or {}).items() if r != "forbidden"},
         domains=tuple(sorted(domains - {""})),
         wildcards=bool(data.get("wildcards", False)),
         self_approval=bool(data.get("self_approval", False)),
-        max_days=_days(data.get("max_days")),
-        default_days=_days(data.get("default_days")),
+        max_days=whole_number(data.get("max_days")),
+        default_days=whole_number(data.get("default_days")),
     )
 
 
@@ -267,8 +288,16 @@ def _check_usages(spec: ProfileSpec) -> _Found:
         yield "san", "email-san", "an e-mail certificate needs e-mail addresses"
 
 
-def _check_names(spec: ProfileSpec) -> _Found:
-    for attribute, wanted in spec.subject.items():
+def check_subject_rules(rules: Mapping[str, Mapping[str, str]]) -> _Found:
+    """Check the rules of subject attributes.
+
+    Args:
+        rules: For each attribute, its rule and its value.
+
+    Yields:
+        For each problem: the field, a code and an explanation.
+    """
+    for attribute, wanted in rules.items():
         longest = SUBJECT_ATTRIBUTES.get(attribute)
         value = wanted["value"]
         if longest is None or wanted["rule"] not in SUBJECT_RULES:
@@ -279,6 +308,10 @@ def _check_names(spec: ProfileSpec) -> _Found:
             yield "subject.C", "country", "a country is two capital letters, such as FR"
         elif len(value) > longest:
             yield f"subject.{attribute}", "too-long", "this text is too long"
+
+
+def _check_names(spec: ProfileSpec) -> _Found:
+    yield from check_subject_rules(spec.subject)
     if any(k not in SAN_TYPES or r not in SAN_RULES for k, r in spec.san.items()):
         yield "san", "unknown", "unknown kind of alternative name, or unknown rule"
     if not spec.subject and not spec.san:
