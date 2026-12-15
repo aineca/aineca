@@ -1,6 +1,7 @@
 # ADR 0029: Authorities and certificate profiles in phase 1
 
-- Status: Accepted (decided by Max on 2026-12-15)
+- Status: Accepted (decided by Max on 2026-12-15); access rule amended by
+  [ADR 0030](0030-public-ca-certificates.md)
 - Date: 2026-12-15
 
 ## Context

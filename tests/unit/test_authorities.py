@@ -11,6 +11,7 @@ import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, mldsa, rsa
+from cryptography.hazmat.primitives.serialization import pkcs7
 from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import text
@@ -91,14 +92,72 @@ def test_import_a_hierarchy(app: Flask, with_cas: FlaskClient, issuing: TestCA) 
     assert imported[1][2]["sha256"] == fingerprint
 
 
-def test_download(with_cas: FlaskClient, issuing: TestCA) -> None:
-    pem = with_cas.get("/ca/authorities/issuing/certificate.pem")
-    assert x509.load_pem_x509_certificate(pem.data) == issuing.certificate
+def test_anyone_downloads_certificates_and_chains(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    anyone = app.test_client()
+    both = [issuing.certificate, root.certificate]
+    pem = anyone.get("/authorities/issuing/certificate.pem")
+    assert x509.load_pem_x509_certificates(pem.data) == both[:1]
     assert "issuing.pem" in pem.headers["Content-Disposition"]
-    der = with_cas.get("/ca/authorities/issuing/certificate.crt")
+    der = anyone.get("/authorities/issuing/certificate.crt")
     assert x509.load_der_x509_certificate(der.data) == issuing.certificate
-    assert with_cas.get("/ca/authorities/issuing/certificate.key").status_code == 404
+    assert der.mimetype == "application/pkix-cert"
+    chain = anyone.get("/authorities/issuing/chain.pem")
+    assert x509.load_pem_x509_certificates(chain.data) == both
+    assert "issuing-chain.pem" in chain.headers["Content-Disposition"]
+    p7b = anyone.get("/authorities/issuing/chain.p7b")
+    assert p7b.data[:1] == b"\x30"  # DER, not PEM
+    found = pkcs7.load_der_pkcs7_certificates(p7b.data)
+    assert sorted(c.serial_number for c in found) == sorted(c.serial_number for c in both)
+    assert "issuing-chain.p7b" in p7b.headers["Content-Disposition"]
+    for path in ("issuing/certificate.key", "issuing/certificate.p7b", "issuing/chain.crt"):
+        assert anyone.get(f"/authorities/{path}").status_code == 404
+    assert anyone.get("/authorities/nobody/certificate.pem").status_code == 404
     assert with_cas.get("/ca/authorities/nobody").status_code == 404
+
+
+def test_trees_are_public(app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA) -> None:
+    assert _import(with_cas, "another", make_ca("Another", root)).status_code == 303
+    assert _import(with_cas, "below", make_ca("Below", None)).status_code == 303
+    pq = make_ca("PQ", key=mldsa.MLDSA87PrivateKey.generate())
+    assert _import(with_cas, "pq", pq).status_code == 303
+    below = make_ca("PQ below", pq, key=mldsa.MLDSA65PrivateKey.generate())
+    assert _import(with_cas, "pq-below", below).status_code == 303
+    with app.app_context():
+        found = authorities.trees(get_session())
+        assert [[ca.name for ca in tree.walk()] for tree in found] == [
+            ["below"],
+            ["root", "another", "issuing"],
+            ["pq", "pq-below"],
+        ]
+    html = app.test_client().get("/authorities/").get_data(as_text=True)
+    for ca in (root, issuing, pq, below):
+        assert ca.certificate.fingerprint(hashes.SHA256()).hex() in html
+    assert "/ca/authorities/" not in html
+    assert "/authorities/issuing/chain.p7b" in html
+    assert "/authorities/root/chain.pem" not in html
+    assert 'href="/ca/authorities/issuing"' in with_cas.get("/authorities/").get_data(as_text=True)
+    p7b = app.test_client().get("/authorities/pq-below/chain.p7b")
+    assert len(pkcs7.load_der_pkcs7_certificates(p7b.data)) == 2
+
+
+def test_no_tree_yet(app: Flask) -> None:
+    html = app.test_client().get("/authorities/").get_data(as_text=True)
+    assert "No CA yet." in html
+
+
+def test_public_api(app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA) -> None:
+    anyone = app.test_client()
+    listed = anyone.get("/api/v1/ca-certificates").json
+    assert [(c["name"], c["parent"]) for c in listed] == [("root", None), ("issuing", "root")]
+    one = anyone.get("/api/v1/ca-certificates/issuing").json
+    assert one["certificate"] == issuing.pem.decode()
+    assert one["chain"] == (issuing.pem + root.pem).decode()
+    assert anyone.get("/api/v1/ca-certificates/nobody").status_code == 404
+    assert anyone.delete("/api/v1/ca-certificates/issuing").status_code == 405
+    # Managing the CAs still needs the role.
+    assert anyone.get("/api/v1/authorities").status_code == 401
 
 
 def test_post_quantum_root(client: FlaskClient) -> None:

@@ -774,6 +774,177 @@ fieldset.field legend {
   font-weight: 600;
 }
 
+/* Certification trees. On a narrow screen, each CA is indented under its issuer;
+   on a wide one, a tree grows from its root on the left. The lines are borders
+   of the lists, so the page needs neither script nor image. */
+.tree,
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree {
+  --tree-line: 2px solid var(--color-text-muted);
+  --tree-gap: var(--space-3);
+  overflow-x: auto;
+  /* Keeps the focus ring of the first and last links inside. */
+  padding: var(--space-1);
+}
+
+.tree > li + li {
+  margin-top: var(--space-4);
+}
+
+.tree ul {
+  margin-left: var(--tree-gap);
+}
+
+.tree ul > li {
+  position: relative;
+  padding: var(--space-3) 0 0 var(--tree-gap);
+}
+
+.tree ul > li::before,
+.tree ul > li::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+
+.tree ul > li::before {
+  top: 0;
+  height: 2.5rem;
+  width: var(--tree-gap);
+  border-left: var(--tree-line);
+  border-bottom: var(--tree-line);
+}
+
+.tree ul > li:not(:last-child)::after {
+  top: 2.5rem;
+  bottom: 0;
+  border-left: var(--tree-line);
+}
+
+.tree__ca {
+  background: var(--color-surface);
+  border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+}
+
+.tree__ca--root {
+  border-width: 2px;
+  border-color: var(--color-accent);
+}
+
+.tree__ca h3 {
+  font-size: 1.0625rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tree__ca p {
+  margin: var(--space-1) 0;
+}
+
+.tree__ca time {
+  white-space: nowrap;
+}
+
+.tree__ca summary {
+  cursor: pointer;
+}
+
+.downloads {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.downloads dt {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
+.downloads dd {
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .downloads {
+    grid-template-columns: max-content max-content 1fr;
+  }
+
+  .downloads dt {
+    grid-column: 1;
+  }
+}
+
+/* Wide enough for three levels; deeper trees scroll sideways. */
+@media (min-width: 72rem) {
+  .tree {
+    --tree-gap: var(--space-4);
+  }
+
+  .tree li {
+    display: flex;
+    align-items: center;
+  }
+
+  .tree__ca {
+    flex: 0 0 20rem;
+  }
+
+  /* From the issuer to the line that joins the CAs it certified. */
+  .tree ul {
+    position: relative;
+    margin-left: 0;
+    padding-left: var(--tree-gap);
+  }
+
+  .tree ul::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: var(--tree-gap);
+    border-top: var(--tree-line);
+  }
+
+  .tree ul > li {
+    padding: var(--space-2) 0 var(--space-2) var(--tree-gap);
+  }
+
+  .tree ul > li::before {
+    top: 50%;
+    height: 0;
+    border-left: 0;
+    border-bottom: 0;
+    border-top: var(--tree-line);
+  }
+
+  .tree ul > li::after,
+  .tree ul > li:not(:last-child)::after {
+    top: 0;
+    bottom: 0;
+    border-left: var(--tree-line);
+  }
+
+  .tree ul > li:first-child::after {
+    top: 50%;
+  }
+
+  .tree ul > li:last-child::after {
+    bottom: 50%;
+  }
+
+  .tree ul > li:only-child::after {
+    display: none;
+  }
+}
+
 /* API reference */
 .api-call {
   border: 1px solid var(--color-border);

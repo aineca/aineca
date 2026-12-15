@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The certification authorities: hierarchy, import and download."""
+"""The certification authorities, for CA administrators: list, import, removal."""
 
 from __future__ import annotations
 
-from cryptography import x509
-from cryptography.hazmat.primitives import serialization
-from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response as BaseResponse
 
@@ -128,30 +126,6 @@ def _page(ca: CertificateAuthority, error: str = "") -> str:
         hierarchy=HIERARCHY_LABELS[ca.hierarchy],
         key_label=KEY_TYPE_LABELS[ca.algorithm],
     )
-
-
-@bp.get("/authorities/<name>/certificate.<form>")
-def download(name: str, form: str) -> Response:
-    """Download a CA's certificate.
-
-    Args:
-        name: The CA's name.
-        form: ``pem``, or ``crt`` for DER.
-
-    Returns:
-        The file.
-    """
-    ca = _load(name)
-    if form not in {"pem", "crt"}:
-        abort(404)
-    body, mimetype = ca.certificate, "application/pkix-cert"
-    if form == "pem":
-        certificate = x509.load_der_x509_certificate(ca.certificate)
-        body = certificate.public_bytes(serialization.Encoding.PEM)
-        mimetype = "application/x-pem-file"
-    response = Response(body, mimetype=mimetype)
-    response.headers.set("Content-Disposition", "attachment", filename=f"{ca.name}.{form}")
-    return response
 
 
 @bp.post("/authorities/<name>/remove")

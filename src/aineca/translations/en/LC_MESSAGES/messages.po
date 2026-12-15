@@ -59,6 +59,9 @@ msgstr ""
 msgid "A P-384 root key:"
 msgstr ""
 
+msgid "A chain holds the CA's certificate and all those above it, root included."
+msgstr ""
+
 msgid "A country is two capital letters, such as FR."
 msgstr ""
 
@@ -395,6 +398,11 @@ msgstr ""
 msgid "Back to the subscriber"
 msgstr ""
 
+msgid ""
+"Before you trust a root, compare its SHA-256 fingerprint with the one "
+"your organisation gives you by another means."
+msgstr ""
+
 msgid "Body (JSON)"
 msgstr ""
 
@@ -406,6 +414,9 @@ msgid "CA %(name)s"
 msgstr ""
 
 msgid "CA administrator"
+msgstr ""
+
+msgid "CA certificates"
 msgstr ""
 
 msgid "CA imported. Compare its fingerprint with the ceremony record."
@@ -472,7 +483,13 @@ msgstr ""
 msgid "Certification authority"
 msgstr ""
 
+msgid "Certification trees"
+msgstr ""
+
 msgid "Certify a subordinate CA from its request, checked against its SHA-256."
+msgstr ""
+
+msgid "Chain"
 msgstr ""
 
 msgid "Chain status"
@@ -709,6 +726,9 @@ msgstr ""
 msgid "Download the certificate and its chain (PEM)"
 msgstr ""
 
+msgid "Downloads"
+msgstr ""
+
 msgid "E-mail"
 msgstr ""
 
@@ -927,6 +947,9 @@ msgid "Import a key event log"
 msgstr ""
 
 msgid "Imported by mistake?"
+msgstr ""
+
+msgid "Intermediate"
 msgstr ""
 
 #, python-brace-format
@@ -1551,6 +1574,9 @@ msgstr ""
 msgid "Roles"
 msgstr ""
 
+msgid "Root"
+msgstr ""
+
 msgid "Rule"
 msgstr ""
 
@@ -1579,6 +1605,9 @@ msgid "SCEP, for older devices, off unless enabled"
 msgstr ""
 
 msgid "SHA-256"
+msgstr ""
+
+msgid "SHA-256 fingerprint"
 msgstr ""
 
 msgid "Save"
@@ -1856,6 +1885,11 @@ msgid ""
 msgstr ""
 
 msgid "The certificate's signature does not verify."
+msgstr ""
+
+msgid ""
+"The certification authorities (CAs), from each root to the CAs it "
+"certified. Download their certificates here to trust what they issue."
 msgstr ""
 
 msgid "The current password is wrong."
@@ -2350,6 +2384,9 @@ msgid ""
 "certificates, end every session, and make a new setup link."
 msgstr ""
 
+msgid "Which file do I need?"
+msgstr ""
+
 msgid "Who approves requests"
 msgstr ""
 
@@ -2467,6 +2504,14 @@ msgid "attached to every profile already"
 msgstr ""
 
 msgid "below the crypto floor"
+msgstr ""
+
+#, python-format
+msgid "certificate of %(name)s"
+msgstr ""
+
+#, python-format
+msgid "chain of %(name)s"
 msgstr ""
 
 msgid "command"

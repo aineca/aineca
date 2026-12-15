@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from typing import Final
 
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.serialization import pkcs7
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -40,6 +43,20 @@ class AuthorityError(ValueError):
         """
         super().__init__(message)
         self.code = code
+
+
+@dataclass
+class Tree:
+    """A CA and the CAs it certified."""
+
+    ca: CertificateAuthority
+    children: list[Tree] = field(default_factory=list)
+
+    def walk(self) -> Iterator[CertificateAuthority]:
+        """Every CA of the tree, each after its parent."""
+        yield self.ca
+        for child in self.children:
+            yield from child.walk()
 
 
 def target(ca: CertificateAuthority) -> str:
@@ -69,6 +86,26 @@ def find(session: Session, name: str) -> CertificateAuthority | None:
     ).first()
 
 
+def trees(session: Session) -> list[Tree]:
+    """The certification trees, one per root.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        The trees: classical hierarchies first, then by name.
+    """
+    everyone = session.scalars(
+        select(CertificateAuthority).order_by(CertificateAuthority.name)
+    ).all()
+    nodes = {ca.id: Tree(ca) for ca in everyone}
+    for node in nodes.values():
+        if node.ca.parent_id is not None:
+            nodes[node.ca.parent_id].children.append(node)
+    roots = [node for node in nodes.values() if node.ca.is_root]
+    return sorted(roots, key=lambda node: (node.ca.hierarchy, node.ca.name))
+
+
 def list_all(session: Session) -> list[CertificateAuthority]:
     """Every CA, each after its parent.
 
@@ -78,19 +115,40 @@ def list_all(session: Session) -> list[CertificateAuthority]:
     Returns:
         The CAs: classical hierarchies first, then by name.
     """
-    everyone = session.scalars(
-        select(CertificateAuthority).order_by(CertificateAuthority.name)
-    ).all()
-    children: dict[int | None, list[CertificateAuthority]] = {}
-    for ca in everyone:
-        children.setdefault(ca.parent_id, []).append(ca)
-    ordered: list[CertificateAuthority] = []
-    waiting = sorted(children.get(None, []), key=lambda ca: (ca.hierarchy, ca.name), reverse=True)
-    while waiting:
-        ca = waiting.pop()
-        ordered.append(ca)
-        waiting += reversed(children.get(ca.id, []))
-    return ordered
+    return [ca for tree in trees(session) for ca in tree.walk()]
+
+
+def chain(ca: CertificateAuthority) -> list[bytes]:
+    """The certificates from a CA up to its root, both included.
+
+    Args:
+        ca: The CA.
+
+    Returns:
+        Certificates in DER, the root last.
+    """
+    found = [ca.certificate]
+    while ca.parent is not None:
+        ca = ca.parent
+        found.append(ca.certificate)
+    return found
+
+
+def bundle(ders: list[bytes]) -> bytes:
+    """Put certificates in one DER file.
+
+    DER holds a single object, so several certificates go into an unsigned
+    PKCS#7 container (``.p7b``), which has no order.
+
+    Args:
+        ders: Certificates in DER.
+
+    Returns:
+        The container, in DER.
+    """
+    return pkcs7.serialize_certificates(
+        [x509.load_der_x509_certificate(der) for der in ders], serialization.Encoding.DER
+    )
 
 
 def issuing(session: Session) -> list[CertificateAuthority]:

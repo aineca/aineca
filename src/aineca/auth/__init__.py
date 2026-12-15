@@ -34,7 +34,18 @@ from aineca.models.auth import ClientCertificate, User
 API_PREFIX: Final = "/api/v1/"
 # Blueprints anyone may use.
 PUBLIC_BLUEPRINTS: Final = frozenset(
-    {"public", "help", "ops", "protocols", "api", "health", "api-docs", "auth"}
+    {
+        "public",
+        "authorities",
+        "help",
+        "ops",
+        "protocols",
+        "api",
+        "health",
+        "ca-certificates-api",
+        "api-docs",
+        "auth",
+    }
 )
 # Blueprints that need a permission besides a signed-in account.
 BLUEPRINT_PERMISSIONS: Final = {

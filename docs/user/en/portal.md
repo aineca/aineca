@@ -50,6 +50,37 @@ Once the certificate is issued, download it:
 
 The root is not in the chain: the machines that trust it must already have it.
 
+## Trusting the certificates
+
+[Authorities](/authorities/) draws the certification trees: each root, and the
+CAs it certified. Anyone can open it, without an account, and download from it:
+
+| File | What it is for |
+| --- | --- |
+| Certificate of a **root** | Making a machine or a browser trust everything issued under it |
+| Certificate of an **intermediate** CA | Completing a server that does not send it |
+| **Chain** | The CA and all those above it, root included, in one file |
+
+Choose PEM for most Linux and web server software, DER for Windows, Java and
+appliances that ask for it. A chain in DER is a PKCS#7 file (`.p7b`).
+
+Before you trust a root, check that its SHA-256 fingerprint is the one your
+organisation gave you by another means. Remove the colons and use lower case to
+compare:
+
+```sh
+openssl x509 -in root.pem -noout -fingerprint -sha256
+```
+
+On Debian, to trust a root on the whole machine:
+
+```sh
+sudo cp root.pem /usr/local/share/ca-certificates/root.crt
+sudo update-ca-certificates
+```
+
+Many programs do not support post-quantum (ML-DSA) roots yet.
+
 ## If your key leaks
 
 Stop using the certificate and tell the registration authority at once. It

@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev4"
+    "version": "0.1.0.dev5"
   },
   "security": [
     {
@@ -104,6 +104,135 @@
           "database",
           "queue",
           "status"
+        ],
+        "additionalProperties": false
+      },
+      "Authority": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "parent": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The issuer's name; null for a root"
+          },
+          "hierarchy": {
+            "type": "string",
+            "description": "classical or ml-dsa"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Hexadecimal"
+          },
+          "sha256": {
+            "readOnly": true,
+            "type": "string",
+            "description": "The certificate's fingerprint"
+          },
+          "public_key_sha256": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "not_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "certificate": {
+            "readOnly": true,
+            "type": "string",
+            "description": "PEM"
+          }
+        },
+        "required": [
+          "algorithm",
+          "hierarchy",
+          "name",
+          "not_after",
+          "not_before",
+          "serial",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorityChain": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "parent": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The issuer's name; null for a root"
+          },
+          "hierarchy": {
+            "type": "string",
+            "description": "classical or ml-dsa"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Hexadecimal"
+          },
+          "sha256": {
+            "readOnly": true,
+            "type": "string",
+            "description": "The certificate's fingerprint"
+          },
+          "public_key_sha256": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "not_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "certificate": {
+            "readOnly": true,
+            "type": "string",
+            "description": "PEM"
+          },
+          "chain": {
+            "readOnly": true,
+            "type": "string",
+            "description": "PEM: the certificate, then the CAs above it, the root last"
+          }
+        },
+        "required": [
+          "algorithm",
+          "hierarchy",
+          "name",
+          "not_after",
+          "not_before",
+          "serial",
+          "subject"
         ],
         "additionalProperties": false
       },
@@ -815,68 +944,6 @@
             }
           }
         },
-        "additionalProperties": false
-      },
-      "Authority": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string"
-          },
-          "parent": {
-            "readOnly": true,
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The issuer's name; null for a root"
-          },
-          "hierarchy": {
-            "type": "string",
-            "description": "classical or ml-dsa"
-          },
-          "algorithm": {
-            "type": "string"
-          },
-          "serial": {
-            "type": "string",
-            "description": "Hexadecimal"
-          },
-          "sha256": {
-            "readOnly": true,
-            "type": "string",
-            "description": "The certificate's fingerprint"
-          },
-          "public_key_sha256": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "not_before": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "not_after": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "certificate": {
-            "readOnly": true,
-            "type": "string",
-            "description": "PEM"
-          }
-        },
-        "required": [
-          "algorithm",
-          "hierarchy",
-          "name",
-          "not_after",
-          "not_before",
-          "serial",
-          "subject"
-        ],
         "additionalProperties": false
       },
       "NewAuthority": {
@@ -1619,6 +1686,68 @@
         ],
         "security": []
       }
+    },
+    "/api/v1/ca-certificates": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Authority"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the CAs with their certificates, each after its issuer.",
+        "tags": [
+          "ca-certificates-api"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/ca-certificates/{name}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorityChain"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a CA's certificate and its chain.",
+        "tags": [
+          "ca-certificates-api"
+        ],
+        "security": []
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
     },
     "/api/v1/me": {
       "get": {
@@ -3447,6 +3576,10 @@
     {
       "name": "health",
       "description": "Service health, including the database and the job queue."
+    },
+    {
+      "name": "ca-certificates-api",
+      "description": "The CAs' certificates and chains, for whoever must trust them."
     },
     {
       "name": "me-api",

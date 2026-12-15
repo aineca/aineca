@@ -1,0 +1,11 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+<dl class="downloads">
+  <dt>{{ _("Certificate") }}</dt>
+  <dd><a href="{{ url_for('authorities.download', name=ca.name, content='certificate', form='pem') }}">PEM<span class="visually-hidden">, {{ _("certificate of %(name)s", name=ca.name) }}</span></a></dd>
+  <dd><a href="{{ url_for('authorities.download', name=ca.name, content='certificate', form='crt') }}">DER<span class="visually-hidden">, {{ _("certificate of %(name)s", name=ca.name) }}</span></a></dd>
+  {%- if not ca.is_root %}
+  <dt>{{ _("Chain") }}</dt>
+  <dd><a href="{{ url_for('authorities.download', name=ca.name, content='chain', form='pem') }}">PEM<span class="visually-hidden">, {{ _("chain of %(name)s", name=ca.name) }}</span></a></dd>
+  <dd><a href="{{ url_for('authorities.download', name=ca.name, content='chain', form='p7b') }}">DER (PKCS#7)<span class="visually-hidden">, {{ _("chain of %(name)s", name=ca.name) }}</span></a></dd>
+  {%- endif %}
+</dl>

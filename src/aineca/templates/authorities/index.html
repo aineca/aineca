@@ -1,0 +1,42 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Certification trees") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Certification trees") }}</h1>
+<p class="lead">{{ _("The certification authorities (CAs), from each root to the CAs it certified. Download their certificates here to trust what they issue.") }}</p>
+{%- if groups %}
+<div class="notice"><p>{{ _("Before you trust a root, compare its SHA-256 fingerprint with the one your organisation gives you by another means.") }}</p></div>
+<p>{{ _("A chain holds the CA's certificate and all those above it, root included.") }} <a href="{{ url_for('help.show', page='portal') }}">{{ _("Which file do I need?") }}</a></p>
+{%- for label, trees in groups %}
+<section aria-labelledby="hierarchy-{{ loop.index }}">
+  <h2 id="hierarchy-{{ loop.index }}">{{ label }}</h2>
+  <ul class="tree" role="list">
+    {%- for tree in trees recursive %}
+    {%- with ca = tree.ca %}
+    <li>
+      <div class="tree__ca{% if ca.is_root %} tree__ca--root{% endif %}">
+        <h3>{% if can("ca.access") %}<a href="{{ url_for('ca.show', name=ca.name) }}">{{ ca.name }}</a>{% else %}{{ ca.name }}{% endif %}</h3>
+        <p><span class="badge">{{ _("Root") if ca.is_root else _("Intermediate") }}</span></p>
+        <p class="break">{{ ca.subject }}</p>
+        <p>{{ ca.algorithm|pki_key_type }} · {{ _("Expires on") }} {% include "ca/_expiry.html" %}</p>
+        {% include "authorities/_downloads.html" %}
+        <details>
+          <summary>{{ _("SHA-256 fingerprint") }}<span class="visually-hidden">, {{ ca.name }}</span></summary>
+          <code class="hash">{{ ca.fingerprint.hex() }}</code>
+        </details>
+      </div>
+      {%- if tree.children %}
+      <ul role="list">{{ loop(tree.children) }}
+      </ul>
+      {%- endif %}
+    </li>
+    {%- endwith %}
+    {%- endfor %}
+  </ul>
+</section>
+{%- endfor %}
+{%- else %}
+<p>{{ _("No CA yet.") }}</p>
+{%- endif %}
+{% endblock %}

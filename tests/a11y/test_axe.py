@@ -181,6 +181,7 @@ def test_authority_and_legacy_profile_pages(
         session.commit()
     for path in (
         "/ca/",
+        "/authorities/",
         f"/ca/authorities/i-{tag}",
         "/ca/profiles/",
         f"/ca/profiles/mail-{tag}",
@@ -199,6 +200,34 @@ def test_authority_and_legacy_profile_pages(
     _check(themed_page)
     width = themed_page.evaluate("document.documentElement.scrollWidth")
     assert width <= 320, "the form scrolls sideways"
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_certification_trees(
+    anonymous_page: Page, live_app: Flask, live_server: str, lang: str
+) -> None:
+    """Three levels, every fingerprint shown, on wide and narrow screens."""
+    from aineca import authorities
+    from aineca.db import get_session
+
+    tag = uuid.uuid4().hex[:8]
+    root = make_ca(f"Root {tag}")
+    policy = make_ca(f"Policy {tag}", root)
+    tree = {"r": root, "p": policy, "i": make_ca(f"A {tag}", policy), "j": make_ca("B", policy)}
+    with live_app.app_context():
+        session = get_session()
+        for name, ca in tree.items():
+            authorities.import_certificate(session, actor="a11y", name=f"{name}-{tag}", data=ca.pem)
+        session.commit()
+    anonymous_page.goto(f"{live_server}/authorities/?lang={lang}")
+    anonymous_page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true })")
+    for width in (1280, 320):
+        anonymous_page.set_viewport_size({"width": width, "height": 800})
+        _check(anonymous_page)
+        assert anonymous_page.evaluate("document.documentElement.scrollWidth") <= width
+    assert anonymous_page.evaluate(
+        "[...document.querySelectorAll('.tree')].every(t => t.scrollWidth <= t.clientWidth)"
+    )
 
 
 @pytest.mark.parametrize("lang", ["en", "fr"])
