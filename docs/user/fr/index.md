@@ -20,5 +20,6 @@ fonctions arriveront.
 ## Choisir la langue et le thème
 
 Utilisez les liens **English** et **Français** en haut de chaque page pour
-changer de langue ; votre choix est mémorisé. Le bouton **Thème sombre** bascule
-entre clair et sombre ; par défaut, AINECA suit le réglage de votre système.
+changer de langue ; votre choix est mémorisé. Le bouton de thème bascule entre
+clair et sombre : il indique **Thème sombre** ou **Thème clair**, le thème vers
+lequel il bascule. Par défaut, AINECA suit le réglage de votre système.
