@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import re
 
-from flask import Flask
+import pytest
+from flask import Flask, render_template_string
 from flask.testing import FlaskClient
+from flask_wtf.csrf import CSRFError
 
+from aineca.blueprints import _refused_form
 from tests.conftest import make_app
 
 
@@ -67,3 +70,87 @@ def test_session_cookie_settings(app: Flask) -> None:
     assert app.config["SESSION_COOKIE_SECURE"] is True
     assert app.config["SESSION_COOKIE_HTTPONLY"] is True
     assert app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
+
+
+PUBLIC = "https://pki.example.org"
+FORM_PAGE = "/_form"
+
+
+def _form_app(**overrides: object) -> Flask:
+    app = make_app(**overrides)
+
+    @app.route(FORM_PAGE, methods=["GET", "POST"])
+    def form() -> str:
+        return render_template_string("{{ csrf_token() }}")
+
+    form.aineca_public = True  # type: ignore[attr-defined]
+    return app
+
+
+def _post(app: Flask, base: str = "https://backend.internal", **headers: str) -> tuple[int, str]:
+    client = app.test_client()
+    token = client.get(FORM_PAGE, base_url=base).get_data(as_text=True)
+    response = client.post(FORM_PAGE, base_url=base, data={"csrf_token": token}, headers=headers)
+    return response.status_code, response.get_data(as_text=True)
+
+
+def test_form_from_the_public_address_whatever_the_host() -> None:
+    # A proxy in front (NetBird) sends the backend's address as Host.
+    app = _form_app(PUBLIC_URL=PUBLIC)
+    assert _post(app, Referer=f"{PUBLIC}/setup/x")[0] != 400
+    assert _post(app, Origin=PUBLIC)[0] != 400
+    assert _post(app, Origin="https://PKI.example.org:443")[0] != 400
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Referer": "https://evil.example/form"},
+        {"Origin": "https://evil.example", "Referer": f"{PUBLIC}/x"},
+        {"Origin": "null"},
+        {"Referer": "http://pki.example.org/x"},
+        {"Referer": "https://pki.example.org:8443/x"},
+    ],
+)
+def test_form_from_elsewhere_is_refused(
+    headers: dict[str, str], caplog: pytest.LogCaptureFixture
+) -> None:
+    app = _form_app(PUBLIC_URL=PUBLIC)
+    status, html = _post(app, **headers)
+    assert status == 400
+    assert "was not sent from AINECA&#39;s address, https://pki.example.org" in html
+    assert any("form refused" in r.getMessage() for r in caplog.records)
+
+
+def test_without_public_url_https_checks_the_host() -> None:
+    app = _form_app()
+    assert _post(app, "http://backend.internal")[0] != 400  # plain HTTP: no origin check
+    https = "https://pki.example.org"
+    assert _post(app, https, Referer=f"{https}/form")[0] != 400
+    assert _post(app, https, Referer="https://other.example/form")[0] == 400
+
+
+def test_lost_session_cookie_is_explained(caplog: pytest.LogCaptureFixture) -> None:
+    app = _form_app(PUBLIC_URL=PUBLIC)
+    client = app.test_client()
+    token = client.get(FORM_PAGE).get_data(as_text=True)
+    client.delete_cookie(app.config["SESSION_COOKIE_NAME"])
+    response = client.post(FORM_PAGE, data={"csrf_token": token}, headers={"Origin": PUBLIC})
+    assert response.status_code == 400
+    assert "must be opened over HTTPS, at https://pki.example.org" in response.get_data(
+        as_text=True
+    )
+    record = next(r for r in caplog.records if "form refused" in r.getMessage())
+    assert "session token is missing" in record.getMessage()
+
+
+def test_refusal_log_hides_the_path() -> None:
+    # A setup link's path holds its secret: the log names the endpoint.
+    app = make_app(PUBLIC_URL=PUBLIC)
+    with app.test_request_context("/setup/s3cret", method="POST"):
+        logged: list[str] = []
+        app.logger.warning = lambda msg, *args: logged.append(msg % args)  # type: ignore[method-assign]
+        _refused_form(CSRFError("The CSRF token is missing."))
+    assert logged
+    assert "s3cret" not in logged[0]

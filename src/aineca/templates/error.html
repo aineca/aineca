@@ -5,6 +5,8 @@
 <h1>{{ _("Error %(code)s", code=code) }}</h1>
 {% if code == 404 %}
 <p>{{ _("This page does not exist.") }}</p>
+{% elif hint %}
+<p>{{ hint }}</p>
 {% elif code == 400 %}
 <p>{{ _("The request could not be understood. If you submitted a form, reload the page and try again.") }}</p>
 {% else %}
