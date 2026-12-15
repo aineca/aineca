@@ -8,5 +8,3 @@ When it is ready, you will be able to:
 - request a certificate and follow your request;
 - download your certificates and their chain;
 - see, export and correct the personal data AINECA holds about you.
-
-[All help topics](index)

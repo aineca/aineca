@@ -8,5 +8,3 @@ automatically through standard protocols:
 - **SCEP**, for older devices; it is off unless an administrator enables it.
 
 No protocol is enabled yet.
-
-[All help topics](index)

@@ -40,3 +40,18 @@ def test_falls_back_to_english(tmp_path: Path) -> None:
     (tmp_path / "en" / "only-en.md").write_text("# English only\n")
     client = make_app(HELP_DOCS_DIR=str(tmp_path)).test_client()
     assert "English only" in client.get("/help/only-en?lang=fr").get_data(as_text=True)
+
+
+HELP_PAGES = sorted({path.stem for lang in ("en", "fr") for path in (DOCS / lang).glob("*.md")})
+INDEX_LINK = {"en": "All help topics", "fr": "Toutes les rubriques d'aide"}
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+@pytest.mark.parametrize("page", HELP_PAGES)
+def test_one_link_back_to_the_index(client: FlaskClient, page: str, lang: str) -> None:
+    """The template adds the link; a page's own Markdown must not repeat it."""
+    url = "/help/" if page == "index" else f"/help/{page}"
+    html = client.get(f"{url}?lang={lang}").get_data(as_text=True)
+    expected = 0 if page == "index" else 1
+    assert html.count(f'<a href="/help/">{INDEX_LINK[lang]}</a>') == expected
+    assert html.count(">All help topics<") + html.count(">Toutes les rubriques d") == expected

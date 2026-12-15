@@ -10,5 +10,3 @@ Fonctions prévues :
 - des circuits d'approbation, y compris l'approbation à deux personnes pour les
   profils sensibles ;
 - le traitement des demandes de révocation.
-
-[Toutes les rubriques d'aide](index)

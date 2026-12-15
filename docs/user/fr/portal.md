@@ -9,5 +9,3 @@ Lorsqu'il sera prêt, vous pourrez :
 - télécharger vos certificats et leur chaîne de certification ;
 - consulter, exporter et corriger les données personnelles qu'AINECA détient sur
   vous.
-
-[Toutes les rubriques d'aide](index)

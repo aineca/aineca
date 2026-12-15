@@ -107,5 +107,3 @@ Avec `demo_mode = true`, chaque page affiche un bandeau rouge, et un magasin
 logiciel peut être créé sans phrase de passe (`init-store <nom>
 --no-passphrase`). Ses clés sont alors stockées en clair. N'utilisez jamais le
 mode démo en production.
-
-[Toutes les rubriques d'aide](index)

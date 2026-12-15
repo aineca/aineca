@@ -100,5 +100,3 @@ after you type its identifier. Keys cannot be exported.
 With `demo_mode = true`, every page shows a red banner, and a software store
 can be created without a passphrase (`init-store <name> --no-passphrase`).
 Its keys are then stored in clear. Never use demo mode in production.
-
-[All help topics](index)

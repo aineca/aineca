@@ -20,5 +20,3 @@ page exists, the server operator can replace them in `/etc/aineca/aineca.toml`:
 
 Each one is a PNG, WebP or SVG file, displayed 40 pixels high. Without these
 settings, the AINECA logos are shown.
-
-[All help topics](index)
