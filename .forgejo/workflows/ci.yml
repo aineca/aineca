@@ -80,7 +80,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv \
-            softhsm2
+            softhsm2 zsh
       - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Create the virtual environment
         run: |
@@ -261,7 +261,7 @@ jobs:
             /etc/aineca/aineca.toml
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
-          aineca-manage db current | grep -q '0001 (head)'
+          aineca-manage db current | grep -q '0003 (head)'
       - name: Start gunicorn and the worker as the aineca user
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics
@@ -292,10 +292,65 @@ jobs:
           curl -fsk https://localhost/api/v1/health -o /tmp/health
           grep -q '"status":"ok"' /tmp/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/healthz)" = 301
-          curl -fsk 'https://localhost/ra/?lang=fr' -o /tmp/ra.html
-          grep -q "Autorité d'enregistrement" /tmp/ra.html
+          curl -fsk 'https://localhost/protocols/?lang=fr' -o /tmp/protocols.html
+          grep -q "Protocoles d'inscription" /tmp/protocols.html
+          # Pages behind a role send an anonymous visitor to the sign-in page.
+          test "$(curl -sk -o /dev/null -w '%{http_code} %{redirect_url}' https://localhost/ra/)" \
+            = '302 https://localhost/login?next=/ra/'
+          # The first administrator comes from the command line.
+          aineca-manage user create max --role admin | grep -q '/setup/'
+          aineca-manage user list | grep -q '^max	admin	'
+          # Help in the locale's language, and completion from the installed scripts.
+          LANGUAGE=fr aineca-manage user create --help | grep -q '^Exemples :'
+          /opt/aineca/venv/bin/aineca-signer generate-key --help | grep -q '^examples:'
+          test -s /usr/share/zsh/vendor-completions/_aineca-signer
+          bash -c 'source /usr/share/bash-completion/completions/aineca-manage
+            COMP_WORDS=(aineca-manage user update ""); COMP_CWORD=3; _aineca_manage
+            printf "%s\n" "${COMPREPLY[@]}"' | grep -qx max
           curl -fsk https://localhost/metrics -o /tmp/metrics
           grep -q aineca_http_requests_total /tmp/metrics
+      - name: Call the API on the mTLS listener with a client certificate
+        run: |
+          install -d -m 0750 -g aineca /etc/aineca/mtls
+          cd /etc/aineca/mtls
+          ec="-newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes"
+          openssl req -x509 $ec -days 1 -subj /CN=client-ca -keyout ca.key -out client-ca.pem \
+            -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign
+          openssl req -x509 $ec -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+            -keyout privkey.pem -out fullchain.pem
+          openssl req $ec -subj /CN=robot -keyout robot.key -out robot.csr
+          printf 'basicConstraints=CA:FALSE\nextendedKeyUsage=clientAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n' > ext.cnf
+          openssl x509 -req -in robot.csr -CA client-ca.pem -CAkey ca.key -CAcreateserial -days 1 \
+            -extfile ext.cnf -out robot.pem
+          chgrp aineca client-ca.pem fullchain.pem && chmod 0640 client-ca.pem fullchain.pem
+          printf '%s\n' 'mtls_bind = "127.0.0.1:8443"' \
+            'mtls_cert_path = "/etc/aineca/mtls/fullchain.pem"' \
+            'mtls_client_ca_path = "/etc/aineca/mtls/client-ca.pem"' >> /etc/aineca/aineca.toml
+          # systemd would pass the key as a credential; here, a copy for aineca.
+          install -d -o aineca -m 0700 /run/aineca-mtls
+          install -o aineca -m 0600 privkey.pem /run/aineca-mtls/key.pem
+          cd /var/lib/aineca
+          runuser -u aineca -- env AINECA_MTLS_KEY_PATH=/run/aineca-mtls/key.pem \
+            /opt/aineca/venv/bin/gunicorn -c python:aineca.gunicorn_mtls_conf --daemon \
+            --pid /run/aineca-mtls/gunicorn.pid "aineca:create_app()"
+          cd /etc/aineca/mtls
+          for attempt in $(seq 1 30); do
+            curl -fs --cacert fullchain.pem --cert robot.pem --key robot.key \
+              https://localhost:8443/api/v1/health -o /tmp/mtls-health && break
+            sleep 1
+          done
+          grep -q '"status":"ok"' /tmp/mtls-health
+          # No certificate, no connection; an unregistered one is not an account.
+          ! curl -s --cacert fullchain.pem https://localhost:8443/api/v1/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert fullchain.pem \
+            --cert robot.pem --key robot.key https://localhost:8443/api/v1/me)" = 401
+          # Only the API and the protocols live there.
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert fullchain.pem \
+            --cert robot.pem --key robot.key https://localhost:8443/admin/)" = 404
+          # And the web listener knows nothing of certificates.
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -H "X-Client-Cert: $(base64 -w0 robot.pem)" \
+            https://localhost/api/v1/me)" = 401
+          kill "$(cat /run/aineca-mtls/gunicorn.pid)"
       - name: Remove and purge
         run: |
           kill "$(cat /run/aineca-web/gunicorn.pid)"

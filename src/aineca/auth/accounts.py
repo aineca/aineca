@@ -1,0 +1,331 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Account operations shared by the web pages, the API and the command line.
+
+Each operation that changes an account records it in the audit chain, in the
+caller's transaction; the caller commits.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import re
+import secrets
+from collections.abc import Iterable
+from typing import Any, Final
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from aineca import audit
+from aineca.audit import chain
+from aineca.auth import passwords
+from aineca.auth.roles import ADMIN, ROLES
+from aineca.models.auth import User, UserRole, describe
+
+USERNAME: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+SETUP_HOURS: Final = 72
+MAX_SECRET_LENGTH: Final = 100
+# An empty hash: no password is set, and none can match.
+NO_PASSWORD: Final = ""
+# Failed sign-ins in a row before the account locks; each further failure
+# doubles the lock, up to an hour.
+FREE_FAILURES: Final = 5
+LONGEST_LOCK_MINUTES: Final = 60
+
+
+class AccountError(ValueError):
+    """Raised for a change that is refused; ``code`` names the reason."""
+
+    def __init__(self, code: str, message: str) -> None:
+        """Create the error.
+
+        Args:
+            code: A short reason, such as ``exists`` or ``last-admin``.
+            message: The explanation.
+        """
+        super().__init__(message)
+        self.code = code
+
+
+def target(user: User | str) -> str:
+    """The audit target naming an account.
+
+    Args:
+        user: The account or its user name.
+
+    Returns:
+        ``user:<name>``.
+    """
+    return f"user:{user if isinstance(user, str) else user.username}"
+
+
+def find(session: Session, username: str) -> User | None:
+    """The account with this user name.
+
+    Args:
+        session: The database session.
+        username: The user name, in any case.
+
+    Returns:
+        The account, or None.
+    """
+    return session.scalars(select(User).where(User.username == username.strip().lower())).first()
+
+
+def _check_roles(roles: Iterable[str]) -> list[str]:
+    chosen = sorted(set(roles))
+    unknown = [role for role in chosen if role not in ROLES]
+    if unknown:
+        raise AccountError("role", f"unknown role: {', '.join(unknown)}")
+    return chosen
+
+
+def _active_admins(session: Session) -> int:
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(User)
+            .join(UserRole)
+            .where(User.active.is_(True), UserRole.role == ADMIN)
+        )
+        or 0
+    )
+
+
+def new_setup_secret(user: User) -> str:
+    """Give the account a new one-time setup link secret.
+
+    Args:
+        user: The account.
+
+    Returns:
+        The secret, to put in the link; only its hash is kept.
+    """
+    secret = secrets.token_urlsafe(32)
+    user.setup_hash = hashlib.sha256(secret.encode()).digest()
+    user.setup_expires = chain.now() + datetime.timedelta(hours=SETUP_HOURS)
+    return secret
+
+
+def find_by_setup_secret(session: Session, secret: str) -> User | None:
+    """The account a setup link opens.
+
+    Args:
+        session: The database session.
+        secret: The secret from the link.
+
+    Returns:
+        The account, or None if the link is unknown, used or expired.
+    """
+    if not secret or len(secret) > MAX_SECRET_LENGTH:
+        return None
+    digest = hashlib.sha256(secret.encode()).digest()
+    user = session.scalars(select(User).where(User.setup_hash == digest)).first()
+    if user is None or user.setup_expires is None or user.setup_expires <= chain.now():
+        return None
+    return user if user.active else None
+
+
+def create(
+    session: Session,
+    *,
+    actor: str,
+    username: str,
+    roles: Iterable[str],
+    display_name: str = "",
+    email: str = "",
+) -> tuple[User, str]:
+    """Create an account, to be set up by its owner through a one-time link.
+
+    Args:
+        session: The database session.
+        actor: Who creates it.
+        username: Lower-case letters, digits, dot, dash and underscore.
+        roles: Its roles.
+        display_name: The name shown.
+        email: An e-mail address, for information only.
+
+    Returns:
+        The account and its setup link secret.
+
+    Raises:
+        AccountError: If the name is invalid or taken, or a role unknown.
+    """
+    username = username.strip().lower()
+    if not USERNAME.fullmatch(username):
+        raise AccountError("username", "invalid user name")
+    if find(session, username) is not None:
+        raise AccountError("exists", "this user name is taken")
+    user = User(
+        username=username,
+        display_name=display_name.strip()[:200],
+        email=email.strip()[:200],
+        active=True,
+        password_hash=NO_PASSWORD,
+        failed_logins=0,
+        session_epoch=0,
+        roles=[UserRole(role=role) for role in _check_roles(roles)],
+    )
+    session.add(user)
+    secret = new_setup_secret(user)
+    session.flush()
+    audit.record(
+        session, actor=actor, action="user.create", target=target(user), details=describe(user)
+    )
+    return user, secret
+
+
+def update(
+    session: Session,
+    user: User,
+    *,
+    actor: str,
+    acting_user: User | None,
+    roles: Iterable[str] | None = None,
+    active: bool | None = None,
+    display_name: str | None = None,
+    email: str | None = None,
+) -> dict[str, Any]:
+    """Change an account's roles, state or names.
+
+    The last active administrator cannot lose the role or be disabled, and
+    nobody can disable their own account or remove their own administrator
+    role, so that AINECA always keeps someone able to manage accounts.
+
+    Args:
+        session: The database session.
+        user: The account.
+        actor: Who changes it.
+        acting_user: The account of who changes it, if any.
+        roles: The new roles, or None to keep them.
+        active: The new state, or None to keep it.
+        display_name: The new display name, or None.
+        email: The new e-mail address, or None.
+
+    Returns:
+        The fields that changed, before and after.
+
+    Raises:
+        AccountError: If the change is refused.
+    """
+    before = describe(user)
+    if roles is not None:
+        chosen = _check_roles(roles)
+        losing_admin = ADMIN in user.role_names and ADMIN not in chosen
+        if losing_admin and acting_user is not None and acting_user.id == user.id:
+            raise AccountError("self", "you cannot remove your own administrator role")
+        if losing_admin and user.active and _active_admins(session) <= 1:
+            raise AccountError("last-admin", "this is the last active administrator")
+        kept = [role for role in user.roles if role.role in chosen]
+        added = [UserRole(role=name) for name in chosen if name not in user.role_names]
+        user.roles = kept + added
+    if active is not None and active != user.active:
+        if not active and acting_user is not None and acting_user.id == user.id:
+            raise AccountError("self", "you cannot disable your own account")
+        if not active and ADMIN in user.role_names and _active_admins(session) <= 1:
+            raise AccountError("last-admin", "this is the last active administrator")
+        user.active = active
+        if not active:
+            user.session_epoch += 1
+    if display_name is not None:
+        user.display_name = display_name.strip()[:200]
+    if email is not None:
+        user.email = email.strip()[:200]
+    session.flush()
+    after = describe(user)
+    changes = {
+        name: {"before": before[name], "after": after[name]}
+        for name in after
+        if before[name] != after[name]
+    }
+    if changes:
+        audit.record(
+            session, actor=actor, action="user.update", target=target(user), details=changes
+        )
+    return changes
+
+
+def reset(session: Session, user: User, *, actor: str) -> str:
+    """Remove every credential of an account and issue a setup link.
+
+    For a lost security key or phone, or a credential that may have leaked:
+    the password, second factors, API tokens and client certificates go,
+    every session ends, and the owner sets the account up again.
+
+    Args:
+        session: The database session.
+        user: The account.
+        actor: Who resets it.
+
+    Returns:
+        The new setup link secret.
+    """
+    removed = {
+        "webauthn": len(user.webauthn),
+        "totp": user.totp is not None,
+        "tokens": len(user.tokens),
+        "certificates": len(user.certificates),
+    }
+    user.password_hash = NO_PASSWORD
+    user.webauthn = []
+    user.totp = None
+    user.tokens = []
+    user.certificates = []
+    user.session_epoch += 1
+    user.failed_logins = 0
+    user.locked_until = None
+    secret = new_setup_secret(user)
+    session.flush()
+    audit.record(
+        session, actor=actor, action="user.reset", target=target(user), details={"removed": removed}
+    )
+    return secret
+
+
+def has_second_factor(user: User) -> bool:
+    """Whether the account has a WebAuthn credential or a TOTP application."""
+    return bool(user.webauthn) or user.totp is not None
+
+
+def locked(user: User) -> bool:
+    """Whether the account is locked after failed sign-ins."""
+    return user.locked_until is not None and user.locked_until > chain.now()
+
+
+def failed(user: User) -> None:
+    """Count a failed sign-in and lock the account when there are too many.
+
+    Args:
+        user: The account.
+    """
+    user.failed_logins += 1
+    over = user.failed_logins - FREE_FAILURES
+    if over >= 0:
+        minutes = min(2**over, LONGEST_LOCK_MINUTES)
+        user.locked_until = chain.now() + datetime.timedelta(minutes=minutes)
+
+
+def succeeded(user: User) -> None:
+    """Clear the failure count after a sign-in.
+
+    Args:
+        user: The account.
+    """
+    user.failed_logins = 0
+    user.locked_until = None
+    user.last_login = chain.now()
+
+
+def set_password(user: User, password: str) -> None:
+    """Change the password, after the policy.
+
+    Args:
+        user: The account.
+        password: The new password.
+
+    Raises:
+        passwords.PasswordPolicyError: If the policy refuses it.
+    """
+    passwords.check_policy(password, user.username)
+    user.password_hash = passwords.hash_password(password)

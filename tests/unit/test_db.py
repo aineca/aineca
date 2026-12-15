@@ -30,9 +30,21 @@ def test_session_and_migrations(database_url: str) -> None:
     assert result.exit_code == 0, result.output
     result = runner.invoke(args=["db", "current"])
     assert result.exit_code == 0, result.output
-    assert "0001 (head)" in result.output
+    assert "0003 (head)" in result.output
     with app.app_context():
         session = db.get_session()
         assert session is db.get_session()  # one session per request
         assert session.execute(text("SELECT 1")).scalar_one() == 1
         assert db.check() is True
+
+
+def test_migrations_match_the_models(db_app: Flask) -> None:
+    """Alembic's migrations build exactly the tables the models describe."""
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from aineca.db import get_engine
+    from aineca.models import Base
+
+    with db_app.app_context(), get_engine().connect() as connection:
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []

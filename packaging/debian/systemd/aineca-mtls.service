@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=AINECA mTLS listener for the API and protocols (gunicorn)
+Documentation=https://aineca.org
+After=network-online.target postgresql.service valkey-server.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=aineca
+Group=aineca
+WorkingDirectory=/var/lib/aineca
+EnvironmentFile=-/etc/default/aineca
+# The listener's TLS private key, readable by root only on disk, reaches this
+# service alone, as a credential (see the administration help). mtls_bind,
+# mtls_cert_path and mtls_client_ca_path come from /etc/aineca/aineca.toml.
+LoadCredential=mtls-key:/etc/aineca/mtls/privkey.pem
+Environment=AINECA_MTLS_KEY_PATH=%d/mtls-key
+ExecStart=/opt/aineca/venv/bin/gunicorn -c python:aineca.gunicorn_mtls_conf "aineca:create_app()"
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+Restart=on-failure
+RestartSec=5s
+UMask=0027
+
+# Hardening, as for aineca-web.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aineca
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

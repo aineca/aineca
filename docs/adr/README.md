@@ -24,7 +24,7 @@ Statuses:
 | [0006](0006-signer-and-pkcs11.md) | Signer and PKCS#11 (AD-6) | Proposed |
 | [0007](0007-software-keystore-passphrase.md) | Software keystore passphrase (AD-7) | Superseded by 0023 |
 | [0008](0008-frontend-approach.md) | Frontend approach (AD-8) | Accepted |
-| [0009](0009-authentication.md) | Authentication and RBAC (AD-9) | Proposed |
+| [0009](0009-authentication.md) | Authentication and RBAC (AD-9) | Proposed, phase 1 part in 0027 |
 | [0010](0010-audit-log-integrity.md) | Audit log integrity (AD-10) | Proposed |
 | [0011](0011-api-framework.md) | API framework (AD-11) | Proposed |
 | [0012](0012-asn1-and-protocols.md) | ASN.1 and protocols (AD-12) | Proposed |
@@ -41,6 +41,9 @@ Statuses:
 | [0023](0023-passphrase-for-every-software-key-store.md) | A passphrase for every software key store | Accepted |
 | [0024](0024-pkcs11-key-store.md) | PKCS#11 key store | Accepted in part |
 | [0025](0025-signer-and-ca-ceremonies.md) | Signer service and CA key ceremonies | Proposed |
+| [0026](0026-audit-chain.md) | Audit chain, signed checkpoints and syslog copy | Proposed |
+| [0027](0027-accounts-sign-in-and-roles.md) | Accounts, sign-in and roles in phase 1 | Proposed |
+| [0028](0028-command-line-help-and-completion.md) | Command-line help and shell completion | Proposed |
 
 ## Runtime dependencies
 
@@ -61,4 +64,6 @@ Every runtime dependency is justified in an ADR:
 | gunicorn | WSGI server | [0014](0014-packaging-on-debian.md) |
 | prometheus-client | `/metrics` endpoint | [0014](0014-packaging-on-debian.md) |
 | python-pkcs11, asn1crypto | PKCS#11 tokens (SoftHSMv2, then USB HSMs); asn1crypto is python-pkcs11's only dependency, also used to put key store signatures into certificates | [0006](0006-signer-and-pkcs11.md), [0024](0024-pkcs11-key-store.md), [0025](0025-signer-and-ca-ceremonies.md) |
-| cryptography | ML-DSA and classical keys, Argon2id and AES-GCM for the software key store, X.509 from step 3 | [0001](0001-post-quantum-library.md), [0022](0022-software-keystore-format.md) |
+| cryptography | ML-DSA and classical keys, Argon2id and AES-GCM for the software key store and account passwords, X.509 from step 3 | [0001](0001-post-quantum-library.md), [0022](0022-software-keystore-format.md), [0027](0027-accounts-sign-in-and-roles.md) |
+| webauthn (py_webauthn) and its cbor2, pyasn1, pyasn1-modules, pyOpenSSL | WebAuthn registration and sign-in checks | [0027](0027-accounts-sign-in-and-roles.md) |
+| segno | TOTP QR code drawn as SVG on the server | [0027](0027-accounts-sign-in-and-roles.md) |

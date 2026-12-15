@@ -1,0 +1,38 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Audit checkpoints") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Audit checkpoints") }}</h1>
+{% include "audit/_nav.html" %}
+<p class="lead">{{ _("Each checkpoint is signed by the audit key in the signer and fixes the chain up to one entry.") }}</p>
+{%- if checkpoints %}
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("Checkpoints, newest first") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Up to entry") }}</th>
+      <th scope="col">{{ _("Signed") }}</th>
+      <th scope="col">{{ _("Key") }}</th>
+      <th scope="col">{{ _("Algorithm") }}</th>
+      <th scope="col">{{ _("Public key SHA-256") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for checkpoint in checkpoints %}
+    <tr>
+      <td data-label="{{ _("Up to entry") }}"><a href="{{ url_for('audit.entry', seq=checkpoint.seq) }}">{{ checkpoint.seq }}</a></td>
+      <td data-label="{{ _("Signed") }}">{{ utc(checkpoint.time) }}</td>
+      <td data-label="{{ _("Key") }}" class="break">{{ checkpoint.key_store }}/{{ checkpoint.key_id }}</td>
+      <td data-label="{{ _("Algorithm") }}">{{ checkpoint.algorithm }}</td>
+      <td data-label="{{ _("Public key SHA-256") }}"><code class="hash">{{ sha256_hex(checkpoint.public_key) }}</code></td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- if next_url %}<p><a href="{{ next_url }}">{{ _("Older checkpoints") }}</a></p>{% endif %}
+{%- else %}
+<p>{{ _("No checkpoint yet.") }}</p>
+{%- endif %}
+{% endblock %}

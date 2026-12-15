@@ -1,0 +1,75 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Account %(name)s", name=user.username) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Account %(name)s", name=user.username) }}</h1>
+{% include "users/_nav.html" %}
+{%- if request.args.get("done") %}
+<p class="status-message status-message--ok" role="status">{{ _("Saved.") if request.args.get("done") == "saved" else _("Token revoked.") }}</p>
+{%- endif %}
+{% include "auth/_error.html" %}
+<section class="panel" aria-labelledby="facts-heading">
+  <h2 id="facts-heading">{{ _("Sign-in") }}</h2>
+  <dl class="facts">
+    <dt>{{ _("State") }}</dt><dd>{% include "users/_state.html" %}</dd>
+    <dt>{{ _("Created") }}</dt><dd>{{ utc(user.created) }}</dd>
+    <dt>{{ _("Last sign-in") }}</dt><dd>{{ utc(user.last_login) if user.last_login else _("never") }}</dd>
+    <dt>{{ _("Security keys") }}</dt><dd>{{ user.webauthn|length }}</dd>
+    <dt>{{ _("Authenticator application") }}</dt><dd>{{ _("yes") if user.totp else _("no") }}</dd>
+    <dt>{{ _("Client certificates") }}</dt><dd>{{ user.certificates|length }}</dd>
+  </dl>
+</section>
+{%- set manage = can("users.manage") %}
+<section class="panel" aria-labelledby="edit-heading">
+  <h2 id="edit-heading">{{ _("Account and roles") }}</h2>
+  <form class="form-narrow" method="post" action="{{ url_for('users.update', username=user.username) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="display_name">{{ _("Name") }}</label>
+      <input id="display_name" name="display_name" value="{{ user.display_name }}" maxlength="200" autocomplete="off"{% if not manage %} disabled{% endif %}>
+    </div>
+    <div class="field">
+      <label for="email">{{ _("E-mail") }}</label>
+      <input id="email" name="email" type="email" value="{{ user.email }}" maxlength="200" autocomplete="off"{% if not manage %} disabled{% endif %}>
+    </div>
+    {%- with selected=user.role_names, disabled=not manage %}
+    {% include "users/_role_fields.html" %}
+    {%- endwith %}
+    <div class="field check">
+      <input id="active" name="active" type="checkbox" value="1"{% if user.active %} checked{% endif %}{% if not manage %} disabled{% endif %}>
+      <label for="active">{{ _("The account may sign in") }}</label>
+    </div>
+    {%- if manage %}
+    <button type="submit" class="button">{{ _("Save") }}</button>
+    {%- endif %}
+  </form>
+</section>
+{%- if user.tokens %}
+<section class="panel" aria-labelledby="tokens-heading">
+  <h2 id="tokens-heading">{{ _("API tokens") }}</h2>
+  <ul class="plain-list">
+    {%- for token in user.tokens %}
+    <li>{{ token.name }} ({{ _("until %(time)s", time=utc(token.expires)) }})
+      {%- if manage %}
+      <form class="inline-form" method="post" action="{{ url_for('users.revoke_token', username=user.username, token_id=token.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="button button--secondary">{{ _("Revoke %(name)s", name=token.name) }}</button>
+      </form>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- if manage %}
+<section class="panel" aria-labelledby="reset-heading">
+  <h2 id="reset-heading">{{ _("Lost factor") }}</h2>
+  <p>{{ _("When the owner lost a security key or phone, or a credential may have leaked: remove the password, second factors, API tokens and client certificates, end every session, and make a new setup link.") }}</p>
+  <form method="post" action="{{ url_for('users.reset', username=user.username) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Reset and make a setup link") }}</button>
+  </form>
+</section>
+{%- endif %}
+{% endblock %}

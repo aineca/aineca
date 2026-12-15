@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 from flask.testing import FlaskClient
 
+from aineca.auth import public
 from tests.conftest import make_app
 
 PAGES = {
@@ -18,8 +19,9 @@ PAGES = {
 
 @pytest.mark.parametrize(("path", "titles"), PAGES.items())
 def test_placeholder_pages_in_both_languages(
-    client: FlaskClient, path: str, titles: tuple[str, str]
+    admin_client: FlaskClient, path: str, titles: tuple[str, str]
 ) -> None:
+    client = admin_client
     for lang, title in zip(("en", "fr"), titles, strict=True):
         response = client.get(f"{path}?lang={lang}")
         assert response.status_code == 200
@@ -28,8 +30,8 @@ def test_placeholder_pages_in_both_languages(
         assert f'<html lang="{lang}">' in html
 
 
-def test_navigation_marks_current_page(client: FlaskClient) -> None:
-    html = client.get("/ca/").get_data(as_text=True)
+def test_navigation_marks_current_page(admin_client: FlaskClient) -> None:
+    html = admin_client.get("/ca/").get_data(as_text=True)
     assert 'href="/ca/" aria-current="page"' in html
 
 
@@ -37,8 +39,10 @@ def test_navigation_marks_current_page(client: FlaskClient) -> None:
     ("path", "target"),
     [("/", "/help/portal"), ("/ra/", "/help/ra"), ("/admin/", "/help/admin"), ("/help/", "/help/")],
 )
-def test_header_help_link_targets_section(client: FlaskClient, path: str, target: str) -> None:
-    html = client.get(path).get_data(as_text=True)
+def test_header_help_link_targets_section(
+    admin_client: FlaskClient, path: str, target: str
+) -> None:
+    html = admin_client.get(path).get_data(as_text=True)
     assert f'class="header-link" href="{target}"' in html
 
 
@@ -55,6 +59,7 @@ def test_server_error_page() -> None:
     app.config["PROPAGATE_EXCEPTIONS"] = False
 
     @app.get("/_boom")
+    @public
     def boom() -> str:
         raise RuntimeError
 
@@ -63,7 +68,7 @@ def test_server_error_page() -> None:
     assert "Something went wrong" in response.get_data(as_text=True)
 
 
-@pytest.mark.parametrize("path", ["/", "/ca/", "/help/", "/no-such-page"])
+@pytest.mark.parametrize("path", ["/", "/api/", "/help/", "/no-such-page"])
 def test_demo_mode_banner_on_every_page(path: str) -> None:
     client = make_app(DEMO_MODE=True).test_client()
     html = client.get(path).get_data(as_text=True)

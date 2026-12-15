@@ -1,0 +1,74 @@
+# Votre compte
+
+Chaque personne a son propre compte. Un administrateur le crée et vous remet
+un **lien de configuration**, qui ne sert qu'une fois, pendant 72 heures.
+
+## Configurer votre compte
+
+1. Ouvrez le lien de configuration et choisissez un mot de passe : au moins
+   12 caractères. Une phrase dont vous vous souviendrez fait très bien
+   l'affaire. Il ne peut pas être votre nom d'utilisateur.
+2. Ajoutez un **second facteur**, qu'AINECA demande après le mot de passe à
+   chaque connexion :
+   - une **clé de sécurité ou clé d'accès** (une clé USB ou NFC, ou celle
+     intégrée à votre ordinateur ou à votre téléphone). C'est le choix le plus
+     sûr : elle ne fonctionne qu'à la véritable adresse d'AINECA, donc un faux
+     site ne peut pas s'en servir ;
+   - ou une **application d'authentification** sur votre téléphone (n'importe
+     quelle application TOTP). Scannez le code QR, ou saisissez la clé
+     affichée en dessous, puis entrez le code à six chiffres que montre
+     l'application.
+
+Sans second facteur, le compte ne peut pas se connecter. Si vous perdez le
+seul que vous aviez, demandez à un administrateur de **réinitialiser** le
+compte : vous recevrez un nouveau lien de configuration.
+
+## Se connecter
+
+Saisissez votre nom d'utilisateur et votre mot de passe, puis confirmez avec
+votre clé de sécurité ou avec un code de votre application. Chaque code ne
+sert qu'une fois ; si l'un est refusé, attendez le suivant, et vérifiez que
+l'horloge de votre téléphone est juste.
+
+Après cinq échecs consécutifs, le compte est verrouillé un moment : une
+minute, puis deux, quatre, et jusqu'à une heure. Les échecs trop nombreux
+depuis une même adresse sont aussi freinés pendant un quart d'heure.
+
+Vous êtes déconnecté après 30 minutes d'inactivité, et après 12 heures dans
+tous les cas. **Se déconnecter**, en haut à droite, met fin à la session
+immédiatement.
+
+## La page de votre compte
+
+Votre nom, en haut à droite, ouvre la page de votre compte. Elle indique vos
+rôles et vous permet de :
+
+- **changer votre mot de passe**. Vos autres sessions prennent fin ;
+- **ajouter ou retirer des seconds facteurs** : ajouter une deuxième clé de
+  sécurité en secours, ou remplacer votre application d'authentification.
+  Vous ne pouvez pas retirer le dernier ;
+- **vous déconnecter partout ailleurs**, si vous avez laissé une session
+  ouverte sur un autre ordinateur ;
+- **créer des jetons d'API** pour vos scripts (voir [API REST](api)). Un
+  jeton n'est affiché qu'une fois, à sa création : copiez-le à ce moment-là.
+  Il agit avec vos rôles jusqu'à son expiration (365 jours au plus) ou sa
+  révocation ;
+- **enregistrer un certificat client** (un fichier PEM), si votre
+  organisation en utilise pour ses programmes. Il authentifie à lui seul les
+  appels à l'API REST sur l'adresse mTLS d'AINECA ; il ne sert pas à se
+  connecter à ces pages.
+
+Pour ces modifications, AINECA vous demande de vous reconnecter si votre
+dernière connexion date de plus de 15 minutes.
+
+## Rôles
+
+| Rôle | Ce qu'il permet |
+| --- | --- |
+| Administrateur | Gère les comptes et les rôles, ainsi que les réglages d'AINECA lui-même ; lit et vérifie le journal d'audit |
+| Administrateur d'AC | Gère les autorités de certification, leurs clés et leurs profils ; lit, vérifie et importe les journaux d'audit |
+| Opérateur d'AE | Vérifie et approuve les demandes de certificat, et révoque les certificats |
+| Auditeur | Lit et vérifie le journal d'audit et la liste des comptes, sans rien modifier |
+
+Une même personne peut avoir plusieurs rôles. Le menu n'affiche que les
+parties que vos rôles ouvrent.

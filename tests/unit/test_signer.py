@@ -14,8 +14,18 @@ def test_queue_name() -> None:
     assert queue_name("hsm1") == "signer:hsm1"
 
 
-def test_phase_0_allows_nothing() -> None:
-    assert not ALLOWED_FUNCTIONS
+def test_allow_list_names_real_functions() -> None:
+    """Every allowed job exists, and the web tier names the checkpoint job right."""
+    import importlib
+
+    from aineca.audit.checkpoint import CHECKPOINT_JOB as WEB_NAME
+    from aineca.signer import CHECKPOINT_JOB
+
+    assert {CHECKPOINT_JOB} == ALLOWED_FUNCTIONS
+    assert WEB_NAME == CHECKPOINT_JOB
+    for name in ALLOWED_FUNCTIONS:
+        module, _, function = name.rpartition(".")
+        assert callable(getattr(importlib.import_module(module), function))
 
 
 @pytest.mark.services

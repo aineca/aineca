@@ -16,8 +16,31 @@ database_url = "postgresql+psycopg://aineca@/aineca"
 # Valkey (or Redis). Protect it: anyone who can write to it can queue jobs.
 redis_url = "redis://127.0.0.1:6379/0"
 
-# One reverse proxy (Nginx, Apache or HAProxy) sits in front of gunicorn.
-proxy_fix_hops = 1
+# The reverse proxies whose X-Forwarded-For and X-Forwarded-Proto headers are
+# believed: addresses or networks. Here, Nginx, Apache or HAProxy on this
+# machine. Add a front proxy (Traefik...) only by its own address.
+trusted_proxies = ["127.0.0.1", "::1"]
+
+# The address users type, without a path. Setup links and WebAuthn (security
+# keys and passkeys, bound to this exact name) are built from it, never from
+# the Host header of a request. Then create the first administrator, who
+# receives a one-time setup link:
+#   aineca-manage user create <name> --role admin
+# public_url = "https://pki.example.org"
+
+# Sessions end after this much inactivity, and after this long in all.
+# auth_idle_minutes = 30
+# auth_session_hours = 12
+
+# Optional mTLS listener for the API and protocols (aineca-mtls service): it
+# terminates TLS itself and requires a client certificate from these CAs.
+# Reach it on its own port, or by its own name through a proxy in TCP
+# passthrough (see the administration help). Its private key is read by
+# systemd from /etc/aineca/mtls/privkey.pem (root only), then:
+#   systemctl enable --now aineca-mtls
+# mtls_bind = "[::]:8443"
+# mtls_cert_path = "/etc/aineca/mtls/fullchain.pem"
+# mtls_client_ca_path = "/etc/aineca/mtls/client-ca.pem"
 
 # Optional logos shown at the top left, in place of the built-in ones: PNG,
 # WebP or SVG files, about 40 pixels high when displayed. logo_path is for the
@@ -28,6 +51,25 @@ proxy_fix_hops = 1
 # Demo mode shows a banner on every page, enables the demo job page and allows
 # software key stores without a passphrase. Never turn it on in production.
 demo_mode = false
+
+# The signer records key and CA actions in the audit chain, connecting as
+# its own PostgreSQL role, which may only append audit entries:
+#   sudo -u postgres createuser aineca-signer
+#   sudo -u aineca aineca-manage db grant-signer aineca-signer
+# signer_database_url = "postgresql+psycopg://aineca-signer@/aineca"
+
+# The key that signs audit checkpoints, in a store of the online signer (see
+# the administration help page), then:
+#   systemctl enable --now aineca-audit-checkpoint.timer
+# audit_keystore = "issuing-p384"
+# audit_key_id = "<key identifier printed by aineca-signer generate-key>"
+
+# Copy of every audit entry to syslog: "journald" (default), "unix:/dev/log",
+# "udp:host:port", "tcp:host:port" or "off". Forward it to a central server
+# over TLS with rsyslog (example on the administration help page).
+# audit_syslog = "journald"
+# audit_syslog_facility = "authpriv"
+# audit_syslog_sd_id = "aineca@32473"
 
 # Key stores the signer may open; one aineca-signer@<name> service per store.
 # The passphrase or PIN comes from a systemd encrypted credential (see the CA

@@ -13,12 +13,14 @@ import subprocess
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from typing import Any
 
 import pytest
+from flask import Flask
 from playwright.sync_api import ConsoleMessage, Page
 from werkzeug.serving import make_server
 
-from tests.conftest import TEST_SECRET, make_app
+from tests.conftest import TEST_SECRET, make_app, sign_in
 
 # Pages every role shows, with their English and French headings.
 PLACEHOLDER_PAGES = {
@@ -33,8 +35,8 @@ PLACEHOLDER_PAGES = {
 
 
 @pytest.fixture(scope="session")
-def live_server() -> Iterator[str]:
-    """Serve the application on a free local port for the whole session."""
+def live_app() -> Flask:
+    """The application the live server runs, on the migrated test database."""
     database_url = os.environ.get("TEST_DATABASE_URL", "")
     redis_url = os.environ.get("TEST_REDIS_URL", "")
     if not (database_url and redis_url):
@@ -43,12 +45,53 @@ def live_server() -> Iterator[str]:
             pytest.fail(message)
         pytest.skip(message)
     os.environ.setdefault("AINECA_CONFIG", os.devnull)
-    app = make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_MODE=True)
-    server = make_server("127.0.0.1", 0, app, threaded=True)
+    return make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_MODE=True)
+
+
+@pytest.fixture(scope="session")
+def live_server(live_app: Flask) -> Iterator[str]:
+    """Serve the application on a free local port for the whole session.
+
+    Its ``PUBLIC_URL`` is ``http://localhost:<port>``: WebAuthn needs a host
+    name, not an IP address.
+    """
+    server = make_server("127.0.0.1", 0, live_app, threaded=True)
+    live_app.config["PUBLIC_URL"] = f"http://localhost:{server.server_port}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}"
     server.shutdown()
+
+
+@pytest.fixture(scope="session")
+def signed_in_state(live_app: Flask, live_server: str) -> dict[str, Any]:
+    """A browser storage state signed in as "browser", with every role."""
+    client = live_app.test_client()
+    sign_in(live_app, client, "browser")
+    name = live_app.config["SESSION_COOKIE_NAME"]
+    cookie = client.get_cookie(name)
+    assert cookie is not None
+    return {
+        "cookies": [
+            {
+                "name": name,
+                "value": cookie.value,
+                "domain": "127.0.0.1",
+                "path": "/",
+                "httpOnly": True,
+                "secure": True,
+                "sameSite": "Lax",
+            }
+        ]
+    }
+
+
+@pytest.fixture(scope="session")
+def browser_context_args(
+    browser_context_args: dict[str, Any], signed_in_state: dict[str, Any]
+) -> dict[str, Any]:
+    """Every ``page`` starts signed in; tests of signing in make their own context."""
+    return {**browser_context_args, "storage_state": signed_in_state}
 
 
 @pytest.fixture(scope="session")

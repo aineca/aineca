@@ -1,0 +1,16 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+<ol>
+  <li>{{ _("Scan this code with your authenticator application:") }}
+    <div class="qr-code">{{ qr }}</div>
+  </li>
+  <li>{{ _("Or type this key into it:") }} <code class="hash">{{ seed_text }}</code></li>
+  <li>{{ _("Type the code the application shows:") }}</li>
+</ol>
+<form method="post" action="{{ action }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="code">{{ _("Six-digit code") }}</label>
+    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required>
+  </div>
+  <button type="submit" class="button">{{ _("Confirm") }}</button>
+</form>

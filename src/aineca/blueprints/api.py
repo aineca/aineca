@@ -13,6 +13,7 @@ from flask_smorest import Api
 from flask_smorest import Blueprint as ApiBlueprint
 
 from aineca import __version__, db, jobs
+from aineca.blueprints import api_audit, api_users
 from aineca.blueprints._placeholder import placeholder
 from aineca.security import csrf
 
@@ -59,8 +60,9 @@ class HealthSchema(ma.Schema):
 
 @health.route("")
 class Health(MethodView):
-    """Service health."""
+    """Service health (no authentication)."""
 
+    @health.doc(security=[])  # type: ignore[untyped-decorator]
     @health.response(200, HealthSchema)  # type: ignore[untyped-decorator]
     @health.alt_response(  # type: ignore[untyped-decorator]
         503, schema=HealthSchema, description="A dependency is down"
@@ -73,11 +75,14 @@ class Health(MethodView):
         return report, 200 if healthy else 503
 
 
-def init_app(app: Flask) -> None:
+def init_app(app: Flask) -> Api:
     """Register the API page and the flask-smorest API.
 
     Args:
         app: The application.
+
+    Returns:
+        The API, whose error handler answers in JSON.
     """
     app.config.update(
         API_TITLE="AINECA",
@@ -87,13 +92,32 @@ def init_app(app: Flask) -> None:
         OPENAPI_JSON_PATH="openapi.json",
         API_SPEC_OPTIONS={
             "info": {
-                "description": "AINECA REST API.",
+                "description": (
+                    "AINECA REST API. Authenticate with an API token created on your "
+                    "account page (Authorization: Bearer), or with a client certificate "
+                    "registered on your account when the reverse proxy passes them on. "
+                    "The token or certificate acts with its account's roles."
+                ),
                 "license": {"name": "GPL-3.0-or-later", "identifier": "GPL-3.0-or-later"},
+            },
+            "security": [{"bearerToken": []}, {"clientCertificate": []}],
+            "components": {
+                "securitySchemes": {
+                    "bearerToken": {"type": "http", "scheme": "bearer"},
+                    "clientCertificate": {"type": "mutualTLS"},
+                }
             },
         },
     )
     app.register_blueprint(bp)
     api = Api(app)
     api.register_blueprint(health)
-    # The API authenticates with client certificates or tokens, not cookies.
+    api.register_blueprint(api_audit.blp)
+    api.register_blueprint(api_users.blp)
+    api.register_blueprint(api_users.me)
+    # The API authenticates with client certificates or tokens, never with the
+    # session cookie (aineca.auth ignores it there), so CSRF cannot apply.
     csrf.exempt(health)
+    for blueprint in (api_audit.blp, api_users.blp, api_users.me):
+        csrf.exempt(blueprint)
+    return api

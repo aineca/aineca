@@ -33,7 +33,7 @@ def make_app(**overrides: Any) -> Flask:
     """Create an application configured for tests."""
     from aineca import create_app
 
-    settings: dict[str, Any] = {"SECRET_KEY": TEST_SECRET, "TESTING": True}
+    settings: dict[str, Any] = {"SECRET_KEY": TEST_SECRET, "TESTING": True, "AUDIT_SYSLOG": "off"}
     settings.update(overrides)
     return create_app(settings)
 
@@ -75,5 +75,114 @@ def redis_url() -> Iterator[str]:
 
 
 @pytest.fixture
-def service_app(database_url: str, redis_url: str) -> Flask:
-    return make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_MODE=True)
+def service_app(audit_app: Flask) -> Flask:
+    """A migrated application in demo mode."""
+    audit_app.config["DEMO_MODE"] = True
+    return audit_app
+
+
+@pytest.fixture
+def audit_app(database_url: str, redis_url: str) -> Flask:
+    """An application on a freshly migrated database (the audit chain is
+    append-only, so each test starts from an empty schema)."""
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    engine.dispose()
+    app = make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, AUDIT_SYSLOG="off")
+    result = app.test_cli_runner().invoke(args=["db", "upgrade"])
+    assert result.exit_code == 0, result.output
+    return app
+
+
+@pytest.fixture
+def db_app(audit_app: Flask) -> Flask:
+    """An application on a freshly migrated database."""
+    return audit_app
+
+
+def sign_in(
+    app: Flask,
+    client: FlaskClient,
+    username: str = "tester",
+    roles: tuple[str, ...] = ("admin", "ca", "ra", "auditor"),
+) -> int:
+    """Open a session for an account as if it had signed in with two factors.
+
+    The account is created (without a password or factor) when missing.
+
+    Returns:
+        The account's id.
+    """
+    import time
+
+    from aineca.auth import accounts
+    from aineca.db import get_session
+    from aineca.models.auth import User, UserRole
+
+    with app.app_context():
+        session = get_session()
+        user = accounts.find(session, username)
+        if user is None:
+            # Made directly, so that the audit chain stays as the test expects.
+            user = User(
+                username=username,
+                display_name="",
+                email="",
+                active=True,
+                password_hash="",
+                failed_logins=0,
+                session_epoch=0,
+                roles=[UserRole(role=role) for role in roles],
+            )
+            session.add(user)
+            session.commit()
+        uid, epoch = user.id, user.session_epoch
+    now = int(time.time())
+    with client.session_transaction() as cookie:
+        cookie.update(uid=uid, epoch=epoch, auth=now, seen=now, via="password+totp")
+    return uid
+
+
+def api_headers(
+    app: Flask, username: str = "robot", roles: tuple[str, ...] = ("admin", "ca", "ra", "auditor")
+) -> dict[str, str]:
+    """An Authorization header with a new API token for an account."""
+    from aineca.auth import accounts, tokens
+    from aineca.db import get_session
+
+    sign_in(app, app.test_client(), username, roles)
+    with app.app_context():
+        session = get_session()
+        user = accounts.find(session, username)
+        assert user is not None
+        _token, secret = tokens.create(session, user, "tests", 1)
+        session.commit()
+    return {"Authorization": f"Bearer {secret}"}
+
+
+@pytest.fixture
+def admin_client(db_app: Flask) -> FlaskClient:
+    """A client signed in with every role."""
+    client = db_app.test_client()
+    sign_in(db_app, client)
+    return client
+
+
+class FakeTlsSocket:
+    """Stands for gunicorn's TLS socket on the mTLS listener (``gunicorn.socket``)."""
+
+    def __init__(self, der: bytes = b"") -> None:
+        """Present a client certificate.
+
+        Args:
+            der: The certificate in DER, or nothing.
+        """
+        self.der = der
+
+    def getpeercert(self, binary_form: bool = False) -> Any:
+        """Return the certificate as ``ssl.SSLSocket.getpeercert`` does."""
+        return self.der if binary_form else {}

@@ -106,8 +106,10 @@ def init_app(app: Flask) -> None:
     Args:
         app: The application.
     """
-    from aineca.cli import db_cli  # noqa: PLC0415
+    from aineca.cli import audit_cli, db_cli, user_cli  # noqa: PLC0415
 
     app.extensions[EXTENSION] = _State()
     app.teardown_appcontext(_close_session)
     app.cli.add_command(db_cli)
+    app.cli.add_command(audit_cli)
+    app.cli.add_command(user_cli)

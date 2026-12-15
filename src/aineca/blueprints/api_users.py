@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""REST API for accounts and roles, and for the caller's own account."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import marshmallow as ma
+from flask import abort as http_abort
+from flask.views import MethodView
+from flask_smorest import Blueprint as ApiBlueprint
+from flask_smorest import abort
+from sqlalchemy import select
+
+from aineca import audit
+from aineca.auth import accounts, current_actor, current_user, flows, principal, require
+from aineca.auth.roles import ROLES, permissions_of
+from aineca.db import get_session
+from aineca.models.auth import ApiToken, User
+
+blp = ApiBlueprint(
+    "users-api",
+    __name__,
+    url_prefix="/api/v1/users",
+    description="Accounts and their roles.",
+)
+me = ApiBlueprint(
+    "me-api",
+    __name__,
+    url_prefix="/api/v1/me",
+    description="The account behind the token or certificate.",
+)
+
+ERRORS = {
+    "username": ("a user name has 1 to 64 lower-case letters, digits, dots, dashes or underscores"),
+    "exists": "this user name is taken",
+    "role": "unknown role",
+    "self": "you cannot remove your own administrator role or disable your own account",
+    "last-admin": "AINECA needs at least one active administrator",
+}
+
+
+class UserSchema(ma.Schema):
+    """An account."""
+
+    username = ma.fields.String(required=True)
+    display_name = ma.fields.String(required=True)
+    email = ma.fields.String(required=True)
+    roles = ma.fields.Function(lambda u: sorted(u.role_names), metadata={"description": "Roles"})
+    active = ma.fields.Boolean(required=True)
+    set_up = ma.fields.Function(
+        lambda u: u.setup_hash is None and bool(u.password_hash),
+        metadata={"description": "Whether the owner has set the account up"},
+    )
+    webauthn_credentials = ma.fields.Function(lambda u: len(u.webauthn))
+    totp = ma.fields.Function(lambda u: u.totp is not None)
+    created = ma.fields.AwareDateTime(required=True)
+    last_login = ma.fields.AwareDateTime(allow_none=True)
+
+
+_ROLE_FIELD = ma.fields.List(
+    ma.fields.String(validate=ma.validate.OneOf(ROLES)),
+    metadata={"description": "admin, ca, ra or auditor"},
+)
+
+
+class NewUserSchema(ma.Schema):
+    """A new account."""
+
+    username = ma.fields.String(required=True)
+    display_name = ma.fields.String(load_default="")
+    email = ma.fields.String(load_default="")
+    roles = ma.fields.List(
+        ma.fields.String(validate=ma.validate.OneOf(ROLES)),
+        load_default=list,
+        metadata={"description": "admin, ca, ra or auditor"},
+    )
+
+
+class UserChangeSchema(ma.Schema):
+    """Changes to an account; omitted fields stay as they are."""
+
+    display_name = ma.fields.String()
+    email = ma.fields.String()
+    roles = _ROLE_FIELD
+    active = ma.fields.Boolean()
+
+
+class SetupSchema(ma.Schema):
+    """An account and its one-time setup link."""
+
+    user = ma.fields.Nested(UserSchema, required=True)
+    setup_link = ma.fields.String(
+        required=True, metadata={"description": "Give it to the owner; it works once, for 72 hours"}
+    )
+
+
+class MeSchema(ma.Schema):
+    """The caller."""
+
+    user = ma.fields.Nested(UserSchema, required=True)
+    via = ma.fields.String(required=True, metadata={"description": "token or certificate"})
+    permissions = ma.fields.List(ma.fields.String(), required=True)
+
+
+class TokenSchema(ma.Schema):
+    """An API token (never its secret)."""
+
+    id = ma.fields.Integer(required=True)
+    name = ma.fields.String(required=True)
+    created = ma.fields.AwareDateTime(required=True)
+    expires = ma.fields.AwareDateTime(required=True)
+    last_used = ma.fields.AwareDateTime(allow_none=True)
+
+
+def _load(username: str) -> User:
+    user = accounts.find(get_session(), username)
+    if user is None:
+        abort(404, message="no such account")
+    return user  # type: ignore[return-value]
+
+
+@blp.route("")
+class Users(MethodView):
+    """Accounts."""
+
+    @blp.response(200, UserSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[User]:
+        """List the accounts."""
+        return list(get_session().scalars(select(User).order_by(User.username)))
+
+    @require("users.manage")
+    @blp.arguments(NewUserSchema)  # type: ignore[untyped-decorator]
+    @blp.response(201, SetupSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Create an account; its owner sets it up from the link returned."""
+        try:
+            user, secret = accounts.create(get_session(), actor=current_actor(), **data)
+        except accounts.AccountError as exc:
+            get_session().rollback()
+            abort(409 if exc.code == "exists" else 422, message=ERRORS[exc.code])
+        get_session().commit()
+        return {"user": user, "setup_link": flows.setup_link(secret)}
+
+
+@blp.route("/<username>")
+class UserItem(MethodView):
+    """One account."""
+
+    @blp.response(200, UserSchema)  # type: ignore[untyped-decorator]
+    def get(self, username: str) -> User:
+        """Return one account."""
+        return _load(username)
+
+    @require("users.manage")
+    @blp.arguments(UserChangeSchema)  # type: ignore[untyped-decorator]
+    @blp.response(200, UserSchema)  # type: ignore[untyped-decorator]
+    def patch(self, data: dict[str, Any], username: str) -> User:
+        """Change an account's roles, state or names."""
+        user = _load(username)
+        try:
+            accounts.update(
+                get_session(), user, actor=current_actor(), acting_user=current_user(), **data
+            )
+        except accounts.AccountError as exc:
+            get_session().rollback()
+            abort(409, message=ERRORS[exc.code])
+        get_session().commit()
+        return user
+
+
+@blp.route("/<username>/reset")
+class UserReset(MethodView):
+    """Resetting an account whose owner lost a factor."""
+
+    @require("users.manage")
+    @blp.response(200, SetupSchema)  # type: ignore[untyped-decorator]
+    def post(self, username: str) -> dict[str, Any]:
+        """Remove the password and second factors, and return a new setup link."""
+        user = _load(username)
+        secret = accounts.reset(get_session(), user, actor=current_actor())
+        get_session().commit()
+        return {"user": user, "setup_link": flows.setup_link(secret)}
+
+
+@me.route("")
+class Me(MethodView):
+    """The caller."""
+
+    @me.response(200, MeSchema)  # type: ignore[untyped-decorator]
+    def get(self) -> dict[str, Any]:
+        """Return the caller's account and what it may do."""
+        found = principal()
+        if found is None:  # enforce() refused anonymous requests already
+            http_abort(401)
+        return {
+            "user": found.user,
+            "via": found.via,
+            "permissions": sorted(permissions_of(found.user.role_names)),
+        }
+
+
+@me.route("/tokens")
+class MyTokens(MethodView):
+    """The caller's API tokens (created on the account page only)."""
+
+    @me.response(200, TokenSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[ApiToken]:
+        """List the caller's tokens."""
+        user = current_user()
+        if user is None:
+            http_abort(401)
+        return list(user.tokens)
+
+
+@me.route("/tokens/<int:token_id>")
+class MyToken(MethodView):
+    """One of the caller's API tokens."""
+
+    @me.response(204)  # type: ignore[untyped-decorator]
+    def delete(self, token_id: int) -> None:
+        """Revoke a token, such as the one making this call."""
+        user = current_user()
+        if user is None:
+            http_abort(401)
+        token = get_session().get(ApiToken, token_id)
+        if token is None or token.user_id != user.id:
+            abort(404, message="no such token")
+        get_session().delete(token)
+        audit.record(
+            get_session(),
+            actor=current_actor(),
+            action="auth.token.revoke",
+            target=accounts.target(user),
+            details={"name": token.name},  # type: ignore[union-attr]
+        )
+        get_session().commit()

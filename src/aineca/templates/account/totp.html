@@ -1,0 +1,14 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Authenticator application") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Authenticator application") }}</h1>
+{%- if user.totp %}
+<p class="lead">{{ _("Confirming a new application replaces the current one.") }}</p>
+{%- endif %}
+{% include "auth/_error.html" %}
+{%- with action=url_for('account.totp_add') %}
+{% include "auth/_totp_setup.html" %}
+{%- endwith %}
+<p><a href="{{ url_for('account.index') }}">{{ _("Back to my account") }}</a></p>
+{% endblock %}

@@ -1,0 +1,35 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Users and roles") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Users and roles") }}</h1>
+<p class="lead">{{ _("Each account signs in with a password or a client certificate, then a second factor. An administrator creates the account; its owner sets it up from a one-time link.") }}</p>
+{%- if can("users.manage") %}
+<p><a class="button" href="{{ url_for('users.create') }}">{{ _("Create an account") }}</a></p>
+{%- endif %}
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("Accounts") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("User name") }}</th>
+      <th scope="col">{{ _("Name") }}</th>
+      <th scope="col">{{ _("Roles") }}</th>
+      <th scope="col">{{ _("State") }}</th>
+      <th scope="col">{{ _("Last sign-in") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for user in users %}
+    <tr>
+      <td data-label="{{ _('User name') }}"><a href="{{ url_for('users.show', username=user.username) }}">{{ user.username }}</a></td>
+      <td data-label="{{ _('Name') }}">{{ user.display_name }}</td>
+      <td data-label="{{ _('Roles') }}">{% for role in user.role_names|sort %}{{ role_labels[role] }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>
+      <td data-label="{{ _('State') }}">{% include "users/_state.html" %}</td>
+      <td data-label="{{ _('Last sign-in') }}">{{ utc(user.last_login) if user.last_login else _("never") }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,191 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("My account") }}{% endblock %}
+{% block content %}
+<h1>{{ _("My account") }}</h1>
+{%- set done = request.args.get("done") %}
+{%- if done %}
+<p class="status-message status-message--ok" role="status">{{ {
+  "password": _("Password changed. Your other sessions have ended."),
+  "sessions": _("Your other sessions have ended."),
+  "totp": _("Authenticator application added."),
+  "webauthn": _("Security key added."),
+  "removed": _("Removed."),
+  "revoked": _("Token revoked."),
+  "certificate": _("Certificate registered."),
+}.get(done, "") }}</p>
+{%- endif %}
+{%- if stale %}
+<div class="report report--error" role="alert">
+  <p>{{ _("For this change, sign in again: your last sign-in is more than 15 minutes old.") }}</p>
+  <form method="post" action="{{ url_for('account.reauthenticate') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button">{{ _("Sign in again") }}</button>
+  </form>
+</div>
+{%- endif %}
+
+<section class="panel" aria-labelledby="who-heading">
+  <h2 id="who-heading">{{ user.label }}</h2>
+  <dl class="facts">
+    <dt>{{ _("User name") }}</dt><dd>{{ user.username }}</dd>
+    {%- if user.email %}<dt>{{ _("E-mail") }}</dt><dd>{{ user.email }}</dd>{% endif %}
+    <dt>{{ _("Signed in with") }}</dt><dd><code>{{ factors }}</code></dd>
+  </dl>
+  <h3>{{ _("Roles") }}</h3>
+  {%- if roles %}
+  <dl class="facts facts--wide">
+    {%- for label, summary in roles %}
+    <dt>{{ label }}</dt><dd>{{ summary }}</dd>
+    {%- endfor %}
+  </dl>
+  {%- else %}
+  <p>{{ _("No role yet: ask an administrator.") }}</p>
+  {%- endif %}
+</section>
+
+<section class="panel" aria-labelledby="factors-heading">
+  <h2 id="factors-heading">{{ _("Second factors") }}</h2>
+  {%- if factor_error %}<div class="report report--error" role="alert"><p>{{ factor_error }}</p></div>{% endif %}
+  <table class="data-table">
+    <caption class="visually-hidden">{{ _("Your second factors") }}</caption>
+    <thead><tr><th scope="col">{{ _("Factor") }}</th><th scope="col">{{ _("Added") }}</th><th scope="col">{{ _("Last used") }}</th><th scope="col"><span class="visually-hidden">{{ _("Actions") }}</span></th></tr></thead>
+    <tbody>
+      {%- for key in user.webauthn %}
+      <tr>
+        <td data-label="{{ _('Factor') }}">{{ _("Security key: %(name)s", name=key.name) }}</td>
+        <td data-label="{{ _('Added') }}">{{ utc(key.created) }}</td>
+        <td data-label="{{ _('Last used') }}">{{ utc(key.last_used) if key.last_used else _("never") }}</td>
+        <td data-label="{{ _('Actions') }}">
+          <form method="post" action="{{ url_for('account.webauthn_remove', credential_id=key.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="button button--secondary">{{ _("Remove %(name)s", name=key.name) }}</button>
+          </form>
+        </td>
+      </tr>
+      {%- endfor %}
+      {%- if user.totp %}
+      <tr>
+        <td data-label="{{ _('Factor') }}">{{ _("Authenticator application") }}</td>
+        <td data-label="{{ _('Added') }}">{{ utc(user.totp.created) }}</td>
+        <td data-label="{{ _('Last used') }}">—</td>
+        <td data-label="{{ _('Actions') }}">
+          <form method="post" action="{{ url_for('account.totp_remove') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="button button--secondary">{{ _("Remove the authenticator application") }}</button>
+          </form>
+        </td>
+      </tr>
+      {%- endif %}
+    </tbody>
+  </table>
+  {%- if webauthn_ready %}
+  <h3>{{ _("Add a security key or passkey") }}</h3>
+  {%- with action=url_for('account.webauthn_add'), options=url_for('account.webauthn_options'), mode="create", label=_("Add a security key") %}
+  {% include "auth/_webauthn.html" %}
+  {%- endwith %}
+  {%- endif %}
+  <p><a href="{{ url_for('account.totp_form') }}">{{ _("Replace the authenticator application") if user.totp else _("Add an authenticator application") }}</a></p>
+</section>
+
+<section class="panel" aria-labelledby="password-heading">
+  <h2 id="password-heading">{{ _("Password") }}</h2>
+  {%- if password_error %}<div class="report report--error" role="alert"><p>{{ password_error }}</p></div>{% endif %}
+  <form class="form-narrow" method="post" action="{{ url_for('account.change_password') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="username" value="{{ user.username }}" autocomplete="username">
+    <div class="field">
+      <label for="current">{{ _("Current password") }}</label>
+      <input id="current" name="current" type="password" autocomplete="current-password" maxlength="256" required>
+    </div>
+    {% include "auth/_password_fields.html" %}
+    <button type="submit" class="button">{{ _("Change the password") }}</button>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="tokens-heading">
+  <h2 id="tokens-heading">{{ _("API tokens") }}</h2>
+  <p>{{ _("A token lets a script use the REST API with your roles. Keep it secret, like a password.") }}</p>
+  {%- if new_token %}
+  <div class="report report--ok" role="status">
+    <p>{{ _("Token “%(name)s” created. Copy it now: it will not be shown again.", name=new_token_name) }}</p>
+    <p><code class="hash">{{ new_token }}</code></p>
+  </div>
+  {%- endif %}
+  {%- if token_error %}<div class="report report--error" role="alert"><p>{{ token_error }}</p></div>{% endif %}
+  {%- if user.tokens %}
+  <table class="data-table">
+    <caption class="visually-hidden">{{ _("Your API tokens") }}</caption>
+    <thead><tr><th scope="col">{{ _("Name") }}</th><th scope="col">{{ _("Expires") }}</th><th scope="col">{{ _("Last used") }}</th><th scope="col"><span class="visually-hidden">{{ _("Actions") }}</span></th></tr></thead>
+    <tbody>
+      {%- for token in user.tokens %}
+      <tr>
+        <td data-label="{{ _('Name') }}">{{ token.name }}</td>
+        <td data-label="{{ _('Expires') }}">{{ utc(token.expires) }}{% if token.expires <= now %} ({{ _("expired") }}){% endif %}</td>
+        <td data-label="{{ _('Last used') }}">{{ utc(token.last_used) if token.last_used else _("never") }}</td>
+        <td data-label="{{ _('Actions') }}">
+          <form method="post" action="{{ url_for('account.token_revoke', token_id=token.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="button button--secondary">{{ _("Revoke %(name)s", name=token.name) }}</button>
+          </form>
+        </td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  {%- endif %}
+  <form class="filters" method="post" action="{{ url_for('account.token_create') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="token-name">{{ _("What the token is for") }}</label>
+      <input id="token-name" name="name" maxlength="100" required>
+    </div>
+    <div class="field">
+      <label for="token-days">{{ _("Lifetime in days") }}</label>
+      <input id="token-days" name="days" type="number" min="1" max="365" value="90" required>
+    </div>
+    <div class="field field--button">
+      <button type="submit" class="button">{{ _("Create a token") }}</button>
+    </div>
+  </form>
+</section>
+
+{%- if mtls_ready or user.certificates %}
+<section class="panel" aria-labelledby="certificates-heading">
+  <h2 id="certificates-heading">{{ _("Client certificates") }}</h2>
+  <p>{{ _("A registered client certificate authenticates calls to the REST API and the enrolment protocols, on AINECA's mTLS address. It does not sign in to these pages.") }}</p>
+  {%- if certificate_error %}<div class="report report--error" role="alert"><p>{{ certificate_error }}</p></div>{% endif %}
+  {%- if user.certificates %}
+  <ul class="plain-list">
+    {%- for cert in user.certificates %}
+    <li>
+      <span class="break">{{ cert.subject }}</span> ({{ _("until %(time)s", time=utc(cert.not_after)) }})
+      <form class="inline-form" method="post" action="{{ url_for('account.certificate_remove', certificate_id=cert.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="button button--secondary">{{ _("Remove %(name)s", name=cert.subject) }}</button>
+      </form>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('account.certificate_add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="certificate-file">{{ _("Certificate file (PEM)") }}</label>
+      <input id="certificate-file" name="certificate" type="file" accept=".pem,.crt,.cer" required>
+    </div>
+    <button type="submit" class="button">{{ _("Register the certificate") }}</button>
+  </form>
+</section>
+{%- endif %}
+
+<section class="panel" aria-labelledby="sessions-heading">
+  <h2 id="sessions-heading">{{ _("Sessions") }}</h2>
+  <form method="post" action="{{ url_for('account.end_other_sessions') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Sign out everywhere else") }}</button>
+  </form>
+</section>
+<script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='js/webauthn.js') }}" defer></script>
+{% endblock %}

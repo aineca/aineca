@@ -53,6 +53,7 @@ __all__ = [
     "WrongSecretError",
     "check_label",
     "check_mechanism",
+    "default_mechanism",
 ]
 
 
@@ -209,6 +210,28 @@ def check_mechanism(key: KeyHandle, mechanism: SignatureMechanism) -> None:
         raise MechanismError(f"{mechanism} cannot sign with a {key.algorithm} key")
 
 
+def default_mechanism(algorithm: KeyAlgorithm) -> SignatureMechanism:
+    """Return the mechanism AINECA signs with for a key type.
+
+    ECDSA with SHA-384 (SHA-512 for P-521), RSA PKCS#1 v1.5 with SHA-384 (what
+    X.509 verifiers accept most widely), and pure ML-DSA.
+
+    Args:
+        algorithm: The key type.
+
+    Returns:
+        The mechanism.
+    """
+    match algorithm.family:
+        case "ec":
+            if algorithm is KeyAlgorithm.EC_P521:
+                return SignatureMechanism.ECDSA_SHA512
+            return SignatureMechanism.ECDSA_SHA384
+        case "rsa":
+            return SignatureMechanism.RSA_PKCS1_SHA384
+    return SignatureMechanism.ML_DSA
+
+
 class KeyStore(abc.ABC):
     """A store of private keys that signs without ever exporting them.
 
@@ -263,6 +286,20 @@ class KeyStore(abc.ABC):
 
         Raises:
             UnsupportedAlgorithmError: If the store cannot hold the algorithm.
+        """
+
+    @abc.abstractmethod
+    def peek_keys(self) -> list[tuple[str, str]]:
+        """Read the keys' identifiers and labels without opening the store.
+
+        For shell completion only: nothing is checked, and no key becomes
+        usable. Needs only the access the signer user has to the store.
+
+        Returns:
+            ``(key id, label)`` pairs.
+
+        Raises:
+            KeyStoreError: If the store cannot be read.
         """
 
     @abc.abstractmethod

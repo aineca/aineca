@@ -54,14 +54,21 @@ start.
 ## Key ceremonies
 
 Run the ceremonies as the signer user, for example
-`sudo -u aineca-signer /opt/aineca/venv/bin/aineca-signer …`. On an offline
-root machine, use a configuration file that only declares the root key
-stores. Each step prints values to write in the ceremony record (key
-identifiers and SHA-256 fingerprints) and appends them to
-`/var/lib/aineca-signer/key-events.jsonl`. If no credential is available,
-the command asks for the passphrase.
+`sudo -u aineca-signer /opt/aineca/venv/bin/aineca-signer …`. Each step
+prints values to write in the ceremony record (key identifiers and SHA-256
+fingerprints) and records them in the [audit log](/admin/audit/) (see the
+administration help page to set up the signer's database access). If no
+credential is available, the command asks for the passphrase.
 
-1. Create the store and the key, on the offline root machine:
+On an offline root machine, use a configuration file that only declares the
+root key stores. With no database there, give `--audit-log FILE` before the
+command, for example
+`aineca-signer --audit-log /var/lib/aineca-signer/key-events.jsonl init-store root-p384`.
+Each step is then added to that chained file, which you import into the
+audit log afterwards.
+
+1. Create the store and the key, on the offline root machine (with
+   `--audit-log`, left out here):
 
    ```sh
    aineca-signer init-store root-p384
@@ -90,10 +97,27 @@ the command asks for the passphrase.
      --request-sha256 <fingerprint> --years 10 --out issuing-p384.pem
    ```
 
+Back online, import the root machine's key event log from
+[Import a key event log](/admin/audit/import).
+
 Repeat the ceremony with `ml-dsa-87` keys, in their own root store, for the
 post-quantum hierarchy. `aineca-signer list-keys <store>` lists a store's keys.
 `aineca-signer destroy-key <store> <key> --reason "…"` destroys a key for good,
 after you type its identifier. Keys cannot be exported.
+
+### Help and completion
+
+`aineca-signer --help` lists the commands, and each command has a `--help`
+with its options and real examples, such as `aineca-signer sign-subordinate
+--help`. The help follows the locale: French with `LANG=fr_FR.UTF-8` or
+`LANGUAGE=fr`, English otherwise.
+
+In bash and zsh, Tab completes the commands, options, algorithms and file
+names, and also the names of the key stores and of their keys, as the signer
+user (`sudo -u aineca-signer -s`, then
+`/opt/aineca/venv/bin/aineca-signer list-keys <Tab>`). Key names are read
+without the passphrase or PIN: the labels of a software store's key files, and
+the public key objects of a token.
 
 ## Demo mode
 
