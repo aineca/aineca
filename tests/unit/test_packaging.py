@@ -19,8 +19,8 @@ def _warn(conf: Path, language: str) -> str:
     function = re.search(r"^warn_retired_settings\(\) \{\n.*?^\}\n", script, re.S | re.M)
     assert function
     body = function.group(0).replace("conf=/etc/aineca/aineca.toml", f"conf={conf}")
-    result = subprocess.run(  # noqa: S603
-        ["/bin/sh", "-c", f"{body}warn_retired_settings"],  # noqa: S607
+    result = subprocess.run(
+        ["/bin/sh", "-c", f"{body}warn_retired_settings"],
         env={"PATH": os.environ["PATH"], "LANGUAGE": language},
         capture_output=True,
         text=True,
@@ -61,7 +61,7 @@ def test_postinst_warns_on_configure() -> None:
     ("language", "words"), [("en", "run it as root"), ("fr", "à lancer en root")]
 )
 def test_manage_wrapper_tells_who_may_run_it(language: str, words: str) -> None:
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [str(DEBIAN / "aineca-manage"), "user", "list"],
         env={"PATH": os.environ["PATH"], "LANGUAGE": language},
         capture_output=True,
@@ -75,7 +75,7 @@ def test_manage_wrapper_tells_who_may_run_it(language: str, words: str) -> None:
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="the wrapper switches to aineca for root")
 def test_manage_wrapper_completes_nothing_quietly() -> None:
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [str(DEBIAN / "aineca-manage"), "__complete", "users"],
         capture_output=True,
         text=True,
