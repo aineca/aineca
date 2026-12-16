@@ -101,11 +101,10 @@ def load_csr(data: bytes) -> x509.CertificateSigningRequest:
         raise ProfileError([Problem("csr", "private-key", "this holds a private key")])
     try:
         csr = readx509.request(data)
-        signed = csr.is_signature_valid
-    except Exception:  # noqa: BLE001 (untrusted input: whatever goes wrong, it is refused)
+    except readx509.UnreadableError:
         problem = Problem("csr", "csr-unreadable", "this is not a certificate request")
         raise ProfileError([problem]) from None
-    if not signed:
+    if not readx509.is_signed(csr):
         raise ProfileError(
             [Problem("csr", "csr-signature", "the request is not signed by its own key")]
         )

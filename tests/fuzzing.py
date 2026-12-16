@@ -432,7 +432,7 @@ def targets(  # noqa: PLR0915
         try:
             found = authorities.load(data)
             authorities._check_ca(found)
-            authorities._signed_by(found, root.certificate)
+            readx509.is_issued_by(found, root.certificate)
             found.subject.rfc4514_string()
             found.public_bytes(Encoding.PEM)
             assert readx509.shows_as_is(found.subject)

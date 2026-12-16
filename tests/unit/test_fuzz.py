@@ -39,7 +39,7 @@ from flask.testing import FlaskClient
 from rq import Queue
 from sqlalchemy import select
 
-from aineca import audit, authorities, inputs, manage, revocation
+from aineca import audit, authorities, inputs, manage, readx509, revocation
 from aineca.audit import chain
 from aineca.auth import accounts, mtls, webauthn
 from aineca.config import ConfigError, load_settings
@@ -672,6 +672,57 @@ def test_crl_numbers_fit_the_database(number: int) -> None:
     assert caught.value.code == "number"
 
 
+def _with_serial(data: bytes, serial: bytes) -> bytes:
+    """A certificate with another serial number; its signature is not checked first."""
+    (root,) = fuzzing.read_der(data)
+    assert root.children
+    assert root.children[0].children
+    root.children[0].children[1] = fuzzing.Node(0x02, serial)
+    return root.encode()
+
+
+def test_negative_serial_numbers() -> None:
+    """They load, then fail when they are looked for in a CRL."""
+    data = make_ca("Root", key=KEY).certificate.public_bytes(Encoding.DER)
+    assert readx509.certificate(_with_serial(data, b"\x05")).serial_number == 5
+    with pytest.raises(readx509.UnreadableError):
+        readx509.certificate(_with_serial(data, b"\x80"))
+
+
+def test_keys_of_an_unknown_kind() -> None:
+    """A request or an issuer whose key has an algorithm that does not exist."""
+    curve = b"\x06\x07\x2a\x86\x48\xce\x3d\x02\x01"
+    request = fuzzing._csr(KEY, "CN=a").replace(curve, curve[:-1] + b"\x7f")
+    assert not readx509.is_signed(readx509.request(request))
+    root = make_ca("Root", key=KEY).certificate
+    data = root.public_bytes(Encoding.DER).replace(curve, curve[:-1] + b"\x7f")
+    assert readx509.is_issued_by(root, root)
+    assert not readx509.is_issued_by(root, readx509.certificate(data))
+
+
+def test_a_passkey_cut_short() -> None:
+    rp = webauthn.RelyingParty(id="pki.example.org", origin="https://pki.example.org")
+    _, created, _ = fuzzing._passkey(rp)
+    answer = json.loads(created)
+    data = base64.urlsafe_b64decode(answer["response"]["attestationObject"] + "===")
+    for size in range(0, len(data), 3):
+        cut = base64.urlsafe_b64encode(data[:size]).decode().rstrip("=")
+        answer["response"]["attestationObject"] = cut
+        with pytest.raises(webauthn.WebAuthnError):
+            webauthn.verify_registration(rp, b"challenge", json.dumps(answer))
+
+
+@services
+def test_numbers_with_too_many_digits(app: Flask) -> None:
+    """Python refuses to read them, with an error of its own."""
+    headers = api_headers(app, "carl", ("ca",))
+    body = '{"name": ' + "9" * 5000 + "}"
+    answer = app.test_client().post(
+        "/api/v1/profiles", data=body, content_type="application/json", headers=headers
+    )
+    assert answer.status_code == 400
+
+
 def test_imported_names_hide_nothing() -> None:
     found = make_ca("Root\u202etoor", key=KEY)
     with pytest.raises(authorities.AuthorityError) as caught:
@@ -719,6 +770,9 @@ def test_damaged_key_stores(tmp_path: Path, data: bytes) -> None:
         'public_url = "https://[::1"',
         'validation_url = "http://[pki"',
         'smtp_port = "²"',
+        "smtp_port = inf",
+        "smtp_port = 587.9",
+        "smtp_port = true",
     ],
 )
 def test_settings_are_refused_at_start_up(tmp_path: Path, line: str) -> None:

@@ -33,12 +33,12 @@ from cryptography.hazmat.primitives.asymmetric.types import (
 )
 from cryptography.x509.oid import AuthorityInformationAccessOID
 
+from aineca import readx509
 from aineca.cryptofloor import KeyAlgorithm, hierarchy, key_algorithm
 from aineca.keystore import KeyHandle, KeyStore, SignatureMechanism
 from aineca.profiles import KeyRefusedError, ProfileSpec, check_key, usage_extensions
 from aineca.profiles.ca import MAX_YEARS, ROOT, SUBORDINATE, CASpec
 from aineca.profiles.identity import Identity
-from aineca.readx509 import shows_as_is
 from aineca.revocation import Addresses
 
 _DER_LONG_FORM = 0x80  # lengths from 128 bytes take the long form
@@ -185,7 +185,7 @@ def _readable(name: x509.Name) -> x509.Name:
     Raises:
         CertificateError: If a value holds control or invisible characters.
     """
-    if not shows_as_is(name):
+    if not readx509.shows_as_is(name):
         raise CertificateError("the name holds control or invisible characters")
     return name
 
@@ -456,7 +456,7 @@ def sign_subordinate(  # noqa: PLR0917
     if issuer.public_key() != issuer_public:
         raise CertificateError("the issuer certificate does not match the issuer key")
     _check_issuer(issuer, for_ca=True)
-    if not request.is_signature_valid:
+    if not readx509.is_signed(request):
         raise CertificateError("the request's signature does not verify")
     try:
         public = _held_public_key(request.public_key())

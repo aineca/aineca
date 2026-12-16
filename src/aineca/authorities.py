@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from cryptography import x509
-from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 from sqlalchemy import select
@@ -230,14 +230,6 @@ def _check_ca(certificate: x509.Certificate) -> tuple[str, int | None]:
     return algorithm.value, constraints.path_length
 
 
-def _signed_by(certificate: x509.Certificate, issuer: x509.Certificate) -> bool:
-    try:
-        certificate.verify_directly_issued_by(issuer)
-    except (ValueError, TypeError, InvalidSignature):
-        return False
-    return True
-
-
 def _parent(session: Session, certificate: x509.Certificate) -> CertificateAuthority | None:
     """Find the CA that signed a certificate.
 
@@ -252,7 +244,7 @@ def _parent(session: Session, certificate: x509.Certificate) -> CertificateAutho
         AuthorityError: If the issuer is unknown or may not certify a CA.
     """
     if certificate.subject == certificate.issuer:
-        if _signed_by(certificate, certificate):
+        if readx509.is_issued_by(certificate, certificate):
             return None
         raise AuthorityError("signature", "the certificate's signature does not verify")
     issuer = certificate.issuer.rfc4514_string()
@@ -261,7 +253,7 @@ def _parent(session: Session, certificate: x509.Certificate) -> CertificateAutho
         .where(CertificateAuthority.subject == issuer)
         .with_for_update(read=True)
     ):
-        if _signed_by(certificate, x509.load_der_x509_certificate(ca.certificate)):
+        if readx509.is_issued_by(certificate, x509.load_der_x509_certificate(ca.certificate)):
             if ca.path_length == 0:
                 raise AuthorityError("path-length", "its issuer may not certify CAs")
             return ca

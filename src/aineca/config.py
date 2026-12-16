@@ -152,6 +152,9 @@ def _coerce(key: str, raw: Any) -> Any:
     if isinstance(default, bool):
         return _coerce_bool(key, raw)
     if isinstance(default, int):
+        # A float or a boolean is not cut down to an integer.
+        if isinstance(raw, bool | float):
+            raise ConfigError(f"{key} must be an integer")
         try:
             return int(raw)
         except (TypeError, ValueError) as exc:

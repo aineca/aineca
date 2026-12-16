@@ -30,11 +30,18 @@ def _read[T](load: Callable[[bytes], T], use: Callable[[T], object], data: bytes
     return found
 
 
+def _not_negative(serial: int) -> int:
+    # RFC 5280 wants a positive number, and the library fails later on others.
+    if serial < 0:
+        raise ValueError("negative serial number")
+    return serial
+
+
 def _use_certificate(found: x509.Certificate) -> object:
     return (
         found.subject.rfc4514_string(),
         found.issuer.rfc4514_string(),
-        found.serial_number,
+        _not_negative(found.serial_number),
         found.not_valid_before_utc,
         found.not_valid_after_utc,
     )
@@ -49,7 +56,10 @@ def _use_crl(found: x509.CertificateRevocationList) -> object:
         found.issuer.rfc4514_string(),
         found.last_update_utc,
         found.next_update_utc,
-        [(one.serial_number, one.revocation_date_utc, list(one.extensions)) for one in found],
+        [
+            (_not_negative(one.serial_number), one.revocation_date_utc, list(one.extensions))
+            for one in found
+        ],
     )
 
 
@@ -146,3 +156,35 @@ def crl(data: bytes) -> x509.CertificateRevocationList:
     """
     load = x509.load_pem_x509_crl if is_pem(data) else x509.load_der_x509_crl
     return _read(load, _use_crl, data)
+
+
+def is_signed(found: x509.CertificateSigningRequest) -> bool:
+    """Whether a request is signed by its own key.
+
+    Args:
+        found: The request.
+
+    Returns:
+        False also for a key that cannot be read or used.
+    """
+    try:
+        return found.is_signature_valid
+    except Exception:  # noqa: BLE001 (made by others: whatever goes wrong, it is not signed)
+        return False
+
+
+def is_issued_by(found: x509.Certificate, issuer: x509.Certificate) -> bool:
+    """Whether a certificate names this issuer and is signed by its key.
+
+    Args:
+        found: The certificate.
+        issuer: The certificate of the CA.
+
+    Returns:
+        False also for a key or an algorithm that cannot be used.
+    """
+    try:
+        found.verify_directly_issued_by(issuer)
+    except Exception:  # noqa: BLE001 (made by others: whatever goes wrong, it is not signed)
+        return False
+    return True

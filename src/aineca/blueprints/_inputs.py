@@ -9,6 +9,7 @@ functions below, which know what kind of value it is. They never use
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from typing import Any, Final
 
@@ -76,11 +77,18 @@ def _texts() -> Iterator[tuple[str, str]]:
         yield name, name
         yield name, upload.filename or ""
     if request.is_json:
-        try:
-            # The view says what is wrong with a body that is not JSON.
-            yield from _json_texts(request.get_json(silent=True))
-        except RecursionError:
-            raise RefusedInputError("body", "nested too deeply") from None
+        yield from _json_texts(_json_body())
+
+
+def _json_body() -> Any:
+    try:
+        return json.loads(request.get_data())
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None  # the view says what is wrong
+    except RecursionError:
+        raise RefusedInputError("body", "nested too deeply") from None
+    except ValueError:
+        raise RefusedInputError("body", "a number with too many digits") from None
 
 
 def check_shape() -> None:

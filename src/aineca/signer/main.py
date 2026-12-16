@@ -34,7 +34,6 @@ from pathlib import Path
 from typing import Any
 
 from cryptography import x509
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from rq import Worker
 from rq.job import Job
@@ -724,10 +723,8 @@ def _create_crl(args: argparse.Namespace) -> None:
         number = last + 1
     for path in args.revoke:
         certificate = _read_pem(Path(path), readx509.certificate, "certificate")
-        try:
-            certificate.verify_directly_issued_by(issuer)
-        except (ValueError, TypeError, InvalidSignature):
-            raise CommandError(f"{path} was not issued by this CA") from None
+        if not readx509.is_issued_by(certificate, issuer):
+            raise CommandError(f"{path} was not issued by this CA")
         if certificate.serial_number in {entry.serial for entry in listed}:
             raise CommandError(f"{path} is revoked already")
         listed.append(revocation.Entry(certificate.serial_number, moment, args.reason))
