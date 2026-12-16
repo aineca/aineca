@@ -50,10 +50,25 @@ msgstr[0] ""
 msgstr[1] ""
 
 #, python-format
+msgid "%(num)d year"
+msgid_plural "%(num)d years"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
 msgid "%(prog)s: error: %(message)s\n"
 msgstr ""
 
+msgid "A CA needs a common name: make it required or fixed."
+msgstr ""
+
 msgid "A CA never certifies a key of the other hierarchy."
+msgstr ""
+
+msgid ""
+"A CA profile says what the certificate of a root or of a subordinate CA "
+"contains. The key ceremony reads it from a file, so it also works on a "
+"machine without a network."
 msgstr ""
 
 msgid "A P-384 root key:"
@@ -68,6 +83,9 @@ msgstr ""
 msgid ""
 "A name has 1 to 64 lower-case letters, digits, dots, dashes or "
 "underscores, and starts with a letter or a digit."
+msgstr ""
+
+msgid "A profile keeps its kind: root or subordinate CA."
 msgstr ""
 
 msgid ""
@@ -93,7 +111,13 @@ msgstr ""
 msgid "A role: admin, ca, ra, auditor or subscriber; repeat for more."
 msgstr ""
 
+msgid "A root is signed by no other CA: leave the addresses empty."
+msgstr ""
+
 msgid "A root only certifies CAs: choose a subordinate CA."
+msgstr ""
+
+msgid "A root stays a root, and a subordinate CA stays subordinate."
 msgstr ""
 
 msgid "A root valid for 25 years:"
@@ -233,7 +257,13 @@ msgstr ""
 msgid "Add my security key"
 msgstr ""
 
+msgid "Add these options to the ceremony command:"
+msgstr ""
+
 msgid "Added"
+msgstr ""
+
+msgid "Addresses"
 msgstr ""
 
 msgid "Administration"
@@ -312,6 +342,11 @@ msgid "An e-mail certificate needs an e-mail address."
 msgstr ""
 
 msgid "An e-mail certificate needs e-mail addresses."
+msgstr ""
+
+msgid ""
+"An issuing CA needs none. An intermediate CA, which certifies issuing "
+"CAs, needs 1. It must stay below what the CA that signs allows."
 msgstr ""
 
 msgid ""
@@ -455,12 +490,16 @@ msgstr ""
 msgid "CA imported. Compare its fingerprint with the ceremony record."
 msgstr ""
 
+msgid "CA profiles"
+msgstr ""
+
 msgid "CA removed from AINECA. Its key and its certificate still exist."
 msgstr ""
 
 msgid ""
-"CAs are created in a key ceremony, on the command line. Import their "
-"certificates here, the root first, so that profiles can issue from them."
+"CAs are created in a key ceremony, on the command line, under a CA "
+"profile. Import their certificates here, the root first, so that "
+"certificate profiles can issue from them."
 msgstr ""
 
 msgid "COMMAND [ARGS]..."
@@ -470,6 +509,12 @@ msgid "Cancel"
 msgstr ""
 
 msgid "Cancelled"
+msgstr ""
+
+msgid ""
+"Carry this file to the machine where the ceremony takes place, and write "
+"its fingerprint down separately, in the ceremony record: the command "
+"refuses any other file."
 msgstr ""
 
 msgid "Certificate"
@@ -488,6 +533,9 @@ msgstr ""
 msgid "Certificate file (PEM)"
 msgstr ""
 
+msgid "Certificate of the CA that signs"
+msgstr ""
+
 msgid "Certificate profiles"
 msgstr ""
 
@@ -498,6 +546,9 @@ msgid "Certificate request (PKCS#10)"
 msgstr ""
 
 msgid "Certificate revoked."
+msgstr ""
+
+msgid "Certificate updated. Compare its fingerprint with the ceremony record."
 msgstr ""
 
 msgid "Certificates"
@@ -598,6 +649,16 @@ msgstr ""
 msgid "Choose from 1 to %(days)s days."
 msgstr ""
 
+#, python-format
+msgid "Choose from 1 to %(years)s years."
+msgstr ""
+
+msgid "Choose from 1 year to the longest validity."
+msgstr ""
+
+msgid "Choose one of the levels offered."
+msgstr ""
+
 msgid "Choose one of your profiles."
 msgstr ""
 
@@ -654,9 +715,15 @@ msgstr ""
 msgid "Create a profile"
 msgstr ""
 
+msgid "Create a root profile"
+msgstr ""
+
 msgid ""
 "Create a software key store declared in aineca.toml; asks for its "
 "passphrase."
+msgstr ""
+
+msgid "Create a subordinate CA profile"
 msgstr ""
 
 msgid "Create a token"
@@ -760,6 +827,10 @@ msgid "Disabling an account does not revoke its certificates."
 msgstr ""
 
 msgid "Domains"
+msgstr ""
+
+#, python-format
+msgid "Download %(file)s"
 msgstr ""
 
 msgid "Download the certificate (DER)"
@@ -885,6 +956,9 @@ msgstr ""
 msgid "File"
 msgstr ""
 
+msgid "File SHA-256"
+msgstr ""
+
 msgid "File the request"
 msgstr ""
 
@@ -923,6 +997,9 @@ msgstr ""
 msgid ""
 "Generate a key in a store; prints its identifier and public key "
 "fingerprint."
+msgstr ""
+
+msgid "Give an http:// address, such as http://pki.example.org/root.crl."
 msgstr ""
 
 msgid "Give the address again"
@@ -1114,6 +1191,9 @@ msgid ""
 "still approve every request."
 msgstr ""
 
+msgid "Levels of CAs allowed below"
+msgstr ""
+
 msgid "Lifetime in days"
 msgstr ""
 
@@ -1151,6 +1231,9 @@ msgid "Longest validity"
 msgstr ""
 
 msgid "Longest validity, in days"
+msgstr ""
+
+msgid "Longest validity, in years"
 msgstr ""
 
 msgid "Lost factor"
@@ -1260,6 +1343,9 @@ msgstr ""
 msgid "No key type allowed belongs to this hierarchy: choose no CA for it."
 msgstr ""
 
+msgid "No limit"
+msgstr ""
+
 msgid "No longer used"
 msgstr ""
 
@@ -1319,6 +1405,9 @@ msgid ""
 msgstr ""
 
 msgid "None."
+msgstr ""
+
+msgid "None: it only issues to people and servers"
 msgstr ""
 
 msgid "Normal for a renewal. If another subscriber made them, ask why."
@@ -1479,6 +1568,9 @@ msgstr ""
 msgid "People, devices or programs that prove who they are to a server."
 msgstr ""
 
+msgid "Place in the hierarchy"
+msgstr ""
+
 msgid "Planned"
 msgstr ""
 
@@ -1622,6 +1714,9 @@ msgstr ""
 msgid "Removed."
 msgstr ""
 
+msgid "Renewed certificate"
+msgstr ""
+
 msgid "Replace the authenticator application"
 msgstr ""
 
@@ -1684,6 +1779,9 @@ msgstr ""
 msgid "Reset and make a setup link"
 msgstr ""
 
+msgid "Revocation list (CRL) of the CA that signs"
+msgstr ""
+
 msgid "Revoke"
 msgstr ""
 
@@ -1702,6 +1800,9 @@ msgid "Roles"
 msgstr ""
 
 msgid "Root"
+msgstr ""
+
+msgid "Root CA"
 msgstr ""
 
 msgid "Rule"
@@ -1995,6 +2096,9 @@ msgstr ""
 msgid "Subject"
 msgstr ""
 
+msgid "Subordinate CA"
+msgstr ""
+
 msgid "Subscriber"
 msgstr ""
 
@@ -2050,6 +2154,16 @@ msgstr ""
 msgid "The account may sign in"
 msgstr ""
 
+msgid ""
+"The address of the certificate in DER. Clients use it when a server "
+"forgets to send the chain."
+msgstr ""
+
+msgid ""
+"The addresses belong to one CA, which certifies one hierarchy only: allow"
+" either ML-DSA keys or the others."
+msgstr ""
+
 msgid "The audit chain does not verify"
 msgstr ""
 
@@ -2073,6 +2187,14 @@ msgstr ""
 msgid ""
 "The certification authorities (CAs), from each root to the CAs it "
 "certified. Download their certificates here to trust what they issue."
+msgstr ""
+
+#, python-format
+msgid "The command is %(command)s."
+msgstr ""
+
+#, python-format
+msgid "The commands are %(first)s, then %(second)s."
 msgstr ""
 
 msgid "The current password is wrong."
@@ -2113,6 +2235,11 @@ msgid ""
 msgstr ""
 
 msgid "The key leaked, or may have leaked"
+msgstr ""
+
+msgid ""
+"The key of the CA itself. No exception below the crypto floor exists for "
+"CAs."
 msgstr ""
 
 #, python-format
@@ -2224,6 +2351,9 @@ msgstr ""
 msgid "The safest choice: a security key cannot be phished."
 msgstr ""
 
+msgid "The same, under a profile made in the web pages:"
+msgstr ""
+
 msgid "The security key could not be verified."
 msgstr ""
 
@@ -2266,9 +2396,6 @@ msgstr ""
 msgid "This CA does not exist in this hierarchy."
 msgstr ""
 
-msgid "This CA has already been imported."
-msgstr ""
-
 msgid "This CA has expired."
 msgstr ""
 
@@ -2302,6 +2429,17 @@ msgid ""
 "browser."
 msgstr ""
 
+msgid "This certificate does not allow the CAs that are below this one."
+msgstr ""
+
+msgid "This certificate has already been imported."
+msgstr ""
+
+msgid ""
+"This certificate has another key identifier: clients would no longer link"
+" the certificates already issued to this CA."
+msgstr ""
+
 msgid "This certificate has expired."
 msgstr ""
 
@@ -2311,13 +2449,27 @@ msgstr ""
 msgid "This certificate is already registered."
 msgstr ""
 
+msgid "This certificate is for another CA name."
+msgstr ""
+
+msgid ""
+"This certificate is for another key. A CA with a new key is another CA: "
+"import it under another name."
+msgstr ""
+
 msgid "This certificate is not valid now."
+msgstr ""
+
+msgid "This certificate is older than the one in place."
 msgstr ""
 
 msgid "This certificate is revoked"
 msgstr ""
 
 msgid "This certificate is revoked already."
+msgstr ""
+
+msgid "This certificate is signed by a CA that this one certified."
 msgstr ""
 
 msgid "This code is wrong or was already used. Wait for the next one."
@@ -2409,6 +2561,11 @@ msgid ""
 msgstr ""
 
 msgid ""
+"This profile is disabled: its file is not offered. Files downloaded "
+"before still work."
+msgstr ""
+
+msgid ""
 "This profile lets officers approve their own requests, so it can only ask"
 " for one approval. Change the profile first."
 msgstr ""
@@ -2492,6 +2649,13 @@ msgstr ""
 msgid "Up to entry"
 msgstr ""
 
+msgid "Update the certificate"
+msgstr ""
+
+#, python-format
+msgid "Update the certificate of %(name)s"
+msgstr ""
+
 msgid "Upgrade the database schema to REVISION (default: head)."
 msgstr ""
 
@@ -2502,7 +2666,16 @@ msgstr ""
 msgid "Use %(email)s for the account %(name)s?"
 msgstr ""
 
+msgid "Use it in a ceremony"
+msgstr ""
+
 msgid "Use my security key"
+msgstr ""
+
+msgid ""
+"Use this when a new ceremony has renewed the certificate of this CA, with"
+" the same key and the same name. The certificates it issued stay valid, "
+"and its profiles go on."
 msgstr ""
 
 msgid ""
@@ -2520,6 +2693,9 @@ msgid "Usual validity"
 msgstr ""
 
 msgid "Usual validity, in days"
+msgstr ""
+
+msgid "Usual validity, in years"
 msgstr ""
 
 msgid "Valid from"
@@ -2591,9 +2767,21 @@ msgid "What you asked for"
 msgstr ""
 
 msgid ""
+"When a ceremony renews this certificate with the same key, replace it "
+"here."
+msgstr ""
+
+msgid ""
 "When the owner lost a security key or phone, or a credential may have "
 "leaked: remove the password, second factors, API tokens and client "
 "certificates, end every session, and make a new setup link."
+msgstr ""
+
+msgid ""
+"Where clients find what the CA that signs publishes. They are written "
+"into the certificate for its whole life, so choose names you will keep. "
+"Both are optional and start with http://, not https://: what they point "
+"to is signed already."
 msgstr ""
 
 msgid "Which file do I need?"
@@ -2608,12 +2796,18 @@ msgstr ""
 msgid "Wildcard names"
 msgstr ""
 
+msgid "With 1, the root certifies issuing CAs, which cannot certify other CAs."
+msgstr ""
+
 msgid ""
 "With an account, you can request certificates. A registration officer "
 "approves or rejects each request."
 msgstr ""
 
 msgid "Withdraw the request"
+msgstr ""
+
+msgid "Without it, clients cannot learn that this CA was revoked."
 msgstr ""
 
 msgid "Write one domain per line, such as example.org, 100 at most."
@@ -2716,6 +2910,9 @@ msgid "Your session ended. Sign in again."
 msgstr ""
 
 msgid "[OPTIONS]"
+msgstr ""
+
+msgid "a CA certificate profile, downloaded from the web pages"
 msgstr ""
 
 msgid "a name for the key, such as root-p384-2026"
@@ -2849,6 +3046,9 @@ msgstr ""
 msgid "not confirmed"
 msgstr ""
 
+msgid "not in the certificate"
+msgstr ""
+
 #, python-format
 msgid "not sent: %(error)s"
 msgstr ""
@@ -2921,6 +3121,9 @@ msgstr ""
 msgid "the key id; asked for when missing"
 msgstr ""
 
+msgid "the profile file's sha256, as its page shows it; needed with --profile"
+msgstr ""
+
 msgid ""
 "the request's sha256, as create-request printed it on the subordinate's "
 "side"
@@ -2944,7 +3147,9 @@ msgid "valid"
 msgstr ""
 
 #, python-format
-msgid "validity in years, default %(default)s"
+msgid ""
+"validity in years; by default the profile's, or %(years)s without a "
+"profile"
 msgstr ""
 
 #, python-format

@@ -8,7 +8,7 @@
 {%- if request.args.get("done") == "removed" %}
 <p class="status-message" role="status">{{ _("CA removed from AINECA. Its key and its certificate still exist.") }}</p>
 {%- endif %}
-<p class="lead">{{ _("CAs are created in a key ceremony, on the command line. Import their certificates here, the root first, so that profiles can issue from them.") }}</p>
+<p class="lead">{{ _("CAs are created in a key ceremony, on the command line, under a CA profile. Import their certificates here, the root first, so that certificate profiles can issue from them.") }}</p>
 <p class="actions"><a class="button" href="{{ url_for('ca.import_ca') }}">{{ _("Import a CA certificate") }}</a> <a href="{{ url_for('help.show', page='ca') }}">{{ _("How to run a key ceremony") }}</a></p>
 {%- for label, authorities in groups %}
 <h2 id="group-{{ loop.index }}">{{ label }}</h2>

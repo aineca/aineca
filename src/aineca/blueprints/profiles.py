@@ -40,8 +40,36 @@ def _version(profile: Profile, number: int) -> ProfileVersion:
     return version
 
 
-def _int(text: str) -> int:
-    return int(text) if text.isascii() and text.isdigit() and len(text) < 10 else 0  # noqa: PLR2004
+def read_int(text: str, wrong: int = 0) -> int:
+    """Read a whole number typed in a form.
+
+    Args:
+        text: What was typed.
+        wrong: What anything else gives, such as a number out of range.
+
+    Returns:
+        The number.
+    """
+    small = text.isascii() and text.isdigit() and len(text) < 10  # noqa: PLR2004
+    return int(text) if small else wrong
+
+
+def read_subject(form: MultiDict[str, str]) -> dict[str, dict[str, str]]:
+    """Read the rules of the subject attributes.
+
+    Args:
+        form: A profile form.
+
+    Returns:
+        For each attribute, its rule and its value.
+    """
+    return {
+        a: {
+            "rule": form.get(f"subject-{a}-rule", "forbidden"),
+            "value": form.get(f"subject-{a}-value", ""),
+        }
+        for a in profiles.SUBJECT_ATTRIBUTES
+    }
 
 
 def _content(form: MultiDict[str, str]) -> dict[str, Any]:
@@ -62,19 +90,13 @@ def _content(form: MultiDict[str, str]) -> dict[str, Any]:
         "legacy_reason": form.get("legacy_reason", "").replace("\r\n", "\n"),
         "key_usage": form.getlist("key_usage"),
         "extended_key_usage": form.getlist("extended_key_usage"),
-        "subject": {
-            a: {
-                "rule": form.get(f"subject-{a}-rule", "forbidden"),
-                "value": form.get(f"subject-{a}-value", ""),
-            }
-            for a in profiles.SUBJECT_ATTRIBUTES
-        },
+        "subject": read_subject(form),
         "san": {k: form.get(f"san-{k}", "forbidden") for k in profiles.SAN_TYPES},
         "domains": form.get("domains", "").split(),
         "wildcards": bool(form.get("wildcards")),
         "self_approval": bool(form.get("self_approval")),
-        "max_days": _int(form.get("max_days", "")),
-        "default_days": _int(form.get("default_days", "")),
+        "max_days": read_int(form.get("max_days", "")),
+        "default_days": read_int(form.get("default_days", "")),
     }
 
 
@@ -166,7 +188,7 @@ def _page(name: str, error: str = "") -> str:
     every, chosen = officers.everywhere(session), officers.chosen(session, profile)
     approvals = profile.approvals
     if error:  # what was typed, not what is stored
-        approvals = _int(request.form.get("approvals", ""))
+        approvals = read_int(request.form.get("approvals", ""))
         names = request.form.getlist("officers")
         chosen = {o.id for o in officers.list_all(session) if o.username in names}
     return render_template(
@@ -200,7 +222,7 @@ def set_approval(name: str) -> str | tuple[str, int] | Response:
             session,
             _load(name),
             actor=current_actor(),
-            approvals=_int(request.form.get("approvals", "")),
+            approvals=read_int(request.form.get("approvals", "")),
             names=request.form.getlist("officers"),
         )
     except officers.OfficerError as exc:
@@ -244,7 +266,7 @@ def edit(name: str) -> str | tuple[str, int] | Response:
         spec = store.spec_of(_version(profile, number))
         return _form_page(spec.content(), profile=profile, base=profile.version)
     session = get_session()
-    content, base = _content(request.form), _int(request.form.get("base", ""))
+    content, base = _content(request.form), read_int(request.form.get("base", ""))
     try:
         store.update(session, profile, actor=current_actor(), base=base, content=content)
     except profiles.ProfileError as exc:

@@ -1,0 +1,99 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{%- from "profiles/_fields.html" import checks, described, error with context %}
+{%- set kind = content.kind %}
+{%- set heading = _("Change the profile %(name)s", name=profile.name) if profile else labels.CA_KIND_HEADINGS[kind] %}
+{% block title %}{{ _("Change the profile %(name)s", name=profile.name) if profile else labels.CA_KIND_HEADINGS[content.kind] }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+{% include "ca/_nav.html" %}
+{%- if message %}
+<div class="report report--error" role="alert"><p>{{ message }}</p></div>
+{%- elif errors %}
+{%- set anchors = {"subject": "subject-CN-rule", "key_types": "key_types-ec-p384"} %}
+<div class="report report--error" role="alert">
+  <h2>{{ _("Nothing was saved. Please correct:") }}</h2>
+  <ul>
+    {%- for field, text in errors.items() %}
+    {%- set anchor = anchors.get(field) or (field ~ "-value" if field.startswith("subject.") else field)|replace("subject.", "subject-") %}
+    <li><a href="#{{ anchor }}">{{ text }}</a></li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- endif %}
+<form method="post" action="{{ url_for('ca_profiles.edit', name=profile.name) if profile else url_for('ca_profiles.create', kind=kind) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {%- if profile %}
+  <input type="hidden" name="base" value="{{ base }}">
+  {%- endif %}
+
+  {% include "profiles/_general.html" %}
+
+  <section class="panel" aria-labelledby="keys-heading">
+    <h2 id="keys-heading">{{ _("Keys") }}</h2>
+    <fieldset class="field"{{ described("key_types", "key_types") }}>
+      <legend>{{ _("Key types allowed") }}</legend>
+      {{- error("key_types", "key_types") }}
+      <div class="check-columns">{{ checks("key_types", labels.KEY_TYPE_LABELS.items()|selectattr(0, "in", known.KEY_TYPES), content.key_types) }}</div>
+      <p id="key_types-hint" class="hint">{{ _("The key of the CA itself. No exception below the crypto floor exists for CAs.") }}</p>
+    </fieldset>
+  </section>
+
+  {% include "profiles/_subject.html" %}
+
+  <section class="panel" aria-labelledby="place-heading">
+    <h2 id="place-heading">{{ _("Place in the hierarchy") }}</h2>
+    <div class="field">
+      <label for="path_length">{{ _("Levels of CAs allowed below") }}</label>
+      <select id="path_length" name="path_length"{{ described("path_length", "path_length") }}>
+        <option value="">{{ _("No limit") }}</option>
+        {%- for n in range(1 if kind == rules.ROOT else 0, rules.MAX_PATH_LENGTH + 1) %}
+        <option value="{{ n }}"{% if n == content.path_length %} selected{% endif %}>{{ n if n else _("None: it only issues to people and servers") }}</option>
+        {%- endfor %}
+      </select>
+      {{- error("path_length", "path_length") }}
+      <p id="path_length-hint" class="hint">{% if kind == rules.ROOT %}{{ _("With 1, the root certifies issuing CAs, which cannot certify other CAs.") }}{% else %}{{ _("An issuing CA needs none. An intermediate CA, which certifies issuing CAs, needs 1. It must stay below what the CA that signs allows.") }}{% endif %}</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="validity-heading">
+    <h2 id="validity-heading">{{ _("Validity") }}</h2>
+    <div class="filters">
+      <div class="field">
+        <label for="max_years">{{ _("Longest validity, in years") }}</label>
+        <input id="max_years" name="max_years" type="number" min="1" max="{{ rules.MAX_YEARS[kind] }}" value="{{ content.max_years }}" required{{ described("max_years", "max_years", False) }}>
+        {{- error("max_years", "max_years") }}
+      </div>
+      <div class="field">
+        <label for="default_years">{{ _("Usual validity, in years") }}</label>
+        <input id="default_years" name="default_years" type="number" min="1" max="{{ rules.MAX_YEARS[kind] }}" value="{{ content.default_years }}" required{{ described("default_years", "default_years", False) }}>
+        {{- error("default_years", "default_years") }}
+      </div>
+    </div>
+  </section>
+
+  {%- if kind == rules.SUBORDINATE %}
+  <section class="panel" aria-labelledby="addresses-heading">
+    <h2 id="addresses-heading">{{ _("Addresses") }}</h2>
+    <p>{{ _("Where clients find what the CA that signs publishes. They are written into the certificate for its whole life, so choose names you will keep. Both are optional and start with http://, not https://: what they point to is signed already.") }}</p>
+    <div class="field">
+      <label for="crl_url">{{ _("Revocation list (CRL) of the CA that signs") }}</label>
+      <input id="crl_url" name="crl_url" type="url" class="wide" value="{{ content.crl_url }}" maxlength="{{ rules.MAX_ADDRESS }}" placeholder="http://pki.example.org/root.crl" autocomplete="off"{{ described("crl_url", "crl_url") }}>
+      {{- error("crl_url", "crl_url") }}
+      <p id="crl_url-hint" class="hint">{{ _("Without it, clients cannot learn that this CA was revoked.") }}</p>
+    </div>
+    <div class="field">
+      <label for="issuer_url">{{ _("Certificate of the CA that signs") }}</label>
+      <input id="issuer_url" name="issuer_url" type="url" class="wide" value="{{ content.issuer_url }}" maxlength="{{ rules.MAX_ADDRESS }}" placeholder="http://pki.example.org/root.crt" autocomplete="off"{{ described("issuer_url", "issuer_url") }}>
+      {{- error("issuer_url", "issuer_url") }}
+      <p id="issuer_url-hint" class="hint">{{ _("The address of the certificate in DER. Clients use it when a server forgets to send the chain.") }}</p>
+    </div>
+  </section>
+  {%- endif %}
+
+  <div class="actions">
+    <button type="submit" class="button">{{ _("Save as a new version") if profile else _("Create the profile") }}</button>
+    <a href="{{ url_for('ca_profiles.show', name=profile.name) if profile else url_for('ca_profiles.index') }}">{{ _("Cancel") }}</a>
+  </div>
+</form>
+{% endblock %}

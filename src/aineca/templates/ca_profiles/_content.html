@@ -1,0 +1,18 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- if spec.description %}
+<p class="reason">{{ spec.description }}</p>
+{%- endif %}
+<dl class="facts">
+  <dt>{{ _("For") }}</dt><dd>{{ labels.CA_KIND_LABELS[spec.kind] }}</dd>
+  <dt>{{ _("Key types") }}</dt><dd>{{ spec.key_types|map("pki_key_type")|join(", ") }}</dd>
+  {%- for attribute, label in labels.SUBJECT_LABELS.items() if attribute in spec.subject %}
+  <dt>{{ label }}</dt><dd>{{ labels.RULE_LABELS[spec.subject[attribute].rule] }}{% if spec.subject[attribute].value %}: {{ spec.subject[attribute].value }}{% endif %}</dd>
+  {%- endfor %}
+  <dt>{{ _("Levels of CAs allowed below") }}</dt><dd>{% if spec.path_length is none %}{{ _("No limit") }}{% elif spec.path_length %}{{ spec.path_length }}{% else %}{{ _("None: it only issues to people and servers") }}{% endif %}</dd>
+  <dt>{{ _("Longest validity") }}</dt><dd>{{ ngettext("%(num)d year", "%(num)d years", spec.max_years) }}</dd>
+  <dt>{{ _("Usual validity") }}</dt><dd>{{ ngettext("%(num)d year", "%(num)d years", spec.default_years) }}</dd>
+  {%- if spec.kind == rules.SUBORDINATE %}
+  <dt>{{ _("Revocation list (CRL) of the CA that signs") }}</dt><dd>{{ spec.crl_url or _("not in the certificate") }}</dd>
+  <dt>{{ _("Certificate of the CA that signs") }}</dt><dd>{{ spec.issuer_url or _("not in the certificate") }}</dd>
+  {%- endif %}
+</dl>

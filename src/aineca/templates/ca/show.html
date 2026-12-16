@@ -5,8 +5,9 @@
 {% block content %}
 <h1>{{ _("CA %(name)s", name=ca.name) }}</h1>
 {% include "ca/_nav.html" %}
-{%- if request.args.get("done") == "imported" %}
-<p class="status-message" role="status">{{ _("CA imported. Compare its fingerprint with the ceremony record.") }}</p>
+{%- set messages = {"imported": _("CA imported. Compare its fingerprint with the ceremony record."), "updated": _("Certificate updated. Compare its fingerprint with the ceremony record.")} %}
+{%- if request.args.get("done") in messages %}
+<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
 <dl class="facts">
@@ -22,6 +23,8 @@
 </dl>
 <h2>{{ _("Downloads") }}</h2>
 {% include "authorities/_downloads.html" %}
+<h2>{{ _("Renewed certificate") }}</h2>
+<p>{{ _("When a ceremony renews this certificate with the same key, replace it here.") }} <a href="{{ url_for('ca.update', name=ca.name) }}">{{ _("Update the certificate") }}</a></p>
 <section class="panel" aria-labelledby="remove-heading">
   <h2 id="remove-heading">{{ _("Imported by mistake?") }}</h2>
   <p>{{ _("AINECA can forget this CA as long as no other CA and no profile version uses it. Its key is not destroyed, and its certificate stays valid.") }}</p>

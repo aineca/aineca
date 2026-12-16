@@ -30,14 +30,14 @@ from cryptography.hazmat.primitives.asymmetric.types import (
     CertificateIssuerPrivateKeyTypes,
     CertificatePublicKeyTypes,
 )
+from cryptography.x509.oid import AuthorityInformationAccessOID
 
 from aineca.cryptofloor import KeyAlgorithm, hierarchy, key_algorithm
 from aineca.keystore import KeyHandle, KeyStore, SignatureMechanism
 from aineca.profiles import KeyRefusedError, ProfileSpec, check_key, usage_extensions
+from aineca.profiles.ca import MAX_YEARS, ROOT, SUBORDINATE, CASpec
 from aineca.profiles.identity import Identity
 
-MAX_ROOT_YEARS = 30
-MAX_SUBORDINATE_YEARS = 15
 _DER_LONG_FORM = 0x80  # lengths from 128 bytes take the long form
 
 
@@ -219,8 +219,33 @@ def _ca_key_usage() -> x509.KeyUsage:
     )
 
 
+def _check_profile(spec: CASpec | None, kind: str, algorithm: KeyAlgorithm, years: int) -> None:
+    """Refuse a CA certificate that its profile, or AINECA itself, does not allow.
+
+    Args:
+        spec: The profile, if any.
+        kind: ``root`` or ``subordinate``.
+        algorithm: The type of the key to certify.
+        years: Validity in years.
+
+    Raises:
+        CertificateError: If it is refused.
+    """
+    longest = MAX_YEARS[kind]
+    if spec is not None:
+        longest = min(longest, spec.max_years)
+        if spec.kind != kind:
+            raise CertificateError(f"the profile is for a {spec.kind} CA, not a {kind} CA")
+        if algorithm.value not in spec.key_types:
+            raise CertificateError(f"the profile does not allow {algorithm} keys")
+    if not 1 <= years <= longest:
+        article = "a root" if kind == ROOT else "a subordinate CA"
+        under = " under this profile" if spec is not None else ""
+        raise CertificateError(f"{article} is valid for 1 to {longest} years{under}")
+
+
 def create_root(
-    store: KeyStore, key: KeyHandle, subject: x509.Name, years: int
+    store: KeyStore, key: KeyHandle, subject: x509.Name, years: int, spec: CASpec | None = None
 ) -> x509.Certificate:
     """Self-sign a root CA certificate with a key from the store.
 
@@ -229,15 +254,17 @@ def create_root(
         key: The root key.
         subject: The root's name, also its issuer.
         years: Validity in years, at most 30.
+        spec: The profile to follow; without one, no path length is set.
 
     Returns:
         The verified root certificate.
 
     Raises:
-        CertificateError: If the validity is out of range.
+        CertificateError: If the profile does not allow it, or the validity is
+            out of range.
     """
-    if not 1 <= years <= MAX_ROOT_YEARS:
-        raise CertificateError(f"a root is valid for 1 to {MAX_ROOT_YEARS} years")
+    _check_profile(spec, ROOT, key.algorithm, years)
+    path_length = spec.path_length if spec else None
     public = _spki(store, key)
     start = _now()
     builder = (
@@ -248,7 +275,7 @@ def create_root(
         .serial_number(x509.random_serial_number())
         .not_valid_before(start)
         .not_valid_after(_years(start, years))
-        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=path_length), critical=True)
         .add_extension(_ca_key_usage(), critical=True)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
     )
@@ -329,12 +356,62 @@ def _authority_key_identifier(issuer: x509.Certificate) -> x509.AuthorityKeyIden
     return x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(found)
 
 
-def sign_subordinate(
+def _path_length(spec: CASpec | None, issuer: x509.Certificate) -> int | None:
+    """The path length of a subordinate CA: the profile's, or 0.
+
+    Args:
+        spec: The profile, if any.
+        issuer: The issuer's certificate.
+
+    Returns:
+        The path length, None for no limit.
+
+    Raises:
+        CertificateError: If it promises more than the issuer may give.
+    """
+    wanted = spec.path_length if spec else 0
+    allowed = issuer.extensions.get_extension_for_class(x509.BasicConstraints).value.path_length
+    if allowed is not None and (wanted is None or wanted >= allowed):
+        raise CertificateError(
+            f"the issuer's path length is {allowed}: the subordinate CA's must be lower"
+        )
+    return wanted
+
+
+def _addresses(spec: CASpec) -> list[x509.ExtensionType]:
+    """The extensions saying where the issuer publishes its CRL and certificate.
+
+    Args:
+        spec: The profile.
+
+    Returns:
+        The extensions, neither of them critical.
+    """
+    found: list[x509.ExtensionType] = []
+    if spec.crl_url:
+        place = [x509.UniformResourceIdentifier(spec.crl_url)]
+        found.append(x509.CRLDistributionPoints([x509.DistributionPoint(place, None, None, None)]))
+    if spec.issuer_url:
+        found.append(
+            x509.AuthorityInformationAccess(
+                [
+                    x509.AccessDescription(
+                        AuthorityInformationAccessOID.CA_ISSUERS,
+                        x509.UniformResourceIdentifier(spec.issuer_url),
+                    )
+                ]
+            )
+        )
+    return found
+
+
+def sign_subordinate(  # noqa: PLR0917
     store: KeyStore,
     issuer_key: KeyHandle,
     issuer: x509.Certificate,
     request: x509.CertificateSigningRequest,
     years: int,
+    spec: CASpec | None = None,
 ) -> x509.Certificate:
     """Certify a subordinate CA from its request, with the issuer's key.
 
@@ -348,6 +425,7 @@ def sign_subordinate(
         issuer: The issuer's certificate.
         request: The subordinate's request.
         years: Validity in years, at most 15.
+        spec: The profile to follow; without one, the path length is 0.
 
     Returns:
         The verified subordinate CA certificate.
@@ -355,8 +433,6 @@ def sign_subordinate(
     Raises:
         CertificateError: If any of the checks above fails.
     """
-    if not 1 <= years <= MAX_SUBORDINATE_YEARS:
-        raise CertificateError(f"a subordinate CA is valid for 1 to {MAX_SUBORDINATE_YEARS} years")
     issuer_public = _spki(store, issuer_key)
     if issuer.public_key() != issuer_public:
         raise CertificateError("the issuer certificate does not match the issuer key")
@@ -365,6 +441,8 @@ def sign_subordinate(
         raise CertificateError("the request's signature does not verify")
     public = _held_public_key(request.public_key())
     algorithm = key_algorithm(public)
+    _check_profile(spec, SUBORDINATE, algorithm, years)
+    path_length = _path_length(spec, issuer)
     if hierarchy(algorithm) != hierarchy(issuer_key.algorithm):
         raise CertificateError(
             f"a {hierarchy(issuer_key.algorithm)} CA cannot certify a {algorithm} key"
@@ -372,7 +450,10 @@ def sign_subordinate(
     start = _now()
     end = _years(start, years)
     if end > issuer.not_valid_after_utc:
-        raise CertificateError("the subordinate CA would outlive its issuer")
+        raise CertificateError(
+            "the subordinate CA would outlive its issuer, which expires on "
+            f"{issuer.not_valid_after_utc:%Y-%m-%d}: ask for fewer years (--years)"
+        )
     builder = (
         x509.CertificateBuilder()
         .subject_name(request.subject)
@@ -381,11 +462,13 @@ def sign_subordinate(
         .serial_number(x509.random_serial_number())
         .not_valid_before(start)
         .not_valid_after(end)
-        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=path_length), critical=True)
         .add_extension(_ca_key_usage(), critical=True)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
         .add_extension(_authority_key_identifier(issuer), critical=False)
     )
+    for extension in _addresses(spec) if spec else ():
+        builder = builder.add_extension(extension, critical=False)
     certificate = _certificate_signed_by(store, issuer_key, builder)
     certificate.verify_directly_issued_by(issuer)
     return certificate

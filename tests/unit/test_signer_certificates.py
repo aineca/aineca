@@ -173,12 +173,12 @@ def test_validity_limits(
     store: SoftwareKeyStore, p384: tuple[KeyHandle, x509.Certificate, x509.Certificate]
 ) -> None:
     key, root, _ = p384
-    for years in (0, certs.MAX_ROOT_YEARS + 1):
+    for years in (0, certs.MAX_YEARS["root"] + 1):
         with pytest.raises(certs.CertificateError, match="root is valid"):
             certs.create_root(store, key, _name("Root"), years)
     request = _request_for(ec.generate_private_key(ec.SECP384R1()))
     with pytest.raises(certs.CertificateError, match="subordinate CA is valid"):
-        certs.sign_subordinate(store, key, root, request, certs.MAX_SUBORDINATE_YEARS + 1)
+        certs.sign_subordinate(store, key, root, request, certs.MAX_YEARS["subordinate"] + 1)
     short_root = certs.create_root(store, key, _name("Short root"), 2)
     with pytest.raises(certs.CertificateError, match="outlive its issuer"):
         certs.sign_subordinate(store, key, short_root, request, 3)

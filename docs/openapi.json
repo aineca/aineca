@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev6"
+    "version": "0.1.0.dev7"
   },
   "security": [
     {
@@ -994,7 +994,25 @@
         ],
         "additionalProperties": false
       },
-      "Profile": {
+      "AuthorityUpdate": {
+        "type": "object",
+        "properties": {
+          "certificate": {
+            "type": "string",
+            "description": "PEM"
+          },
+          "sha256": {
+            "type": "string",
+            "default": "",
+            "description": "The expected fingerprint, from the ceremony record"
+          }
+        },
+        "required": [
+          "certificate"
+        ],
+        "additionalProperties": false
+      },
+      "CAProfile": {
         "type": "object",
         "properties": {
           "name": {
@@ -1005,11 +1023,6 @@
           },
           "version": {
             "type": "integer"
-          },
-          "legacy": {
-            "readOnly": true,
-            "type": "boolean",
-            "description": "Whether it allows keys below the crypto floor"
           },
           "content": {
             "readOnly": true,
@@ -1048,6 +1061,196 @@
         },
         "required": [
           "rule"
+        ],
+        "additionalProperties": false
+      },
+      "CAProfileContent": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "root",
+              "subordinate"
+            ],
+            "description": "The same in every version"
+          },
+          "key_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ec-p384",
+                "ec-p521",
+                "rsa-3072",
+                "rsa-4096",
+                "ml-dsa-44",
+                "ml-dsa-65",
+                "ml-dsa-87"
+              ]
+            }
+          },
+          "subject": {
+            "type": "object",
+            "description": "Attributes left out are forbidden; CN is required or fixed",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SubjectRule"
+            }
+          },
+          "path_length": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "description": "Levels of CAs allowed below; null for no limit"
+          },
+          "max_years": {
+            "type": "integer"
+          },
+          "default_years": {
+            "type": "integer"
+          },
+          "crl_url": {
+            "type": "string",
+            "default": "",
+            "description": "http:// address of the CRL of the CA that signs"
+          },
+          "issuer_url": {
+            "type": "string",
+            "default": "",
+            "description": "http:// address of the certificate of the CA that signs"
+          }
+        },
+        "required": [
+          "default_years",
+          "key_types",
+          "kind",
+          "max_years",
+          "subject",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "NewCAProfile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/CAProfileContent"
+          }
+        },
+        "required": [
+          "content",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "CAProfileChange": {
+        "type": "object",
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "description": "The version this change starts from"
+          },
+          "content": {
+            "$ref": "#/components/schemas/CAProfileContent"
+          }
+        },
+        "required": [
+          "base_version",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileState": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "CAProfileVersion": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "file": {
+            "type": "string",
+            "description": "What to write, unchanged, in the file given to --profile"
+          },
+          "file_sha256": {
+            "type": "string",
+            "description": "What to give to --profile-sha256"
+          }
+        },
+        "required": [
+          "author",
+          "content",
+          "created",
+          "file",
+          "file_sha256",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "legacy": {
+            "readOnly": true,
+            "type": "boolean",
+            "description": "Whether it allows keys below the crypto floor"
+          },
+          "content": {
+            "readOnly": true,
+            "type": "object"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "active",
+          "created",
+          "name",
+          "version"
         ],
         "additionalProperties": false
       },
@@ -1221,18 +1424,6 @@
         "required": [
           "base_version",
           "content"
-        ],
-        "additionalProperties": false
-      },
-      "ProfileState": {
-        "type": "object",
-        "properties": {
-          "active": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "active"
         ],
         "additionalProperties": false
       },
@@ -2843,6 +3034,40 @@
           "authorities-api"
         ]
       },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authority"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorityUpdate"
+              }
+            }
+          }
+        },
+        "summary": "Replace a CA's certificate by a newer one, for the same key and name.",
+        "tags": [
+          "authorities-api"
+        ]
+      },
       "delete": {
         "responses": {
           "204": {
@@ -2855,6 +3080,205 @@
         "summary": "Forget a CA imported by mistake, if nothing uses it.",
         "tags": [
           "authorities-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/ca-profiles": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CAProfile"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the CA certificate profiles.",
+        "tags": [
+          "ca-profiles-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CAProfile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCAProfile"
+              }
+            }
+          }
+        },
+        "summary": "Create a CA certificate profile.",
+        "tags": [
+          "ca-profiles-api"
+        ]
+      }
+    },
+    "/api/v1/ca-profiles/{name}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CAProfile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a CA certificate profile, as it is now.",
+        "tags": [
+          "ca-profiles-api"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CAProfile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CAProfileChange"
+              }
+            }
+          }
+        },
+        "summary": "Replace a CA certificate profile's content, as a new version.",
+        "tags": [
+          "ca-profiles-api"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CAProfile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileState"
+              }
+            }
+          }
+        },
+        "summary": "Enable or disable a CA certificate profile.",
+        "tags": [
+          "ca-profiles-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/ca-profiles/{name}/versions": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CAProfileVersion"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the versions, the last one first, with the file a ceremony reads.",
+        "tags": [
+          "ca-profiles-api"
         ]
       },
       "parameters": [
@@ -3776,6 +4200,10 @@
     {
       "name": "authorities-api",
       "description": "The certification authorities, known by their certificates."
+    },
+    {
+      "name": "ca-profiles-api",
+      "description": "Profiles for the certificates of CAs, used in key ceremonies."
     },
     {
       "name": "profiles-api",

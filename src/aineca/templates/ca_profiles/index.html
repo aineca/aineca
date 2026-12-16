@@ -1,0 +1,39 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("CA profiles") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("CA profiles") }}</h1>
+{% include "ca/_nav.html" %}
+<p class="lead">{{ _("A CA profile says what the certificate of a root or of a subordinate CA contains. The key ceremony reads it from a file, so it also works on a machine without a network.") }}</p>
+<p class="actions"><a class="button" href="{{ url_for('ca_profiles.create', kind='root') }}">{{ _("Create a root profile") }}</a> <a class="button" href="{{ url_for('ca_profiles.create', kind='subordinate') }}">{{ _("Create a subordinate CA profile") }}</a></p>
+{%- if profiles %}
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("CA profiles") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Name") }}</th>
+      <th scope="col">{{ _("Title") }}</th>
+      <th scope="col">{{ _("For") }}</th>
+      <th scope="col">{{ _("Longest validity") }}</th>
+      <th scope="col">{{ _("Version") }}</th>
+      <th scope="col">{{ _("State") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for profile, spec in profiles %}
+    <tr>
+      <td data-label="{{ _('Name') }}"><a href="{{ url_for('ca_profiles.show', name=profile.name) }}">{{ profile.name }}</a></td>
+      <td data-label="{{ _('Title') }}">{{ spec.title }}</td>
+      <td data-label="{{ _('For') }}">{{ labels.CA_KIND_LABELS[spec.kind] }}</td>
+      <td data-label="{{ _('Longest validity') }}">{{ ngettext("%(num)d year", "%(num)d years", spec.max_years) }}</td>
+      <td data-label="{{ _('Version') }}">{{ profile.version }}</td>
+      <td data-label="{{ _('State') }}">{% if profile.active %}{{ _("ready") }}{% else %}<span class="badge">{{ _("disabled") }}</span>{% endif %}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- else %}
+<p>{{ _("No profile yet.") }}</p>
+{%- endif %}
+{% endblock %}

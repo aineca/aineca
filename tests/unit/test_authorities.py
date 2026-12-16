@@ -237,6 +237,94 @@ def test_remove_a_ca_nothing_uses(app: Flask, with_cas: FlaskClient) -> None:
 # Profiles ----------------------------------------------------------------------------
 
 
+# Updating a certificate ----------------------------------------------------------------
+
+
+def _update(client: FlaskClient, name: str, ca: TestCA, sha256: str = "") -> Any:
+    data = {"certificate": (io.BytesIO(ca.pem), "ca.pem"), "sha256": sha256}
+    return client.post(f"/ca/authorities/{name}/update", data=data)
+
+
+def test_update_the_certificate_of_a_ca(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    """The same key and name with a longer life: profiles and children follow."""
+    _create(with_cas, "web", **{"authority-classical": "issuing"})
+    newer = make_ca("Issuing", root, key=issuing.key, path_length=0, days=700, age=0)
+    fingerprint = newer.certificate.fingerprint(hashes.SHA256()).hex()
+    response = _update(with_cas, "issuing", newer, fingerprint)
+    assert response.headers["Location"].endswith("/ca/authorities/issuing?done=updated")
+    page = with_cas.get("/ca/authorities/issuing?done=updated").get_data(as_text=True)
+    assert "Certificate updated." in page
+    assert fingerprint in page
+    assert app.test_client().get("/authorities/issuing/certificate.pem").data == newer.pem
+    assert 'href="/ca/authorities/issuing"' in with_cas.get("/ca/profiles/web").get_data(
+        as_text=True
+    )
+    ((_action, target, details),) = _audit(app, "ca.update")
+    assert target == f"ca:{issuing.certificate.subject.rfc4514_string()}"
+    assert details["before"]["certificate"] == issuing.pem.decode()
+    assert details["after"]["sha256"] == fingerprint
+    # A root too, with the CA below it still in place.
+    renewed = make_ca("Root", key=root.key, days=900, age=0)
+    assert _update(with_cas, "root", renewed).status_code == 303
+    with app.app_context():
+        ca = authorities.find(get_session(), "issuing")
+        assert ca is not None
+        assert [len(authorities.chain(ca)), ca.parent.certificate if ca.parent else b""] == [
+            2,
+            renewed.certificate.public_bytes(serialization.Encoding.DER),
+        ]
+
+
+def test_refused_updates(with_cas: FlaskClient, root: TestCA, issuing: TestCA) -> None:
+    key = issuing.key
+    cases = [
+        ("issuing", make_ca("Issuing", root, path_length=0, age=0), "is for another key"),
+        ("issuing", make_ca("Other", root, key=key, age=0), "is for another CA name"),
+        ("issuing", make_ca("Issuing", root, key=key, age=9), "is older than the one in place"),
+        ("issuing", make_ca("Issuing", key=key, age=0), "A root stays a root"),
+        ("issuing", make_ca("Issuing", make_ca("New"), key=key, age=0), "Import it first"),
+        ("issuing", issuing, "has already been imported"),
+        ("issuing", make_ca("Issuing", root, key=key, age=0, identifier=b"x"), "key identifier"),
+        ("root", make_ca("Root", key=root.key, path_length=0, age=0), "that are below this one"),
+    ]
+    for name, ca, message in cases:
+        response = _update(with_cas, name, ca)
+        assert (response.status_code, message in response.get_data(as_text=True)) == (400, True)
+    newer = make_ca("Issuing", root, key=key, path_length=0, age=0)
+    response = _update(with_cas, "issuing", newer, "00" * 32)
+    assert "does not have the fingerprint you gave" in response.get_data(as_text=True)
+    assert with_cas.post("/ca/authorities/issuing/update", data={}).status_code == 400
+    page = with_cas.get("/ca/authorities/issuing").get_data(as_text=True)
+    assert issuing.certificate.fingerprint(hashes.SHA256()).hex() in page
+
+
+def test_a_ca_is_never_below_itself(app: Flask, with_cas: FlaskClient, root: TestCA) -> None:
+    middle = make_ca("Middle", root)
+    below = make_ca("Below", middle)
+    for name, ca in (("middle", middle), ("below", below)):
+        assert _import(with_cas, name, ca).status_code == 303
+    looped = make_ca("Middle", below, key=middle.key, age=0)
+    response = _update(with_cas, "middle", looped)
+    assert "signed by a CA that this one certified" in response.get_data(as_text=True)
+
+
+def test_api_updates_a_certificate(app: Flask, root: TestCA) -> None:
+    client = app.test_client()
+    headers = api_headers(app, "robot", ("ca",))
+    url = "/api/v1/authorities"
+    client.post(url, json={"name": "root", "certificate": root.pem.decode()}, headers=headers)
+    newer = make_ca("Root", key=root.key, days=900, age=0).pem.decode()
+    made = client.put(f"{url}/root", json={"certificate": newer}, headers=headers)
+    assert (made.status_code, made.json["certificate"]) == (200, newer)
+    again = client.put(f"{url}/root", json={"certificate": newer}, headers=headers)
+    assert again.status_code == 409
+    other = make_ca("Root", age=0).pem.decode()
+    refused = client.put(f"{url}/root", json={"certificate": other}, headers=headers)
+    assert refused.status_code == 422
+
+
 def _form(**changes: Any) -> dict[str, Any]:
     """The TLS server template, as the browser posts it."""
     form: dict[str, Any] = {
@@ -400,10 +488,17 @@ def test_names_are_unique_and_checked(with_cas: FlaskClient) -> None:
 def test_only_ca_administrators(app: Flask, role: str) -> None:
     client = app.test_client()
     sign_in(app, client, f"only-{role}", (role,))
-    for path in ("/ca/", "/ca/import", "/ca/profiles/", "/ca/profiles/new"):
+    for path in (
+        "/ca/",
+        "/ca/import",
+        "/ca/profiles/",
+        "/ca/profiles/new",
+        "/ca/ca-profiles/",
+        "/ca/ca-profiles/new/root",
+    ):
         assert client.get(path).status_code == 403
     headers = api_headers(app, f"api-{role}", (role,))
-    for path in ("/api/v1/authorities", "/api/v1/profiles"):
+    for path in ("/api/v1/authorities", "/api/v1/profiles", "/api/v1/ca-profiles"):
         assert client.get(path, headers=headers).status_code == 403
 
 

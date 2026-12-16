@@ -160,11 +160,12 @@ def test_every_problem_has_a_translated_message() -> None:
     import re
 
     from aineca.blueprints._pki_labels import PROBLEM_LABELS
-    from aineca.profiles import store
+    from aineca.profiles import ca, ca_store, store
 
-    source = inspect.getsource(profiles) + inspect.getsource(store)
-    codes = set(re.findall(r'yield f?"[^"]+", "([a-z-]+)"', source))
+    source = "".join(inspect.getsource(m) for m in (profiles, store, ca, ca_store))
+    codes = set(re.findall(r'yield (?:f?"[^"]+"|name), "([a-z-]+)"', source))
+    codes |= {f"years-{kind}" for kind in ca.KINDS}
     codes |= set(re.findall(r'found = \("([a-z-]+)"', source))
-    codes |= set(re.findall(r'Problem\(\s*"(?:name|self_approval)",\s*"([a-z-]+)"', source))
+    codes |= set(re.findall(r'Problem\(\s*"(?:name|self_approval|kind)",\s*"([a-z-]+)"', source))
     assert len(codes) > 20
     assert codes == set(PROBLEM_LABELS)

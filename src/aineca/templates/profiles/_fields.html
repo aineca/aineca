@@ -1,0 +1,25 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{#- Parts of the profile forms; import them "with context" (errors, labels, known, content). #}
+{%- macro error(id, field) %}
+{%- if errors.get(field) %}
+<p id="{{ id }}-error" class="field-error">{{ errors[field] }}</p>
+{%- endif %}
+{%- endmacro %}
+{#- aria-describedby and aria-invalid for an input, from its hint and its error. #}
+{%- macro described(id, field, hint=True) %}
+{%- set ids = ([id ~ "-error"] if errors.get(field) else []) + ([id ~ "-hint"] if hint else []) %}
+{%- if ids %} aria-describedby="{{ ids|join(' ') }}"{% endif %}{% if errors.get(field) %} aria-invalid="true"{% endif %}
+{%- endmacro %}
+{%- macro checks(name, options, selected) %}
+{%- for value, label in options %}
+<div class="check">
+  <input id="{{ name }}-{{ value }}" name="{{ name }}" type="checkbox" value="{{ value }}"{% if value in selected %} checked{% endif %}>
+  <label for="{{ name }}-{{ value }}">{{ label }}</label>
+</div>
+{%- endfor %}
+{%- endmacro %}
+{%- macro rules(name, values, chosen) %}
+{%- for value in values %}
+<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ labels.RULE_LABELS[value] }}</option>
+{%- endfor %}
+{%- endmacro %}

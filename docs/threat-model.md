@@ -158,6 +158,8 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
+| T | CA profile altered on the way to the ceremony | The command needs the file's SHA-256, written apart in the ceremony record, and checks the content against the same rules as the web pages (ADR 0032) **[P1]** |
+| T | Another CA put in place of a known one | An update needs the same public key, name and key identifier, and a valid signature; the audit log keeps the former certificate (ADR 0032) **[P1]** |
 | T | Bundle altered on the medium | Signatures over the whole bundle **[P1]** |
 | R | Ceremony without record | Ceremony steps and fingerprints appended, chained and synced to the key event log (ADR 0025, 0026) **[P1]**; imported into the online audit chain after a check of the whole file, the refusal itself recorded **[P1]** |
 | I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
@@ -217,3 +219,4 @@ Trust boundaries:
 | 2026-12-15 | Trusted proxies by address; WebAuthn and links from `public_url` only; mTLS on its own listener for the API and protocols (ADR 0027). |
 | 2026-12-15 | CA certificates and certification trees open to anyone (ADR 0030). |
 | 2026-12-15 | Outgoing e-mail, verified addresses and self-registration (ADR 0031). |
+| 2026-12-15 | CA certificate profiles carried as files, renewal of a CA's certificate (ADR 0032). |

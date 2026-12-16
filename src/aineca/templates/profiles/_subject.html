@@ -1,0 +1,22 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- from "profiles/_fields.html" import described, error, rules with context %}
+  <section class="panel" aria-labelledby="subject-heading">
+    <h2 id="subject-heading">{{ _("Subject") }}</h2>
+    {{- error("subject", "subject") }}
+    {%- for attribute, label in labels.SUBJECT_LABELS.items() %}
+    {%- set wanted = (content.subject or {}).get(attribute, {"rule": "forbidden", "value": ""}) %}
+    {%- set id = "subject-" ~ attribute %}
+    <fieldset class="field pair">
+      <legend>{{ label }}</legend>
+      <div>
+        <label for="{{ id }}-rule">{{ _("Rule") }}</label>
+        <select id="{{ id }}-rule" name="{{ id }}-rule">{{ rules(id, known.SUBJECT_RULES, wanted.rule) }}</select>
+      </div>
+      <div>
+        <label for="{{ id }}-value">{{ _("Value, if fixed") }}</label>
+        <input id="{{ id }}-value" name="{{ id }}-value" value="{{ wanted.value }}" maxlength="{{ known.SUBJECT_ATTRIBUTES[attribute] }}" autocomplete="off"{{ described(id ~ "-value", "subject." ~ attribute, False) }}>
+        {{- error(id ~ "-value", "subject." ~ attribute) }}
+      </div>
+    </fieldset>
+    {%- endfor %}
+  </section>

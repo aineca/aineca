@@ -1,0 +1,23 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Update the certificate of %(name)s", name=ca.name) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Update the certificate of %(name)s", name=ca.name) }}</h1>
+{% include "ca/_nav.html" %}
+{% include "auth/_error.html" %}
+<p class="lead">{{ _("Use this when a new ceremony has renewed the certificate of this CA, with the same key and the same name. The certificates it issued stay valid, and its profiles go on.") }}</p>
+<dl class="facts">
+  <dt>{{ _("Subject") }}</dt><dd>{{ ca.subject }}</dd>
+  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(ca.not_after) }}{% if ca.expired %} <span class="badge badge--danger">{{ _("expired") }}</span>{% endif %}</dd>
+  <dt>{{ _("Certificate SHA-256") }}</dt><dd><code class="hash">{{ ca.fingerprint.hex() }}</code></dd>
+</dl>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('ca.update', name=ca.name) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% include "ca/_certificate_fields.html" %}
+  <div class="actions">
+    <button type="submit" class="button">{{ _("Update the certificate") }}</button>
+    <a href="{{ url_for('ca.show', name=ca.name) }}">{{ _("Cancel") }}</a>
+  </div>
+</form>
+{% endblock %}

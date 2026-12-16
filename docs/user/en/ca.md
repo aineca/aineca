@@ -10,7 +10,7 @@ AINECA only accepts strong keys for its CAs: elliptic curve P-384 or larger,
 RSA 3072 bits or larger, or ML-DSA (post-quantum).
 
 The [Certification](/ca/) pages need the CA administrator role. They list the
-CAs and the certificate profiles. The CAs themselves are created on the command
+CAs, the CA profiles and the certificate profiles. The CAs themselves are created on the command
 line, in a key ceremony (see below). Key ceremonies with key custodians
 are planned.
 
@@ -34,10 +34,72 @@ downloads. **Remove** makes AINECA forget a CA imported by
 mistake, as long as no other CA and no profile version uses it. The CA's key
 is not destroyed and its certificate stays valid.
 
+### Renewing a CA's certificate
+
+A CA's certificate can be renewed before it expires, or after, with the same key
+and the same name:
+
+1. Run the ceremony again with the same key and the same `--subject`:
+   `create-root` for a root; `create-request`, then `sign-subordinate`, for a
+   subordinate CA. Write the result to a new file.
+2. On the CA's page, choose **Update the certificate** and import the new one.
+
+The certificates that the CA issued stay valid, its profiles go on, and the new
+certificate is published at the same addresses. The audit log records `ca.update`
+and keeps the former certificate.
+
+AINECA refuses a certificate for another key, another name or another key
+identifier, one older than the certificate in place, and one that forbids the CAs
+below it. A CA with a new key is another CA: import it under another name, then
+choose it in the profiles.
+
+## CA profiles
+
+A CA profile says what the certificate of a root or of a subordinate CA contains.
+The key ceremony reads it from a file, so it also works on the offline root
+machine. It is optional: without one, the ceremony follows the rules given under
+**Without a profile** below.
+
+1. Open [CA profiles](/ca/ca-profiles/), then **Create a root profile** or
+   **Create a subordinate CA profile**.
+2. Choose the key types, the fields of the name, and the validity: at most
+   30 years for a root, 15 for a subordinate CA. Fixed fields, such as your
+   organisation's name, are added to the CA's name in the ceremony.
+3. Choose how many levels of CAs may come below. An issuing CA needs none. An
+   intermediate CA, between the root and issuing CAs, needs 1.
+4. For a subordinate CA, you can give the addresses of the revocation list and of
+   the certificate of the CA that signs. They stay in the certificate for its
+   whole life, and changing them needs a new one.
+
+Each change makes a new version, with its own file. The profile's page offers the
+file and shows its SHA-256. Write this fingerprint in the ceremony record, apart
+from the file, then add both to the command:
+
+```sh
+aineca-signer create-root root-p384 root-p384-2026 --subject "CN=Example Root P-384" \
+  --profile root-v1.json --profile-sha256 <fingerprint> --out root-p384.pem
+```
+
+The command refuses any other file, a name or a key the profile does not allow,
+and more years than it allows. Give the subordinate CA's profile to both
+`create-request` and `sign-subordinate`. The ceremony record and the audit log
+name the profile, its version and its fingerprint.
+
+A disabled profile no longer offers its file, but files downloaded before still
+work.
+
+### Without a profile
+
+A root has no limit on the levels of CAs below it, and is valid for 20 years. A
+subordinate CA certifies no other CA, and is valid for 10 years. `--years`
+chooses another validity. No address is written into the certificate.
+
 ## Certificate profiles
 
 A profile says what a certificate may contain, for how long, and which CA
-issues it. [Registration officers](ra) choose which subscribers may use it.
+issues it. It is for people, servers and programs; the CAs themselves follow
+[CA profiles](/ca/ca-profiles/). [Registration officers](ra) choose which
+subscribers may use it.
 
 1. Open [Certificate profiles](/ca/profiles/), then **Create a profile**.
 2. Choose a template: TLS server, TLS client, e-mail (S/MIME) or code signing.

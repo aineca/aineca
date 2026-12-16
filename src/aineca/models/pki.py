@@ -94,6 +94,50 @@ class ProfileVersion(Base):
     )
 
 
+class CAProfileVersion(Base):
+    """What a CA certificate profile said from one change to the next."""
+
+    __tablename__ = "ca_profile_versions"
+    __table_args__ = (UniqueConstraint("profile_id", "number"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("ca_profiles.id"))
+    number: Mapped[int] = mapped_column(Integer)
+    # As made by CASpec.content in aineca.profiles.ca.
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    author: Mapped[str] = mapped_column(Text)
+    created: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class CAProfile(Base):
+    """A profile for the certificates of CAs, used in key ceremonies (ADR 0032)."""
+
+    __tablename__ = "ca_profiles"
+    __table_args__ = (CheckConstraint(_NAME_CHECK, name="name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # The number of the version in force, always the last one.
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    versions: Mapped[list[CAProfileVersion]] = relationship(
+        order_by=CAProfileVersion.number.desc(), viewonly=True
+    )
+    current: Mapped[CAProfileVersion] = relationship(
+        primaryjoin="and_(CAProfile.id == CAProfileVersion.profile_id, "
+        "CAProfile.version == CAProfileVersion.number)",
+        viewonly=True,
+        uselist=False,
+        lazy="selectin",
+    )
+
+
 class Profile(Base):
     """A certificate profile: a name, and versions of its content."""
 

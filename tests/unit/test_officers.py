@@ -415,7 +415,7 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "ALTER TABLE certificate_requests DROP COLUMN approvals_required, DROP COLUMN round",
         "ALTER TABLE profiles DROP COLUMN approvals, DROP COLUMN self_registration",
         "ALTER TABLE users DROP COLUMN email_verified",
-        "DROP TABLE settings, email_confirmations",
+        "DROP TABLE settings, email_confirmations, ca_profile_versions, ca_profiles",
         "CREATE TABLE IF NOT EXISTS alembic_version (version_num varchar(32) PRIMARY KEY)",
         "DELETE FROM alembic_version",
         "INSERT INTO alembic_version VALUES ('0005')",
