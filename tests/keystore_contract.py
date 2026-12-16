@@ -174,8 +174,10 @@ class KeyStoreContract:
 
     def test_peek_keys_needs_no_secret(self, fresh: KeyStore) -> None:
         handle = fresh.generate_key("Issuing CA 2026 \u2013 P-384", KeyAlgorithm.EC_P384)
+        public = fresh.public_key(handle)
         fresh.close()
         assert fresh.peek_keys() == [(handle.key_id, handle.label)]
+        assert fresh.peek_public_keys() == [(handle.label, public)]
         assert not fresh.is_open
 
     def test_closed_store_refuses_everything(self, fresh: KeyStore) -> None:

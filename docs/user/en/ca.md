@@ -29,8 +29,8 @@ As soon as it is imported, a CA appears on the public
 [Authorities](/authorities/) page, where anyone can see its name, subject and
 fingerprint, and download its certificate and its chain, without an account.
 
-The page of a CA shows its fingerprints and validity, and offers the same
-downloads. **Remove** makes AINECA forget a CA imported by
+The page of a CA shows its fingerprints, its validity and what it publishes about
+revocations, and offers the same downloads. **Remove** makes AINECA forget a CA imported by
 mistake, as long as no other CA and no profile version uses it. The CA's key
 is not destroyed and its certificate stays valid.
 
@@ -277,6 +277,113 @@ root: from an ordinary account, even with `sudo`, these names are not
 offered. Key names are read
 without the passphrase or PIN: the labels of a software store's key files, and
 the public key objects of a token.
+
+## Publishing revocations
+
+AINECA tells programs which certificates are revoked in two ways:
+
+- a **CRL** (certificate revocation list) for each CA: a signed file that lists
+  its revoked certificates;
+- **OCSP**: a signed answer about a single certificate, for programs that ask.
+
+Each certificate says where to find them. An administrator first sets this address
+once, before the first certificates are issued: see *Address for checking
+certificates* in the [administration help](/help/admin). The page of each CA shows
+what is published and the addresses.
+
+### CRL of a CA in service
+
+There is nothing to do. The signer that holds the CA's key makes a new CRL every
+day, and as soon as a certificate is revoked. Each CRL is valid for a week, which
+leaves time to repair a signer that stopped. If the page of the CA says that a new
+CRL is due for more than ten minutes, check the signer:
+`systemctl status aineca-signer@issuing`.
+
+### CRL of an offline root
+
+A root whose key store is offline needs a CRL too: it lists the CAs that the root
+revoked, usually none. Make the first one right after the root, on the offline
+machine:
+
+```sh
+aineca-signer create-crl root-p384 root-p384-2026 --issuer root-p384.pem \
+  --first --out root-p384-1.crl
+```
+
+Then open the page of the root and choose **Import a CRL**.
+
+A CRL made this way is valid for 180 days (`--days`, 400 at most). Make the next one
+before it ends, always from the last one, so that nothing is forgotten:
+
+```sh
+aineca-signer create-crl root-p384 root-p384-2026 --issuer root-p384.pem \
+  --previous root-p384-1.crl --out root-p384-2.crl
+```
+
+### Revoking a CA
+
+Revoke a CA if its key leaked, or if you replace it. It cannot be undone: the CA
+issues nothing any more, and programs refuse every certificate it issued.
+
+- If its issuer is offline, make the issuer's next CRL with
+  `--revoke issuing-p384.pem --reason ca_compromise`, then import it on the
+  issuer's page.
+- If a signer serves its issuer's key, use **Revoke this CA** on the page of the CA.
+
+A root cannot be revoked: remove it from the machines that trust it.
+
+### Setting up OCSP
+
+OCSP answers are signed by a key of their own, in a key store that holds nothing
+else. The CAs certify this key by themselves, for 30 days at a time.
+
+1. Declare the store in `/etc/aineca/aineca.toml`:
+
+   ```toml
+   ocsp_keystore = "ocsp"
+
+   [keystores.ocsp]
+   backend = "software"
+   ```
+
+   `ocsp_keystore` goes above the first `[keystores.…]` table.
+
+2. Create the store, and one key per hierarchy:
+
+   ```sh
+   sudo aineca-signer init-store ocsp
+   sudo aineca-signer generate-key ocsp ocsp-p384-2026 ec-p384
+   sudo aineca-signer generate-key ocsp ocsp-mldsa-2026 ml-dsa-65
+   ```
+
+3. Give its passphrase to systemd, then start its signer and restart the others:
+
+   ```sh
+   systemd-ask-password "Passphrase:" \
+     | sudo systemd-creds encrypt --name=keystore-secret - /etc/aineca/credentials/ocsp.cred
+   sudo systemctl enable --now aineca-signer@ocsp
+   sudo systemctl restart aineca-web aineca-signer@issuing
+   ```
+
+Within ten minutes, the page of each CA in service shows the OCSP key. Only the
+certificates issued from then on mention OCSP; the others keep the CRL.
+
+The OCSP signer signs the answers in advance, each valid for one day, and renews
+them twice a day. A revocation is signed within seconds. To replace an OCSP key,
+generate another one whose label comes later in alphabetical order, such as
+`ocsp-p384-2027`, then restart `aineca-signer@ocsp`. Keep the former one for a day.
+
+The signers of the CAs read the public part of the OCSP keys directly in their
+store, so they must run on the same machine as the OCSP signer.
+
+To check a certificate as a program would:
+
+```sh
+openssl ocsp -issuer issuing-p384.pem -cert www.pem -CAfile root-p384.pem \
+  -url http://pki.example.org/pki/ocsp
+```
+
+`WARNING: no nonce in response` is expected: the answers are signed in advance.
 
 ## Demo mode
 

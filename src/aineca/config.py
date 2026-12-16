@@ -71,6 +71,13 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # binds WebAuthn security keys and builds the links in setup messages;
     # WebAuthn is off until it is set.
     "PUBLIC_URL": "",
+    # Where clients that check certificates find the CRLs, the CAs' certificates
+    # and the OCSP responder, such as http://pki.example.org: plain HTTP, since
+    # what is there is signed (ADR 0033). Written in every certificate issued;
+    # until it is set, certificates carry no such address.
+    "VALIDATION_URL": "",
+    # The key store that holds the OCSP keys, and nothing else. Empty: no OCSP.
+    "OCSP_KEYSTORE": "",
     # Outgoing e-mail (ADR 0031): the SMTP server, how its connection is
     # encrypted (starttls, tls, or none for a relay on this machine only), an
     # optional login, and the sender's address. Nothing is sent until the
@@ -309,6 +316,7 @@ def load_settings(
     if require_secret_key and not settings["SECRET_KEY"]:
         raise ConfigError("SECRET_KEY is required (set AINECA_SECRET_KEY_FILE)")
     _check_public_url(settings["PUBLIC_URL"])
+    _check_validation(settings)
     _check_trusted_proxies(settings["TRUSTED_PROXIES"])
     _check_mail(settings)
     for key in ("AUTH_IDLE_MINUTES", "AUTH_SESSION_HOURS"):
@@ -400,6 +408,36 @@ def _check_public_url(url: str) -> None:
         or parts.username
     ):
         raise ConfigError("PUBLIC_URL must be https://host[:port], without a path")
+
+
+def _check_validation(settings: Mapping[str, Any]) -> None:
+    """Accept a plain HTTP origin, and an OCSP key store of its own.
+
+    Args:
+        settings: The settings.
+
+    Raises:
+        ConfigError: For anything else.
+    """
+    url, store = settings["VALIDATION_URL"], settings["OCSP_KEYSTORE"]
+    if url:
+        parts = urllib.parse.urlsplit(url)
+        if (
+            parts.scheme != "http"
+            or not parts.hostname
+            or parts.netloc != parts.netloc.strip()
+            or not url.isascii()
+            or parts.path not in {"", "/"}
+            or parts.query
+            or parts.fragment
+            or parts.username
+        ):
+            raise ConfigError(
+                "VALIDATION_URL must be http://host[:port], without a path: clients "
+                "check certificates over plain HTTP"
+            )
+    if store and store == settings["AUDIT_KEYSTORE"]:
+        raise ConfigError("OCSP_KEYSTORE holds OCSP keys only: give it a key store of its own")
 
 
 def _check_mail(settings: Mapping[str, Any]) -> None:

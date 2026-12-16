@@ -10,7 +10,7 @@ from __future__ import annotations
 from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
 from werkzeug.wrappers import Response as BaseResponse
 
-from aineca import officers, registration
+from aineca import officers, registration, revocation
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
 from aineca.blueprints._pki_labels import STATUS_LABELS, problem_label
@@ -245,16 +245,52 @@ def revoke(number: int) -> BaseResponse | tuple[str, int]:
     Returns:
         A redirect to the certificate, or its page with an error.
     """
-    session = get_session()
+    session, certificate = get_session(), _certificate(number)
     try:
         registration.revoke(
-            session,
-            _certificate(number),
-            actor=current_actor(),
-            reason=request.form.get("reason", ""),
+            session, certificate, actor=current_actor(), reason=request.form.get("reason", "")
         )
     except registration.RegistrationError as exc:
         session.rollback()
         return _certificate_page(number, common.message(exc)), 409
     session.commit()
+    revocation.announce(session, certificate.authority)
     return redirect(url_for("ra.show_certificate", number=number, done="revoked"), code=303)
+
+
+@bp.get("/revocations")
+def revocations() -> str:
+    """List the subscribers' revocation requests that wait for a decision.
+
+    Returns:
+        The page.
+    """
+    return render_template(
+        "ra/revocations.html",
+        requests=registration.revocation_requests(get_session(), _officer()),
+    )
+
+
+@bp.post("/certificates/<int:number>/keep")
+def keep(number: int) -> BaseResponse | tuple[str, int]:
+    """Refuse to revoke a certificate although its owner asked.
+
+    Args:
+        number: The certificate's number.
+
+    Returns:
+        A redirect to the certificate, or its page with an error.
+    """
+    session, certificate = get_session(), _certificate(number)
+    waiting = next((r for r in certificate.revocation_requests if r.status == "pending"), None)
+    if waiting is None:
+        return redirect(url_for("ra.show_certificate", number=number), code=303)
+    try:
+        registration.refuse_revocation(
+            session, waiting, actor=current_actor(), reason=request.form.get("why", "")
+        )
+    except registration.RegistrationError as exc:
+        session.rollback()
+        return _certificate_page(number, common.message(exc)), 409
+    session.commit()
+    return redirect(url_for("ra.show_certificate", number=number, done="kept"), code=303)

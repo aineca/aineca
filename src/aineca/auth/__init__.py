@@ -30,6 +30,7 @@ from aineca.auth import mtls, tokens
 from aineca.auth.roles import PERMISSIONS, permissions_of
 from aineca.db import get_session
 from aineca.models.auth import ClientCertificate, User
+from aineca.models.ra import Certificate
 
 API_PREFIX: Final = "/api/v1/"
 # Blueprints anyone may use.
@@ -38,6 +39,7 @@ PUBLIC_BLUEPRINTS: Final = frozenset(
         "public",
         "signup",
         "authorities",
+        "validation",
         "help",
         "ops",
         "protocols",
@@ -253,6 +255,11 @@ def _load_api() -> None:
     if cert is None:
         return
     db = get_session()
+    revoked = select(Certificate.id).where(
+        Certificate.fingerprint == cert.fingerprint, Certificate.revoked_at.is_not(None)
+    )
+    if db.scalars(revoked).first() is not None:
+        return
     row = db.scalars(
         select(ClientCertificate).where(ClientCertificate.fingerprint == cert.fingerprint)
     ).first()

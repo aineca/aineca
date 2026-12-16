@@ -1,0 +1,21 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Import a CRL of %(name)s", name=ca.name) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Import a CRL of %(name)s", name=ca.name) }}</h1>
+{% include "ca/_nav.html" %}
+{% include "auth/_error.html" %}
+<p class="lead">{{ _("A CRL made in a ceremony says which CAs an offline CA revoked. AINECA checks its signature, publishes it, and stops issuing from the CAs it lists.") }} <a href="{{ url_for('help.show', page='ca') }}">{{ _("How to make it") }}</a></p>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('ca.import_crl', name=ca.name) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="crl">{{ _("CRL file") }}</label>
+    <input id="crl" name="crl" type="file" accept=".crl,.pem,.der" aria-describedby="crl-hint" required>
+    <p id="crl-hint" class="hint">{{ _("PEM or DER, as aineca-signer create-crl wrote it.") }}</p>
+  </div>
+  <div class="actions">
+    <button type="submit" class="button">{{ _("Import the CRL") }}</button>
+    <a href="{{ url_for('ca.show', name=ca.name) }}">{{ _("Cancel") }}</a>
+  </div>
+</form>
+{% endblock %}

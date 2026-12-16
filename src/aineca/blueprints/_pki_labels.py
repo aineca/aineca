@@ -91,6 +91,7 @@ PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "authority": _l("This CA does not exist in this hierarchy."),
     "authority-root": _l("A root only certifies CAs: choose a subordinate CA."),
     "authority-expired": _l("This CA has expired."),
+    "authority-revoked": _l("This CA, or one above it, is revoked."),
     "authority-unused": _l("No key type allowed belongs to this hierarchy: choose no CA for it."),
     "key-usage": _l(
         "Each key type allowed needs a usage that suits it. Digital signature suits them all."
@@ -175,6 +176,12 @@ REVOCATION_LABELS: Final[dict[str, LazyString]] = {
     "superseded": _l("Replaced by another certificate"),
     "cessation_of_operation": _l("No longer used"),
     "privilege_withdrawn": _l("The owner may no longer have it"),
+    "ca_compromise": _l("The CA's key leaked, or may have leaked"),
+}
+REVOCATION_REQUEST_LABELS: Final[dict[str, LazyString]] = {
+    "pending": _l("waiting for a decision"),
+    "accepted": _l("accepted"),
+    "refused": _l("refused"),
 }
 
 

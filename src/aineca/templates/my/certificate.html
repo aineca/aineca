@@ -1,15 +1,37 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 {% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
 {% from "registration/_macros.html" import short %}
 {% block title %}{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}{% endblock %}
 {% block content %}
 <h1>{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}</h1>
 <p><a href="{{ url_for('my.index') }}">{{ _("My certificates") }}</a></p>
+{%- if request.args.get("done") == "asked" %}
+<p class="status-message" role="status">{{ _("Request sent. Stop using the certificate now, if its key leaked.") }}</p>
+{%- endif %}
+{% include "auth/_error.html" %}
 {% include "registration/_certificate.html" %}
 {%- if certificate.state == "valid" %}
-<section class="panel" aria-labelledby="leak-heading">
-  <h2 id="leak-heading">{{ _("Did the key leak?") }}</h2>
-  <p>{{ _("Stop using the certificate and tell the registration authority at once: it revokes the certificate. Then make a new key.") }}</p>
+{%- set last = certificate.revocation_requests|first %}
+<section class="panel" aria-labelledby="ask-heading">
+  <h2 id="ask-heading">{{ _("Ask for a revocation") }}</h2>
+  {%- if last and last.status == "pending" %}
+  <p>{{ _("You asked on %(time)s: a registration officer will decide. Until then the certificate stays valid.", time=utc(last.created)) }}</p>
+  {%- else %}
+  {%- if last and last.status == "refused" %}
+  <p>{{ _("Your last request was refused on %(time)s.", time=utc(last.decided_at)) }} <span class="reason">{{ _("Reason: %(reason)s", reason=last.decision_reason) }}</span></p>
+  {%- endif %}
+  <p>{{ _("Ask if the key leaked, or if you no longer use the certificate. A registration officer decides, and nobody can undo a revocation. If the key leaked, stop using the certificate at once, then make a new key.") }}</p>
+  <form method="post" action="{{ url_for('my.ask_revocation', number=certificate.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% include "registration/_reason.html" %}
+    <div class="field">
+      <label for="comment">{{ _("Comment for the registration officer (optional)") }}</label>
+      <textarea id="comment" name="comment" rows="3" maxlength="2000"></textarea>
+    </div>
+    <button type="submit" class="button">{{ _("Ask to revoke the certificate") }}</button>
+  </form>
+  {%- endif %}
 </section>
 {%- endif %}
 {% endblock %}

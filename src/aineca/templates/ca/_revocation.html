@@ -1,0 +1,63 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- set crl = publication.crl %}
+<section aria-labelledby="revocation-heading">
+<h2 id="revocation-heading">{{ _("Revocation list (CRL)") }}</h2>
+{%- if crl %}
+<dl class="facts">
+  <dt>{{ _("Number") }}</dt><dd>{{ crl.number }}</dd>
+  <dt>{{ _("Certificates revoked") }}</dt><dd>{{ crl.entries }}</dd>
+  <dt>{{ _("Published") }}</dt><dd>{{ utc(crl.this_update) }}</dd>
+  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(crl.next_update) }}{% if crl.expired %} <span class="badge badge--danger">{{ _("expired") }}</span>{% endif %}</dd>
+  <dt>{{ _("CRL SHA-256") }}</dt><dd><code class="hash">{{ crl.fingerprint.hex() }}</code></dd>
+  <dt>{{ _("File") }}</dt><dd><a href="{{ url_for('validation.crl', name=ca.name) }}">{{ _("Download the CRL (DER)") }}</a></dd>
+</dl>
+{%- else %}
+<p>{{ _("This CA has no CRL yet.") }}</p>
+{%- endif %}
+{%- if publication.key_store %}
+<p>{{ _("The signer of key store %(name)s makes a new CRL every day, and as soon as a certificate is revoked.", name=publication.key_store) }}</p>
+{%- if publication.outdated %}
+<div class="notice"><p>{{ _("A new CRL is due. The signer makes it within ten minutes; if it does not, check that it runs.") }}</p></div>
+<form method="post" action="{{ url_for('ca.publish', name=ca.name) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="button button--secondary">{{ _("Ask the signer now") }}</button>
+</form>
+{%- endif %}
+{%- else %}
+<p>{{ _("No signer serves the key of this CA: make its CRL in a ceremony, before the last one expires, then import it here.") }} <a href="{{ url_for('ca.import_crl', name=ca.name) }}">{{ _("Import a CRL") }}</a></p>
+{%- endif %}
+</section>
+{%- if not ca.is_root and (publication.key_store or publication.responder) %}
+<section aria-labelledby="ocsp-heading">
+<h2 id="ocsp-heading">{{ _("Online answers (OCSP)") }}</h2>
+{%- if publication.responder %}
+<dl class="facts">
+  <dt>{{ _("Certificates answered for") }}</dt><dd>{{ _("%(answered)s of %(valid)s valid ones", answered=publication.answered, valid=publication.valid) }}</dd>
+  <dt>{{ _("OCSP key SHA-256") }}</dt><dd><code class="hash">{{ publication.responder.public_key_sha256.hex() }}</code></dd>
+  <dt>{{ _("Its certificate is valid until") }}</dt><dd>{{ utc(publication.responder.not_after) }}</dd>
+</dl>
+<p>{{ _("The signers renew this certificate every two weeks, and the answers twice a day.") }}</p>
+{%- elif config.OCSP_KEYSTORE %}
+<p>{{ _("OCSP does not answer for this CA yet. The signer of this CA certifies the OCSP key within ten minutes, if the key store %(name)s holds one for this hierarchy.", name=config.OCSP_KEYSTORE) }}</p>
+{%- else %}
+<p>{{ _("OCSP is not set up: programs rely on the CRL.") }} <a href="{{ url_for('help.show', page='ca') }}">{{ _("How to set up OCSP") }}</a></p>
+{%- endif %}
+</section>
+{%- endif %}
+{%- if not ca.revoked_at %}
+<section aria-labelledby="addresses-heading">
+<h2 id="addresses-heading">{{ _("Addresses in certificates") }}</h2>
+{%- if addresses %}
+<p>{{ _("The certificates this CA issues point to these addresses. In the profile of a CA that it certifies, copy the first two.") }}</p>
+<dl class="facts">
+  <dt>{{ _("Its CRL") }}</dt><dd><code class="hash">{{ addresses.crl }}</code></dd>
+  <dt>{{ _("Its certificate") }}</dt><dd><code class="hash">{{ addresses.issuer }}</code></dd>
+  {%- if addresses.ocsp %}
+  <dt>{{ _("OCSP") }}</dt><dd><code class="hash">{{ addresses.ocsp }}</code></dd>
+  {%- endif %}
+</dl>
+{%- else %}
+<div class="notice"><p>{{ _("Certificates do not say where to check them: programs will not see revocations. An administrator sets validation_url in aineca.toml.") }}</p></div>
+{%- endif %}
+</section>
+{%- endif %}

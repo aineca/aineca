@@ -17,7 +17,7 @@ from flask import current_app
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aineca import audit
+from aineca import audit, revocation
 from aineca.audit.chain import checkpoint_statement, entry_hash, format_time, now
 from aineca.cryptofloor import hierarchy
 from aineca.db import get_engine
@@ -150,7 +150,19 @@ class IssuanceError(RuntimeError):
     """The signer refuses to issue: the message says why."""
 
 
-def _key_of(store: KeyStore, authority: CertificateAuthority) -> KeyHandle:
+def key_of(store: KeyStore, authority: CertificateAuthority) -> KeyHandle:
+    """Find a CA's key in the store this signer serves.
+
+    Args:
+        store: The store.
+        authority: The CA.
+
+    Returns:
+        The key.
+
+    Raises:
+        IssuanceError: If the store does not hold it.
+    """
     for key in store.list_keys():
         if hashlib.sha256(store.public_key(key)).digest() == authority.public_key_sha256:
             return key
@@ -219,14 +231,19 @@ def _issue(
         raise IssuanceError("the identity approved is not the one requested")
     if spec.authorities.get(hierarchy(key_type)) != authority.name:
         raise IssuanceError("the profile does not issue from this CA")
+    if authority.distrusted:
+        raise IssuanceError("the CA is revoked")
     certificate = certificates.issue(
         store,
-        _key_of(store, authority),
+        key_of(store, authority),
         x509.load_der_x509_certificate(authority.certificate),
         spec,
         csr.public_key(),
         identity=identity,
         days=request.days,
+        addresses=revocation.addresses(
+            authority, ocsp_ready=revocation.responder(session, authority) is not None
+        ),
     )
     details = {
         "request": request.id,
@@ -310,4 +327,7 @@ def issue_certificate(request_id: int) -> dict[str, Any] | None:
         )
         session.commit()
         log.info("request %d: certificate %s issued", request_id, serial)
+        if current_app.config["OCSP_KEYSTORE"] and request.authority_id is not None:
+            key_store = current_app.config["OCSP_KEYSTORE"]
+            revocation.ask(key_store, revocation.OCSP_JOB, request.authority_id)
         return {"serial": serial}

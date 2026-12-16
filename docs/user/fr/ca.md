@@ -30,8 +30,8 @@ Dès son import, une AC apparaît sur la page publique
 [Autorités](/authorities/), où tout le monde peut voir son nom, son sujet et son
 empreinte, et télécharger son certificat et sa chaîne, sans compte.
 
-La page d'une AC montre ses empreintes et sa validité, et propose les mêmes
-téléchargements. **Retirer** fait oublier à AINECA une AC importée par erreur,
+La page d'une AC montre ses empreintes, sa validité et ce qu'elle publie sur les
+révocations, et propose les mêmes téléchargements. **Retirer** fait oublier à AINECA une AC importée par erreur,
 tant qu'aucune autre AC ni aucune version de profil ne l'utilise. La clé de l'AC
 n'est pas détruite et son certificat reste valable.
 
@@ -290,6 +290,118 @@ clés quand vous êtes root : depuis un compte ordinaire, même avec `sudo`, ces
 noms ne sont pas proposés. Les noms des clés
 sont lus sans la phrase de passe ni le PIN : les libellés des fichiers de clés
 d'un magasin logiciel, et les objets de clé publique d'un jeton.
+
+## Publier les révocations
+
+AINECA dit aux programmes quels certificats sont révoqués de deux façons :
+
+- une **CRL** (liste de révocation) par AC : un fichier signé qui énumère ses
+  certificats révoqués ;
+- **OCSP** : une réponse signée sur un seul certificat, pour les programmes qui la
+  demandent.
+
+Chaque certificat dit où les trouver. Un administrateur règle d'abord cette adresse,
+une fois pour toutes, avant les premières émissions : voir *Adresse de vérification
+des certificats* dans l'[aide de l'administration](/help/admin). La page de chaque AC
+montre ce qui est publié et les adresses.
+
+### CRL d'une AC en service
+
+Il n'y a rien à faire. Le service de signature qui détient la clé de l'AC fait une
+nouvelle CRL chaque jour, et dès qu'un certificat est révoqué. Chaque CRL est valable
+une semaine, ce qui laisse le temps de réparer un service arrêté. Si la page de l'AC
+annonce une nouvelle CRL attendue depuis plus de dix minutes, vérifiez le service :
+`systemctl status aineca-signer@issuing`.
+
+### CRL d'une racine hors ligne
+
+Une racine dont le magasin est hors ligne a aussi besoin d'une CRL : elle énumère les
+AC que la racine a révoquées, en général aucune. Faites la première juste après la
+racine, sur la machine hors ligne :
+
+```sh
+aineca-signer create-crl root-p384 root-p384-2026 --issuer root-p384.pem \
+  --first --out root-p384-1.crl
+```
+
+Ouvrez ensuite la page de la racine et choisissez **Importer une CRL**.
+
+Une CRL faite ainsi est valable 180 jours (`--days`, 400 au plus). Faites la suivante
+avant cette échéance, toujours à partir de la dernière, pour ne rien oublier :
+
+```sh
+aineca-signer create-crl root-p384 root-p384-2026 --issuer root-p384.pem \
+  --previous root-p384-1.crl --out root-p384-2.crl
+```
+
+### Révoquer une AC
+
+Révoquez une AC si sa clé a fuité, ou si vous la remplacez. C'est définitif : l'AC
+n'émet plus rien, et les programmes refusent tous les certificats qu'elle a émis.
+
+- Si son émettrice est hors ligne, faites la prochaine CRL de l'émettrice avec
+  `--revoke issuing-p384.pem --reason ca_compromise`, puis importez-la sur la page de
+  l'émettrice.
+- Si un service de signature détient la clé de son émettrice, utilisez **Révoquer
+  cette AC** sur la page de l'AC.
+
+Une racine ne se révoque pas : retirez-la des machines qui lui font confiance.
+
+### Mettre en place OCSP
+
+Les réponses OCSP sont signées par une clé à part, dans un magasin qui ne contient
+rien d'autre. Les AC certifient cette clé d'elles-mêmes, par périodes de 30 jours.
+
+1. Déclarez le magasin dans `/etc/aineca/aineca.toml` :
+
+   ```toml
+   ocsp_keystore = "ocsp"
+
+   [keystores.ocsp]
+   backend = "software"
+   ```
+
+   `ocsp_keystore` se place au-dessus de la première table `[keystores.…]`.
+
+2. Créez le magasin, et une clé par hiérarchie :
+
+   ```sh
+   sudo aineca-signer init-store ocsp
+   sudo aineca-signer generate-key ocsp ocsp-p384-2026 ec-p384
+   sudo aineca-signer generate-key ocsp ocsp-mldsa-2026 ml-dsa-65
+   ```
+
+3. Confiez sa phrase de passe à systemd, puis démarrez son service de signature et
+   redémarrez les autres :
+
+   ```sh
+   systemd-ask-password "Phrase de passe :" \
+     | sudo systemd-creds encrypt --name=keystore-secret - /etc/aineca/credentials/ocsp.cred
+   sudo systemctl enable --now aineca-signer@ocsp
+   sudo systemctl restart aineca-web aineca-signer@issuing
+   ```
+
+Dans les dix minutes, la page de chaque AC en service montre la clé OCSP. Seuls les
+certificats émis à partir de là mentionnent OCSP ; les autres gardent la CRL.
+
+Le service OCSP signe les réponses à l'avance, chacune valable un jour, et les
+renouvelle deux fois par jour. Une révocation est signée en quelques secondes. Pour
+remplacer une clé OCSP, générez-en une dont le libellé vient après dans l'ordre
+alphabétique, comme `ocsp-p384-2027`, puis redémarrez `aineca-signer@ocsp`. Gardez
+l'ancienne pendant un jour.
+
+Les services de signature des AC lisent la partie publique des clés OCSP directement
+dans leur magasin : ils doivent donc tourner sur la même machine que le service OCSP.
+
+Pour vérifier un certificat comme le ferait un programme :
+
+```sh
+openssl ocsp -issuer issuing-p384.pem -cert www.pem -CAfile root-p384.pem \
+  -url http://pki.example.org/pki/ocsp
+```
+
+L'avertissement `WARNING: no nonce in response` est normal : les réponses sont
+signées à l'avance.
 
 ## Mode démo
 

@@ -13,6 +13,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from gunicorn.glogging import Logger
 from prometheus_client import multiprocess
 
 
@@ -47,6 +48,29 @@ limit_request_field_size = 8190
 forwarded_allow_ips = ""
 secure_scheme_headers: dict[str, str] = {}
 forwarder_headers = ""
+
+
+class AccessLogger(Logger):  # type: ignore[misc]
+    """An access log that leaves out OCSP requests.
+
+    They tell which certificates the clients of an address meet, and their
+    number would drown the rest; the metrics count them.
+    """
+
+    def access(self, resp: Any, req: Any, environ: Any, request_time: Any) -> None:
+        """Log a request, unless it is for the OCSP responder.
+
+        Args:
+            resp: The response.
+            req: The request.
+            environ: The WSGI environment.
+            request_time: How long it took.
+        """
+        if not str(environ.get("PATH_INFO", "")).startswith("/pki/ocsp"):
+            super().access(resp, req, environ, request_time)
+
+
+logger_class = AccessLogger
 # systemd runs the service: no runtime control socket in the home directory.
 control_socket_disable = True
 accesslog = "-"

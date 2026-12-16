@@ -303,6 +303,21 @@ class KeyStore(abc.ABC):
         """
 
     @abc.abstractmethod
+    def peek_public_keys(self) -> list[tuple[str, bytes]]:
+        """Read the labels and public keys without opening the store.
+
+        A CA's signer learns here which OCSP keys it may certify (ADR 0033):
+        from the store itself, on this machine, not from the database. No key
+        becomes usable.
+
+        Returns:
+            ``(label, DER SubjectPublicKeyInfo)`` pairs.
+
+        Raises:
+            KeyStoreError: If the store cannot be read.
+        """
+
+    @abc.abstractmethod
     def list_keys(self) -> list[KeyHandle]:
         """List the private keys in the store.
 

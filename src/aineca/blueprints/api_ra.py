@@ -11,7 +11,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 
-from aineca import officers, registration, signup, subscribers
+from aineca import officers, registration, revocation, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints._api_fields import computed
 from aineca.blueprints._certificates import pem
@@ -19,7 +19,7 @@ from aineca.blueprints.api_users import ERRORS
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.models.pki import Profile
-from aineca.models.ra import STATUSES, Certificate, CertificateRequest
+from aineca.models.ra import STATUSES, Certificate, CertificateRequest, RevocationRequest
 from aineca.profiles import SAN_TYPES, ProfileError
 from aineca.profiles.identity import MAX_CSR
 
@@ -212,6 +212,34 @@ class RevocationSchema(ma.Schema):
     )
 
 
+class RevocationAskSchema(RevocationSchema):
+    """A subscriber's request to revoke a certificate."""
+
+    comment = ma.fields.String(
+        load_default="", metadata={"description": "The registration officers read it"}
+    )
+
+
+class RevocationRequestSchema(ma.Schema):
+    """A request to revoke a certificate."""
+
+    id = ma.fields.Integer(required=True)
+    certificate = computed("integer", lambda r: r.certificate_id)
+    subscriber = computed("string", lambda r: r.certificate.owner.username)
+    subject = computed("string", lambda r: r.certificate.subject)
+    serial = computed("string", lambda r: r.certificate.serial, "Hexadecimal")
+    reason = ma.fields.String(required=True)
+    comment = ma.fields.String(required=True)
+    status = ma.fields.String(
+        required=True, metadata={"description": "pending, accepted or refused"}
+    )
+    created = ma.fields.AwareDateTime(required=True)
+    decided_at = ma.fields.AwareDateTime(allow_none=True)
+    decision_reason = ma.fields.String(
+        required=True, metadata={"description": "Why it was refused"}
+    )
+
+
 def _shown_profiles(user: User) -> list[str]:
     mine = {p.id for p in officers.profiles_of(get_session(), _caller())}
     return [p.name for p in subscribers.profiles_of(get_session(), user) if p.id in mine]
@@ -296,6 +324,15 @@ def _certificate(number: int, owner: User | None = None) -> Certificate:
         found = get_session().get(Certificate, number)
     if found is None or (owner is not None and found.owner_id != owner.id):
         abort(404, message="no such certificate")
+    return found  # type: ignore[return-value]
+
+
+def _revocation_request(number: int) -> RevocationRequest:
+    """A revocation request for a certificate of the calling officer's profiles."""
+    found = get_session().get(RevocationRequest, number)
+    if found is None:
+        abort(404, message="no such revocation request")
+    _certificate(found.certificate_id)  # type: ignore[union-attr]
     return found  # type: ignore[return-value]
 
 
@@ -395,6 +432,28 @@ class MyCertificate(MethodView):
     def get(self, number: int) -> Certificate:
         """Return a certificate and its chain."""
         return _certificate(number, _caller())
+
+
+@my.route("/certificates/<int:number>/revocation-requests")
+class MyRevocationRequests(MethodView):
+    """Asking to revoke one of the caller's certificates."""
+
+    @my.response(200, RevocationRequestSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self, number: int) -> list[RevocationRequest]:
+        """List the revocation requests made for a certificate, the newest first."""
+        return _certificate(number, _caller()).revocation_requests
+
+    @my.arguments(RevocationAskSchema)  # type: ignore[untyped-decorator]
+    @my.response(201, RevocationRequestSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any], number: int) -> RevocationRequest:
+        """Ask the registration officers to revoke a certificate."""
+        session, found = get_session(), _certificate(number, _caller())
+        try:
+            asked = registration.ask_revocation(session, found, actor=current_actor(), **data)
+        except registration.RegistrationError as exc:
+            _refuse(exc)
+        session.commit()
+        return asked
 
 
 # Registration officers ----------------------------------------------------------------
@@ -509,11 +568,43 @@ class Revocation(MethodView):
     @registry.arguments(RevocationSchema)  # type: ignore[untyped-decorator]
     @registry.response(200, CertificateSchema)  # type: ignore[untyped-decorator]
     def post(self, data: dict[str, Any], number: int) -> Certificate:
-        """Revoke a certificate for good. CRLs and OCSP do not publish it yet."""
+        """Revoke a certificate for good; the next CRL and OCSP responses say so."""
         session = get_session()
         found = _certificate(number)
         try:
             registration.revoke(session, found, actor=current_actor(), **data)
+        except registration.RegistrationError as exc:
+            _refuse(exc)
+        session.commit()
+        revocation.announce(session, found.authority)
+        return found
+
+
+@registry.route("/revocation-requests")
+class RevocationRequests(MethodView):
+    """The subscribers' revocation requests."""
+
+    @registry.response(200, RevocationRequestSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[RevocationRequest]:
+        """List those waiting for your decision, the oldest first.
+
+        To accept one, revoke its certificate.
+        """
+        return registration.revocation_requests(get_session(), _caller())
+
+
+@registry.route("/revocation-requests/<int:number>/refusal")
+class RevocationRefusal(MethodView):
+    """Refusing a revocation request."""
+
+    @registry.arguments(RejectionSchema)  # type: ignore[untyped-decorator]
+    @registry.response(200, RevocationRequestSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any], number: int) -> RevocationRequest:
+        """Refuse a revocation request: the certificate stays valid."""
+        session = get_session()
+        found = _revocation_request(number)
+        try:
+            registration.refuse_revocation(session, found, actor=current_actor(), **data)
         except registration.RegistrationError as exc:
             _refuse(exc)
         session.commit()

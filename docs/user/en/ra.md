@@ -101,15 +101,30 @@ Open the certificate from [Certificates](/ra/certificates), choose a reason and
 revoke it. A revocation cannot be undone. If you choose *The key leaked*, AINECA
 also refuses that key in new requests.
 
-**AINECA does not publish revocations yet.** It records them, but programs that
-check a certificate will only learn of them once AINECA publishes CRLs and
-answers OCSP requests. Until then, also remove the certificate from where it is
+AINECA publishes the revocation within minutes, in the CRL of the CA and through
+OCSP. Programs may keep the former answer for a while: a day at most with OCSP, a
+week with a CRL. If it is urgent, also remove the certificate from where it is
 accepted.
+
+### Requests from subscribers
+
+Subscribers can ask to revoke their own certificates. Their requests are under
+[Revocation requests](/ra/revocations), for the profiles you are attached to. Open
+the certificate, then:
+
+- **revoke it** to accept. The reason given by the subscriber is already chosen; you
+  can change it;
+- or say why it stays valid, and **refuse the revocation**. The subscriber reads
+  your answer and can ask again.
+
+One officer is enough to revoke, even under a profile that asks for several
+approvals. If a key leaked, do not wait.
 
 ## Audit log
 
 The [audit log](/admin/audit/) records `request.create`, `request.approve`,
 `request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`,
+`revocation.request`, `revocation.refuse`,
 `subscriber.profiles` and `profile.self-registration`. It names requests by their number. Comments, reasons
 and notes stay with the request only, since the log can never forget what
 it holds.

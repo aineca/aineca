@@ -1,0 +1,36 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% from "registration/_macros.html" import short %}
+{% block title %}{{ _("Revocation requests") }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+{% block content %}
+<h1>{{ _("Revocation requests") }}</h1>
+{% include "ra/_nav.html" %}
+<p class="lead">{{ _("Subscribers ask here to revoke their own certificates. Open one to decide. If a key leaked, do not wait.") }}</p>
+{%- if requests %}
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("Revocation requests") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Certificate") }}</th>
+      <th scope="col">{{ _("Subscriber") }}</th>
+      <th scope="col">{{ _("Reason") }}</th>
+      <th scope="col">{{ _("Filed") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for req in requests %}
+    <tr>
+      <td data-label="{{ _('Certificate') }}" class="break"><a href="{{ url_for('ra.show_certificate', number=req.certificate_id) }}">{{ short(req.certificate.request.identity) }}</a></td>
+      <td data-label="{{ _('Subscriber') }}">{{ req.certificate.owner.username }}</td>
+      <td data-label="{{ _('Reason') }}">{{ labels.REVOCATION_LABELS[req.reason] }}</td>
+      <td data-label="{{ _('Filed') }}">{{ utc(req.created) }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- else %}
+<p>{{ _("No revocation request is waiting.") }}</p>
+{%- endif %}
+{% endblock %}

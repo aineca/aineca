@@ -8,4 +8,8 @@
   <dd><a href="{{ url_for('authorities.download', name=ca.name, content='chain', form='pem') }}">PEM<span class="visually-hidden">, {{ _("chain of %(name)s", name=ca.name) }}</span></a></dd>
   <dd><a href="{{ url_for('authorities.download', name=ca.name, content='chain', form='p7b') }}">DER (PKCS#7)<span class="visually-hidden">, {{ _("chain of %(name)s", name=ca.name) }}</span></a></dd>
   {%- endif %}
+  {%- if ca.id in with_crl %}
+  <dt>{{ _("Revocation list (CRL)") }}</dt>
+  <dd><a href="{{ url_for('validation.crl', name=ca.name) }}">DER<span class="visually-hidden">, {{ _("CRL of %(name)s", name=ca.name) }}</span></a></dd>
+  {%- endif %}
 </dl>

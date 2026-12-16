@@ -13,10 +13,14 @@
 #   on its server name (SNI), to aineca-mtls, which terminates TLS and checks
 #   the certificate itself:
 #     mtls_bind = "10.0.0.20:8443"
+# - http://pki.example.org/pki/: CRLs, CA certificates and OCSP answers, on
+#   plain HTTP (validation_url in aineca.toml): programs fetch them to check
+#   certificates, and they are signed.
 #
-# Static configuration: an entry point "websecure" on :443 (and "web" on :80
-# redirecting to it), with no forwardedHeaders.trustedIPs, so that Traefik
-# replaces any X-Forwarded-* header a client sends.
+# Static configuration: entry points "websecure" on :443 and "web" on :80, with
+# no redirection on "web" itself (the routers below redirect all but /pki/) and
+# no forwardedHeaders.trustedIPs, so that Traefik replaces any X-Forwarded-*
+# header a client sends.
 
 http:
   routers:
@@ -27,6 +31,18 @@ http:
       service: aineca
       tls:
         certResolver: letsencrypt
+    aineca-validation:
+      rule: "Host(`pki.example.org`) && PathPrefix(`/pki/`)"
+      entryPoints: [web]
+      service: aineca
+      # OCSP requests tell which certificates people meet.
+      observability:
+        accessLogs: false
+    aineca-http:
+      rule: "Host(`pki.example.org`)"
+      entryPoints: [web]
+      middlewares: [aineca-https]
+      service: aineca
     # Metrics are for the monitoring system only, which scrapes gunicorn
     # directly: nothing reaches /metrics through Traefik.
     aineca-metrics:
@@ -37,6 +53,10 @@ http:
       tls:
         certResolver: letsencrypt
   middlewares:
+    aineca-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
     aineca-limits:
       buffering:
         maxRequestBodyBytes: 1048576

@@ -36,6 +36,7 @@ from aineca.models.ra import (
     CertificateRequest,
     RequestApproval,
     RequestOfficer,
+    RevocationRequest,
     SignerKey,
 )
 from aineca.profiles import Problem, ProfileError, ProfileSpec, store
@@ -364,6 +365,8 @@ def approve(
         raise RegistrationError("self-approval", "you cannot approve your own request")
     if found.problems or found.identity is None or found.authority is None:
         raise ProfileError(found.problems)
+    if found.authority.distrusted:
+        raise RegistrationError("ca-revoked", f"CA {found.authority.name} is revoked")
     if not served_by(session, found.authority):
         raise RegistrationError(
             "no-signer", f"no signer holds the key of CA {found.authority.name}"
@@ -494,14 +497,133 @@ def revoke(session: Session, certificate: Certificate, *, actor: str, reason: st
     certificate.revoked_at = now()
     certificate.revocation_reason = reason
     certificate.revoked_by = actor
+    waiting = session.scalars(
+        select(RevocationRequest)
+        .where(
+            RevocationRequest.certificate_id == certificate.id,
+            RevocationRequest.status == "pending",
+        )
+        .with_for_update()
+    ).first()
+    if waiting is not None:
+        _settle(waiting, "accepted", actor)
     session.flush()
+    session.expire(certificate, ["revocation_requests"])
     audit.record(
         session,
         actor=actor,
         action="certificate.revoke",
         target=f"certificate:{certificate.serial}",
-        details={"reason": reason, "authority": certificate.authority.name},
+        details={
+            "reason": reason,
+            "authority": certificate.authority.name,
+            **({"revocation_request": waiting.id} if waiting is not None else {}),
+        },
     )
+
+
+def _settle(request: RevocationRequest, status: str, actor: str, reason: str = "") -> None:
+    request.status = status
+    request.decided_by = actor
+    request.decided_at = now()
+    request.decision_reason = reason
+
+
+def ask_revocation(
+    session: Session, certificate: Certificate, *, actor: str, reason: str, comment: str = ""
+) -> RevocationRequest:
+    """Ask the registration officers to revoke a certificate.
+
+    Args:
+        session: The database session; the caller commits.
+        certificate: The subscriber's certificate.
+        actor: The subscriber, for the audit log.
+        reason: One of :data:`REVOCATION_REASONS`.
+        comment: A word for the officers.
+
+    Returns:
+        The request, waiting for an officer.
+
+    Raises:
+        RegistrationError: If there is nothing to revoke, or they asked
+            already.
+    """
+    if reason not in REVOCATION_REASONS:
+        raise RegistrationError("revocation-reason", "choose a reason")
+    comment = _check_text(comment)
+    session.refresh(certificate, with_for_update=True)
+    if certificate.state != "valid":
+        raise RegistrationError(certificate.state, f"the certificate is {certificate.state}")
+    if any(r.status == "pending" for r in certificate.revocation_requests):
+        raise RegistrationError("already-asked", "you asked already: an officer will decide")
+    request = RevocationRequest(certificate_id=certificate.id, reason=reason, comment=comment)
+    request.status = "pending"
+    request.decision_reason = ""
+    session.add(request)
+    session.flush()
+    session.expire(certificate, ["revocation_requests"])
+    audit.record(
+        session,
+        actor=actor,
+        action="revocation.request",
+        target=f"certificate:{certificate.serial}",
+        details={"revocation_request": request.id, "reason": reason},
+    )
+    return request
+
+
+def refuse_revocation(
+    session: Session, request: RevocationRequest, *, actor: str, reason: str
+) -> None:
+    """Leave a certificate valid although its owner asked to revoke it.
+
+    Args:
+        session: The database session; the caller commits.
+        request: The request.
+        actor: The officer, for the audit log.
+        reason: Why; the subscriber reads it.
+
+    Raises:
+        RegistrationError: If there is no reason, or it was decided already.
+    """
+    reason = _check_text(reason)
+    if not reason:
+        raise RegistrationError("reason", "say why")
+    session.refresh(request, with_for_update=True)
+    if request.status != "pending":
+        raise RegistrationError("status", f"the request is {request.status}")
+    _settle(request, "refused", actor, reason)
+    session.flush()
+    audit.record(
+        session,
+        actor=actor,
+        action="revocation.refuse",
+        target=f"certificate:{request.certificate.serial}",
+        details={"revocation_request": request.id},
+    )
+
+
+def revocation_requests(session: Session, officer: User) -> list[RevocationRequest]:
+    """The revocation requests an officer can decide on, the oldest first.
+
+    Args:
+        session: The database session.
+        officer: The officer.
+
+    Returns:
+        Those waiting, for certificates of their profiles that are still valid.
+    """
+    query = (
+        select(RevocationRequest)
+        .join(Certificate, RevocationRequest.certificate_id == Certificate.id)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .where(
+            RevocationRequest.status == "pending",
+            Certificate.not_after > now(),
+            officers.may_see(officer, in_progress=False),
+        )
+    )
+    return list(session.scalars(query.order_by(RevocationRequest.id)))
 
 
 def same_key(

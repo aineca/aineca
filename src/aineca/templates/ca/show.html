@@ -5,11 +5,20 @@
 {% block content %}
 <h1>{{ _("CA %(name)s", name=ca.name) }}</h1>
 {% include "ca/_nav.html" %}
-{%- set messages = {"imported": _("CA imported. Compare its fingerprint with the ceremony record."), "updated": _("Certificate updated. Compare its fingerprint with the ceremony record.")} %}
+{%- set messages = {"imported": _("CA imported. Compare its fingerprint with the ceremony record."), "updated": _("Certificate updated. Compare its fingerprint with the ceremony record."), "crl": _("CRL imported and published."), "asked": _("The signer was asked: the new CRL appears here in a moment."), "not-asked": _("The signer's queue is out of reach. The signer makes the CRL by itself once it runs."), "revoked": _("CA revoked. It issues nothing any more.")} %}
 {%- if request.args.get("done") in messages %}
 <p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
+{%- if ca.revoked_at %}
+<section class="danger" aria-labelledby="revoked-heading">
+  <h2 id="revoked-heading">{{ _("This CA is revoked") }}</h2>
+  <p>{{ _("Since %(time)s. Reason: %(reason)s.", time=utc(ca.revoked_at), reason=revocation_labels[ca.revocation_reason]) }}</p>
+  <p>{{ _("It issues nothing any more, and programs that check its issuer's CRL refuse all its certificates. Make another CA, with a new key.") }}</p>
+</section>
+{%- elif ca.distrusted %}
+<div class="notice"><p>{{ _("A CA above this one is revoked: it issues nothing any more.") }}</p></div>
+{%- endif %}
 <dl class="facts">
   <dt>{{ _("Subject") }}</dt><dd>{{ ca.subject }}</dd>
   <dt>{{ _("Issued by") }}</dt><dd>{% if ca.parent %}<a href="{{ url_for('ca.show', name=ca.parent.name) }}">{{ ca.parent.name }}</a>{% else %}{{ _("itself (root)") }}{% endif %}</dd>
@@ -23,8 +32,39 @@
 </dl>
 <h2>{{ _("Downloads") }}</h2>
 {% include "authorities/_downloads.html" %}
+{% include "ca/_revocation.html" %}
+{%- if not ca.revoked_at %}
 <h2>{{ _("Renewed certificate") }}</h2>
 <p>{{ _("When a ceremony renews this certificate with the same key, replace it here.") }} <a href="{{ url_for('ca.update', name=ca.name) }}">{{ _("Update the certificate") }}</a></p>
+{%- endif %}
+{%- if ca.parent and not ca.revoked_at %}
+<section class="panel" aria-labelledby="revoke-heading">
+  <h2 id="revoke-heading">{{ _("Revoke this CA") }}</h2>
+  {%- if parent_served %}
+  <p>{{ _("For good: the CA issues nothing any more, and programs refuse every certificate it issued. The signer of %(name)s publishes it in its CRL.", name=ca.parent.name) }}</p>
+  <form method="post" action="{{ url_for('ca.revoke', name=ca.name) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="reason">{{ _("Reason") }}</label>
+      <select id="reason" name="reason" required>
+        <option value="">{{ _("Choose") }}</option>
+        {%- for value in reasons %}
+        <option value="{{ value }}">{{ revocation_labels[value] }}</option>
+        {%- endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="confirm">{{ _("Type the name of the CA to confirm: %(name)s", name=ca.name) }}</label>
+      <input id="confirm" name="confirm" autocomplete="off" spellcheck="false" required>
+    </div>
+    <button type="submit" class="button">{{ _("Revoke %(name)s", name=ca.name) }}</button>
+  </form>
+  {%- else %}
+  <p>{{ _("Its issuer, %(name)s, is offline. Make a CRL that lists this CA in a ceremony, then import it on the page of %(name)s.", name=ca.parent.name) }} <a href="{{ url_for('ca.import_crl', name=ca.parent.name) }}">{{ _("Import a CRL") }}</a></p>
+  {%- endif %}
+</section>
+{%- endif %}
+{%- if not ca.revoked_at %}
 <section class="panel" aria-labelledby="remove-heading">
   <h2 id="remove-heading">{{ _("Imported by mistake?") }}</h2>
   <p>{{ _("AINECA can forget this CA as long as no other CA and no profile version uses it. Its key is not destroyed, and its certificate stays valid.") }}</p>
@@ -33,4 +73,5 @@
     <button type="submit" class="button button--secondary">{{ _("Remove %(name)s", name=ca.name) }}</button>
   </form>
 </section>
+{%- endif %}
 {% endblock %}

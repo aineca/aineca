@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from aineca import audit
 from aineca.cryptofloor import key_algorithm
 from aineca.models.pki import CertificateAuthority, ProfileVersion
+from aineca.models.status import CRL
 from aineca.profiles import NAME
 
 MAX_CERTIFICATE: Final = 64 * 1024
@@ -152,7 +153,7 @@ def bundle(ders: list[bytes]) -> bytes:
 
 
 def issuing(session: Session) -> list[CertificateAuthority]:
-    """The CAs a profile can choose: subordinate and not expired.
+    """The CAs a profile can choose: subordinate, not expired nor revoked.
 
     Args:
         session: The database session.
@@ -160,7 +161,7 @@ def issuing(session: Session) -> list[CertificateAuthority]:
     Returns:
         The CAs.
     """
-    return [ca for ca in list_all(session) if not ca.is_root and not ca.expired]
+    return [ca for ca in list_all(session) if not (ca.is_root or ca.expired or ca.distrusted)]
 
 
 def load(data: bytes) -> x509.Certificate:
@@ -300,6 +301,20 @@ def _check_new(session: Session, fingerprint: bytes) -> None:
         raise AuthorityError("known", f"this certificate is already here, as {known.name}")
 
 
+def _check_not_revoked(
+    session: Session, parent: CertificateAuthority | None, certificate: x509.Certificate
+) -> None:
+    """Refuse a certificate that its issuer's CRL lists."""
+    if parent is None:
+        return
+    query = select(CRL.crl).where(CRL.authority_id == parent.id).order_by(CRL.number.desc())
+    last = session.scalars(query.limit(1)).first()
+    if last is not None:
+        crl = x509.load_der_x509_crl(last)
+        if crl.get_revoked_certificate_by_serial_number(certificate.serial_number) is not None:
+            raise AuthorityError("revoked", "its issuer revoked this CA")
+
+
 def import_certificate(
     session: Session, *, actor: str, name: str, data: bytes, expected_sha256: str = ""
 ) -> CertificateAuthority:
@@ -327,6 +342,7 @@ def import_certificate(
         raise AuthorityError("exists", "this name is taken")
     _check_new(session, fingerprint)
     parent = _parent(session, certificate)
+    _check_not_revoked(session, parent, certificate)
     ca = CertificateAuthority(
         name=name,
         parent_id=parent.id if parent else None,
@@ -419,6 +435,8 @@ def update_certificate(
         AuthorityError: If the certificate is refused.
     """
     session.refresh(ca, with_for_update=True)
+    if ca.revoked_at is not None:
+        raise AuthorityError("revoked", "this CA is revoked: make another one, with a new key")
     certificate, fingerprint = _read(data, expected_sha256)
     _algorithm, path_length = _check_ca(certificate)
     _check_new(session, fingerprint)
@@ -426,6 +444,7 @@ def update_certificate(
     parent = _parent(session, certificate)
     if (parent is None) != ca.is_root:
         raise AuthorityError("kind", "a root stays a root, and a subordinate CA subordinate")
+    _check_not_revoked(session, parent, certificate)
     above = parent
     while above is not None:
         if above.id == ca.id:
@@ -480,9 +499,12 @@ def remove(session: Session, ca: CertificateAuthority, *, actor: str) -> None:
         actor: Who removes it.
 
     Raises:
-        AuthorityError: If another CA or any version of a profile needs it.
+        AuthorityError: If another CA or any version of a profile needs it, or
+            if it is revoked.
     """
     session.refresh(ca, with_for_update=True)
+    if ca.revoked_at is not None:
+        raise AuthorityError("kept", "a revoked CA is kept, so that its revocation stays known")
     child = select(CertificateAuthority.id).where(CertificateAuthority.parent_id == ca.id)
     named = select(ProfileVersion.id).where(
         ProfileVersion.content["authorities"][ca.hierarchy].astext == ca.name

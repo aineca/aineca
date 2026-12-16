@@ -87,13 +87,29 @@ Beaucoup de programmes n'acceptent pas encore les racines post-quantiques
 
 ## Si votre clé fuite
 
-Cessez d'utiliser le certificat et prévenez tout de suite l'autorité
-d'enregistrement, qui le révoquera. Créez ensuite une nouvelle clé : AINECA
-refusera l'ancienne.
+Cessez tout de suite d'utiliser le certificat. Sur sa page, sous **Demander une
+révocation**, choisissez *La clé a fuité, ou a pu fuiter* : un opérateur d'AE
+révoque alors le certificat. Créez une nouvelle clé pour le suivant : AINECA refuse
+l'ancienne.
+
+Vous pouvez aussi demander une révocation quand vous n'utilisez plus un certificat.
+Si l'opérateur refuse, la page dit pourquoi. Une révocation est définitive.
+
+## Vérifier un certificat
+
+Chaque certificat dit où trouver la liste de révocation (CRL) de l'AC qui l'a émis,
+et où poser la question pour lui seul (OCSP), si ce service est en place. La plupart
+des programmes le font d'eux-mêmes. Les CRL sont aussi sur la page
+[Autorités](/authorities/). Pour vérifier un certificat à la main :
+
+```sh
+curl -O http://pki.example.org/pki/crl/<nom de l'AC>.crl
+openssl verify -crl_check -CAfile root.pem -untrusted issuing.pem \
+  -CRLfile <nom de l'AC>.crl www.pem
+```
 
 ## Prévu
 
 - une page d'accueil rédigée par votre organisation ;
-- la demande de révocation depuis votre page ;
 - la consultation, l'export et la correction des données personnelles qu'AINECA
   détient sur vous.

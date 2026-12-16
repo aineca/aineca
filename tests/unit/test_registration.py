@@ -406,7 +406,7 @@ def test_revocation_is_final(app: Flask) -> None:
         "UPDATE certificates SET revoked_at = NULL",
         "UPDATE certificates SET subject = 'x'",
         "DELETE FROM certificates",
-        "TRUNCATE certificates",
+        "TRUNCATE certificates CASCADE",
     ):
         with pytest.raises(ProgrammingError, match="cannot be changed"):
             _sql(app, statement)

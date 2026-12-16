@@ -442,12 +442,40 @@ class SoftwareKeyStore(KeyStore):
         Raises:
             KeyStoreError: If the directory cannot be read.
         """
+        return [(str(d["key_id"]), str(d["label"])) for d in self._peek("key_id", "label")]
+
+    def peek_public_keys(self) -> list[tuple[str, bytes]]:
+        """Read the labels and public keys in the clear part of the key files.
+
+        Returns:
+            ``(label, DER SubjectPublicKeyInfo)`` pairs.
+
+        Raises:
+            KeyStoreError: If the directory cannot be read.
+        """
+        return [
+            (str(d["label"]), _unb64(d["public_key"])) for d in self._peek("label", "public_key")
+        ]
+
+    def _peek(self, *needed: str) -> list[dict[str, Any]]:
+        """Read the key files that can be, without checking them.
+
+        Args:
+            needed: The fields that each one must have.
+
+        Returns:
+            Their contents.
+
+        Raises:
+            KeyStoreError: If the directory cannot be read.
+        """
         found = []
         try:
             for path in sorted(self.directory.glob("*.key")):
-                with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                with contextlib.suppress(OSError, ValueError, TypeError):
                     document = json.loads(path.read_bytes())
-                    found.append((str(document["key_id"]), str(document["label"])))
+                    if all(isinstance(document.get(name), str) for name in needed):
+                        found.append(document)
         except OSError as exc:
             raise KeyStoreError(f"cannot read key store {self.name}: {exc}") from None
         return found

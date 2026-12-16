@@ -1,33 +1,51 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 {% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
 {% from "registration/_macros.html" import short %}
 {% block title %}{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}{% endblock %}
 {% block content %}
 <h1>{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}</h1>
 {% include "ra/_nav.html" %}
-{%- if request.args.get("done") == "revoked" %}
-<p class="status-message" role="status">{{ _("Certificate revoked.") }}</p>
+{%- set messages = {"revoked": _("Certificate revoked."), "kept": _("Revocation refused: the certificate stays valid.")} %}
+{%- if request.args.get("done") in messages %}
+<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
 {%- with officer=True %}
 {% include "registration/_certificate.html" %}
 {%- endwith %}
 {%- if certificate.state == "valid" %}
-<section class="panel" aria-labelledby="revoke-heading">
-  <h2 id="revoke-heading">{{ _("Revoke") }}</h2>
-  <p>{{ _("A revocation cannot be undone. AINECA records it now, but does not publish revocations yet (CRL and OCSP): until then, programs still accept the certificate.") }}</p>
-  <form method="post" action="{{ url_for('ra.revoke', number=certificate.id) }}">
+{%- set asked = certificate.revocation_requests|selectattr("status", "equalto", "pending")|first %}
+{%- if asked %}
+<section class="panel" aria-labelledby="asked-heading">
+  <h2 id="asked-heading">{{ _("The subscriber asks to revoke it") }}</h2>
+  <dl class="facts">
+    <dt>{{ _("Reason") }}</dt><dd>{{ labels.REVOCATION_LABELS[asked.reason] }}</dd>
+    {%- if asked.comment %}
+    <dt>{{ _("Comment") }}</dt><dd class="reason">{{ asked.comment }}</dd>
+    {%- endif %}
+    <dt>{{ _("Filed") }}</dt><dd>{{ utc(asked.created) }}</dd>
+  </dl>
+  <p>{{ _("To accept, revoke the certificate below. To refuse, say why:") }}</p>
+  <form method="post" action="{{ url_for('ra.keep', number=certificate.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="field">
-      <label for="reason">{{ _("Reason") }}</label>
-      <select id="reason" name="reason" aria-describedby="reason-hint" required>
-        <option value="">{{ _("Choose") }}</option>
-        {%- for value in reasons %}
-        <option value="{{ value }}">{{ labels.REVOCATION_LABELS[value] }}</option>
-        {%- endfor %}
-      </select>
-      <p id="reason-hint" class="hint">{{ _("If the key leaked, AINECA also refuses it in new requests.") }}</p>
+      <label for="why">{{ _("Why the certificate stays valid") }}</label>
+      <textarea id="why" name="why" rows="3" maxlength="2000" aria-describedby="why-hint" required></textarea>
+      <p id="why-hint" class="hint">{{ _("The subscriber reads it.") }}</p>
     </div>
+    <button type="submit" class="button button--secondary">{{ _("Refuse the revocation") }}</button>
+  </form>
+</section>
+{%- endif %}
+<section class="panel" aria-labelledby="revoke-heading">
+  <h2 id="revoke-heading">{{ _("Revoke") }}</h2>
+  <p>{{ _("A revocation cannot be undone. It is published within minutes (CRL and OCSP), but programs may keep the former answer, for up to a day with OCSP and a week with the CRL: also remove the certificate from where it is accepted.") }}</p>
+  <form method="post" action="{{ url_for('ra.revoke', number=certificate.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {%- with chosen = asked.reason if asked else "" %}
+    {% include "registration/_reason.html" %}
+    {%- endwith %}
     <button type="submit" class="button">{{ _("Revoke the certificate") }}</button>
   </form>
 </section>

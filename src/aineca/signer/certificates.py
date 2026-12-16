@@ -37,6 +37,7 @@ from aineca.keystore import KeyHandle, KeyStore, SignatureMechanism
 from aineca.profiles import KeyRefusedError, ProfileSpec, check_key, usage_extensions
 from aineca.profiles.ca import MAX_YEARS, ROOT, SUBORDINATE, CASpec
 from aineca.profiles.identity import Identity
+from aineca.revocation import Addresses
 
 _DER_LONG_FORM = 0x80  # lengths from 128 bytes take the long form
 
@@ -378,30 +379,29 @@ def _path_length(spec: CASpec | None, issuer: x509.Certificate) -> int | None:
     return wanted
 
 
-def _addresses(spec: CASpec) -> list[x509.ExtensionType]:
+def _address_extensions(addresses: Addresses) -> list[x509.ExtensionType]:
     """The extensions saying where the issuer publishes its CRL and certificate.
 
     Args:
-        spec: The profile.
+        addresses: The addresses; those left empty are not mentioned.
 
     Returns:
         The extensions, neither of them critical.
     """
     found: list[x509.ExtensionType] = []
-    if spec.crl_url:
-        place = [x509.UniformResourceIdentifier(spec.crl_url)]
+    if addresses.crl:
+        place = [x509.UniformResourceIdentifier(addresses.crl)]
         found.append(x509.CRLDistributionPoints([x509.DistributionPoint(place, None, None, None)]))
-    if spec.issuer_url:
-        found.append(
-            x509.AuthorityInformationAccess(
-                [
-                    x509.AccessDescription(
-                        AuthorityInformationAccessOID.CA_ISSUERS,
-                        x509.UniformResourceIdentifier(spec.issuer_url),
-                    )
-                ]
-            )
+    access = [
+        x509.AccessDescription(method, x509.UniformResourceIdentifier(url))
+        for method, url in (
+            (AuthorityInformationAccessOID.OCSP, addresses.ocsp),
+            (AuthorityInformationAccessOID.CA_ISSUERS, addresses.issuer),
         )
+        if url
+    ]
+    if access:
+        found.append(x509.AuthorityInformationAccess(access))
     return found
 
 
@@ -467,7 +467,8 @@ def sign_subordinate(  # noqa: PLR0917
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
         .add_extension(_authority_key_identifier(issuer), critical=False)
     )
-    for extension in _addresses(spec) if spec else ():
+    addresses = Addresses(crl=spec.crl_url, issuer=spec.issuer_url) if spec else Addresses("", "")
+    for extension in _address_extensions(addresses):
         builder = builder.add_extension(extension, critical=False)
     certificate = _certificate_signed_by(store, issuer_key, builder)
     certificate.verify_directly_issued_by(issuer)
@@ -483,6 +484,7 @@ def issue(
     *,
     identity: Identity,
     days: int,
+    addresses: Addresses | None = None,
 ) -> x509.Certificate:
     """Issue an end-entity certificate under a profile.
 
@@ -494,6 +496,7 @@ def issue(
         public_key: The key to certify.
         identity: Who the certificate names, checked against the profile.
         days: Validity in days.
+        addresses: Where the issuer says what it revoked.
 
     Returns:
         The verified certificate.
@@ -537,6 +540,8 @@ def issue(
     if names is not None:
         # Critical when it is the only name (RFC 5280, 4.2.1.6).
         builder = builder.add_extension(names, critical=not subject.rdns)
+    for extension in _address_extensions(addresses) if addresses else ():
+        builder = builder.add_extension(extension, critical=False)
     certificate = _certificate_signed_by(store, issuer_key, builder)
     certificate.verify_directly_issued_by(issuer)
     return certificate

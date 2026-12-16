@@ -21,6 +21,10 @@ msgstr ""
 "Generated-By: Babel 2.19.0\n"
 
 #, python-format
+msgid "%(answered)s of %(valid)s valid ones"
+msgstr "%(answered)s sur %(valid)s valides"
+
+#, python-format
 msgid "%(given)s of %(needed)s approvals"
 msgstr "%(given)s approbation(s) sur %(needed)s"
 
@@ -70,6 +74,9 @@ msgstr[2] "%(num)d ans"
 msgid "%(prog)s: error: %(message)s\n"
 msgstr "%(prog)s : erreur : %(message)s\n"
 
+msgid "A CA above this one is revoked: it issues nothing any more."
+msgstr "Une AC au-dessus de celle-ci est révoquée : elle n'émet plus rien."
+
 msgid "A CA needs a common name: make it required or fixed."
 msgstr "Une AC a besoin d'un nom commun : rendez-le obligatoire ou fixe."
 
@@ -84,6 +91,18 @@ msgstr ""
 "Un profil d'AC dit ce que contient le certificat d'une racine ou d'une AC"
 " subordonnée. La cérémonie des clés le lit dans un fichier : il sert donc"
 " aussi sur une machine sans réseau."
+
+msgid ""
+"A CRL made in a ceremony says which CAs an offline CA revoked. AINECA "
+"checks its signature, publishes it, and stops issuing from the CAs it "
+"lists."
+msgstr ""
+"Une CRL faite en cérémonie dit quelles AC une AC hors ligne a révoquées. "
+"AINECA vérifie sa signature, la publie, et n'émet plus rien avec les AC "
+"qu'elle énumère."
+
+msgid "A CRL with this number, or a newer one, is already here."
+msgstr "Une CRL avec ce numéro, ou une plus récente, est déjà là."
 
 msgid "A P-384 root key:"
 msgstr "Une clé racine P-384 :"
@@ -102,6 +121,13 @@ msgid ""
 msgstr ""
 "Un nom compte de 1 à 64 lettres minuscules, chiffres, points, tirets ou "
 "tirets bas, et commence par une lettre ou un chiffre."
+
+msgid ""
+"A new CRL is due. The signer makes it within ten minutes; if it does not,"
+" check that it runs."
+msgstr ""
+"Une nouvelle CRL est attendue. Le service de signature la fait dans les "
+"dix minutes ; sinon, vérifiez qu'il fonctionne."
 
 msgid "A profile keeps its kind: root or subordinate CA."
 msgstr "Un profil garde son type : racine ou AC subordonnée."
@@ -127,13 +153,20 @@ msgid "A request has 100 alternative names at most."
 msgstr "Une demande contient 100 noms alternatifs au maximum."
 
 msgid ""
-"A revocation cannot be undone. AINECA records it now, but does not "
-"publish revocations yet (CRL and OCSP): until then, programs still accept"
-" the certificate."
+"A revocation cannot be undone. It is published within minutes (CRL and "
+"OCSP), but programs may keep the former answer, for up to a day with OCSP"
+" and a week with the CRL: also remove the certificate from where it is "
+"accepted."
 msgstr ""
-"Une révocation est définitive. AINECA l'enregistre dès maintenant, mais "
-"ne publie pas encore les révocations (CRL et OCSP) : d'ici là, les "
-"programmes acceptent toujours le certificat."
+"Une révocation est définitive. Elle est publiée en quelques minutes (CRL "
+"et OCSP), mais les programmes peuvent garder l'ancienne réponse un jour "
+"au plus avec OCSP, une semaine avec la CRL : retirez aussi le certificat "
+"des endroits où il est accepté."
+
+msgid "A revoked CA cannot be removed: its revocation must stay known."
+msgstr ""
+"Une AC révoquée ne peut pas être retirée : sa révocation doit rester "
+"connue."
 
 msgid "A role: admin, ca, ra, auditor or subscriber; repeat for more."
 msgstr ""
@@ -160,6 +193,9 @@ msgstr "Un certificat de serveur a besoin d'un nom DNS ou d'une adresse IP."
 
 msgid "A server's common name must also be one of its alternative names."
 msgstr "Le nom commun d'un serveur doit aussi figurer parmi ses noms alternatifs."
+
+msgid "A signer serves the key of this CA, and makes its CRLs."
+msgstr "Un service de signature détient la clé de cette AC et fait ses CRL."
 
 msgid ""
 "A token lets a script use the REST API with your roles. Keep it secret, "
@@ -197,13 +233,6 @@ msgid "AINECA does not know the CA that signed this certificate. Import it first
 msgstr "AINECA ne connaît pas l'AC qui a signé ce certificat. Importez-la d'abord."
 
 msgid ""
-"AINECA does not publish revocations yet (CRL and OCSP): programs that "
-"check this certificate still accept it."
-msgstr ""
-"AINECA ne publie pas encore les révocations (CRL et OCSP) : les "
-"programmes qui vérifient ce certificat l'acceptent toujours."
-
-msgid ""
 "AINECA is free software under the GNU General Public License, version 3 "
 "or later."
 msgstr ""
@@ -226,6 +255,13 @@ msgstr ""
 
 msgid "AINECA needs at least one active administrator."
 msgstr "AINECA a besoin d'au moins un administrateur actif."
+
+msgid ""
+"AINECA publishes it. Programs that check certificates refuse this one, "
+"once their copy of the list is renewed."
+msgstr ""
+"AINECA la publie. Les programmes qui vérifient les certificats refusent "
+"celui-ci dès que leur copie de la liste est renouvelée."
 
 msgid ""
 "AINECA sends it a link to go on. The registration officers will see this "
@@ -315,6 +351,9 @@ msgstr "Ajouté le"
 
 msgid "Addresses"
 msgstr "Adresses"
+
+msgid "Addresses in certificates"
+msgstr "Adresses inscrites dans les certificats"
 
 msgid "Administration"
 msgstr "Administration"
@@ -467,10 +506,29 @@ msgstr "Approuver et émettre"
 msgid "Approved on %(time)s."
 msgstr "Approuvée le %(time)s."
 
+msgid "Ask for a revocation"
+msgstr "Demander une révocation"
+
+msgid ""
+"Ask if the key leaked, or if you no longer use the certificate. A "
+"registration officer decides, and nobody can undo a revocation. If the "
+"key leaked, stop using the certificate at once, then make a new key."
+msgstr ""
+"Demandez-la si la clé a fuité, ou si vous n'utilisez plus le certificat. "
+"Un opérateur d'AE décide, et une révocation est définitive. Si la clé a "
+"fuité, cessez tout de suite d'utiliser le certificat, puis créez une "
+"nouvelle clé."
+
 msgid "Ask the audit key's signer to sign a checkpoint."
 msgstr ""
 "Demander au service de signature de la clé d'audit de signer un point de "
 "contrôle."
+
+msgid "Ask the signer now"
+msgstr "Demander au service de signature"
+
+msgid "Ask to revoke the certificate"
+msgstr "Demander la révocation du certificat"
 
 msgid "At least 12 characters. A sentence you will remember works well."
 msgstr ""
@@ -568,6 +626,9 @@ msgstr "Profils d'AC"
 msgid "CA removed from AINECA. Its key and its certificate still exist."
 msgstr "AC retirée d'AINECA. Sa clé et son certificat existent toujours."
 
+msgid "CA revoked. It issues nothing any more."
+msgstr "AC révoquée. Elle n'émet plus rien."
+
 msgid ""
 "CAs are created in a key ceremony, on the command line, under a CA "
 "profile. Import their certificates here, the root first, so that "
@@ -579,6 +640,19 @@ msgstr ""
 
 msgid "COMMAND [ARGS]..."
 msgstr "COMMANDE [ARGUMENTS]..."
+
+msgid "CRL SHA-256"
+msgstr "SHA-256 de la CRL"
+
+msgid "CRL file"
+msgstr "Fichier de CRL"
+
+msgid "CRL imported and published."
+msgstr "CRL importée et publiée."
+
+#, python-format
+msgid "CRL of %(name)s"
+msgstr "CRL de %(name)s"
 
 msgid "Cancel"
 msgstr "Annuler"
@@ -634,9 +708,23 @@ msgstr ""
 msgid "Certificates"
 msgstr "Certificats"
 
+msgid "Certificates answered for"
+msgstr "Certificats couverts"
+
+msgid ""
+"Certificates do not say where to check them: programs will not see "
+"revocations. An administrator sets validation_url in aineca.toml."
+msgstr ""
+"Les certificats ne disent pas où les vérifier : les programmes ne verront"
+" pas les révocations. Un administrateur règle validation_url dans "
+"aineca.toml."
+
 #, python-format
 msgid "Certificates of %(name)s"
 msgstr "Certificats de %(name)s"
+
+msgid "Certificates revoked"
+msgstr "Certificats révoqués"
 
 msgid "Certification"
 msgstr "Certification"
@@ -715,6 +803,9 @@ msgstr ""
 msgid "Choose"
 msgstr "Choisir"
 
+msgid "Choose a CRL file."
+msgstr "Choisissez un fichier de CRL."
+
 msgid "Choose a certificate file, or paste the certificate."
 msgstr "Choisissez un fichier de certificat, ou collez le certificat."
 
@@ -767,6 +858,9 @@ msgstr "Commentaire"
 
 msgid "Comment for the registration officer"
 msgstr "Commentaire pour l'opérateur d'AE"
+
+msgid "Comment for the registration officer (optional)"
+msgstr "Commentaire pour l'opérateur d'AE (facultatif)"
 
 msgid "Common name (CN)"
 msgstr "Nom commun (CN)"
@@ -854,6 +948,9 @@ msgstr "Créé le"
 msgid "Current password"
 msgstr "Mot de passe actuel"
 
+msgid "DAYS"
+msgstr "JOURS"
+
 msgid "DNS names"
 msgstr "Noms DNS"
 
@@ -904,9 +1001,6 @@ msgstr ""
 "Les équipements et les serveurs pourront obtenir et renouveler leurs "
 "certificats automatiquement. Aucun protocole n'est encore activé."
 
-msgid "Did the key leak?"
-msgstr "La clé a fuité ?"
-
 #, python-brace-format
 msgid "Did you mean {possibility}?"
 msgid_plural "(Did you mean one of: {possibilities}?)"
@@ -929,6 +1023,9 @@ msgstr "Domaines"
 #, python-format
 msgid "Download %(file)s"
 msgstr "Télécharger %(file)s"
+
+msgid "Download the CRL (DER)"
+msgstr "Télécharger la CRL (DER)"
 
 msgid "Download the certificate (DER)"
 msgstr "Télécharger le certificat (DER)"
@@ -1095,6 +1192,15 @@ msgstr "Valeur fixe"
 msgid "For"
 msgstr "Pour"
 
+#, python-format
+msgid ""
+"For good: the CA issues nothing any more, and programs refuse every "
+"certificate it issued. The signer of %(name)s publishes it in its CRL."
+msgstr ""
+"C'est définitif : l'AC n'émet plus rien, et les programmes refusent tous "
+"les certificats qu'elle a émis. Le service de signature de %(name)s le "
+"publie dans sa CRL."
+
 msgid ""
 "For this change, sign in again: your last sign-in is more than 15 minutes"
 " old."
@@ -1179,8 +1285,14 @@ msgstr ""
 msgid "How to make a request"
 msgstr "Comment créer une demande"
 
+msgid "How to make it"
+msgstr "Comment la faire"
+
 msgid "How to run a key ceremony"
 msgstr "Mener une cérémonie de clés"
+
+msgid "How to set up OCSP"
+msgstr "Comment mettre en place OCSP"
 
 msgid "How to set up e-mail"
 msgstr "Comment configurer l'envoi d'e-mails"
@@ -1231,8 +1343,18 @@ msgstr "Importer"
 msgid "Import a CA certificate"
 msgstr "Importer un certificat d'AC"
 
+msgid "Import a CRL"
+msgstr "Importer une CRL"
+
+#, python-format
+msgid "Import a CRL of %(name)s"
+msgstr "Importer une CRL de %(name)s"
+
 msgid "Import a key event log"
 msgstr "Importer un journal d'événements de clés"
+
+msgid "Import the CRL"
+msgstr "Importer la CRL"
 
 msgid "Imported by mistake?"
 msgstr "Importée par erreur ?"
@@ -1257,12 +1379,37 @@ msgstr "Émise par"
 msgid "Issuing CA"
 msgstr "AC émettrice"
 
+msgid ""
+"It issues nothing any more, and programs that check its issuer's CRL "
+"refuse all its certificates. Make another CA, with a new key."
+msgstr ""
+"Elle n'émet plus rien, et les programmes qui vérifient la CRL de son "
+"émettrice refusent tous ses certificats. Faites une autre AC, avec une "
+"nouvelle clé."
+
 msgid "It stays in this page and is forgotten when you leave it."
 msgstr "Il reste dans cette page et disparaît quand vous la quittez."
 
 #, python-format
 msgid "It works once, for %(hours)d hours."
 msgstr "Il fonctionne une seule fois, pendant %(hours)d heures."
+
+msgid "Its CRL"
+msgstr "Sa CRL"
+
+msgid "Its certificate"
+msgstr "Son certificat"
+
+msgid "Its certificate is valid until"
+msgstr "Son certificat est valide jusqu'au"
+
+#, python-format
+msgid ""
+"Its issuer, %(name)s, is offline. Make a CRL that lists this CA in a "
+"ceremony, then import it on the page of %(name)s."
+msgstr ""
+"Son émettrice, %(name)s, est hors ligne. Faites en cérémonie une CRL qui "
+"énumère cette AC, puis importez-la sur la page de %(name)s."
 
 #, python-format
 msgid "Job %(id)s"
@@ -1395,6 +1542,11 @@ msgstr ""
 
 msgid "Make alice a CA administrator only:"
 msgstr "Faire d'alice une administratrice d'AC seulement :"
+
+msgid "Make the CRL of an offline CA: the subordinate CAs it revoked, if any."
+msgstr ""
+"Fait la CRL d'une AC hors ligne : les AC subordonnées qu'elle a "
+"révoquées, s'il y en a."
 
 msgid ""
 "Make the key and the request on your machine, and send the request only. "
@@ -1529,8 +1681,18 @@ msgstr "Aucune demande n'attend d'approbation."
 msgid "No request."
 msgstr "Aucune demande."
 
+msgid "No revocation request is waiting."
+msgstr "Aucune demande de révocation n'attend."
+
 msgid "No role yet: ask an administrator."
 msgstr "Aucun rôle pour l'instant : demandez à un administrateur."
+
+msgid ""
+"No signer serves the key of this CA: make its CRL in a ceremony, before "
+"the last one expires, then import it here."
+msgstr ""
+"Aucun service de signature ne détient la clé de cette AC : faites sa CRL "
+"en cérémonie, avant que la dernière n'expire, puis importez-la ici."
 
 msgid ""
 "No signer serves the key of this profile's CA. Check that the signer of "
@@ -1553,6 +1715,11 @@ msgstr "Option {name!r} inconnue."
 
 msgid "No."
 msgstr "N°"
+
+msgid "Nobody can revoke a root: programs must stop trusting it."
+msgstr ""
+"Une racine ne se révoque pas : il faut la retirer des programmes qui lui "
+"font confiance."
 
 msgid ""
 "Nobody else then checks these requests. The profile shows this warning, "
@@ -1607,8 +1774,33 @@ msgstr ""
 "Rien n'a été importé : le journal ne se vérifie pas (%(reason)s). "
 "Conservez le fichier et la machine hors ligne en l'état, et signalez-le."
 
+msgid "Nothing was revoked: type the name of the CA to confirm."
+msgstr "Rien n'a été révoqué : tapez le nom de l'AC pour confirmer."
+
 msgid "Nothing was saved. Please correct:"
 msgstr "Rien n'a été enregistré. À corriger :"
+
+msgid "Number"
+msgstr "Numéro"
+
+msgid "OCSP"
+msgstr "OCSP"
+
+#, python-format
+msgid ""
+"OCSP does not answer for this CA yet. The signer of this CA certifies the"
+" OCSP key within ten minutes, if the key store %(name)s holds one for "
+"this hierarchy."
+msgstr ""
+"OCSP ne répond pas encore pour cette AC. Son service de signature "
+"certifie la clé OCSP dans les dix minutes, si le magasin de clés %(name)s"
+" en contient une pour cette hiérarchie."
+
+msgid "OCSP is not set up: programs rely on the CRL."
+msgstr "OCSP n'est pas en place : les programmes s'appuient sur la CRL."
+
+msgid "OCSP key SHA-256"
+msgstr "SHA-256 de la clé OCSP"
 
 msgid "Officers may approve their own requests"
 msgstr "Les opérateurs d'AE peuvent approuver leurs propres demandes"
@@ -1649,6 +1841,9 @@ msgstr ""
 "Un par ligne. Les noms DNS et les adresses e-mail doivent appartenir à "
 "l'un d'eux ou à leurs sous-domaines. Laissez vide pour accepter tous les "
 "domaines."
+
+msgid "Online answers (OCSP)"
+msgstr "Réponses en ligne (OCSP)"
 
 msgid "Only if entries are waiting, as the timer does:"
 msgstr "Seulement si des entrées attendent, comme le fait le minuteur :"
@@ -1722,6 +1917,9 @@ msgstr "Envoi d'e-mails"
 
 msgid "PEM file to write"
 msgstr "fichier PEM à écrire"
+
+msgid "PEM or DER, as aineca-signer create-crl wrote it."
+msgstr "PEM ou DER, tel qu'écrit par aineca-signer create-crl."
 
 msgid "PEM or DER. Never the private key."
 msgstr "PEM ou DER. Jamais la clé privée."
@@ -1818,6 +2016,9 @@ msgstr "SHA-256 de la clé publique"
 msgid "Public portal"
 msgstr "Portail public"
 
+msgid "Published"
+msgstr "Publiée le"
+
 msgid "Purposes"
 msgstr "Usages"
 
@@ -1829,6 +2030,9 @@ msgstr "Code QR pour votre application d'authentification"
 
 msgid "RA officer"
 msgstr "Opérateur d'AE"
+
+msgid "REASON"
+msgstr "MOTIF"
 
 msgid "REST API"
 msgstr "API REST"
@@ -1875,6 +2079,9 @@ msgstr "Actualiser"
 
 msgid "Refuse sign-in to bob:"
 msgstr "Refuser la connexion à bob :"
+
+msgid "Refuse the revocation"
+msgstr "Refuser la révocation"
 
 msgid "Register the certificate"
 msgstr "Enregistrer le certificat"
@@ -1955,6 +2162,11 @@ msgstr ""
 msgid "Request rejected."
 msgstr "Demande refusée."
 
+msgid "Request sent. Stop using the certificate now, if its key leaked."
+msgstr ""
+"Demande envoyée. Si la clé a fuité, cessez dès maintenant d'utiliser le "
+"certificat."
+
 msgid "Request withdrawn."
 msgstr "Demande retirée."
 
@@ -1987,8 +2199,17 @@ msgstr ""
 msgid "Reset and make a setup link"
 msgstr "Réinitialiser et créer un lien de configuration"
 
+msgid "Revocation list (CRL)"
+msgstr "Liste de révocation (CRL)"
+
 msgid "Revocation list (CRL) of the CA that signs"
 msgstr "Liste de révocation (CRL) de l'AC qui signe"
+
+msgid "Revocation refused: the certificate stays valid."
+msgstr "Révocation refusée : le certificat reste valide."
+
+msgid "Revocation requests"
+msgstr "Demandes de révocation"
 
 msgid "Revoke"
 msgstr "Révoquer"
@@ -1999,6 +2220,9 @@ msgstr "Révoquer %(name)s"
 
 msgid "Revoke the certificate"
 msgstr "Révoquer le certificat"
+
+msgid "Revoke this CA"
+msgstr "Révoquer cette AC"
 
 #, python-format
 msgid "Role needed: %(roles)s."
@@ -2321,13 +2545,6 @@ msgstr ""
 "Étape 2 sur 2 : ajoutez un second facteur. Vous pourrez en ajouter "
 "d'autres plus tard, depuis la page de votre compte."
 
-msgid ""
-"Stop using the certificate and tell the registration authority at once: "
-"it revokes the certificate. Then make a new key."
-msgstr ""
-"Cessez d'utiliser le certificat et prévenez tout de suite l'autorité "
-"d'enregistrement, qui le révoquera. Créez ensuite une nouvelle clé."
-
 msgid "Stopped"
 msgstr "Arrêtée"
 
@@ -2346,6 +2563,13 @@ msgstr "Abonné %(name)s"
 
 msgid "Subscribers"
 msgstr "Abonnés"
+
+msgid ""
+"Subscribers ask here to revoke their own certificates. Open one to "
+"decide. If a key leaked, do not wait."
+msgstr ""
+"Les abonnés demandent ici la révocation de leurs propres certificats. "
+"Ouvrez-en un pour décider. Si une clé a fuité, n'attendez pas."
 
 msgid "Subscribers request certificates under the profiles you choose for them."
 msgstr ""
@@ -2375,8 +2599,17 @@ msgstr ""
 "Message d'essai mis en file. Rechargez cette page dans quelques secondes "
 "pour voir le résultat."
 
+msgid "The CA that certified this one is offline: make its CRL in a ceremony."
+msgstr "L'AC qui a certifié celle-ci est hors ligne : faites sa CRL en cérémonie."
+
 msgid "The CA that signed this certificate may not certify other CAs."
 msgstr "L'AC qui a signé ce certificat n'a pas le droit de certifier d'autres AC."
+
+msgid "The CA's key leaked, or may have leaked"
+msgstr "La clé de l'AC a fuité, ou a pu fuiter"
+
+msgid "The CRL's signature does not verify with the key of this CA."
+msgstr "La signature de la CRL ne se vérifie pas avec la clé de cette AC."
 
 #, python-format
 msgid ""
@@ -2437,6 +2670,13 @@ msgid "The certificate's signature does not verify."
 msgstr "La signature du certificat n'est pas valide."
 
 msgid ""
+"The certificates this CA issues point to these addresses. In the profile "
+"of a CA that it certifies, copy the first two."
+msgstr ""
+"Les certificats émis par cette AC renvoient à ces adresses. Dans le "
+"profil d'une AC qu'elle certifie, recopiez les deux premières."
+
+msgid ""
 "The certification authorities (CAs), from each root to the CAs it "
 "certified. Download their certificates here to trust what they issue."
 msgstr ""
@@ -2469,6 +2709,9 @@ msgstr ""
 
 msgid "The file is larger than 1 MiB."
 msgstr "Le fichier dépasse 1 Mio."
+
+msgid "The first CRL of a root, which revokes nothing:"
+msgstr "La première CRL d'une racine, qui ne révoque rien :"
 
 #, python-format
 msgid ""
@@ -2535,6 +2778,9 @@ msgstr "Le nom affiché."
 msgid "The new roles; repeat for more."
 msgstr "Les nouveaux rôles ; à répéter pour en donner plusieurs."
 
+msgid "The next one, which revokes an issuing CA:"
+msgstr "La suivante, qui révoque une AC émettrice :"
+
 msgid "The owner left or changed organisation"
 msgstr "Le titulaire est parti ou a changé d'organisation"
 
@@ -2585,6 +2831,9 @@ msgstr "Le profil est désactivé."
 
 msgid "The profile requires this."
 msgstr "Le profil l'exige."
+
+msgid "The profile's CA is revoked: it issues nothing any more."
+msgstr "L'AC du profil est révoquée : elle n'émet plus rien."
 
 msgid ""
 "The profile's page says which registration officers approve requests, and"
@@ -2653,11 +2902,41 @@ msgid "The sign-in took too long. Start again."
 msgstr "La connexion a pris trop de temps. Recommencez."
 
 #, python-format
+msgid ""
+"The signer of key store %(name)s makes a new CRL every day, and as soon "
+"as a certificate is revoked."
+msgstr ""
+"Le service de signature du magasin %(name)s fait une nouvelle CRL chaque "
+"jour, et dès qu'un certificat est révoqué."
+
+msgid "The signer was asked: the new CRL appears here in a moment."
+msgstr ""
+"La demande est partie au service de signature : la nouvelle CRL apparaît "
+"ici dans un instant."
+
+#, python-format
 msgid "The signer's answer: %(reason)s"
 msgstr "Réponse du service de signature : %(reason)s"
 
+msgid ""
+"The signer's queue is out of reach. The signer makes the CRL by itself "
+"once it runs."
+msgstr ""
+"La file du service de signature est injoignable. Le service fera la CRL "
+"de lui-même dès qu'il fonctionnera."
+
+msgid ""
+"The signers renew this certificate every two weeks, and the answers twice"
+" a day."
+msgstr ""
+"Les services de signature renouvellent ce certificat toutes les deux "
+"semaines, et les réponses deux fois par jour."
+
 msgid "The subject has an attribute that AINECA does not support."
 msgstr "Le sujet contient un attribut qu'AINECA ne prend pas en charge."
+
+msgid "The subscriber asks to revoke it"
+msgstr "L'abonné demande sa révocation"
 
 msgid "The subscriber reads it."
 msgstr "L'abonné le lit."
@@ -2696,12 +2975,55 @@ msgstr "Cette AC n'existe pas dans cette hiérarchie."
 msgid "This CA has expired."
 msgstr "Cette AC a expiré."
 
+msgid "This CA has no CRL yet."
+msgstr "Cette AC n'a pas encore de CRL."
+
+msgid "This CA is revoked"
+msgstr "Cette AC est révoquée"
+
+msgid "This CA is revoked already."
+msgstr "Cette AC est déjà révoquée."
+
+msgid "This CA is revoked. Make another one, with a new key."
+msgstr "Cette AC est révoquée. Faites-en une autre, avec une nouvelle clé."
+
 msgid ""
 "This CA is too weak: AINECA accepts EC P-384 or larger, RSA 3072 bits or "
 "larger, or ML-DSA, signed with SHA-256 or stronger."
 msgstr ""
 "Cette AC est trop faible : AINECA accepte EC P-384 ou plus, RSA 3072 bits"
 " ou plus, ou ML-DSA, avec une signature SHA-256 ou plus forte."
+
+msgid "This CA, or one above it, is revoked."
+msgstr "Cette AC, ou une AC au-dessus d'elle, est révoquée."
+
+msgid "This CRL covers only part of the certificates: AINECA needs a full one."
+msgstr ""
+"Cette CRL ne couvre qu'une partie des certificats : AINECA en demande une"
+" complète."
+
+msgid "This CRL has expired."
+msgstr "Cette CRL a expiré."
+
+msgid "This CRL has no number, or does not say when the next one is due."
+msgstr "Cette CRL n'a pas de numéro, ou ne dit pas quand la suivante est attendue."
+
+msgid "This CRL is not valid yet. Check the clock of the machine that made it."
+msgstr ""
+"Cette CRL n'est pas encore valide. Vérifiez l'horloge de la machine qui "
+"l'a faite."
+
+msgid ""
+"This CRL leaves out a certificate that is revoked already. Make it again "
+"from the last one (--previous)."
+msgstr ""
+"Cette CRL oublie un certificat déjà révoqué. Refaites-la à partir de la "
+"dernière (--previous)."
+
+msgid "This CRL suspends a certificate: AINECA only knows revocations for good."
+msgstr ""
+"Cette CRL suspend un certificat : AINECA ne connaît que les révocations "
+"définitives."
 
 msgid ""
 "This account has other roles: only an administrator can change or reset "
@@ -2813,6 +3135,9 @@ msgstr ""
 msgid "This is not a CA certificate."
 msgstr "Ce n'est pas un certificat d'AC."
 
+msgid "This is not a CRL in PEM or DER format."
+msgstr "Ce n'est pas une CRL au format PEM ou DER."
+
 msgid "This is not a certificate in PEM or DER format."
 msgstr "Ce n'est pas un certificat au format PEM ou DER."
 
@@ -2821,6 +3146,9 @@ msgstr "Ce n'est pas une demande de certificat (PKCS#10) qu'AINECA sait lire."
 
 msgid "This is not an e-mail address AINECA can write to."
 msgstr "Ce n'est pas une adresse e-mail à laquelle AINECA peut écrire."
+
+msgid "This is the CRL of another CA."
+msgstr "C'est la CRL d'une autre AC."
 
 msgid ""
 "This is where you request certificates, follow your requests and download"
@@ -2932,6 +3260,11 @@ msgstr "Date"
 msgid "Title"
 msgstr "Titre"
 
+msgid "To accept, revoke the certificate below. To refuse, say why:"
+msgstr ""
+"Pour accepter, révoquez le certificat ci-dessous. Pour refuser, dites "
+"pourquoi :"
+
 msgid "To create your account, open this link:"
 msgstr "Pour créer votre compte, ouvrez ce lien :"
 
@@ -2975,6 +3308,10 @@ msgstr "Type"
 
 msgid "Type the code the application shows:"
 msgstr "Saisissez le code affiché par l'application :"
+
+#, python-format
+msgid "Type the name of the CA to confirm: %(name)s"
+msgstr "Tapez le nom de l'AC pour confirmer : %(name)s"
 
 msgid "URIs"
 msgstr "URI"
@@ -3154,6 +3491,9 @@ msgstr "Qui approuve les demandes"
 msgid "Who asks"
 msgstr "Le demandeur"
 
+msgid "Why the certificate stays valid"
+msgstr "Pourquoi le certificat reste valide"
+
 msgid "Wildcard names"
 msgstr "Noms génériques"
 
@@ -3209,6 +3549,17 @@ msgid ""
 msgstr ""
 "Vous n'êtes rattaché à aucun profil de certificat : un administrateur "
 "d'AC s'en charge. D'ici là, vous ne voyez aucune demande."
+
+msgid "You asked already: a registration officer will decide."
+msgstr "Vous l'avez déjà demandée : un opérateur d'AE va décider."
+
+#, python-format
+msgid ""
+"You asked on %(time)s: a registration officer will decide. Until then the"
+" certificate stays valid."
+msgstr ""
+"Vous l'avez demandée le %(time)s : un opérateur d'AE va décider. D'ici "
+"là, le certificat reste valide."
 
 msgid "You cannot disable your own account."
 msgstr "Vous ne pouvez pas désactiver votre propre compte."
@@ -3282,6 +3633,10 @@ msgstr "Votre adresse e-mail a été changée"
 msgid "Your full name helps the officers who decide on your requests."
 msgstr "Votre nom complet aide les opérateurs qui décident de vos demandes."
 
+#, python-format
+msgid "Your last request was refused on %(time)s."
+msgstr "Votre dernière demande a été refusée le %(time)s."
+
 msgid "Your other sessions have ended."
 msgstr "Vos autres sessions sont closes."
 
@@ -3302,6 +3657,9 @@ msgstr "un profil de certificat d'AC, téléchargé depuis les pages web"
 
 msgid "a name for the key, such as root-p384-2026"
 msgstr "un nom pour la clé, par exemple root-p384-2026"
+
+msgid "accepted"
+msgstr "acceptée"
 
 msgid "accepted by the server"
 msgstr "accepté par le serveur"
@@ -3491,6 +3849,15 @@ msgstr "afficher ce message d'aide et quitter"
 msgid "store"
 msgstr "magasin"
 
+msgid "the CA's PEM certificate"
+msgstr "le certificat PEM de l'AC"
+
+msgid "the CA's last CRL: what it lists stays revoked"
+msgstr "la dernière CRL de l'AC : ce qu'elle énumère reste révoqué"
+
+msgid "the PEM certificate of a subordinate CA to revoke; may be repeated"
+msgstr "le certificat PEM d'une AC subordonnée à révoquer ; peut être répété"
+
 #, python-format
 msgid "the checkpoint at entry %(seq)s, %(time)s"
 msgstr "le point de contrôle à l'entrée %(seq)s, le %(time)s"
@@ -3523,6 +3890,9 @@ msgstr ""
 msgid "the subordinate's PEM request"
 msgstr "la demande PEM de la subordonnée"
 
+msgid "this CA never had a CRL"
+msgstr "cette AC n'a jamais eu de CRL"
+
 #, python-format
 msgid "unrecognized arguments: %s"
 msgstr "arguments non reconnus : %s"
@@ -3538,6 +3908,12 @@ msgid "valid"
 msgstr "valide"
 
 #, python-format
+msgid "validity in days: make the next CRL before it ends; %(default)s by default"
+msgstr ""
+"validité en jours : faites la CRL suivante avant son terme ; %(default)s "
+"par défaut"
+
+#, python-format
 msgid ""
 "validity in years; by default the profile's, or %(years)s without a "
 "profile"
@@ -3549,11 +3925,18 @@ msgstr ""
 msgid "version %(number)s"
 msgstr "version %(number)s"
 
+msgid "waiting for a decision"
+msgstr "en attente d'une décision"
+
 msgid "waiting for approval"
 msgstr "en attente d'approbation"
 
 msgid "waiting for setup"
 msgstr "en attente de configuration"
+
+#, python-format
+msgid "why they are revoked, one of: %(choices)s"
+msgstr "motif de la révocation, parmi : %(choices)s"
 
 msgid "why, for the key event log"
 msgstr "pourquoi, pour le journal d'événements de clés"

@@ -1,0 +1,11 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+    <div class="field">
+      <label for="reason">{{ _("Reason") }}</label>
+      <select id="reason" name="reason" aria-describedby="reason-hint" required>
+        <option value="">{{ _("Choose") }}</option>
+        {%- for value in reasons %}
+        <option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ labels.REVOCATION_LABELS[value] }}</option>
+        {%- endfor %}
+      </select>
+      <p id="reason-hint" class="hint">{{ _("If the key leaked, AINECA also refuses it in new requests.") }}</p>
+    </div>

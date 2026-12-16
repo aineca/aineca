@@ -148,10 +148,14 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | Forged OCSP responses | Responses signed by a delegated responder key under the floor **[P1]** |
-| T | Replay of an old "good" response | Short validity, nonce support **[P1]** |
-| I | Revealing which certificates are queried | Minimal logging of OCSP requests **[P1]** |
-| D | OCSP flood takes revocation offline | Pre-signed responses, VA scales on its own behind the proxy **[P1/P5]** |
+| S | Forged OCSP responses | Responses signed by a delegated responder key under the floor, in a key store of its own; its certificate lasts 30 days (ADR 0033) **[P1]** |
+| S | Someone with write access to the database has their own OCSP key certified | The CAs' signers certify only the keys they find themselves in the OCSP key store on their machine (ADR 0033) **[P1]** |
+| T | Replay of an old "good" response | Responses valid for 24 hours; no nonce, since they are signed in advance (ADR 0033) **[P1]** |
+| T | An older or forged CRL imported for an offline root | Signature, issuer and dates checked, number always higher, and no known revocation left out (ADR 0033) **[P1]** |
+| T | Answer altered on the way, as it travels over plain HTTP | CRLs, certificates and OCSP responses are signed; nothing else is served under `/pki/` **[P1]** |
+| I | Revealing which certificates are queried | OCSP requests are not logged, by the application or in the proxy samples **[P1]** |
+| D | OCSP flood takes revocation offline | Pre-signed responses, cacheable for an hour **[P1]**; VA scales on its own behind the proxy **[P5]** |
+| D | A signer stops, and CRLs or responses expire | Renewal well before the end (CRL: 1 day out of 7; OCSP: 12 hours out of 24), shown on the CA's page **[P1]** |
 
 ### Offline root (TB6)
 
@@ -192,16 +196,19 @@ Trust boundaries:
   per-address limit. List the proxies themselves.
 - **The mTLS listener** runs gunicorn's own TLS, directly or behind TCP
   passthrough. Behind passthrough it sees the front proxy's address, not the
-  client's. It checks the chain and dates of client certificates, not yet
-  their revocation (CRL, from step 8): removing a certificate from its account
-  is what stops it.
+  client's. It checks the chain and dates of client certificates, and AINECA
+  refuses those it revoked itself. For a certificate of another PKI, removing it
+  from its account is what stops it.
+- **The time a revocation takes to be seen** depends on clients: up to a day with
+  OCSP, a week with a CRL, and never for programs that check neither.
 - **The TOTP seed key** derives from `secret_key`: whoever holds both the
   database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
 - **The per-address limit** fails open when Valkey is down; the per-account
   lockout, in PostgreSQL, still applies.
 - **The signer** opens its key store and runs the key ceremonies (ADR 0025).
-  Its job allow-list holds the audit checkpoint and the issuance of an approved
-  request, named by its number.
+  Its job allow-list holds the audit checkpoint, the issuance of an approved
+  request, and the publication of CRLs and OCSP responses. A job names a request
+  or a CA by its number, nothing more.
 - **Valkey protection** is left to the deployment. Debian's default binds it to
   loopback, which suits the all-in-one shape; split deployments need ACLs and
   TLS before phase 1 goes live.
@@ -220,3 +227,4 @@ Trust boundaries:
 | 2026-12-15 | CA certificates and certification trees open to anyone (ADR 0030). |
 | 2026-12-15 | Outgoing e-mail, verified addresses and self-registration (ADR 0031). |
 | 2026-12-15 | CA certificate profiles carried as files, renewal of a CA's certificate (ADR 0032). |
+| 2026-12-15 | CRL and OCSP: delegated key trusted from its store, no nonce, offline CRLs (ADR 0033). |

@@ -2,7 +2,8 @@
 """zlint and pkilint on the certificates AINECA makes (ADR 0013).
 
 Every certificate here is signed through a key store by the signer's own
-code: both CAs of a hierarchy, and one certificate per profile template.
+code: both CAs of a hierarchy, one certificate per profile template, and that
+of an OCSP key. pkilint also reads the CRLs and the OCSP responses.
 ``TEST_ZLINT`` names the zlint program.
 """
 
@@ -28,7 +29,9 @@ from aineca.keystore import KeyAlgorithm, KeyHandle
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.profiles import ca, templates
 from aineca.profiles.identity import Identity
+from aineca.revocation import HASHES, Addresses, Entry
 from aineca.signer import certificates as certs
+from aineca.signer import status
 
 FAST = Argon2Parameters(iterations=3, memory_kib=65536, lanes=1)
 SECRET = b"correct horse battery staple"
@@ -167,6 +170,11 @@ def _issue(
         public_key,
         identity=Identity(subject, san),
         days=spec.default_days,
+        addresses=Addresses(
+            crl="http://pki.example.org/pki/crl/issuing.crl",
+            issuer="http://pki.example.org/pki/ca/issuing.crt",
+            ocsp="http://pki.example.org/pki/ocsp",
+        ),
     )
 
 
@@ -217,3 +225,73 @@ def test_the_linters_do_complain(zlint: str, tmp_path: Path) -> None:
     found = _lint(zlint, certificate, tmp_path / "bad.pem")
     assert any(f.startswith("zlint") for f in found)
     assert any(f.startswith("pkilint") for f in found)
+
+
+def _pkilint(command: str, path: Path, *more: str) -> list[str]:
+    """Run a pkilint program on a file and return its findings."""
+    tool = str(Path(sys.executable).parent / command)
+    arguments = [tool, "lint", *more, "-s", "NOTICE", "-f", "JSON", str(path)]
+    result = subprocess.run(arguments, capture_output=True, text=True, check=False)
+    assert result.stdout, result.stderr
+    return [
+        f"pkilint {finding['code']} at {found['node_path']}"
+        for found in json.loads(result.stdout)["results"]
+        for finding in found["finding_descriptions"]
+    ]
+
+
+NOW = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
+REVOKED = [Entry(0xA1, NOW, "key_compromise"), Entry(0xA2, NOW, "unspecified")]
+
+
+@pytest.mark.parametrize("kind", CA_KEYS)
+def test_crls_lint_clean(
+    store: SoftwareKeyStore, hierarchies: dict[str, Hierarchy], tmp_path: Path, kind: str
+) -> None:
+    _root, key, issuer = hierarchies[kind]
+    end = NOW + datetime.timedelta(days=7)
+    for listed in (REVOKED, []):
+        crl = status.make_crl(
+            store, key, issuer, listed, number=1, this_update=NOW, next_update=end
+        )
+        path = tmp_path / "ca.crl"
+        path.write_bytes(crl.public_bytes(Encoding.PEM))
+        assert _pkilint("lint_crl", path, "-t", "CRL", "-p", "PKIX") == []
+
+
+@pytest.mark.parametrize(
+    "algorithm", [KeyAlgorithm.EC_P384, KeyAlgorithm.RSA_3072, KeyAlgorithm.ML_DSA_65], ids=str
+)
+def test_ocsp_responses_lint_clean(
+    store: SoftwareKeyStore,
+    hierarchies: dict[str, Hierarchy],
+    zlint: str,
+    tmp_path: Path,
+    algorithm: KeyAlgorithm,
+) -> None:
+    """The OCSP key's certificate, and answers for a valid and a revoked one."""
+    kind = "ml-dsa" if algorithm is KeyAlgorithm.ML_DSA_65 else "classical"
+    _root, issuer_key, issuer = hierarchies[kind]
+    key = store.generate_key(f"ocsp {algorithm}", algorithm)
+    end = NOW + datetime.timedelta(days=30)
+    responder = status.certify_responder(
+        store, issuer_key, issuer, store.public_key(key), not_before=NOW, not_after=end
+    )
+    assert _lint(zlint, responder, tmp_path / "responder.pem") == []
+    for name in HASHES:
+        for revoked in (None, REVOKED[0]):
+            path = tmp_path / "response.der"
+            path.write_bytes(
+                status.sign_response(
+                    store,
+                    key,
+                    responder,
+                    issuer.public_bytes(Encoding.DER),
+                    algorithm=name,
+                    serial=0xA1,
+                    revoked=revoked,
+                    this_update=NOW,
+                    next_update=NOW + datetime.timedelta(days=1),
+                )
+            )
+            assert _pkilint("lint_ocsp_response", path) == []

@@ -83,11 +83,27 @@ Many programs do not support post-quantum (ML-DSA) roots yet.
 
 ## If your key leaks
 
-Stop using the certificate and tell the registration authority at once. It
-revokes the certificate. Then make a new key: AINECA refuses the old one.
+Stop using the certificate at once. On its page, under **Ask for a revocation**,
+choose *The key leaked, or may have leaked*: a registration officer then revokes
+the certificate. Make a new key for the next one: AINECA refuses the old one.
+
+You can also ask for a revocation when you no longer use a certificate. If the
+officer refuses, the page says why. A revocation is for good.
+
+## Checking a certificate
+
+Each certificate says where to find the revocation list (CRL) of the CA that issued
+it, and where to ask about it alone (OCSP), if it is set up. Most programs do so
+themselves. The CRLs are also on the [Authorities](/authorities/) page. To check a
+certificate by hand:
+
+```sh
+curl -O http://pki.example.org/pki/crl/<CA name>.crl
+openssl verify -crl_check -CAfile root.pem -untrusted issuing.pem \
+  -CRLfile <CA name>.crl www.pem
+```
 
 ## Planned
 
 - a home page written by your organisation;
-- asking for a revocation from your page;
 - seeing, exporting and correcting the personal data AINECA holds about you.

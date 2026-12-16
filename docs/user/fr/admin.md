@@ -158,6 +158,35 @@ une page d'erreur qui le dit, et la raison est journalisée
 HTTPS : AINECA ouvert en HTTP simple, ailleurs que sur `localhost`, ne peut
 pas garder de session.
 
+### Adresse de vérification des certificats
+
+`validation_url` est l'adresse où les programmes trouvent les CRL, les certificats
+des AC et les réponses OCSP :
+
+```toml
+validation_url = "http://pki.example.org"
+```
+
+Elle est en **HTTP** simple, sans le `s` : ce qu'elle sert est public et signé, et un
+programme pourrait avoir besoin de ces fichiers pour vérifier un serveur HTTPS.
+Réglez-la avant d'émettre les premiers certificats : elle est inscrite dans chacun et
+ne peut plus y être changée. Tant qu'elle n'est pas réglée, les certificats ne disent
+pas où les vérifier. Après un changement, redémarrez les services de signature :
+`sudo systemctl restart 'aineca-signer@*'`.
+
+Le nom peut être le même que dans `public_url`. Le mandataire doit alors transmettre
+`/pki/` en HTTP et rediriger le reste vers HTTPS, comme le font les exemples de
+`/usr/share/doc/aineca/examples/deploy/`. Pour le vérifier :
+
+```sh
+curl -I http://pki.example.org/pki/ca/<nom de l'AC>.crt
+```
+
+La réponse doit être `200`, pas une redirection.
+
+Les requêtes OCSP disent quels certificats vos utilisateurs rencontrent : AINECA ne
+les journalise pas. Les exemples demandent au mandataire de ne pas le faire non plus.
+
 ### Mandataires de confiance
 
 AINECA fonctionne derrière un mandataire inverse, qui lui indique l'adresse
@@ -238,9 +267,10 @@ client (SNI), sans la déchiffrer.
    pour que les pages de compte proposent d'enregistrer un certificat.
 
 L'écouteur exige TLS 1.2 ou plus récent, et vérifie la chaîne et les dates
-du certificat. Tant qu'AINECA ne publie pas de LCR, c'est en retirant un
-certificat de son compte qu'on l'arrête. Derrière un passthrough, l'écouteur
-voit l'adresse du mandataire frontal, pas celle du client.
+du certificat, et AINECA refuse les certificats qu'il a émis puis révoqués. Pour un
+certificat d'une autre PKI, c'est en le retirant de son compte qu'on l'arrête.
+Derrière un passthrough, l'écouteur voit l'adresse du mandataire frontal, pas celle
+du client.
 
 ### Exemple avec Traefik
 
@@ -297,7 +327,8 @@ que Traefik joindre les ports 8000 et 8443.
 
 Le [journal d'audit](/admin/audit/) consigne toute action sur une clé ou une
 AC : magasins de clés créés, clés générées et détruites, certificats et
-demandes d'AC signés, démarrage et arrêt du service de signature, ainsi que
+demandes d'AC signés, CRL signées ou importées, clés OCSP certifiées et réponses
+signées, démarrage et arrêt du service de signature, ainsi que
 les vérifications, points de contrôle et imports du journal lui-même. Chaque
 entrée indique qui a agi, sur quoi, quand, et si l'action a réussi. Les mêmes
 entrées sont disponibles par l'API sous `/api/v1/audit/`.

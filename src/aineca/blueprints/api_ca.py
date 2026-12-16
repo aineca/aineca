@@ -6,13 +6,15 @@ from __future__ import annotations
 from typing import Any, NoReturn
 
 import marshmallow as ma
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
 from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from sqlalchemy import select
 
 from aineca import authorities as cas
-from aineca import officers
+from aineca import officers, revocation
 from aineca import profiles as rules
 from aineca.auth import current_actor
 from aineca.blueprints._api_fields import computed
@@ -20,6 +22,7 @@ from aineca.blueprints._certificates import pem
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
+from aineca.models.status import CRL
 from aineca.profiles import store, templates
 
 certificates = ApiBlueprint(
@@ -65,6 +68,8 @@ class AuthoritySchema(ma.Schema):
     public_key_sha256 = computed("string", lambda ca: ca.public_key_sha256.hex())
     not_before = ma.fields.AwareDateTime(required=True)
     not_after = ma.fields.AwareDateTime(required=True)
+    revoked_at = ma.fields.AwareDateTime(allow_none=True)
+    revocation_reason = ma.fields.String(allow_none=True)
     certificate = computed("string", lambda ca: pem([ca.certificate]), "PEM")
 
 
@@ -97,6 +102,40 @@ class AuthorityUpdateSchema(ma.Schema):
         load_default="",
         metadata={"description": "The expected fingerprint, from the ceremony record"},
     )
+
+
+class CRLSchema(ma.Schema):
+    """A CA's certificate revocation list."""
+
+    number = ma.fields.Integer(required=True)
+    this_update = ma.fields.AwareDateTime(required=True)
+    next_update = ma.fields.AwareDateTime(required=True)
+    entries = ma.fields.Integer(
+        required=True, metadata={"description": "How many certificates it revokes"}
+    )
+    imported = ma.fields.Boolean(
+        required=True, metadata={"description": "Made in a ceremony, not by a signer"}
+    )
+    sha256 = computed("string", lambda crl: crl.fingerprint.hex())
+    crl = computed(
+        "string",
+        lambda crl: (
+            x509.load_der_x509_crl(crl.crl).public_bytes(serialization.Encoding.PEM).decode()
+        ),
+        "PEM",
+    )
+
+
+class NewCRLSchema(ma.Schema):
+    """A CRL made in a ceremony."""
+
+    crl = ma.fields.String(required=True, metadata={"description": "PEM"})
+
+
+class AuthorityRevocationSchema(ma.Schema):
+    """Why a CA is revoked."""
+
+    reason = ma.fields.String(required=True, validate=ma.validate.OneOf(revocation.CA_REASONS))
 
 
 def _authority(name: str) -> CertificateAuthority:
@@ -195,6 +234,54 @@ class Authority(MethodView):
             session.rollback()
             abort(409, message=str(exc))
         session.commit()
+
+
+@authorities.route("/<name>/crl")
+class AuthorityCRL(MethodView):
+    """A CA's CRL."""
+
+    @authorities.response(200, CRLSchema)  # type: ignore[untyped-decorator]
+    def get(self, name: str) -> CRL:
+        """Return the CRL in force. Programs fetch it at /pki/crl/<name>.crl."""
+        found = revocation.latest_crl(get_session(), _authority(name))
+        if found is None:
+            abort(404, message="this CA has no CRL yet")
+        return found  # type: ignore[return-value]
+
+    @authorities.arguments(NewCRLSchema)  # type: ignore[untyped-decorator]
+    @authorities.response(200, CRLSchema)  # type: ignore[untyped-decorator]
+    def put(self, data: dict[str, Any], name: str) -> CRL:
+        """Publish a CRL made in a ceremony, for a CA whose key no signer serves."""
+        session = get_session()
+        try:
+            found = revocation.import_crl(
+                session, _authority(name), actor=current_actor(), data=data["crl"].encode()
+            )
+        except revocation.RevocationError as exc:
+            session.rollback()
+            abort(409 if exc.code in {"served", "older"} else 422, message=str(exc))
+        session.commit()
+        return found
+
+
+@authorities.route("/<name>/revocation")
+class AuthorityRevocation(MethodView):
+    """Revoking a CA."""
+
+    @authorities.arguments(AuthorityRevocationSchema)  # type: ignore[untyped-decorator]
+    @authorities.response(200, AuthoritySchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any], name: str) -> CertificateAuthority:
+        """Revoke a CA for good, when a signer serves its issuer's key."""
+        session, ca = get_session(), _authority(name)
+        try:
+            revocation.revoke_authority(session, ca, actor=current_actor(), **data)
+        except revocation.RevocationError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        session.commit()
+        if ca.parent is not None:
+            revocation.announce(session, ca.parent)
+        return ca
 
 
 def _choices(values: Any, description: str = "") -> ma.fields.Field[Any]:

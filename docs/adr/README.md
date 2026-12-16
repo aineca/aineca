@@ -48,6 +48,7 @@ Statuses:
 | [0030](0030-public-ca-certificates.md) | CA certificates are public | Accepted |
 | [0031](0031-mail-and-self-registration.md) | Outgoing e-mail, verified addresses and self-registration | Proposed |
 | [0032](0032-ca-profiles-and-renewal.md) | CA certificate profiles and renewal of a CA's certificate | Proposed |
+| [0033](0033-publishing-revocations.md) | Publishing revocations with CRLs and OCSP | Proposed |
 
 ## Runtime dependencies
 

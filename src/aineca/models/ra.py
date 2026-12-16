@@ -10,11 +10,13 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -178,6 +180,35 @@ class CertificateRequest(Base):
         return self.profile_version
 
 
+class RevocationRequest(Base):
+    """A subscriber's request to revoke a certificate of theirs."""
+
+    __tablename__ = "revocation_requests"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'accepted', 'refused')", name="status"),
+        # One at a time.
+        Index(
+            "uq_revocation_requests_pending",
+            "certificate_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    certificate_id: Mapped[int] = mapped_column(ForeignKey("certificates.id"), index=True)
+    reason: Mapped[str] = mapped_column(Text)
+    comment: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(Text, default="pending")
+    created: Mapped[datetime.datetime] = _created()
+    decided_by: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Why it was refused; the subscriber reads it.
+    decision_reason: Mapped[str] = mapped_column(Text, default="")
+
+    certificate: Mapped[Certificate] = relationship()
+
+
 class Certificate(Base):
     """An end-entity certificate. Only its revocation can be added later."""
 
@@ -204,6 +235,10 @@ class Certificate(Base):
     owner: Mapped[User] = relationship()
     authority: Mapped[CertificateAuthority] = relationship()
     profile_version: Mapped[ProfileVersion] = relationship()
+    # To revoke it, the newest first.
+    revocation_requests: Mapped[list[RevocationRequest]] = relationship(
+        order_by=RevocationRequest.id.desc(), viewonly=True
+    )
 
     @property
     def state(self) -> str:
