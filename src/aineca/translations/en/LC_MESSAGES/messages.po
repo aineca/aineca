@@ -24,6 +24,10 @@ msgid "%(answered)s of %(valid)s valid ones"
 msgstr ""
 
 #, python-format
+msgid "%(field)s:"
+msgstr ""
+
+#, python-format
 msgid "%(given)s of %(needed)s approvals"
 msgstr ""
 
@@ -1445,6 +1449,9 @@ msgstr ""
 msgid "Longest validity, in years"
 msgstr ""
 
+msgid "Lookalike letters"
+msgstr ""
+
 msgid "Lost factor"
 msgstr ""
 
@@ -2360,6 +2367,19 @@ msgid ""
 "Some keys this profile allows belong to a hierarchy without an issuing "
 "CA: certificates cannot be issued for them yet. Choose a CA in the "
 "profile."
+msgstr ""
+
+msgid ""
+"Some letters below look like others, so the name is not quite what it "
+"seems. Change it if you did not mean it."
+msgstr ""
+
+msgid ""
+"Some letters below look like others. The name may pass for someone "
+"else's: ask its owner why, before you approve anything."
+msgstr ""
+
+msgid "Some programs show it as:"
 msgstr ""
 
 msgid ""
@@ -3751,4 +3771,8 @@ msgid "{value!r} is not {choice}."
 msgid_plural "{value!r} is not one of {choices}."
 msgstr[0] ""
 msgstr[1] ""
+
+#, python-format
+msgid "“%(letter)s” (%(code)s, %(name)s) looks like “%(other)s”"
+msgstr ""
 

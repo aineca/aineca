@@ -518,3 +518,39 @@ def test_revocation_pages(  # noqa: PLR0917
         ):
             check(themed_page, path)
     context.close()
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_lookalike_warnings(  # noqa: PLR0917
+    themed_page: Page,
+    browser: Browser,
+    live_app: Flask,
+    live_server: str,
+    live_registration: Registration,
+    lang: str,
+) -> None:
+    """The warning about letters that look like others, also on a narrow screen."""
+    ra = live_registration
+    csr = make_csr("www.example.org", ["www.example.org", "xn--pple-43d.example.org"])
+    allow(live_app, ra.subscriber, [ra.profile])
+    number = file_request(live_app, ra.subscriber, csr, ra.profile)
+    dark = themed_page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")
+    context = browser.new_context(
+        color_scheme="dark" if dark else "light",
+        bypass_csp=True,
+        storage_state=ra.subscriber_state,
+    )
+    for page, path in (
+        (themed_page, f"/ra/requests/{number}"),
+        (themed_page, "/ra/"),
+        (context.new_page(), f"/my/requests/{number}"),
+    ):
+        for width in (1100, 320):
+            page.set_viewport_size({"width": width, "height": 700})
+            page.goto(f"{live_server}{path}?lang={lang}")
+            page.get_by_text(
+                "Lookalike letters" if lang == "en" else "homographes"
+            ).first.wait_for()
+            _check(page)
+            assert page.evaluate("document.documentElement.scrollWidth") <= width
+    context.close()

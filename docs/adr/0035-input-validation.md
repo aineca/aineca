@@ -67,5 +67,6 @@ input (2.2.1) on the server (2.2.2), and encoded logs (16.4.1).
 - What was stored before this change is not checked again.
 - A user name that cannot exist is no longer logged at sign-in: it may be a password
   typed in the wrong field.
-- Characters that only look alike, such as a Cyrillic "а", are accepted in names.
-  User names, profile names and domain names take plain letters only.
+- Characters that only look alike are accepted in names, with a warning:
+  [ADR 0036](0036-lookalike-letters.md). User names, profile names and domain names take
+  plain letters only.

@@ -37,6 +37,11 @@ Only the key, the subject and the alternative names are taken from the request.
 The profile decides everything else, such as what the certificate may be used
 for.
 
+If the page of your request warns about **Lookalike letters**, a name holds letters that
+look like others, often after a copy and paste: a Cyrillic "а" instead of a Latin "a",
+for instance. If you did not mean it, withdraw the request, type the name again and
+make a new one.
+
 ## Following a request
 
 A registration officer approves or rejects the request. Its page shows its

@@ -63,6 +63,19 @@ personne, ni qu'elle contrôle ces noms : **c'est votre rôle**.
 Si le profil a changé depuis le dépôt de la demande, la page montre ce que le
 certificat dirait maintenant, et c'est cela que vous approuvez.
 
+### Caractères homographes
+
+Certaines lettres ressemblent à d'autres : le « а » cyrillique et le « a » latin se
+dessinent de la même façon, et « Example Ltd » peut donc être un autre nom que celui
+que vous lisez. AINECA les accepte, car elles existent dans de vrais noms, mais marque
+la demande **Caractères homographes** et donne la liste de ces lettres sur sa page.
+Elle montre aussi comment des logiciels peuvent afficher un nom de domaine qui commence
+par `xn--`.
+
+Demandez à l'abonné pourquoi le nom est écrit ainsi. Sans bonne raison, refusez la
+demande. L'avertissement ne couvre pas tout : `l` et `1`, ou `rn` et `m`, se
+ressemblent aussi.
+
 ### Plusieurs approbations
 
 Un profil peut demander l'approbation de plusieurs opérateurs. La page indique

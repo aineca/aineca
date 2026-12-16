@@ -489,6 +489,11 @@ form + .actions {
   margin-bottom: var(--space-3);
 }
 
+.filters .field,
+.filters select {
+  max-width: 100%;
+}
+
 .field {
   margin-bottom: var(--space-3);
 }

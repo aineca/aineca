@@ -16,7 +16,7 @@ from gunicorn.http.errors import NoMoreData, ParseException
 from werkzeug.exceptions import BadHost, HTTPException
 from werkzeug.wrappers import Response
 
-from aineca import auth, inputs, security
+from aineca import auth, inputs, lookalikes, security
 from aineca.blueprints import (
     _inputs,
     _numbers,
@@ -41,7 +41,7 @@ from aineca.blueprints import (
     users,
     validation,
 )
-from aineca.blueprints._pki_labels import KEY_TYPE_LABELS
+from aineca.blueprints._pki_labels import KEY_TYPE_LABELS, LOOKALIKE_FIELDS
 
 # Navigation, in display order: (endpoint, label, permissions). An entry with
 # permissions shows only to accounts holding one of them. Labels are lazy so
@@ -190,6 +190,9 @@ def register(app: Flask) -> None:
     app.jinja_env.globals["help_section"] = helpdocs.section_for
     app.jinja_env.globals["utc_zone"] = datetime.UTC
     app.jinja_env.filters["pki_key_type"] = KEY_TYPE_LABELS.__getitem__
+    app.jinja_env.filters["lookalikes"] = lookalikes.in_identity
+    app.jinja_env.filters["account_lookalikes"] = lookalikes.in_account
+    app.jinja_env.filters["lookalike_field"] = LOOKALIKE_FIELDS.__getitem__
     app.jinja_env.globals["sha256_hex"] = lambda data: hashlib.sha256(data).hexdigest()
     handle = _error_handler(rest.handle_http_exception)
     app.register_error_handler(HTTPException, handle)

@@ -1,6 +1,6 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 {%- from "audit/_time.html" import utc -%}
-{%- from "registration/_macros.html" import short, state -%}
+{%- from "registration/_macros.html" import short, state, lookalike -%}
 <table class="data-table">
   <caption class="visually-hidden">{{ _("Certificates") }}</caption>
   <thead>
@@ -17,7 +17,7 @@
   <tbody>
     {%- for certificate in certificates %}
     <tr>
-      <td data-label="{{ _('Certificate') }}" class="break"><a href="{{ url_for('ra.show_certificate' if officer else 'my.show', number=certificate.id) }}">{{ short(certificate.request.identity) }}</a></td>
+      <td data-label="{{ _('Certificate') }}" class="break"><a href="{{ url_for('ra.show_certificate' if officer else 'my.show', number=certificate.id) }}">{{ short(certificate.request.identity) }}</a>{{ lookalike(certificate.request.identity|lookalikes) }}</td>
       {%- if officer %}
       <td data-label="{{ _('Subscriber') }}">{{ certificate.owner.username }}</td>
       {%- endif %}

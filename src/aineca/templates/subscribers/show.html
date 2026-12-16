@@ -9,6 +9,9 @@
 <p class="status-message" role="status">{{ _("Saved.") }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
+{%- with officer=True, found=user|account_lookalikes %}
+{% include "registration/_lookalikes.html" %}
+{%- endwith %}
 <dl class="facts">
   <dt>{{ _("State") }}</dt><dd>{% include "users/_state.html" %}</dd>
   <dt>{{ _("Created") }}</dt><dd>{{ utc(user.created) }}</dd>

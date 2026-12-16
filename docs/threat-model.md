@@ -94,6 +94,7 @@ Trust boundaries:
 | T | XSS through Markdown, profile fields or uploaded logos | Strict CSP with per-request nonces, no inline script or style **[P0]**; Jinja autoescaping **[P0]**; Markdown with raw HTML disabled and nh3 sanitising **[P0]**; SVG logos served with a sandbox CSP **[P0]** |
 | T | Hostile or malformed input: control characters, huge numbers, oversized or deeply nested bodies | Every request checked before any view, then each field by type, characters, length and range, on the server; unknown JSON fields refused (ADR 0035) **[P1]**; queries always parameterised **[P0]** |
 | S | A name that does not show as it is, in a request, a certificate or a log | Invisible characters and marks that reverse the reading direction refused in names, and again by the signer before it signs (ADR 0035) **[P1]** |
+| S | A name that passes for another one, with letters that look alike | Subscribers and officers warned on the pages, in the lists and in the API; `xn--` names shown decoded (ADR 0036) **[P1]** |
 | R | Changes made without a trace | Every action in the audit chain **[P1]** |
 | D | A file, a request or a job made to crash what reads it | Files read in full at the door, one error for whatever goes wrong; every parser fuzzed in the pipeline; worker and signer restarted after any stop (ADR 0035) **[P1]** |
 | R | Forging log lines with line breaks or terminal codes | Control and invisible characters written as `\uXXXX` in the audit chain and syslog; refused inputs logged without their value (ADR 0035) **[P1]** |
@@ -236,3 +237,4 @@ Trust boundaries:
 | 2026-12-16 | Mail server set from the web pages, its password bound to one server (ADR 0034). |
 | 2026-12-16 | CA profile files fetched with a one-time token: short life, header only, fingerprint checked by the ceremony (ADR 0032). |
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
+| 2026-12-16 | Warning about letters that look like others (ADR 0036). |

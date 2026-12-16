@@ -31,6 +31,9 @@
 <div class="danger"><p>{{ _("This key is below the crypto floor. The profile allows it as an exception.") }}</p></div>
 {%- endif %}
 {%- endif %}
+{%- with officer=True, found=(assessment.identity.content() if assessment and assessment.identity else req.identity)|lookalikes + req.requester|account_lookalikes %}
+{% include "registration/_lookalikes.html" %}
+{%- endwith %}
 <h2>{{ _("What the certificate will say") if assessment else _("What was asked for") }}</h2>
 <dl class="facts">
   {{- names(assessment.identity.content() if assessment and assessment.identity else req.identity, labels) }}

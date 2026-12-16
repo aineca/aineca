@@ -12,6 +12,9 @@
 {%- endif %}
 {% include "auth/_error.html" %}
 {% include "registration/_progress.html" %}
+{%- with found=req.identity|lookalikes %}
+{% include "registration/_lookalikes.html" %}
+{%- endwith %}
 <h2>{{ _("What you asked for") }}</h2>
 <dl class="facts">
   {{- names(req.identity, labels) }}

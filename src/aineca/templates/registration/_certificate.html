@@ -8,6 +8,9 @@
   <p>{{ _("AINECA publishes it. Programs that check certificates refuse this one, once their copy of the list is renewed.") }}</p>
 </section>
 {%- endif %}
+{%- with found=certificate.request.identity|lookalikes %}
+{% include "registration/_lookalikes.html" %}
+{%- endwith %}
 <dl class="facts">
   <dt>{{ _("State") }}</dt><dd>{{ state(certificate, labels) }}</dd>
   {{- names(certificate.request.identity, labels) }}
