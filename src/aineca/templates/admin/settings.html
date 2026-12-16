@@ -6,7 +6,7 @@
 <h1>{{ _("Settings") }}</h1>
 {%- set done = request.args.get("done") %}
 {%- if done %}
-<p class="status-message" role="status">{{ _("Test message queued. Reload this page in a few seconds to see how it went.") if done == "test" else _("Saved.") }}</p>
+<p class="status-message" role="status">{{ _("Saved.") }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
 <section class="panel" aria-labelledby="self-heading">
@@ -39,6 +39,11 @@
   {%- if password_missing %}
   <div class="notice"><p>{{ _("AINECA sends nothing: the configuration file holds no password for %(host)s.", host=server.host) }}</p></div>
   {%- endif %}
+  {%- if worker == "stopped" %}
+  <div class="notice"><p>{{ _("Nothing is sent: the job worker, which sends the messages, is not running. On the server:") }} <code>sudo systemctl enable --now aineca-worker</code></p></div>
+  {%- elif worker == "unknown" %}
+  <div class="notice"><p>{{ _("Nothing is sent: the job queue (Valkey) is out of reach.") }}</p></div>
+  {%- endif %}
   {%- if server %}
   <dl class="facts">
     {%- if from_file %}
@@ -48,7 +53,7 @@
     {%- endif %}
     <dt>{{ _("Sender") }}</dt><dd>{{ server.sender }}</dd>
     {%- endif %}
-    <dt>{{ _("Last message") }}</dt><dd>{% if status %}{{ utc(status_time) }}, {% if status.ok %}{{ _("accepted by the server") }}{% else %}<span class="outcome--failed">{{ _("not sent: %(error)s", error=status.error) }}</span>{% endif %}{% else %}{{ _("none yet") }}{% endif %}</dd>
+    <dt>{{ _("Last message") }}</dt><dd>{% if status %}{{ utc(status_time) }}, {% if status.ok %}{{ _("accepted by the server") }}{% else %}<span class="outcome--failed">{{ explain(status) }}</span>{% endif %}{% else %}{{ _("none yet") }}{% endif %}</dd>
   </dl>
   {%- endif %}
   {%- if from_file %}
@@ -86,21 +91,28 @@
     <button type="submit" class="button">{{ _("Save") }}</button>
   </form>
   {%- endif %}
-  {%- if mail_ready or (server and not from_file) %}
-  <div class="actions">
-  {%- if mail_ready %}
-  <form method="post" action="{{ url_for('admin.settings_test_mail') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit" class="button button--secondary">{{ _("Send a test message to my address") }}</button>
-  </form>
-  {%- endif %}
   {%- if server and not from_file %}
+  <div class="actions">
   <form method="post" action="{{ url_for('admin.settings_mail_remove') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="button button--secondary">{{ _("Stop sending e-mail") }}</button>
   </form>
-  {%- endif %}
   </div>
   {%- endif %}
 </section>
+{%- if mail_ready %}
+<section class="panel" aria-labelledby="trial-heading">
+  <h2 id="trial-heading">{{ _("Test message") }}</h2>
+  {%- if trial %}{% include "admin/_mail_trial.html" %}{% endif %}
+  <form method="post" action="{{ url_for('admin.settings_test_mail') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="to">{{ _("Send to") }}</label>
+      <input id="to" name="to" type="email" value="{{ request.form.to or (trial.to if trial else my_address) }}" maxlength="200" size="40" aria-describedby="to-hint" required>
+      <p id="to-hint" class="hint">{{ _("Any address: it does not need to be confirmed. Save the server first.") }}</p>
+    </div>
+    <button type="submit" class="button">{{ _("Send a test message") }}</button>
+  </form>
+</section>
+{%- endif %}
 {% endblock %}

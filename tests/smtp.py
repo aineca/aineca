@@ -17,9 +17,9 @@ from email.message import EmailMessage
 from typing import cast
 
 from flask import Flask
-from rq import SimpleWorker
+from rq import SimpleWorker, Worker
 
-from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, get_redis
+from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, get_queue, get_redis
 
 
 @dataclass
@@ -113,6 +113,22 @@ def use(app: Flask, mailbox: Mailbox) -> None:
         MAIL_FROM="AINECA <pki@example.org>",
     )
     app.config["PUBLIC_URL"] = app.config["PUBLIC_URL"] or "https://pki.example.org"
+    start_worker(app)
+
+
+def start_worker(app: Flask) -> None:
+    """Have a job worker known to run; :func:`run_jobs` does its work."""
+    with app.app_context():
+        SimpleWorker(
+            [DEFAULT_QUEUE], connection=get_redis(), serializer=SERIALIZER
+        ).register_birth()
+
+
+def stop_workers(app: Flask) -> None:
+    """Have no job worker known to run."""
+    with app.app_context():
+        for worker in Worker.all(queue=get_queue(), serializer=SERIALIZER):
+            worker.register_death()
 
 
 def run_jobs(app: Flask) -> None:

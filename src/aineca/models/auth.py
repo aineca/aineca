@@ -21,6 +21,7 @@ from sqlalchemy import (
     LargeBinary,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -106,6 +107,8 @@ class EmailConfirmation(Base):
     secret_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), unique=True)
     expires: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     used: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last try to send it failed: it does not count in the hourly limit.
+    failed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     created: Mapped[datetime.datetime] = _now_column()
 
 

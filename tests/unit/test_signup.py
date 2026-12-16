@@ -26,7 +26,7 @@ from aineca.subscribers import profiles_of
 from tests.conftest import api_headers, make_app, sign_in
 from tests.pki import make_ca
 from tests.registration import add_profile, attach_everywhere
-from tests.smtp import Mailbox, mail_server, run_jobs, use
+from tests.smtp import Mailbox, mail_server, run_jobs, start_worker, stop_workers, use
 
 SMTP = {
     "SECRET_KEY": "x",
@@ -382,9 +382,9 @@ def test_a_refused_message_is_retried_and_reported(app: Flask, mailbox: Mailbox)
         queue = Queue(DEFAULT_QUEUE, connection=get_redis(), serializer=SERIALIZER)
         assert len(queue.scheduled_job_registry) == 1
         status = settings.get(get_session(), settings.MAIL_STATUS)
-        assert status["error"] == "SMTPRecipientsRefused 451"
+        assert (status["code"], status["detail"]) == ("recipient", "451")
     page = admin.get("/admin/settings").get_data(as_text=True)
-    assert "SMTPRecipientsRefused 451" in page
+    assert "The server refuses the recipient&#39;s address. 451" in page
     assert "sam@example.org" not in page
 
 
@@ -468,18 +468,38 @@ def test_an_address_typed_by_an_officer_is_not_confirmed(app: Flask) -> None:
 # Settings ----------------------------------------------------------------------------
 
 
-def test_trial_message(app: Flask, mailbox: Mailbox) -> None:
-    admin = _client(app, "root", "admin")
-    assert admin.post("/admin/settings/test-mail").status_code == 409
-    with app.app_context():
-        get_session().execute(
-            update(User).where(User.username == "root").values(email="root@example.org")
-        )
-        get_session().commit()
-    assert admin.post("/admin/settings/test-mail").status_code == 303
-    run_jobs(app)
-    assert mailbox.last()[:2] == ("root@example.org", "[AINECA] Test message")
-    assert "accepted by the server" in admin.get("/admin/settings").get_data(as_text=True)
+def test_a_stopped_worker_is_not_silent(app: Flask) -> None:
+    """Nothing is promised, and nothing counts in the limit."""
+    _open(app)
+    sam, anyone = _client(app, "sam", "subscriber"), app.test_client()
+    stop_workers(app)
+    for _try in range(signup.ADDRESS_LIMIT + 1):
+        refused = sam.post("/account/email", data={"email": "sam@example.org"})
+        assert refused.status_code == 503
+        assert "job worker is not running" in refused.get_data(as_text=True)
+    refused = anyone.post("/register/", data={"email": "sam@example.org"})
+    assert refused.status_code == 503
+    assert "worker" not in refused.get_data(as_text=True)
+    start_worker(app)
+    assert sam.post("/account/email", data={"email": "sam@example.org"}).status_code == 303
+
+
+def test_failed_messages_do_not_count(app: Flask, mailbox: Mailbox) -> None:
+    sam = _client(app, "sam", "subscriber")
+
+    def ask() -> int:
+        return sam.post("/account/email", data={"email": "sam@example.org"}).status_code
+
+    mailbox.recipient_answer = "550 no"
+    for _try in range(signup.ADDRESS_LIMIT + 1):
+        assert ask() == 303
+        run_jobs(app)
+    mailbox.recipient_answer = "250 ok"
+    for _try in range(signup.ADDRESS_LIMIT):
+        assert ask() == 303
+        run_jobs(app)
+    assert len(mailbox.messages) == signup.ADDRESS_LIMIT
+    assert ask() == 400
 
 
 def test_api(app: Flask) -> None:
@@ -497,6 +517,7 @@ def test_api(app: Flask) -> None:
         },
         "mail_from_file": True,
         "mail_ready": True,
+        "worker_running": True,
         "self_registration_open": False,
     }
     changed = client.patch(path, json={"self_registration": True}, headers=admin)

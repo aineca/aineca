@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from flask import current_app
 from redis import Redis
-from rq import Queue
+from redis.exceptions import RedisError
+from rq import Queue, Worker
 from rq.serializers import JSONSerializer
 
 DEFAULT_QUEUE = "default"
@@ -42,6 +43,31 @@ def get_queue(name: str = DEFAULT_QUEUE) -> Queue:
         The queue, bound to the application's Valkey connection.
     """
     return Queue(name, connection=get_redis(), serializer=SERIALIZER)
+
+
+def worker_running() -> bool:
+    """Whether a job worker is there to run what is queued.
+
+    Returns:
+        True if one is registered and sent a sign of life in the last minutes.
+
+    Raises:
+        redis.exceptions.RedisError: If Valkey is out of reach.
+    """
+    return bool(Worker.all(queue=get_queue(), serializer=SERIALIZER))
+
+
+def worker_state() -> str:
+    """The job worker's state, for the settings.
+
+    Returns:
+        ``running``, ``stopped``, or ``unknown`` if Valkey is out of reach.
+    """
+    try:
+        return "running" if worker_running() else "stopped"
+    except RedisError:
+        current_app.logger.warning("the job queue is out of reach", exc_info=True)
+        return "unknown"
 
 
 def check() -> bool:

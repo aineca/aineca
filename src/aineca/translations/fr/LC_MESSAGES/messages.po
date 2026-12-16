@@ -33,6 +33,42 @@ msgid "%(heading)s:"
 msgstr "%(heading)s :"
 
 #, python-format
+msgid ""
+"%(host)s asks for no login on port %(port)s: leave the user name empty, or "
+"use another port."
+msgstr ""
+"%(host)s ne demande pas d'identifiant sur le port %(port)s : laissez le nom "
+"d'utilisateur vide, ou changez de port."
+
+#, python-format
+msgid "%(host)s closed the connection on port %(port)s."
+msgstr "%(host)s a fermé la connexion sur le port %(port)s."
+
+#, python-format
+msgid ""
+"%(host)s does not answer on port %(port)s. A firewall may block it, or the "
+"encryption chosen is not the one for this port."
+msgstr ""
+"%(host)s ne répond pas sur le port %(port)s. Un pare-feu bloque peut-être la"
+" connexion, ou le chiffrement choisi n'est pas celui de ce port."
+
+#, python-format
+msgid ""
+"%(host)s does not offer STARTTLS on port %(port)s. Try TLS from the start, "
+"often on port 465."
+msgstr ""
+"%(host)s ne propose pas STARTTLS sur le port %(port)s. Essayez TLS dès la "
+"connexion, souvent sur le port 465."
+
+#, python-format
+msgid ""
+"%(host)s refuses connections on port %(port)s: check the port, and that the "
+"mail server listens on this address."
+msgstr ""
+"%(host)s refuse les connexions sur le port %(port)s : vérifiez le port, et "
+"que le serveur d'e-mail écoute sur cette adresse."
+
+#, python-format
 msgid "%(num)d day"
 msgid_plural "%(num)d days"
 msgstr[0] "%(num)d jour"
@@ -228,6 +264,16 @@ msgid "AINECA cannot send e-mail yet, so self-registration stays closed: see bel
 msgstr ""
 "AINECA ne peut pas encore envoyer d'e-mails, l'auto-enregistrement reste "
 "donc fermé : voir plus bas."
+
+msgid "AINECA cannot send e-mail yet: save the server first."
+msgstr "AINECA ne peut pas encore envoyer d'e-mails : enregistrez d'abord le serveur."
+
+msgid ""
+"AINECA cannot send messages now: its job worker is not running. Tell an "
+"administrator."
+msgstr ""
+"AINECA ne peut pas envoyer de messages pour le moment : son service de "
+"tâches ne tourne pas. Prévenez un administrateur."
 
 msgid "AINECA does not know the CA that signed this certificate. Import it first."
 msgstr "AINECA ne connaît pas l'AC qui a signé ce certificat. Importez-la d'abord."
@@ -496,6 +542,11 @@ msgstr "Réponse : %(status)s."
 
 msgid "Any account."
 msgstr "Tout compte."
+
+msgid "Any address: it does not need to be confirmed. Save the server first."
+msgstr ""
+"N'importe quelle adresse : elle n'a pas besoin d'être confirmée. Enregistrez"
+" d'abord le serveur."
 
 msgid "Apply every migration:"
 msgstr "Appliquer toutes les migrations :"
@@ -1773,11 +1824,24 @@ msgstr "Note, par exemple la vérification effectuée"
 msgid "Note: %(note)s"
 msgstr "Note : %(note)s"
 
+msgid "Nothing can be sent: the job worker is not running."
+msgstr "Rien ne peut partir : le service de tâches ne tourne pas."
+
 msgid "Nothing had changed: no version was added."
 msgstr "Rien n'avait changé : aucune version n'a été ajoutée."
 
 msgid "Nothing happens?"
 msgstr "Rien ne se passe ?"
+
+msgid "Nothing is sent: the job queue (Valkey) is out of reach."
+msgstr "Rien ne part : la file de tâches (Valkey) est injoignable."
+
+msgid ""
+"Nothing is sent: the job worker, which sends the messages, is not running. "
+"On the server:"
+msgstr ""
+"Rien ne part : le service de tâches, qui envoie les messages, ne tourne pas."
+" Sur le serveur :"
 
 #, python-format
 msgid ""
@@ -2380,8 +2444,8 @@ msgstr "Auto-signer un certificat d'AC racine avec une clé du magasin."
 msgid "Send"
 msgstr "Envoyer"
 
-msgid "Send a test message to my address"
-msgstr "Envoyer un message d'essai à mon adresse"
+msgid "Send a test message"
+msgstr "Envoyer un message d'essai"
 
 msgid "Send me the link"
 msgstr "M'envoyer le lien"
@@ -2389,11 +2453,18 @@ msgstr "M'envoyer le lien"
 msgid "Send the link"
 msgstr "Envoyer le lien"
 
+msgid "Send to"
+msgstr "Envoyer à"
+
 msgid "Send to the signer again"
 msgstr "Renvoyer au service de signature"
 
 msgid "Sender"
 msgstr "Expéditeur"
+
+#, python-format
+msgid "Sending a test message to %(address)s…"
+msgstr "Envoi d'un message d'essai à %(address)s…"
 
 msgid "Sent to the signer again."
 msgstr "Demande renvoyée au service de signature."
@@ -2612,11 +2683,6 @@ msgstr "La cible contient"
 msgid "Test message"
 msgstr "Message d'essai"
 
-msgid "Test message queued. Reload this page in a few seconds to see how it went."
-msgstr ""
-"Message d'essai mis en file. Rechargez cette page dans quelques secondes "
-"pour voir le résultat."
-
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr "L'AC qui a certifié celle-ci est hors ligne : faites sa CRL en cérémonie."
 
@@ -2684,6 +2750,14 @@ msgstr ""
 "Le certificat n'a pas l'empreinte indiquée. Vérifiez le procès-verbal de la "
 "cérémonie : le fichier a peut-être été remplacé."
 
+#, python-format
+msgid ""
+"The certificate of %(host)s is not accepted: %(detail)s. The server's name "
+"must be in it, and this machine must trust the CA that issued it."
+msgstr ""
+"Le certificat de %(host)s n'est pas accepté : %(detail)s. Le nom du serveur "
+"doit y figurer, et cette machine doit faire confiance à l'AC qui l'a émis."
+
 msgid "The certificate's signature does not verify."
 msgstr "La signature du certificat n'est pas valide."
 
@@ -2739,6 +2813,14 @@ msgid ""
 "English."
 msgstr "Les descriptions des appels viennent de la spécification, qui est en anglais."
 
+#, python-format
+msgid ""
+"The encrypted connection to %(host)s on port %(port)s failed. If the port "
+"expects STARTTLS, choose STARTTLS instead of TLS."
+msgstr ""
+"La connexion chiffrée à %(host)s sur le port %(port)s a échoué. Si ce port "
+"attend STARTTLS, choisissez STARTTLS au lieu de TLS."
+
 msgid "The file holds several certificates. Import them one by one, root first."
 msgstr ""
 "Le fichier contient plusieurs certificats. Importez-les un par un, la racine"
@@ -2774,6 +2856,20 @@ msgstr ""
 
 msgid "The issuing CA expires before that: ask for a shorter validity."
 msgstr "L'AC émettrice expire avant cette date : demandez une durée plus courte."
+
+msgid ""
+"The job worker does not have the same configuration as the web pages. "
+"Restart aineca-worker."
+msgstr ""
+"Le service de tâches n'a pas la même configuration que l'interface web. "
+"Redémarrez aineca-worker."
+
+msgid ""
+"The job worker has not answered. Its log says more: journalctl -u aineca-"
+"worker."
+msgstr ""
+"Le service de tâches n'a pas répondu. Son journal en dit plus : journalctl "
+"-u aineca-worker."
 
 msgid ""
 "The key in the request decides the hierarchy: the post-quantum CA certifies "
@@ -2952,8 +3048,32 @@ msgstr "La clé de sécurité n'a pas répondu, ou la demande a été annulée. 
 msgid "The sender must be an address, such as AINECA <pki@example.org>."
 msgstr "L'expéditeur doit être une adresse, par exemple AINECA <pki@example.org>."
 
+#, python-format
+msgid ""
+"The server accepted the test message for %(address)s. If it does not arrive,"
+" look at the spam folder, then at the mail server's log."
+msgstr ""
+"Le serveur a accepté le message d'essai pour %(address)s. S'il n'arrive pas,"
+" regardez dans les indésirables, puis dans le journal du serveur d'e-mail."
+
 msgid "The server must be a host name or an IP address."
 msgstr "Le serveur doit être un nom d'hôte ou une adresse IP."
+
+#, python-format
+msgid "The server refuses the message. %(detail)s"
+msgstr "Le serveur refuse le message. %(detail)s"
+
+#, python-format
+msgid "The server refuses the recipient's address. %(detail)s"
+msgstr "Le serveur refuse l'adresse du destinataire. %(detail)s"
+
+#, python-format
+msgid "The server refuses the sender's address. %(detail)s"
+msgstr "Le serveur refuse l'adresse de l'expéditeur. %(detail)s"
+
+#, python-format
+msgid "The server refuses the user name or the password. %(detail)s"
+msgstr "Le serveur refuse le nom d'utilisateur ou le mot de passe. %(detail)s"
 
 msgid "The sign-in took too long. Start again."
 msgstr "La connexion a pris trop de temps. Recommencez."
@@ -2997,6 +3117,10 @@ msgstr "L'abonné demande sa révocation"
 
 msgid "The subscriber reads it."
 msgstr "L'abonné le lit."
+
+#, python-format
+msgid "The test message to %(address)s was not sent."
+msgstr "Le message d'essai à %(address)s n'est pas parti."
 
 msgid "The two passwords differ."
 msgstr "Les deux mots de passe diffèrent."
@@ -3239,6 +3363,16 @@ msgstr ""
 
 msgid "This key was reported as compromised. Make a new one."
 msgstr "Cette clé a été signalée comme compromise. Créez-en une nouvelle."
+
+#, python-format
+msgid "This machine cannot find the server %(host)s: check its name, and the DNS."
+msgstr ""
+"Cette machine ne trouve pas le serveur %(host)s : vérifiez son nom, et le "
+"DNS."
+
+#, python-format
+msgid "This machine has no route to %(host)s."
+msgstr "Cette machine n'a pas de route vers %(host)s."
 
 msgid "This name is not valid."
 msgstr "Ce nom n'est pas valide."
@@ -3661,9 +3795,6 @@ msgid ""
 msgstr ""
 "Votre compte ne peut pas demander de certificat : un administrateur peut lui"
 " donner le rôle d'abonné."
-
-msgid "Your account has no e-mail address: add one first."
-msgstr "Votre compte n'a pas d'adresse e-mail : ajoutez-en une d'abord."
 
 msgid "Your address"
 msgstr "Votre adresse"

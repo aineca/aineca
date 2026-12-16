@@ -85,8 +85,8 @@ configuration file.
 
 #### From the web pages
 
-Fill in the server, the encryption, the port and the sender, then **Save** and
-**Send a test message to my address**. **Stop sending e-mail** removes the server.
+Fill in the server, the encryption, the port and the sender, then **Save**. Send a test
+message from the same page. **Stop sending e-mail** removes the server.
 
 If the server asks for a user name and a password, put the password on the machine
 first: it is never typed in a page. In `/etc/aineca/aineca.toml`, without
@@ -134,12 +134,30 @@ certificates this machine trusts. If an internal CA issued it, add its root to
 the machine (see [Public portal](portal)). No encryption (`"none"`) is accepted only
 for a relay on this machine (`localhost`), such as Postfix.
 
-[Settings](/admin/settings) shows the server, and how the last message went.
-**Send a test message to my address** checks the whole path. A message that is
-refused for now is tried again after 1, 5 and 15 minutes. `journalctl -u
-aineca-worker` has the details. *MailNotConfiguredError* means that `aineca-worker`
-was not restarted after the configuration file changed. Each change made from the
-page is in the audit log as `settings.change`.
+#### When no message arrives
+
+**Test message**, in [Settings](/admin/settings), sends to any address and says within
+seconds what happened. Your own account needs no address for that. If the page says:
+
+- **the job worker is not running**: the `aineca-worker` service sends the messages, not
+  the web application, so the mail server sees no connection. Run
+  `sudo systemctl enable --now aineca-worker`;
+- **does not answer on port…**: a firewall blocks the connection, or the encryption is
+  not the one for this port. STARTTLS goes with port 587, TLS with port 465;
+- **refuses connections**: wrong port, or the mail server does not listen on this
+  address;
+- **the certificate is not accepted**: the server's name must be in its certificate, and
+  this machine must trust the CA that issued it;
+- **the server refuses…**: the mail server was reached, and its own answer follows;
+- **does not have the same configuration**: restart `aineca-worker` after changing the
+  configuration file.
+
+If the server accepted the message, look in its own log. `sudo journalctl -u aineca-worker`
+has the details on this side.
+
+Other messages that fail are tried again after 1, 5 and 15 minutes. They do not count in
+the limit of three messages an hour to one address. Each change made from the page is in
+the audit log as `settings.change`.
 
 ### Self-registration
 

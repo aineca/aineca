@@ -28,7 +28,7 @@ from aineca import audit, mail, officers, settings, subscribers
 from aineca.audit import chain
 from aineca.auth import accounts
 from aineca.auth.roles import SUBSCRIBER
-from aineca.jobs import get_queue
+from aineca.jobs import get_queue, worker_running
 from aineca.models.auth import EmailConfirmation, User
 from aineca.models.pki import Profile
 from aineca.profiles import store
@@ -145,15 +145,28 @@ def set_profiles(session: Session, officer: User, *, actor: str, names: Iterable
 # Messages ----------------------------------------------------------------------------
 
 
-def _queue(job: str, *args: int | str) -> None:
+def _need_worker() -> None:
+    """Refuse to promise a message that nothing would send."""
+    try:
+        running = worker_running()
+    except RedisError as exc:
+        current_app.logger.exception("the job queue is out of reach")
+        raise SignupError("queue", "the job queue is out of reach") from exc
+    if not running:
+        current_app.logger.error("no message can be sent: aineca-worker is not running")
+        raise SignupError("worker", "aineca-worker is not running")
+
+
+def _queue(job: str, *args: int | str, again: bool = True) -> None:
     try:
         get_queue().enqueue(
             job,
             *args,
-            job_timeout=60,
+            # Longer than a server that does not answer on several addresses.
+            job_timeout=120,
             result_ttl=0,
             failure_ttl=86400,
-            retry=Retry(max=len(_RETRY_AFTER), interval=_RETRY_AFTER),
+            retry=Retry(max=len(_RETRY_AFTER), interval=_RETRY_AFTER) if again else None,
         )
     except RedisError as exc:
         current_app.logger.exception("the job queue is out of reach")
@@ -174,6 +187,7 @@ def _ask(session: Session, email: str, language: str, user: User | None) -> bool
     )
     lately = select(func.count()).where(
         EmailConfirmation.email == email,
+        ~EmailConfirmation.failed,
         EmailConfirmation.created > now - datetime.timedelta(hours=1),
     )
     if (session.scalar(lately) or 0) >= ADDRESS_LIMIT:
@@ -211,7 +225,9 @@ def ask_registration(session: Session, *, email: str, language: str) -> None:
     """
     if not is_open(session):
         raise SignupError("closed", "self-registration is closed")
-    _ask(session, _address(email), language, None)
+    address = _address(email)
+    _need_worker()
+    _ask(session, address, language, None)
 
 
 def ask_change(session: Session, user: User, *, email: str, language: str) -> str:
@@ -234,6 +250,7 @@ def ask_change(session: Session, user: User, *, email: str, language: str) -> st
     address = _address(email)
     if address == user.email and user.email_verified is not None:
         raise SignupError("same", "this address is confirmed already")
+    _need_worker()
     if not _ask(session, address, language, user):
         raise SignupError("often", "too many messages to this address: try again in an hour")
     return address
@@ -387,12 +404,12 @@ def change_address(session: Session, confirmation: EmailConfirmation, user: User
             return
 
 
-def send_trial(session: Session, user: User, *, language: str) -> None:
-    """Queue a test message to an administrator's own address.
+def send_trial(session: Session, *, email: str, language: str) -> None:
+    """Queue a test message; its outcome goes to the ``mail_trial`` setting.
 
     Args:
-        session: The database session.
-        user: The administrator.
+        session: The database session; this commits.
+        email: Where to send it, as an administrator typed it.
         language: The language of the message.
 
     Raises:
@@ -400,6 +417,15 @@ def send_trial(session: Session, user: User, *, language: str) -> None:
     """
     if not mail.ready(session):
         raise SignupError("mail", "AINECA does not send e-mail")
-    if mail.normalise(user.email) is None:
-        raise SignupError("no-address", "your account has no e-mail address")
-    _queue(TRIAL_JOB, user.id, language)
+    address = _address(email)
+    _need_worker()
+    asked = {
+        "id": secrets.token_hex(8),
+        "to": address,
+        "language": language,
+        "at": chain.now().isoformat(),
+        "outcome": None,
+    }
+    settings.put(session, settings.MAIL_TRIAL, asked)
+    session.commit()
+    _queue(TRIAL_JOB, str(asked["id"]), again=False)

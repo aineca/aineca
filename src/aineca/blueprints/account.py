@@ -150,8 +150,12 @@ def email_change() -> Response | tuple[str, int]:
             "address": _("This is not an e-mail address AINECA can write to."),
             "same": _("This address is confirmed already."),
             "often": _("Several messages were sent to this address already. Try again in an hour."),
+            "worker": _(
+                "AINECA cannot send messages now: its job worker is not running. Tell an "
+                "administrator."
+            ),
         }.get(exc.code, _("The message cannot be sent now. Try again later."))
-        return _page(email_error=message), 503 if exc.code in {"mail", "queue"} else 400
+        return _page(email_error=message), 503 if exc.code in {"mail", "queue", "worker"} else 400
     return redirect(url_for("account.index", done="email-sent"), code=303)
 
 

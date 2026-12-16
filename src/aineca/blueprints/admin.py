@@ -16,9 +16,11 @@ from rq.job import Job
 from werkzeug.wrappers import Response
 
 from aineca import mail, settings, signup
+from aineca.audit import chain
 from aineca.auth import can, current_actor, current_user, require
+from aineca.blueprints._mail_labels import explain
 from aineca.db import get_session
-from aineca.jobs import SERIALIZER, get_queue, get_redis
+from aineca.jobs import SERIALIZER, get_queue, get_redis, worker_state
 from aineca.jobs.demo import PROGRESS, demo_progress
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -64,6 +66,19 @@ MAIL_ERRORS = {
 MAIL_FIELDS = ("host", "port", "security", "username", "sender")
 
 
+# A test message not answered for this long never will be.
+TRIAL_PATIENCE = datetime.timedelta(minutes=3)
+
+
+def _trial() -> dict[str, object] | None:
+    """The last test message, and whether its answer is overdue."""
+    found = settings.get(get_session(), settings.MAIL_TRIAL)
+    if found is None:
+        return None
+    age = chain.now() - datetime.datetime.fromisoformat(found["at"])
+    return {**found, "late": not found["outcome"] and age > TRIAL_PATIENCE}
+
+
 def _settings(error: str = "", typed: Mapping[str, str] | None = None) -> str:
     session = get_session()
     status = settings.get(session, settings.MAIL_STATUS)
@@ -80,6 +95,10 @@ def _settings(error: str = "", typed: Mapping[str, str] | None = None) -> str:
         status=status,
         status_time=datetime.datetime.fromisoformat(status["at"]) if status else None,
         error=error,
+        worker=worker_state(),
+        trial=_trial(),
+        explain=explain,
+        my_address=user.email if (user := current_user()) else "",
     )
 
 
@@ -160,21 +179,38 @@ def settings_mail_remove() -> Response | tuple[str, int]:
 @bp.post("/settings/test-mail")
 @require("settings.manage")
 def settings_test_mail() -> Response | tuple[str, int]:
-    """Send a test message to the administrator's own address.
+    """Send a test message to the address that the administrator typed.
 
     Returns:
-        A redirect to the settings, or the page with an error.
+        A redirect to the settings, which show the outcome, or the page with
+        an error.
     """
-    user = current_user()
-    if user is None:  # require() refused anonymous requests already
-        abort(401)
+    session = get_session()
     try:
-        signup.send_trial(get_session(), user, language=str(get_locale()))
+        signup.send_trial(session, email=request.form.get("to", ""), language=str(get_locale()))
     except signup.SignupError as exc:
-        if exc.code == "no-address":
-            return _settings(_("Your account has no e-mail address: add one first.")), 409
-        return _settings(_("The message cannot be sent now. Try again later.")), 503
-    return redirect(url_for("admin.settings_page", done="test"), code=303)
+        session.rollback()
+        message = {
+            "address": _("This is not an e-mail address AINECA can write to."),
+            "worker": _("Nothing can be sent: the job worker is not running."),
+            "mail": _("AINECA cannot send e-mail yet: save the server first."),
+        }.get(exc.code, _("The message cannot be sent now. Try again later."))
+        return _settings(message), 400 if exc.code == "address" else 503
+    return redirect(url_for("admin.settings_page", _anchor="mail-trial"), code=303)
+
+
+@bp.get("/settings/test-mail")
+@require("settings.manage")
+def settings_mail_trial() -> str:
+    """Return the outcome of the last test message, polled by htmx.
+
+    Returns:
+        The fragment.
+    """
+    trial = _trial()
+    if trial is None:
+        return ""  # the server was changed: there is nothing to show any more
+    return render_template("admin/_mail_trial.html", trial=trial, explain=explain)
 
 
 def _require_demo() -> None:

@@ -83,6 +83,16 @@ say() {
     esac
 }
 
+# Without its job worker the web application looks fine, but sends no e-mail.
+warn_stopped_worker() {
+    [ -d /run/systemd/system ] || return 0
+    systemctl is-active --quiet aineca-web.service || return 0
+    if ! systemctl is-active --quiet aineca-worker.service; then
+        say "aineca-worker ne tourne pas : aucun e-mail ne partira. Lancez : sudo systemctl enable --now aineca-worker" \
+            "aineca-worker is not running: no e-mail will be sent. Run: sudo systemctl enable --now aineca-worker"
+    fi
+}
+
 # The signer's own PostgreSQL role. With peer authentication, aineca-signer
 # cannot connect as aineca. Only when the configuration uses the local socket:
 # a remote database is its administrator's. No password, no attribute; its
@@ -143,6 +153,7 @@ case "$1" in
                 'aineca-signer@*.service' >/dev/null || true
         fi
         warn_retired_settings
+        warn_stopped_worker
         ;;
     abort-upgrade|abort-remove|abort-deconfigure)
         ;;
