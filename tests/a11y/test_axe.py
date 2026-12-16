@@ -11,9 +11,22 @@ import pytest
 from flask import Flask
 from playwright.sync_api import Browser, Page
 
-from tests.browser import PLACEHOLDER_PAGES, Registration, self_registration, two_approvals
+from tests.browser import (
+    PLACEHOLDER_PAGES,
+    Registration,
+    revocation_status,
+    self_registration,
+    two_approvals,
+)
 from tests.pki import make_ca
-from tests.registration import allow, approve, file_request, make_csr, run_signer
+from tests.registration import (
+    allow,
+    approve,
+    certificate_of,
+    file_request,
+    make_csr,
+    run_signer,
+)
 from tests.smtp import mail_server, run_jobs
 
 AXE = Path(__file__).parent / "vendor" / "axe.min.js"
@@ -32,6 +45,7 @@ PAGES = [
     "/ca/officers/",
     "/ra/?status=all",
     "/ra/certificates",
+    "/ra/revocations",
     "/ra/subscribers/",
     "/ra/subscribers/new",
     "/admin/demo-job",
@@ -386,3 +400,76 @@ def test_api_reference_open(themed_page: Page, live_server: str, lang: str) -> N
     themed_page.set_viewport_size({"width": 320, "height": 640})
     _check(themed_page)
     assert themed_page.evaluate("document.documentElement.scrollWidth") <= 320
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_revocation_pages(  # noqa: PLR0917
+    themed_page: Page,
+    browser: Browser,
+    live_app: Flask,
+    live_server: str,
+    live_registration: Registration,
+    tmp_path: Path,
+    lang: str,
+) -> None:
+    """What a CA publishes, a revoked CA, and both sides of a revocation request."""
+    from aineca import authorities, registration, revocation
+    from aineca.db import get_session
+    from aineca.models.ra import Certificate
+
+    ra, tag = live_registration, uuid.uuid4().hex[:8]
+    dark = themed_page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")
+    context = browser.new_context(
+        color_scheme="dark" if dark else "light",
+        bypass_csp=True,
+        storage_state=ra.subscriber_state,
+    )
+    mine = context.new_page()
+
+    def check(page: Page, path: str) -> None:
+        page.goto(f"{live_server}{path}?lang={lang}")
+        _check(page)
+        page.set_viewport_size({"width": 320, "height": 640})
+        _check(page)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320, path
+        page.set_viewport_size({"width": 1280, "height": 720})
+
+    with revocation_status(live_app, ra, tmp_path / "ocsp") as work:
+        number = file_request(
+            live_app, ra.subscriber, make_csr("www.example.org", ["www.example.org"]), ra.profile
+        )
+        approve(live_app, number, "browser")
+        run_signer(live_app)
+        work()
+        certificate = certificate_of(live_app, number).id
+        with live_app.app_context():
+            session = get_session()
+            root = make_ca(f"Root {tag}")
+            for name, ca in ((f"r-{tag}", root), (f"i-{tag}", make_ca(f"Issuing {tag}", root))):
+                authorities.import_certificate(session, actor="a11y", name=name, data=ca.pem)
+            # As the import of the root's CRL does.
+            row = authorities.find(session, f"i-{tag}")
+            assert row is not None
+            row.revoked_at, row.revocation_reason = row.not_before, "ca_compromise"
+            session.commit()
+        check(mine, f"/my/certificates/{certificate}")
+        with live_app.app_context():
+            session = get_session()
+            found = session.get(Certificate, certificate)
+            assert found is not None
+            registration.ask_revocation(
+                session, found, actor=ra.subscriber, reason="key_compromise", comment="Laptop lost"
+            )
+            session.commit()
+            assert revocation.publication(session, found.authority).responder is not None
+        check(mine, f"/my/certificates/{certificate}")
+        for path in (
+            "/ra/revocations",
+            f"/ra/certificates/{certificate}",
+            f"/ca/authorities/issuing-classical-{ra.tag}",
+            f"/ca/authorities/r-{tag}",
+            f"/ca/authorities/r-{tag}/crl",
+            f"/ca/authorities/i-{tag}",
+        ):
+            check(themed_page, path)
+    context.close()

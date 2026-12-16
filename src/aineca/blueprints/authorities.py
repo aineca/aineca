@@ -11,7 +11,7 @@ from typing import Final
 
 from flask import Blueprint, Response, abort, render_template
 
-from aineca import authorities
+from aineca import authorities, revocation
 from aineca.blueprints._certificates import pem
 from aineca.blueprints._pki_labels import HIERARCHY_LABELS
 from aineca.db import get_session
@@ -40,7 +40,9 @@ def index() -> str:
         for hierarchy, label in HIERARCHY_LABELS.items()
         if (found := [tree for tree in trees if tree.ca.hierarchy == hierarchy])
     ]
-    return render_template("authorities/index.html", groups=groups)
+    return render_template(
+        "authorities/index.html", groups=groups, with_crl=revocation.published(get_session())
+    )
 
 
 @bp.get("/<name>/<content>.<form>")

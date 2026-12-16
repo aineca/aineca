@@ -25,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import secrets
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -234,13 +235,37 @@ class Pkcs11KeyStore(KeyStore):
         Raises:
             KeyStoreError: If the module or token cannot be used.
         """
+        return self._peek(lambda o: (bytes(o[Attribute.ID]).hex(), str(o[Attribute.LABEL])))
+
+    def peek_public_keys(self) -> list[tuple[str, bytes]]:
+        """Read the public key objects, in a session without the PIN.
+
+        Returns:
+            ``(label, DER SubjectPublicKeyInfo)`` pairs.
+
+        Raises:
+            KeyStoreError: If the module or token cannot be used.
+        """
+        found = self._peek(lambda o: (str(o[Attribute.LABEL]), _spki(o)))
+        return [(label, spki) for label, spki in found if spki]
+
+    def _peek[T](self, read: Callable[[Any], T]) -> list[T]:
+        """Read each public key object, in a session without the PIN.
+
+        Args:
+            read: What to take from an object.
+
+        Returns:
+            What was read.
+
+        Raises:
+            KeyStoreError: If the module or token cannot be used.
+        """
         try:
             token = pkcs11.lib(self.module).get_token(token_label=self.token_label)
             with token.open() as session:
-                return [
-                    (bytes(o[Attribute.ID]).hex(), str(o[Attribute.LABEL]))
-                    for o in session.get_objects({Attribute.CLASS: ObjectClass.PUBLIC_KEY})
-                ]
+                wanted = {Attribute.CLASS: ObjectClass.PUBLIC_KEY}
+                return [read(found) for found in session.get_objects(wanted)]
         except (pkcs11.PKCS11Error, RuntimeError, OSError) as exc:
             raise KeyStoreError(f"cannot read key store {self.name}: {exc}") from None
 

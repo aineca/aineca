@@ -12,9 +12,10 @@ import shutil
 import subprocess
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -26,9 +27,21 @@ from aineca import signup
 from aineca.auth import accounts
 from aineca.db import get_session
 from aineca.jobs import get_redis
+from aineca.keystore import KeyAlgorithm
+from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.signer import service
 from tests.conftest import TEST_SECRET, make_app, sign_in
-from tests.registration import add_profile, allow, attach_everywhere, install, rule, signer_store
+from tests.registration import (
+    SECRET,
+    SignerStore,
+    add_profile,
+    allow,
+    attach_everywhere,
+    install,
+    publish,
+    rule,
+    signer_store,
+)
 from tests.smtp import Mailbox, use
 
 STAFF = ("admin", "ca", "ra", "auditor")
@@ -140,6 +153,7 @@ class Registration:
     profile: str
     subscriber: str
     subscriber_state: dict[str, Any]
+    signer: SignerStore
 
 
 @pytest.fixture(scope="session")
@@ -160,7 +174,7 @@ def live_registration(
         state = _state(live_app, subscriber, ("subscriber",))
         attach_everywhere(live_app, "browser")
         allow(live_app, subscriber, [profile])
-        yield Registration(tag, profile, subscriber, state)
+        yield Registration(tag, profile, subscriber, state, signer)
         service.detach()
 
 
@@ -172,6 +186,31 @@ def two_approvals(app: Flask, ra: Registration) -> str:
     rule(app, profile, 2, [second])
     allow(app, ra.subscriber, [ra.profile, profile])
     return profile
+
+
+@contextmanager
+def revocation_status(
+    app: Flask, ra: Registration, directory: Path
+) -> Iterator[Callable[[], None]]:
+    """Set up the addresses and OCSP; what it yields lets both signers work."""
+    kdf = Argon2Parameters(iterations=3, memory_kib=65536, lanes=1)
+    SoftwareKeyStore.create("ocsp", directory, SECRET, kdf=kdf)
+    ocsp = SoftwareKeyStore("ocsp", directory)
+    stores = {"ocsp": {"backend": "software", "directory": str(directory)}}
+    new = {"VALIDATION_URL": "http://pki.test", "OCSP_KEYSTORE": "ocsp", "KEYSTORES": stores}
+    before = {key: app.config[key] for key in new}
+    app.config.update(new)
+
+    def work() -> None:
+        for store in (ra.signer.store, ocsp):
+            publish(app, store)
+        service.attach(ra.signer.store)
+
+    with ocsp.session(SECRET):
+        ocsp.generate_key("ocsp-1", KeyAlgorithm.EC_P384)
+        ocsp.generate_key("ocsp-1-pqc", KeyAlgorithm.ML_DSA_65)
+        yield work
+    app.config.update(before)
 
 
 @contextmanager

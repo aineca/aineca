@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -230,3 +231,23 @@ def test_signer_database_login(web: str, own: str, url: str, role: str | None, p
     assert signer_database_url(settings) == url
     assert signer_role(settings) == role
     assert signer_role(settings, peer_only=True) == (role if peer else None)
+
+
+def test_validation_url_is_plain_http() -> None:
+    def load(**more: str) -> dict[str, Any]:
+        return load_settings({"SECRET_KEY": "x", **more}, {"AINECA_CONFIG": "/dev/null"})
+
+    assert load(VALIDATION_URL="http://pki.example.org")["VALIDATION_URL"]
+    for url in (
+        "https://pki.example.org",
+        "pki.example.org",
+        "http://",
+        "http://pki.example.org/crl",
+        "http://pki.example.org/?a",
+        "http://user@pki.example.org",
+        "http://pk\u00ef.example.org",
+    ):
+        with pytest.raises(ConfigError, match="VALIDATION_URL"):
+            load(VALIDATION_URL=url)
+    with pytest.raises(ConfigError, match="OCSP keys only"):
+        load(OCSP_KEYSTORE="audit", AUDIT_KEYSTORE="audit")

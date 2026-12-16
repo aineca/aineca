@@ -294,7 +294,7 @@ jobs:
           sed -i 's|^redis_url = .*|redis_url = "redis://valkey:6379/0"|' /etc/aineca/aineca.toml
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
-          aineca-manage db current | grep -q '0008 (head)'
+          aineca-manage db current | grep -q '0009 (head)'
       - name: Upgrade an installation made before the signer had its role
         run: |
           runuser -u postgres -- psql -Xq -d aineca -v ON_ERROR_STOP=1 \
@@ -344,6 +344,13 @@ jobs:
           curl -fsk https://localhost/api/v1/health -o /tmp/health
           grep -q '"status":"ok"' /tmp/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/healthz)" = 301
+          # CRLs and OCSP stay on plain HTTP: AINECA answers, and no redirection.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/pki/crl/none.crl)" = 404
+          printf nothing | curl -fs --data-binary @- -H 'Content-Type: application/ocsp-request' \
+            http://localhost/pki/ocsp -o /tmp/ocsp.der
+          (openssl ocsp -respin /tmp/ocsp.der -noverify || true) > /tmp/ocsp.txt 2>&1
+          grep -q 'malformedrequest' /tmp/ocsp.txt
+          if grep -q /pki/ /var/log/nginx/access.log; then exit 1; fi
           curl -fsk 'https://localhost/protocols/?lang=fr' -o /tmp/protocols.html
           grep -q "Protocoles d'inscription" /tmp/protocols.html
           # Pages behind a role send an anonymous visitor to the sign-in page.

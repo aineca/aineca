@@ -26,7 +26,7 @@ from aineca.models.ra import Certificate, CertificateRequest
 from aineca.profiles import store as profile_store
 from aineca.profiles import templates
 from aineca.signer import certificates as certs
-from aineca.signer import queue_name, service
+from aineca.signer import publication, queue_name, service
 from aineca.signer.main import SignerJob
 
 SECRET = b"correct horse battery staple"
@@ -191,6 +191,20 @@ def run_signer(app: Flask) -> None:
     with app.app_context():
         SimpleWorker(
             [queue_name(STORE)],
+            connection=get_redis(),
+            serializer=SERIALIZER,
+            job_class=SignerJob,
+        ).work(burst=True)
+
+
+def publish(app: Flask, store: SoftwareKeyStore, *, plan: bool = True) -> None:
+    """Let a signer look for the CRLs and OCSP work that are due, then do it."""
+    service.attach(store)
+    with app.app_context():
+        if plan:
+            publication.plan(store)
+        SimpleWorker(
+            [queue_name(store.name)],
             connection=get_redis(),
             serializer=SERIALIZER,
             job_class=SignerJob,

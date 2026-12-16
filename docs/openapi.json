@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev7"
+    "version": "0.1.0.dev8"
   },
   "security": [
     {
@@ -152,6 +152,19 @@
             "type": "string",
             "format": "date-time"
           },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revocation_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "certificate": {
             "readOnly": true,
             "type": "string",
@@ -213,6 +226,19 @@
           "not_after": {
             "type": "string",
             "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revocation_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "certificate": {
             "readOnly": true,
@@ -671,6 +697,90 @@
         ],
         "additionalProperties": false
       },
+      "RevocationRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "certificate": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "subscriber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "subject": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "serial": {
+            "readOnly": true,
+            "type": "string",
+            "description": "Hexadecimal"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "pending, accepted or refused"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decision_reason": {
+            "type": "string",
+            "description": "Why it was refused"
+          }
+        },
+        "required": [
+          "comment",
+          "created",
+          "decision_reason",
+          "id",
+          "reason",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "RevocationAsk": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "unspecified",
+              "key_compromise",
+              "affiliation_changed",
+              "superseded",
+              "cessation_of_operation",
+              "privilege_withdrawn"
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "default": "",
+            "description": "The registration officers read it"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
       "GivenApproval": {
         "type": "object",
         "properties": {
@@ -1009,6 +1119,80 @@
         },
         "required": [
           "certificate"
+        ],
+        "additionalProperties": false
+      },
+      "CRL": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "this_update": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "next_update": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entries": {
+            "type": "integer",
+            "description": "How many certificates it revokes"
+          },
+          "imported": {
+            "type": "boolean",
+            "description": "Made in a ceremony, not by a signer"
+          },
+          "sha256": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "crl": {
+            "readOnly": true,
+            "type": "string",
+            "description": "PEM"
+          }
+        },
+        "required": [
+          "entries",
+          "imported",
+          "next_update",
+          "number",
+          "this_update"
+        ],
+        "additionalProperties": false
+      },
+      "NewCRL": {
+        "type": "object",
+        "properties": {
+          "crl": {
+            "type": "string",
+            "description": "PEM"
+          }
+        },
+        "required": [
+          "crl"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorityRevocation": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "unspecified",
+              "ca_compromise",
+              "affiliation_changed",
+              "superseded",
+              "cessation_of_operation",
+              "privilege_withdrawn"
+            ]
+          }
+        },
+        "required": [
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -2360,6 +2544,77 @@
         }
       ]
     },
+    "/api/v1/my/certificates/{number}/revocation-requests": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevocationRequest"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the revocation requests made for a certificate, the newest first.",
+        "tags": [
+          "my-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevocationRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevocationAsk"
+              }
+            }
+          }
+        },
+        "summary": "Ask the registration officers to revoke a certificate.",
+        "tags": [
+          "my-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
     "/api/v1/registration/requests": {
       "get": {
         "parameters": [
@@ -2716,7 +2971,81 @@
             }
           }
         },
-        "summary": "Revoke a certificate for good. CRLs and OCSP do not publish it yet.",
+        "summary": "Revoke a certificate for good; the next CRL and OCSP responses say so.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/registration/revocation-requests": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevocationRequest"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List those waiting for your decision, the oldest first.",
+        "description": "To accept one, revoke its certificate.",
+        "tags": [
+          "registration-api"
+        ]
+      }
+    },
+    "/api/v1/registration/revocation-requests/{number}/refusal": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevocationRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rejection"
+              }
+            }
+          }
+        },
+        "summary": "Refuse a revocation request: the certificate stays valid.",
         "tags": [
           "registration-api"
         ]
@@ -3078,6 +3407,121 @@
           }
         },
         "summary": "Forget a CA imported by mistake, if nothing uses it.",
+        "tags": [
+          "authorities-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/authorities/{name}/crl": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRL"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return the CRL in force. Programs fetch it at /pki/crl/<name>.crl.",
+        "tags": [
+          "authorities-api"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CRL"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCRL"
+              }
+            }
+          }
+        },
+        "summary": "Publish a CRL made in a ceremony, for a CA whose key no signer serves.",
+        "tags": [
+          "authorities-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/authorities/{name}/revocation": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authority"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorityRevocation"
+              }
+            }
+          }
+        },
+        "summary": "Revoke a CA for good, when a signer serves its issuer's key.",
         "tags": [
           "authorities-api"
         ]

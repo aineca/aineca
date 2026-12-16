@@ -79,6 +79,8 @@ def _check_authorities(session: Session, spec: ProfileSpec) -> list[Problem]:
             found = ("authority-root", "a root only certifies CAs: choose a subordinate CA")
         elif ca.expired:
             found = ("authority-expired", "this CA has expired")
+        elif ca.distrusted:
+            found = ("authority-revoked", "this CA, or one above it, is revoked")
         else:
             continue
         problems.append(Problem(f"authorities.{hierarchy}", *found))

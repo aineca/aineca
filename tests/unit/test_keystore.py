@@ -71,6 +71,9 @@ class _Fake(KeyStore):
     def peek_keys(self) -> list[tuple[str, str]]:
         return []
 
+    def peek_public_keys(self) -> list[tuple[str, bytes]]:
+        return []
+
     def supported_algorithms(self) -> frozenset[KeyAlgorithm]:
         return frozenset(KeyAlgorithm)
 

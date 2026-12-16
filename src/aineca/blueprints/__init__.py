@@ -36,6 +36,7 @@ from aineca.blueprints import (
     signup,
     subscribers,
     users,
+    validation,
 )
 from aineca.blueprints._pki_labels import KEY_TYPE_LABELS
 
@@ -134,6 +135,7 @@ def register(app: Flask) -> None:
     for module in (
         public,
         authorities,
+        validation,
         my,
         ra,
         subscribers,

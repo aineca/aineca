@@ -13,6 +13,7 @@ import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
+from aineca import revocation
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.profiles import ca
 from aineca.signer import main as signer_main
@@ -624,3 +625,72 @@ def test_store_of_another_user_is_named(
     assert status == 1
     me = signer_main._user_name((tmp_path / "ca").stat().st_uid)
     assert f"belongs to {me}, not to {software._user_name(4242)}: run the command as {me}" in err
+
+
+def test_create_crl_ceremony(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run) -> None:
+    """An offline root revokes an issuing CA; each CRL starts from the last."""
+    events = _setup(tmp_path, monkeypatch, SOFTWARE_STORES)
+    root, first, second = (tmp_path / name for name in ("root.pem", "1.crl", "2.crl"))
+    _ok(run("init-store", "root-p384"))
+    _ok(run("generate-key", "root-p384", "root", "ec-p384"))
+    _ok(run("create-root", "root-p384", "root", "--subject", "CN=Root", "--out", str(root)))
+    subordinates = []
+    for name in ("a", "b"):
+        _ok(run("generate-key", "root-p384", name, "ec-p384"))
+        request, certificate = tmp_path / f"{name}.csr", tmp_path / f"{name}.pem"
+        _ok(
+            run(
+                "create-request",
+                "root-p384",
+                name,
+                "--subject",
+                f"CN={name}",
+                "--out",
+                str(request),
+            )
+        )
+        signed = ("--issuer", str(root), "--request", str(request))
+        digest = ("--request-sha256", _sha256(request), "--out", str(certificate))
+        _ok(run("sign-subordinate", "root-p384", "root", *signed, *digest))
+        subordinates.append(certificate)
+
+    def crl(*more: str, out: Path) -> tuple[int, str, str]:
+        return run(
+            "create-crl", "root-p384", "root", "--issuer", str(root), *more, "--out", str(out)
+        )
+
+    out = _ok(crl("--first", out=first))
+    assert _printed(out, "crl number") == "1"
+    again = ("--previous", str(first))
+    out = _ok(
+        crl(*again, "--revoke", str(subordinates[0]), "--reason", "ca_compromise", out=second)
+    )
+    assert (_printed(out, "crl number"), _printed(out, "revoked")) == ("2", "1")
+    third = tmp_path / "3.crl"
+    again = ("--previous", str(second))
+    _ok(crl(*again, "--revoke", str(subordinates[1]), "--days", "30", out=third))
+    issuer = x509.load_pem_x509_certificate(root.read_bytes())
+    made, number = revocation.check_crl(third.read_bytes(), issuer)
+    assert number == 3
+    assert made.next_update_utc is not None
+    assert (made.next_update_utc - made.last_update_utc).days == 30
+    assert {(e.serial, e.reason) for e in revocation.read_entries(made)} == {
+        (x509.load_pem_x509_certificate(path.read_bytes()).serial_number, reason)
+        for path, reason in zip(subordinates, ("ca_compromise", "unspecified"), strict=True)
+    }
+
+    spare = tmp_path / "x.crl"
+    for more, message in (
+        ((*again, "--revoke", str(subordinates[0])), "is revoked already"),
+        (("--first", "--days", "500"), "1 to 400 days"),
+        (("--previous", str(root)), "not a CRL"),
+        (("--previous", str(tmp_path / "none")), "cannot read"),
+    ):
+        status, _out, err = crl(*more, out=spare)
+        assert status == 1
+        assert message in err
+    with pytest.raises(SystemExit):  # neither --first nor --previous: the list could be lost
+        crl(out=spare)
+    recorded = [(e["action"], e["outcome"]) for e in _events(events)]
+    assert recorded.count(("ca.create-crl", "done")) == 3
+    assert not spare.exists()

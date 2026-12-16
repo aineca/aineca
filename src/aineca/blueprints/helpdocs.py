@@ -22,6 +22,7 @@ PAGE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 SECTION_FOR_BLUEPRINT = {
     "public": "portal",
     "authorities": "portal",
+    "validation": "portal",
     "my": "portal",
     "ra": "ra",
     "subscribers": "ra",

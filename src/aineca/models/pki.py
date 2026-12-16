@@ -56,6 +56,9 @@ class CertificateAuthority(Base):
     created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Revoked by its issuer. It never issues again.
+    revoked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    revocation_reason: Mapped[str | None] = mapped_column(Text)
 
     parent: Mapped[CertificateAuthority | None] = relationship(
         remote_side="CertificateAuthority.id"
@@ -75,6 +78,16 @@ class CertificateAuthority(Base):
     def expired(self) -> bool:
         """Whether the certificate is past its validity."""
         return self.not_after <= datetime.datetime.now(datetime.UTC)
+
+    @property
+    def distrusted(self) -> bool:
+        """Whether it, or a CA above it, is revoked."""
+        ca: CertificateAuthority | None = self
+        while ca is not None:
+            if ca.revoked_at is not None:
+                return True
+            ca = ca.parent
+        return False
 
 
 class ProfileVersion(Base):

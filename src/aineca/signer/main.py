@@ -11,7 +11,8 @@ signer host or on an offline machine holding a root key store:
 - ``init-store``, ``generate-key``, ``list-keys``, ``destroy-key``;
 - ``create-root``: self-sign a root CA certificate;
 - ``create-request``: a certificate request for a subordinate CA key;
-- ``sign-subordinate``: certify a subordinate CA from its request.
+- ``sign-subordinate``: certify a subordinate CA from its request;
+- ``create-crl``: list the subordinate CAs that an offline CA revoked.
 
 Ceremonies print what participants should record (identifiers, fingerprints)
 and append every step to the key event log.
@@ -20,6 +21,7 @@ and append every step to the key event log.
 from __future__ import annotations
 
 import argparse
+import datetime
 import getpass
 import hashlib
 import logging
@@ -32,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from rq import Worker
 from rq.job import Job
@@ -441,18 +444,20 @@ def _years(args: argparse.Namespace, profile: ca_profiles.ProfileFile | None, us
 
 
 class SignerWorker(Worker):
-    """A worker that lists the keys it serves, at once and every ten minutes.
+    """A worker that lists its keys and publishes, at once and every ten minutes.
 
-    The list may fail at first: after an upgrade, the signer starts before
+    Both may fail at first: after an upgrade, the signer starts before
     ``aineca-manage db upgrade`` has run.
     """
 
     def run_maintenance_tasks(self) -> None:
-        """List the keys, besides RQ's own maintenance."""
-        from aineca.signer import service  # noqa: PLC0415
+        """List the keys and queue what is due, besides RQ's own maintenance."""
+        from aineca.signer import publication, service  # noqa: PLC0415
 
         super().run_maintenance_tasks()  # type: ignore[no-untyped-call]
-        service.register_keys(service.current_store())
+        store = service.current_store()
+        if service.register_keys(store):
+            publication.plan(store)
 
 
 def _serve(args: argparse.Namespace) -> None:
@@ -657,12 +662,92 @@ def _sign_subordinate(args: argparse.Namespace) -> None:
         )
 
 
+def _create_crl(args: argparse.Namespace) -> None:
+    from aineca import revocation  # noqa: PLC0415
+    from aineca.signer import status  # noqa: PLC0415
+
+    ctx = _Context(args, require_secret_key=False)
+    issuer = _read_pem(Path(args.issuer), x509.load_pem_x509_certificate, "certificate")
+    if not 1 <= args.days <= _CRL_MAX_DAYS:
+        raise CommandError(f"a CRL is valid for 1 to {_CRL_MAX_DAYS} days")
+    moment = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
+    number, listed = 1, []
+    if args.previous:
+        try:
+            data = Path(args.previous).read_bytes()
+            previous, last = revocation.check_crl(data, issuer)
+            listed = revocation.read_entries(previous)
+        except OSError as exc:
+            raise _file_error("read", args.previous, exc) from exc
+        except revocation.RevocationError as exc:
+            raise CommandError(f"{args.previous}: {exc}") from exc
+        number = last + 1
+    for path in args.revoke:
+        certificate = _read_pem(Path(path), x509.load_pem_x509_certificate, "certificate")
+        try:
+            certificate.verify_directly_issued_by(issuer)
+        except (ValueError, TypeError, InvalidSignature):
+            raise CommandError(f"{path} was not issued by this CA") from None
+        if certificate.serial_number in {entry.serial for entry in listed}:
+            raise CommandError(f"{path} is revoked already")
+        listed.append(revocation.Entry(certificate.serial_number, moment, args.reason))
+    next_update = moment + datetime.timedelta(days=args.days)
+    with ctx.store() as store:
+        key = _find_key(store, args.key)
+        target = f"ca:{issuer.subject.rfc4514_string()}"
+        details = {
+            "key": key_target(key.store, key.key_id),
+            "number": number,
+            "revoked": [f"{entry.serial:x}" for entry in listed],
+        }
+        with _requested(ctx, "ca.create-crl", target, details):
+            crl = status.make_crl(
+                store,
+                key,
+                issuer,
+                listed,
+                number=number,
+                this_update=moment,
+                next_update=next_update,
+            )
+            _write_new(Path(args.out), crl.public_bytes(serialization.Encoding.PEM))
+        lines = {
+            "issuer": issuer.subject.rfc4514_string(),
+            "crl number": str(number),
+            "revoked": str(len(listed)),
+            "next update": next_update.isoformat(),
+            "crl sha256": _fingerprint(crl.public_bytes(serialization.Encoding.DER)),
+            "written to": str(args.out),
+        }
+        ctx.audit.write(
+            "ca.create-crl",
+            target=target,
+            details={
+                **details,
+                "next_update": lines["next update"],
+                "crl_sha256": lines["crl sha256"],
+            },
+        )
+        _report(lines)
+
+
 PROG = "aineca-signer"
 _REQUEST_SHA256 = "9f2c4e0b7d1a5f8e3c6b2a9d4e7f1c0b8a5d2e9f6c3b0a7d4e1f8c5b2a9e6d3f"
 _PROFILE_SHA256 = "3b8e1f6a0c9d4e7b2a5f8c1d6e9b0a3f7c2d5e8b1a4f9c6d0e3b7a2f5c8d1e4b"
 # Validity without a profile and without --years.
 _ROOT_YEARS = 20
 _SUBORDINATE_YEARS = 10
+# How long an offline CA's CRL lasts: until the next ceremony, with some margin.
+_CRL_DAYS = 180
+_CRL_MAX_DAYS = 400
+_CRL_REASONS = (
+    "unspecified",
+    "ca_compromise",
+    "affiliation_changed",
+    "superseded",
+    "cessation_of_operation",
+    "privilege_withdrawn",
+)
 
 # What each subcommand does, and real examples of it.
 COMMANDS: dict[str, tuple[str, list[clitext.Example]]] = {
@@ -739,7 +824,71 @@ COMMANDS: dict[str, tuple[str, list[clitext.Example]]] = {
             ),
         ],
     ),
+    "create-crl": (
+        N_("Make the CRL of an offline CA: the subordinate CAs it revoked, if any."),
+        [
+            (
+                N_("The first CRL of a root, which revokes nothing:"),
+                f"{PROG} create-crl root-p384 root-p384-2026 --issuer root-p384.pem --first "
+                "--out root-p384-1.crl",
+            ),
+            (
+                N_("The next one, which revokes an issuing CA:"),
+                f"{PROG} create-crl root-p384 root-p384-2026 --issuer root-p384.pem "
+                "--previous root-p384-1.crl --revoke issuing-p384.pem --reason ca_compromise "
+                "--out root-p384-2.crl",
+            ),
+        ],
+    ),
 }
+
+
+def _crl_arguments(sub: argparse.ArgumentParser) -> None:
+    """Add the options of ``create-crl``.
+
+    Args:
+        sub: The subcommand's parser.
+    """
+    clitext.complete(
+        sub.add_argument(
+            "--issuer", required=True, metavar=_("FILE"), help=_("the CA's PEM certificate")
+        ),
+        "file",
+    )
+    start = sub.add_mutually_exclusive_group(required=True)
+    clitext.complete(
+        start.add_argument(
+            "--previous",
+            metavar=_("FILE"),
+            help=_("the CA's last CRL: what it lists stays revoked"),
+        ),
+        "file",
+    )
+    start.add_argument("--first", action="store_true", help=_("this CA never had a CRL"))
+    clitext.complete(
+        sub.add_argument(
+            "--revoke",
+            action="append",
+            default=[],
+            metavar=_("FILE"),
+            help=_("the PEM certificate of a subordinate CA to revoke; may be repeated"),
+        ),
+        "file",
+    )
+    sub.add_argument(
+        "--reason",
+        choices=_CRL_REASONS,
+        default="unspecified",
+        metavar=_("REASON"),
+        help=_("why they are revoked, one of: %(choices)s"),
+    )
+    sub.add_argument(
+        "--days",
+        type=int,
+        default=_CRL_DAYS,
+        metavar=_("DAYS"),
+        help=_("validity in days: make the next CRL before it ends; %(default)s by default"),
+    )
 
 
 def parser() -> argparse.ArgumentParser:
@@ -893,6 +1042,9 @@ def parser() -> argparse.ArgumentParser:
     )
     profile(sub)
     out(sub)
+    key(subs["create-crl"])
+    _crl_arguments(subs["create-crl"])
+    out(subs["create-crl"])
     return top
 
 
@@ -905,6 +1057,7 @@ _HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "create-root": _create_root,
     "create-request": _create_request,
     "sign-subordinate": _sign_subordinate,
+    "create-crl": _create_crl,
 }
 
 

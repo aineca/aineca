@@ -110,6 +110,8 @@ def message(error: registration.RegistrationError) -> str:
             "store runs, and restart it if the CA is new."
         ),
         "revocation-reason": _("Choose a reason."),
+        "ca-revoked": _("The profile's CA is revoked: it issues nothing any more."),
+        "already-asked": _("You asked already: a registration officer will decide."),
         "revoked": _("This certificate is revoked already."),
         "expired": _("This certificate has expired: there is nothing to revoke."),
     }

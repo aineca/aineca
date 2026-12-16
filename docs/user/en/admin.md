@@ -146,6 +146,34 @@ not come back, shows an error page that says so, and the reason is logged
 HTTPS: AINECA opened over plain HTTP, other than on `localhost`, cannot keep
 a session.
 
+### Address for checking certificates
+
+`validation_url` is the address where programs find the CRLs, the CAs' certificates
+and the OCSP answers:
+
+```toml
+validation_url = "http://pki.example.org"
+```
+
+It is plain **HTTP**, without the `s`: what it serves is public and signed, and a
+program could need these very files to check an HTTPS server. Set it before issuing
+the first certificates: it is written in each of them and can no longer be changed
+there. Until it is set, certificates do not say where to check them. Restart the
+signers after changing it: `sudo systemctl restart 'aineca-signer@*'`.
+
+It can be the same name as `public_url`. The proxy must then forward `/pki/` over
+HTTP and redirect the rest to HTTPS, as the samples in
+`/usr/share/doc/aineca/examples/deploy/` do. To check it:
+
+```sh
+curl -I http://pki.example.org/pki/ca/<CA name>.crt
+```
+
+The answer must be `200`, not a redirect.
+
+OCSP requests tell which certificates your users meet, so AINECA does not log them.
+The samples ask the proxy not to log them either.
+
 ### Trusted proxies
 
 AINECA runs behind a reverse proxy, which tells it the client's address and
@@ -223,8 +251,9 @@ decrypting it.
    that account pages offer to register certificates.
 
 The listener requires TLS 1.2 or later and checks the certificate's chain
-and dates. Until AINECA publishes CRLs, removing a certificate from its
-account is what stops it. Behind passthrough, the listener sees the address
+and dates, and AINECA refuses the certificates that it issued and revoked. For a
+certificate from another PKI, removing it from its account is what stops it.
+Behind passthrough, the listener sees the address
 of the front proxy, not the client's.
 
 ### Example with Traefik
@@ -281,7 +310,8 @@ decrypts that traffic. Let only Traefik reach ports 8000 and 8443.
 
 The [audit log](/admin/audit/) records every action on a key or a CA: key
 stores created, keys generated and destroyed, CA certificates and requests
-signed, the signer service starting and stopping, and the audit log's own
+signed, CRLs signed or imported, OCSP keys certified and answers signed, the signer
+service starting and stopping, and the audit log's own
 verifications, checkpoints and imports. Each entry says who acted, on what,
 when, and whether it worked. The same entries are available from the API
 under `/api/v1/audit/`.

@@ -96,8 +96,8 @@ def _grant_signer(engine: Engine, role: str) -> None:
 
     To issue, it reads the request, its approvals, profile and CA, adds the
     certificate and says how the request ended. It also lists the keys it
-    serves. It never reads the accounts. Tables that a pending migration will
-    create are left for ``db upgrade``, which calls this again.
+    serves, and makes the CRLs and OCSP responses. It never reads the accounts.
+    Tables that a pending migration will create are left for ``db upgrade``, which calls this again.
 
     Args:
         engine: The database, as the owner of the tables.
@@ -129,6 +129,14 @@ def _grant_signer(engine: Engine, role: str) -> None:
             connection.execute(
                 text(f"GRANT SELECT ON request_approvals, request_officers TO {quoted}")
             )
+        if connection.scalar(text("SELECT to_regclass('public.crls')")) is not None:
+            for statement in (
+                f"GRANT SELECT, INSERT, DELETE ON crls TO {quoted}",
+                f"GRANT SELECT, INSERT ON ocsp_responders TO {quoted}",
+                f"GRANT SELECT, INSERT, UPDATE, DELETE ON ocsp_responses TO {quoted}",
+                f"GRANT USAGE ON SEQUENCE crls_id_seq, ocsp_responders_id_seq TO {quoted}",
+            ):
+                connection.execute(text(statement))
 
 
 @db_cli.command(

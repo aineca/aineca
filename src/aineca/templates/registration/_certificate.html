@@ -5,7 +5,7 @@
 <section class="danger" aria-labelledby="revoked-heading">
   <h2 id="revoked-heading">{{ _("This certificate is revoked") }}</h2>
   <p>{{ _("Since %(time)s. Reason: %(reason)s.", time=utc(certificate.revoked_at), reason=labels.REVOCATION_LABELS[certificate.revocation_reason]) }}</p>
-  <p>{{ _("AINECA does not publish revocations yet (CRL and OCSP): programs that check this certificate still accept it.") }}</p>
+  <p>{{ _("AINECA publishes it. Programs that check certificates refuse this one, once their copy of the list is renewed.") }}</p>
 </section>
 {%- endif %}
 <dl class="facts">

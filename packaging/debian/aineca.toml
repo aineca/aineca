@@ -28,6 +28,16 @@ trusted_proxies = ["127.0.0.1", "::1"]
 #   aineca-manage user create <name> --role admin
 # public_url = "https://pki.example.org"
 
+# Where programs check certificates (CRLs, CA certificates, OCSP): plain http,
+# since what is there is signed, and no path. Written in every certificate, so
+# set it before issuing the first one. The proxy forwards /pki/ over HTTP (see
+# the administration help and the proxy samples).
+# validation_url = "http://pki.example.org"
+
+# The key store that holds the OCSP keys and nothing else, when OCSP is used
+# (see the certification authority help).
+# ocsp_keystore = "ocsp"
+
 # Sessions end after this much inactivity, and after this long in all.
 # auth_idle_minutes = 30
 # auth_session_hours = 12

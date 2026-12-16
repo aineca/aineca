@@ -186,7 +186,42 @@ def show(number: int) -> str:
     Returns:
         The page.
     """
-    return render_template("my/certificate.html", certificate=_certificate(number))
+    return _certificate_page(number)
+
+
+def _certificate_page(number: int, error: str = "") -> str:
+    return render_template(
+        "my/certificate.html",
+        certificate=_certificate(number),
+        error=error,
+        reasons=registration.REVOCATION_REASONS,
+    )
+
+
+@bp.post("/certificates/<int:number>/revocation")
+def ask_revocation(number: int) -> BaseResponse | tuple[str, int]:
+    """Ask the registration officers to revoke a certificate.
+
+    Args:
+        number: The certificate's number.
+
+    Returns:
+        A redirect to the certificate, or its page with an error.
+    """
+    session = get_session()
+    try:
+        registration.ask_revocation(
+            session,
+            _certificate(number),
+            actor=current_actor(),
+            reason=request.form.get("reason", ""),
+            comment=request.form.get("comment", ""),
+        )
+    except registration.RegistrationError as exc:
+        session.rollback()
+        return _certificate_page(number, common.message(exc)), 409
+    session.commit()
+    return redirect(url_for("my.show", number=number, done="asked"), code=303)
 
 
 @bp.get("/certificates/<int:number>/<form>")

@@ -26,6 +26,7 @@ from aineca.jobs import SERIALIZER
 from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.audit import AuditCheckpoint
+from aineca.models.status import OCSPResponse
 from aineca.signer import jobs, service
 from aineca.signer.audit import AuditUnavailableError, DatabaseAudit, JsonLinesAudit
 from tests.conftest import api_headers, make_app, sign_in
@@ -533,12 +534,22 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("signer_keys", "SELECT"),
         ("signer_keys", "INSERT"),
         ("signer_keys", "DELETE"),
+        ("crls", "SELECT"),
+        ("crls", "INSERT"),
+        ("crls", "DELETE"),
+        ("ocsp_responders", "SELECT"),
+        ("ocsp_responders", "INSERT"),
+        ("ocsp_responses", "SELECT"),
+        ("ocsp_responses", "INSERT"),
+        ("ocsp_responses", "UPDATE"),
+        ("ocsp_responses", "DELETE"),
     }
     assert {tuple(row) for row in columns} == {
         ("audit_head", "seq"),
         ("audit_head", "hash"),
         ("certificate_requests", "status"),
         ("certificate_requests", "failure"),
+        *(("ocsp_responses", column.name) for column in OCSPResponse.__table__.columns),
     }
     assert runner.invoke(args=["db", "grant-signer", "x; DROP"]).exit_code != 0
 

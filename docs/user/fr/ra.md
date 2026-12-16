@@ -107,15 +107,30 @@ Ouvrez le certificat depuis [Certificats](/ra/certificates), choisissez un motif
 et révoquez-le. Une révocation est définitive. Si vous choisissez *La clé a
 fuité*, AINECA refuse aussi cette clé dans les nouvelles demandes.
 
-**AINECA ne publie pas encore les révocations.** Il les enregistre, mais les
-programmes qui vérifient un certificat ne les connaîtront que lorsqu'AINECA
-publiera des CRL et répondra aux requêtes OCSP. D'ici là, retirez aussi le
-certificat des endroits où il est accepté.
+AINECA publie la révocation en quelques minutes, dans la CRL de l'AC et par OCSP.
+Les programmes peuvent garder l'ancienne réponse un moment : un jour au plus avec
+OCSP, une semaine avec une CRL. En cas d'urgence, retirez aussi le certificat des
+endroits où il est accepté.
+
+### Demandes des abonnés
+
+Les abonnés peuvent demander la révocation de leurs propres certificats. Leurs
+demandes sont sous [Demandes de révocation](/ra/revocations), pour les profils
+auxquels vous êtes rattaché. Ouvrez le certificat, puis :
+
+- **révoquez-le** pour accepter. Le motif donné par l'abonné est déjà choisi ; vous
+  pouvez le changer ;
+- ou dites pourquoi il reste valide, et **refusez la révocation**. L'abonné lit votre
+  réponse et peut redemander.
+
+Un seul opérateur suffit pour révoquer, même sous un profil qui demande plusieurs
+approbations. Si une clé a fuité, n'attendez pas.
 
 ## Journal d'audit
 
 Le [journal d'audit](/admin/audit/) inscrit `request.create`, `request.approve`,
 `request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`,
+`revocation.request`, `revocation.refuse`,
 `subscriber.profiles` et `profile.self-registration`. Il désigne les demandes par leur numéro. Les
 commentaires, motifs et notes restent avec la demande, car le journal ne peut
 jamais oublier ce qu'il contient.
