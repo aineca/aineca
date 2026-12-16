@@ -74,6 +74,12 @@ logger_class = AccessLogger
 # systemd runs the service: no runtime control socket in the home directory.
 control_socket_disable = True
 accesslog = "-"
+# First the client's address, once the trusted proxies are applied; at the end
+# who really connected, and the X-Forwarded-For header as it came.
+access_log_format = (
+    '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" '
+    'peer=%({aineca.peer_addr}e)s forwarded-for="%({aineca.forwarded_for}e)s"'
+)
 errorlog = "-"
 loglevel = _env("LOG_LEVEL", "info")
 proc_name = "aineca-web"

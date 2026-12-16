@@ -20,6 +20,12 @@ msgstr ""
 "Generated-By: Babel 2.19.0\n"
 
 #, python-format
+msgid ""
+"%(address)s forwards the address of someone else, but trusted_proxies "
+"does not list it: AINECA takes it for the client."
+msgstr ""
+
+#, python-format
 msgid "%(answered)s of %(valid)s valid ones"
 msgstr ""
 
@@ -1226,6 +1232,9 @@ msgstr ""
 msgid "How to set up e-mail"
 msgstr ""
 
+msgid "How to set up the reverse proxy"
+msgstr ""
+
 msgid "How to sign in to the API, and what its errors mean"
 msgstr ""
 
@@ -1964,6 +1973,9 @@ msgstr ""
 msgid "Reason: %(reason)s"
 msgstr ""
 
+msgid "Received from"
+msgstr ""
+
 msgid "Recompute the chain and check every checkpoint; exit 1 on a problem."
 msgstr ""
 
@@ -2655,6 +2667,12 @@ msgid ""
 msgstr ""
 
 msgid "The logo shown on every page, as a setting"
+msgstr ""
+
+msgid ""
+"The logs and the limits on sign-in attempts use it. If it is a reverse "
+"proxy's, all users share the same limits: add the proxy to "
+"trusted_proxies in the configuration file, then restart AINECA."
 msgstr ""
 
 msgid "The message cannot be sent now. Try again later."
@@ -3372,6 +3390,9 @@ msgstr ""
 msgid "Write one domain per line, such as example.org, 100 at most."
 msgstr ""
 
+msgid "X-Forwarded-For header"
+msgstr ""
+
 msgid "YEARS"
 msgstr ""
 
@@ -3451,6 +3472,9 @@ msgstr ""
 msgid ""
 "Your address %(email)s is confirmed. Choose a user name; you will then "
 "choose a password and a second factor."
+msgstr ""
+
+msgid "Your address, as AINECA sees it"
 msgstr ""
 
 msgid "Your approval is recorded. The request still needs others."

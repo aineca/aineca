@@ -244,12 +244,22 @@ trusted_proxies = ["10.0.0.10", "127.0.0.1", "::1"]
 ```
 
 List the proxies themselves, never a network where clients also are.
-Without this setting no forwarded header is believed: the audit log then
-shows the proxy's address for every request. Headers naming the host, port
-or prefix are always ignored. This setting replaces `proxy_fix_hops`, which
+Without this setting no forwarded header is believed: every request then seems to
+come from the proxy, in the logs, and all users share the same limits on sign-in
+attempts and registrations. Headers naming the host, port or prefix are always
+ignored. This setting replaces `proxy_fix_hops`, which
 AINECA now refuses.
 When upgrading, the package says so if `proxy_fix_hops` is still in
 `/etc/aineca/aineca.toml`.
+
+To check, open [Settings](/admin/settings): **Your address, as AINECA sees it** must be
+the one of your own machine, not a proxy's. If it is a proxy's, add that address to
+`trusted_proxies` and restart `aineca-web`. Each proxy must also pass the header on and
+add the address it sees, as the samples do (`$proxy_add_x_forwarded_for` in Nginx).
+
+In the access log (`journalctl -u aineca-web`), each line starts with the client's
+address. It ends with `peer=`, who really connected, and `forwarded-for=`, the header as
+it came: a client can write anything there, so use it for investigations only.
 
 ### Behind a proxy that terminates TLS
 
@@ -264,9 +274,11 @@ does this. In it:
   NetBird address), and accepts only the front proxy's address (`allow`,
   then `deny all`): it tells AINECA that every request came over HTTPS.
 - `set_real_ip_from` with the front proxy's address takes the client's
-  address from the proxy's `X-Forwarded-For`, for the audit log.
-- `public_url` is the name browsers use, and `trusted_proxies` stays
-  `["127.0.0.1", "::1"]`: AINECA hears only the local Nginx.
+  address from the proxy's `X-Forwarded-For`, for the logs and the limits. It must be
+  the address Nginx sees, the one on the private link.
+- `public_url` is the name browsers use, and `trusted_proxies` can stay
+  `["127.0.0.1", "::1"]`: AINECA hears only the local Nginx. Without
+  `set_real_ip_from`, also list the front proxy's address there.
 
 The mTLS listener cannot be reached through such a proxy, since it ends the
 TLS connection the client certificate belongs to.

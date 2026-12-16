@@ -18,6 +18,7 @@ from aineca.db import get_session
 from aineca.jobs import get_redis
 from aineca.models.auth import EmailConfirmation
 from aineca.profiles import store
+from aineca.proxies import limit_key
 
 bp = Blueprint("signup", __name__, url_prefix="/register")
 
@@ -38,7 +39,7 @@ def _only_when_open() -> Response | None:
 
 def _too_many() -> bool:
     """Count this request, and say whether its sender made too many."""
-    key = f"aineca:signup:{request.remote_addr or 'unknown'}"
+    key = f"aineca:signup:{limit_key(request.remote_addr)}"
     try:
         client = get_redis()
         count = int(client.incr(key))

@@ -21,6 +21,14 @@ msgstr ""
 "Generated-By: Babel 2.19.0\n"
 
 #, python-format
+msgid ""
+"%(address)s forwards the address of someone else, but trusted_proxies "
+"does not list it: AINECA takes it for the client."
+msgstr ""
+"%(address)s transmet l'adresse de quelqu'un d'autre, mais ne figure pas "
+"dans trusted_proxies : AINECA le prend pour le client."
+
+#, python-format
 msgid "%(answered)s of %(valid)s valid ones"
 msgstr "%(answered)s sur %(valid)s valides"
 
@@ -1390,6 +1398,9 @@ msgstr "Comment mettre en place OCSP"
 msgid "How to set up e-mail"
 msgstr "Comment configurer l'envoi d'e-mails"
 
+msgid "How to set up the reverse proxy"
+msgstr "Comment régler le mandataire inverse"
+
 msgid "How to sign in to the API, and what its errors mean"
 msgstr "S'authentifier auprès de l'API et comprendre ses erreurs"
 
@@ -2225,6 +2236,9 @@ msgstr "Motif du refus"
 msgid "Reason: %(reason)s"
 msgstr "Motif : %(reason)s"
 
+msgid "Received from"
+msgstr "Reçue de"
+
 msgid "Recompute the chain and check every checkpoint; exit 1 on a problem."
 msgstr ""
 "Recalculer la chaîne et vérifier chaque point de contrôle ; code de "
@@ -3023,6 +3037,16 @@ msgstr ""
 
 msgid "The logo shown on every page, as a setting"
 msgstr "Le logo affiché sur chaque page, parmi les réglages"
+
+msgid ""
+"The logs and the limits on sign-in attempts use it. If it is a reverse "
+"proxy's, all users share the same limits: add the proxy to "
+"trusted_proxies in the configuration file, then restart AINECA."
+msgstr ""
+"Elle sert aux journaux et à la limitation des tentatives de connexion. Si"
+" c'est celle d'un mandataire inverse, tous les utilisateurs partagent les"
+" mêmes limites : ajoutez ce mandataire à trusted_proxies dans le fichier "
+"de configuration, puis redémarrez AINECA."
 
 msgid "The message cannot be sent now. Try again later."
 msgstr "Le message ne peut pas être envoyé pour l'instant. Réessayez plus tard."
@@ -3863,6 +3887,9 @@ msgstr "Sans elle, les clients ne peuvent pas savoir que cette AC a été révoq
 msgid "Write one domain per line, such as example.org, 100 at most."
 msgstr "Écrivez un domaine par ligne, comme example.org, 100 au maximum."
 
+msgid "X-Forwarded-For header"
+msgstr "En-tête X-Forwarded-For"
+
 msgid "YEARS"
 msgstr "ANS"
 
@@ -3965,6 +3992,9 @@ msgid ""
 msgstr ""
 "Votre adresse %(email)s est confirmée. Choisissez un nom d'utilisateur ; "
 "vous choisirez ensuite un mot de passe et un second facteur."
+
+msgid "Your address, as AINECA sees it"
+msgstr "Votre adresse, vue par AINECA"
 
 msgid "Your approval is recorded. The request still needs others."
 msgstr "Votre approbation est enregistrée. Il en manque encore pour cette demande."

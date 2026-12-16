@@ -15,6 +15,7 @@ from redis.exceptions import RedisError
 
 from aineca.auth import totp
 from aineca.jobs import get_redis
+from aineca.proxies import limit_key
 
 # A sign-in waiting for its second factor lasts this long.
 PENDING_SECONDS: Final = 300
@@ -80,7 +81,7 @@ def address_failed() -> None:
 
 
 def _address_key() -> str:
-    return f"aineca:auth:failed:{request.remote_addr or 'unknown'}"
+    return f"aineca:auth:failed:{limit_key(request.remote_addr)}"
 
 
 def keep_challenge(purpose: str, challenge: bytes) -> None:

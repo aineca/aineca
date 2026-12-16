@@ -15,7 +15,7 @@ from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from werkzeug.wrappers import Response
 
-from aineca import mail, settings, signup
+from aineca import mail, proxies, settings, signup
 from aineca.audit import chain
 from aineca.auth import can, current_actor, current_user, require
 from aineca.blueprints import _inputs as inputs
@@ -86,6 +86,9 @@ def _settings(error: str = "", typed: Mapping[str, str] | None = None) -> str:
     server = mail.server(session)
     return render_template(
         "admin/settings.html",
+        peer=request.environ.get(proxies.PEER_KEY, ""),
+        forwarded_for=request.environ.get(proxies.CHAIN_KEY, ""),
+        unlisted=request.environ.get(proxies.UNLISTED_KEY, ""),
         allowed=settings.get(session, settings.SELF_REGISTRATION),
         open_profiles=signup.open_profiles(session),
         mail_ready=mail.ready(session),

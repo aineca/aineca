@@ -238,3 +238,4 @@ Trust boundaries:
 | 2026-12-16 | CA profile files fetched with a one-time token: short life, header only, fingerprint checked by the ceremony (ADR 0032). |
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
+| 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |

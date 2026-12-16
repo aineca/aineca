@@ -115,4 +115,16 @@
   </form>
 </section>
 {%- endif %}
+<section class="panel" aria-labelledby="address-heading">
+  <h2 id="address-heading">{{ _("Your address, as AINECA sees it") }}</h2>
+  <p>{{ _("The logs and the limits on sign-in attempts use it. If it is a reverse proxy's, all users share the same limits: add the proxy to trusted_proxies in the configuration file, then restart AINECA.") }} <a href="{{ url_for('help.show', page='admin') }}">{{ _("How to set up the reverse proxy") }}</a></p>
+  {%- if unlisted %}
+  <div class="danger"><p>{{ _("%(address)s forwards the address of someone else, but trusted_proxies does not list it: AINECA takes it for the client.", address=unlisted) }}</p></div>
+  {%- endif %}
+  <dl class="facts">
+    <dt>{{ _("Your address") }}</dt><dd>{{ request.remote_addr }}</dd>
+    <dt>{{ _("Received from") }}</dt><dd>{{ peer }}</dd>
+    <dt>{{ _("X-Forwarded-For header") }}</dt><dd class="break">{{ forwarded_for or _("none") }}</dd>
+  </dl>
+</section>
 {% endblock %}
