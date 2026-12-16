@@ -24,6 +24,12 @@ could not take the place of the former one.
   file. The ceremony commands take `--profile` and `--profile-sha256`, and refuse a
   file with another fingerprint. They check its content again with the rules of the
   web pages, and refuse a field they do not know rather than ignore it.
+- **The file can also be fetched by a command** (added on 2026-12-16, at Max's
+  request). A CA administrator makes a command with a token that works once, within
+  15 minutes, for one version, without signing in. Valkey keeps the token's hash
+  only, and both steps are audited. The token travels in a header, out of proxy logs.
+  It protects access, not the content: the ceremony still checks the fingerprint.
+  The page advises against it on the machine of a root in use, which stays offline.
 - **What a profile sets**: key types on the crypto floor, without exception; the
   rules of the subject; the path length; the longest and usual validity, within
   30 years for a root and 15 for a subordinate CA; and, for a subordinate CA, the

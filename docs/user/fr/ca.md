@@ -88,6 +88,26 @@ pas, et une durée trop longue. Donnez le profil de l'AC subordonnée à
 `create-request` et à `sign-subordinate`. Le procès-verbal et le journal d'audit
 nomment le profil, sa version et son empreinte.
 
+#### Télécharger le fichier par une commande
+
+Quand la machine de la cérémonie peut joindre AINECA, **Créer une commande de
+téléchargement**, sur la page du profil, évite de transporter le fichier. Lancez la
+commande sur cette machine : elle télécharge le fichier sous le nom
+`<profil>-v<version>.json` et vérifie son SHA-256.
+
+- La commande sert une seule fois, dans les 15 minutes, et pour cette version
+  seulement. Si elle répond *401*, créez-en une autre.
+- Elle ne demande aucun compte sur cette machine. Quiconque a la commande peut lire le
+  profil : ne la publiez pas.
+- Si la machine ne fait pas confiance au certificat d'AINECA, ajoutez
+  `--cacert <fichier de l'AC>` après `curl`.
+- Notez toujours l'empreinte depuis la page, dans le procès-verbal.
+- Gardez hors réseau la machine d'une racine en service : lancez la commande sur une
+  autre machine, puis portez le fichier.
+
+Le journal d'audit inscrit `ca-profile.download.allow`, puis `ca-profile.download.use`
+avec l'adresse de la machine.
+
 Un profil désactivé ne propose plus son fichier, mais les fichiers déjà
 téléchargés fonctionnent toujours.
 

@@ -230,3 +230,4 @@ Trust boundaries:
 | 2026-12-15 | CA certificate profiles carried as files, renewal of a CA's certificate (ADR 0032). |
 | 2026-12-15 | CRL and OCSP: delegated key trusted from its store, no nonce, offline CRLs (ADR 0033). |
 | 2026-12-16 | Mail server set from the web pages, its password bound to one server (ADR 0034). |
+| 2026-12-16 | CA profile files fetched with a one-time token: short life, header only, fingerprint checked by the ceremony (ADR 0032). |

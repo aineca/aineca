@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
+import re
 from typing import Any
 
 import pytest
@@ -13,9 +15,11 @@ from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
+from werkzeug.test import TestResponse
 
 from aineca import audit
 from aineca.db import get_session
+from aineca.jobs import get_redis
 from aineca.profiles import ProfileError, ca
 from tests.conftest import api_headers, sign_in
 
@@ -284,3 +288,111 @@ def test_api(app: Flask) -> None:
     assert off.json["active"] is False
     assert [p["name"] for p in client.get(url, headers=headers).json] == ["root"]
     assert client.get(f"{url}/nothing", headers=headers).status_code == 404
+
+
+# Download by a command -------------------------------------------------------------------
+
+
+@pytest.fixture
+def made(app: Flask, client: FlaskClient) -> Flask:
+    """The profile "issuing", on an AINECA that knows its address."""
+    app.config["PUBLIC_URL"] = "https://pki.example.org"
+    client.post(f"{URL}/new/subordinate", data=_form())
+    return app
+
+
+def _command(client: FlaskClient) -> tuple[str, str, str]:
+    """Make a command; its path, its token and the page."""
+    page = html.unescape(client.post(f"{URL}/issuing/versions/1/command").get_data(as_text=True))
+    token = re.search(r"Authorization: Bearer ([\w-]{43})\"", page)
+    address = re.search(r"https://pki\.example\.org(/\S+)", page)
+    assert token is not None
+    assert address is not None
+    return address[1], token[1], page
+
+
+def _fetch(app: Flask, path: str, token: str, method: str = "GET") -> TestResponse:
+    """What curl does: no session, only the token."""
+    return app.test_client().open(path, method=method, headers={"Authorization": f"Bearer {token}"})
+
+
+@pytest.mark.services
+def test_a_command_downloads_once(made: Flask, client: FlaskClient) -> None:
+    path, token, page = _command(client)
+    assert path == f"{URL}/issuing/versions/1/issuing-v1.json"
+    assert token not in path
+    # HEAD, as "curl -I" sends, does not use it up.
+    assert _fetch(made, path, token, "HEAD").status_code == 405
+    file = _fetch(made, path, token)
+    sha256 = hashlib.sha256(file.data).hexdigest()
+    assert file.status_code == 200
+    assert f'echo "{sha256}  issuing-v1.json" | sha256sum -c' in page
+    assert ca.read_file(file.data, sha256).name == "issuing"
+    again = _fetch(made, path, token)
+    assert (again.status_code, again.mimetype) == (401, "text/plain")
+    assert token not in client.get(f"{URL}/issuing/versions/1").get_data(as_text=True)
+    with made.app_context():
+        entries = audit.list_entries(get_session(), audit.EntryFilter(), 50)
+        found = [e for e in reversed(entries) if e.action.startswith("ca-profile.download.")]
+    assert [(e.action.rpartition(".")[2], e.actor) for e in found] == [
+        ("allow", "carole"),
+        ("use", "anonymous@127.0.0.1"),
+    ]
+    assert found[1].details == {"version": 1, "file_sha256": sha256, "allowed_by": "carole"}
+    assert token not in str([e.details for e in found])
+
+
+@pytest.mark.services
+def test_a_command_is_for_one_file_and_a_short_time(made: Flask, client: FlaskClient) -> None:
+    client.post(f"{URL}/issuing/edit", data=_form(base="1", path_length="1"))
+    path, token, _page = _command(client)
+    assert _fetch(made, path.replace("1/issuing-v1", "2/issuing-v2"), token).status_code == 401
+    path, token, _page = _command(client)
+    with made.app_context():
+        redis = get_redis()
+        (key,) = [
+            k
+            for k in redis.scan_iter("aineca:ca-profile-download:*")
+            if k.decode().endswith(hashlib.sha256(token.encode()).hexdigest())
+        ]
+        assert 0 < redis.ttl(key) <= 15 * 60
+        assert token.encode() not in key + redis.get(key)
+        redis.delete(key)  # as Valkey does when the time is over
+    assert _fetch(made, path, token).status_code == 401
+    for header in ({}, {"Authorization": "Basic eDp4"}, {"Authorization": "Bearer "}):
+        assert made.test_client().get(path, headers=header).status_code == 401
+    # Being signed in does not replace the token.
+    assert client.get(path).status_code == 401
+
+
+@pytest.mark.services
+def test_a_disabled_profile_gives_no_command(made: Flask, client: FlaskClient) -> None:
+    path, token, _page = _command(client)
+    client.post(f"{URL}/issuing/state", data={"active": "0"})
+    assert _fetch(made, path, token).status_code == 404
+    assert client.post(f"{URL}/issuing/versions/1/command").status_code == 409
+
+
+@pytest.mark.services
+def test_a_command_needs_an_address_and_the_ca_role(made: Flask, client: FlaskClient) -> None:
+    other = made.test_client()
+    sign_in(made, other, "olga", ("ra", "auditor"))
+    assert other.post(f"{URL}/issuing/versions/1/command").status_code == 403
+    made.config["PUBLIC_URL"] = ""
+    refused = client.post(f"{URL}/issuing/versions/1/command")
+    assert refused.status_code == 409
+    assert "public_url" in refused.get_data(as_text=True)
+
+
+@pytest.mark.services
+def test_the_api_allows_a_download(made: Flask) -> None:
+    headers = api_headers(made, "robot", ("ca",))
+    url = "/api/v1/ca-profiles/issuing/versions"
+    found = made.test_client().post(f"{url}/1/downloads", headers=headers)
+    assert found.status_code == 201
+    body = found.json
+    path = body["url"].removeprefix("https://pki.example.org")
+    file = _fetch(made, path, body["token"])
+    assert hashlib.sha256(file.data).hexdigest() == body["file_sha256"]
+    assert body["filename"] == "issuing-v1.json"
+    assert made.test_client().post(f"{url}/9/downloads", headers=headers).status_code == 404

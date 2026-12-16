@@ -85,6 +85,25 @@ and more years than it allows. Give the subordinate CA's profile to both
 `create-request` and `sign-subordinate`. The ceremony record and the audit log
 name the profile, its version and its fingerprint.
 
+#### Fetch the file with a command
+
+When the ceremony's machine reaches AINECA, **Make a download command** on the
+profile's page saves carrying the file. Run the command there: it downloads the file
+under the name `<profile>-v<version>.json` and checks its SHA-256.
+
+- The command works once, within 15 minutes, and for this version only. If it answers
+  *401*, make another.
+- It needs no account on that machine. Whoever has the command can read the profile, so
+  do not publish it.
+- If the machine does not trust AINECA's certificate, add
+  `--cacert <file of the CA>` after `curl`.
+- Still write the fingerprint down from the page, in the ceremony record.
+- Keep the machine of a root in use off the network: run the command on another
+  machine, then carry the file.
+
+The audit log records `ca-profile.download.allow`, then `ca-profile.download.use` with
+the address of the machine.
+
 A disabled profile no longer offers its file, but files downloaded before still
 work.
 

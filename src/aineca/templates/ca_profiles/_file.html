@@ -4,6 +4,24 @@
   {%- if profile.active %}
   <p>{{ _("Carry this file to the machine where the ceremony takes place, and write its fingerprint down separately, in the ceremony record: the command refuses any other file.") }}</p>
   <p><a class="button button--secondary" href="{{ url_for('ca_profiles.download', name=file.name, number=file.version) }}">{{ _("Download %(file)s", file=file.filename) }}</a></p>
+  <h3>{{ _("Or fetch it with a command") }}</h3>
+  <p>{{ _("If that machine reaches AINECA, a command can download the file and check it. It works once, within %(minutes)s minutes, and for this version only.", minutes=download_minutes) }}</p>
+  {%- if spec.kind == rules.ROOT %}
+  <div class="notice"><p>{{ _("Keep the machine of a root in use off the network: run the command on another machine, then carry the file.") }}</p></div>
+  {%- endif %}
+  {%- if command_error %}<div class="report report--error" role="alert"><p>{{ command_error }}</p></div>{% endif %}
+  {%- if command %}
+  <div class="report">
+    <p role="status">{{ _("Copy this command now: it is not shown again.") }}</p>
+    <pre tabindex="0" aria-label="{{ _('Download command') }}"><code>{{ command }}</code></pre>
+    <p>{{ _("If its last line reports an error, do not use the file. Write the fingerprint down from this page, not from that machine.") }}</p>
+  </div>
+  {%- endif %}
+  <form method="post" action="{{ url_for('ca_profiles.download_command', name=file.name, number=file.version) }}#file-heading">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Make another command") if command else _("Make a download command") }}</button>
+  </form>
+  <h3>{{ _("Check it in the ceremony") }}</h3>
   <dl class="facts"><dt>{{ _("File SHA-256") }}</dt><dd><code class="hash">{{ file.sha256 }}</code></dd></dl>
   <p>{{ _("Add these options to the ceremony command:") }}</p>
   <pre><code>--profile {{ file.filename }} \
