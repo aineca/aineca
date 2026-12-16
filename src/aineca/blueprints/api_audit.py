@@ -15,6 +15,7 @@ from flask_smorest.fields import Upload
 from aineca import audit
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, request_checkpoint
 from aineca.auth import current_actor, require
+from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._api_fields import computed
 from aineca.db import get_session
 
@@ -60,7 +61,9 @@ class EntryQuerySchema(ma.Schema):
     outcome = ma.fields.String(
         load_default="", validate=ma.validate.OneOf(["", *sorted(audit.OUTCOMES)])
     )
-    before = ma.fields.Integer(load_default=None, validate=ma.validate.Range(min=1))
+    before = ma.fields.Integer(
+        load_default=None, validate=ma.validate.Range(min=1, max=numbers.BIGINT)
+    )
     limit = ma.fields.Integer(load_default=50, validate=ma.validate.Range(min=1, max=MAX_LIMIT))
 
 
@@ -83,7 +86,9 @@ class CheckpointSchema(ma.Schema):
 class CheckpointQuerySchema(ma.Schema):
     """Checkpoint paging."""
 
-    before = ma.fields.Integer(load_default=None, validate=ma.validate.Range(min=1))
+    before = ma.fields.Integer(
+        load_default=None, validate=ma.validate.Range(min=1, max=numbers.BIGINT)
+    )
     limit = ma.fields.Integer(load_default=50, validate=ma.validate.Range(min=1, max=MAX_LIMIT))
 
 
@@ -150,7 +155,7 @@ class Entries(MethodView):
         return audit.list_entries(get_session(), audit.EntryFilter(**query), limit)
 
 
-@blp.route("/entries/<int:seq>")
+@blp.route("/entries/<bigint:seq>")
 class Entry(MethodView):
     """One audit entry."""
 

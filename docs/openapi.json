@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev11"
+    "version": "0.1.0.dev12"
   },
   "security": [
     {
@@ -2359,6 +2359,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2398,7 +2399,9 @@
             "name": "before",
             "description": "Only ids smaller than this one",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
             },
             "required": false
           },
@@ -2522,6 +2525,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2556,6 +2560,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2569,7 +2574,9 @@
             "name": "before",
             "description": "Only ids smaller than this one",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
             },
             "required": false
           },
@@ -2641,6 +2648,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2712,6 +2720,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2725,7 +2734,9 @@
             "name": "before",
             "description": "Only ids smaller than this one",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
             },
             "required": false
           },
@@ -2815,6 +2826,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2862,6 +2874,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2896,6 +2909,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2943,6 +2957,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -2956,7 +2971,9 @@
             "name": "before",
             "description": "Only ids smaller than this one",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
             },
             "required": false
           },
@@ -3038,6 +3055,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -3085,6 +3103,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -3159,6 +3178,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -3877,6 +3897,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 2147483647,
             "minimum": 0
           }
         }
@@ -4522,7 +4543,8 @@
                 "null"
               ],
               "default": null,
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 9223372036854775807
             },
             "required": false
           },
@@ -4594,6 +4616,7 @@
           "required": true,
           "schema": {
             "type": "integer",
+            "maximum": 9223372036854775807,
             "minimum": 0
           }
         }
@@ -4634,7 +4657,8 @@
                 "null"
               ],
               "default": null,
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 9223372036854775807
             },
             "required": false
           },

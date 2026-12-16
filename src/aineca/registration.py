@@ -147,7 +147,8 @@ def _assess(
             problems.append(
                 Problem("csr", "no-authority", "the profile has no CA for this kind of key")
             )
-        elif now() + datetime.timedelta(days=days) > authority.not_after:
+        # Not now + days: the API takes any number, more than a date can hold.
+        elif days > (authority.not_after - now()) / datetime.timedelta(days=1):
             problems.append(Problem("days", "outlives", "the CA expires before that"))
     if _compromised(session, _key_digest(csr)):
         problems.append(Problem("csr", "compromised", "this key was reported as compromised"))

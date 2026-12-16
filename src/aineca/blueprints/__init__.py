@@ -17,6 +17,7 @@ from werkzeug.wrappers import Response
 
 from aineca import auth, security
 from aineca.blueprints import (
+    _numbers,
     account,
     admin,
     api,
@@ -132,6 +133,7 @@ def register(app: Flask) -> None:
     Args:
         app: The application.
     """
+    _numbers.init_app(app)  # before any route
     for module in (
         public,
         authorities,

@@ -276,6 +276,12 @@ def test_requests_refused_when_filed(app: Flask) -> None:
     assert _problems(app) == {("profile", "profile")}
 
 
+def test_absurd_validity_is_refused(app: Flask) -> None:
+    """Longer than a calendar holds: refused like any other, without an error."""
+    for days in (2**31, 10**30, -(10**30)):
+        assert ("days", "days") in _problems(app, days=days)
+
+
 def test_a_compromised_key_is_never_certified_again(app: Flask) -> None:
     number = file_request(app, "sam", CSR)
     waiting = file_request(app, "sam", CSR)

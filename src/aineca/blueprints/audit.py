@@ -16,6 +16,7 @@ from werkzeug.wrappers import Response
 from aineca import audit
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, configured, request_checkpoint
 from aineca.auth import current_actor, require
+from aineca.blueprints import _numbers as numbers
 from aineca.db import get_session
 
 bp = Blueprint("audit", __name__, url_prefix="/admin/audit")
@@ -26,14 +27,13 @@ MAX_IMPORT: Final = 1024 * 1024  # the application's request limit
 
 def _filter() -> audit.EntryFilter:
     """Read the list filter from the query string."""
-    before = request.args.get("before", "")
     outcome = request.args.get("outcome", "")
     return audit.EntryFilter(
         action=request.args.get("action", "").strip()[:100],
         actor=request.args.get("actor", "").strip()[:100],
         target=request.args.get("target", "").strip()[:200],
         outcome=outcome if outcome in audit.OUTCOMES else "",
-        before=int(before) if before.isdigit() else None,
+        before=numbers.before(numbers.BIGINT),
     )
 
 
@@ -77,7 +77,7 @@ def index() -> str:
     return render_template("audit/index.html", **context)
 
 
-@bp.get("/entries/<int:seq>")
+@bp.get("/entries/<bigint:seq>")
 def entry(seq: int) -> str:
     """Show one entry, with its hashes and the checkpoint that covers it.
 
@@ -101,10 +101,7 @@ def checkpoints() -> str:
     Returns:
         The page.
     """
-    before = request.args.get("before", "")
-    found = audit.list_checkpoints(
-        get_session(), int(before) if before.isdigit() else None, PAGE_SIZE + 1
-    )
+    found = audit.list_checkpoints(get_session(), numbers.before(numbers.BIGINT), PAGE_SIZE + 1)
     more = len(found) > PAGE_SIZE
     found = found[:PAGE_SIZE]
     next_url = url_for("audit.checkpoints", before=found[-1].seq) if more else None
