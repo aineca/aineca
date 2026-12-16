@@ -1,7 +1,8 @@
 # ADR 0031: Outgoing e-mail, verified addresses and self-registration
 
 - Status: Proposed (the rules on who opens self-registration were agreed with Max
-  on 2026-12-15)
+  on 2026-12-15); where the mail server is set amended by
+  [ADR 0034](0034-mail-server-from-the-web-pages.md)
 - Date: 2026-12-15
 - Amends: "No self-registration" in [ADR 0027](0027-accounts-sign-in-and-roles.md)
 

@@ -52,6 +52,11 @@ trusted_proxies = ["127.0.0.1", "::1"]
 # smtp_username = "aineca"
 # smtp_password_file = "/etc/aineca/smtp_password"
 # mail_from = "AINECA <pki@example.org>"
+#
+# Without smtp_host, administrators set the server from the web pages instead,
+# except its password: keep smtp_password_file, and name the only server that may
+# receive it.
+# smtp_password_host = "smtp.example.org"
 
 # Optional mTLS listener for the API and protocols (aineca-mtls service): it
 # terminates TLS itself and requires a client certificate from these CAs.

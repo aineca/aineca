@@ -81,12 +81,16 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # Outgoing e-mail (ADR 0031): the SMTP server, how its connection is
     # encrypted (starttls, tls, or none for a relay on this machine only), an
     # optional login, and the sender's address. Nothing is sent until the
-    # server, the sender and PUBLIC_URL are set.
+    # server, the sender and PUBLIC_URL are set. Without SMTP_HOST here,
+    # administrators set the server from the web pages, except its password:
+    # SMTP_PASSWORD_HOST then names the only server that may receive it
+    # (ADR 0034).
     "SMTP_HOST": "",
     "SMTP_PORT": 587,
     "SMTP_SECURITY": "starttls",
     "SMTP_USERNAME": "",
     "SMTP_PASSWORD": str(),  # noqa: UP018
+    "SMTP_PASSWORD_HOST": str(),  # noqa: UP018
     "MAIL_FROM": "",
     # Optional mTLS listener for the API and protocols (ADR 0027), run by
     # aineca-mtls: its address (host:port, empty: off), its server
@@ -108,7 +112,7 @@ SECRET_KEYS: Final = frozenset(
     {"SECRET_KEY", "DATABASE_URL", "REDIS_URL", "SIGNER_DATABASE_URL", "SMTP_PASSWORD"}
 )
 SMTP_SECURITY: Final = ("starttls", "tls", "none")
-_LOCAL_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "::1"})
+LOCAL_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # The signer's system user, and its PostgreSQL role.
 SIGNER_ROLE: Final = "aineca-signer"
@@ -397,7 +401,7 @@ def _check_public_url(url: str) -> None:
     if not url:
         return
     parts = urllib.parse.urlsplit(url)
-    local = parts.hostname in _LOCAL_HOSTS
+    local = parts.hostname in LOCAL_HOSTS
     if (
         parts.scheme not in {"https", "http"}
         or (parts.scheme == "http" and not local)
@@ -454,10 +458,23 @@ def _check_mail(settings: Mapping[str, Any]) -> None:
         raise ConfigError(f"SMTP_SECURITY must be one of {', '.join(SMTP_SECURITY)}")
     if not 0 < settings["SMTP_PORT"] < 65536:  # noqa: PLR2004
         raise ConfigError("SMTP_PORT must be a port number")
+    if not (settings["SMTP_USERNAME"] + settings["SMTP_PASSWORD"]).isascii():
+        raise ConfigError("SMTP_USERNAME and SMTP_PASSWORD must be ASCII")
     if not host:
+        # Silence here would look like a working setup with a password.
+        if bool(settings["SMTP_PASSWORD"]) != bool(settings["SMTP_PASSWORD_HOST"]):
+            raise ConfigError(
+                "SMTP_PASSWORD needs SMTP_HOST, or SMTP_PASSWORD_HOST when the server is "
+                "set from the web pages"
+            )
         return
+    if settings["SMTP_PASSWORD_HOST"]:
+        raise ConfigError(
+            "SMTP_PASSWORD_HOST is for a server set from the web pages: "
+            "it does not go with SMTP_HOST"
+        )
     # Messages carry one-time links: they never cross a network in clear text.
-    if security == "none" and host not in _LOCAL_HOSTS:
+    if security == "none" and host not in LOCAL_HOSTS:
         raise ConfigError("SMTP_SECURITY can only be none for a relay on this machine")
     if bool(settings["SMTP_USERNAME"]) != bool(settings["SMTP_PASSWORD"]):
         raise ConfigError("SMTP_USERNAME and SMTP_PASSWORD go together")

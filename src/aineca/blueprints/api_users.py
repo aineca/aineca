@@ -16,6 +16,7 @@ from aineca import audit, mail, settings, signup
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
 from aineca.auth.roles import ROLES, permissions_of
 from aineca.blueprints._api_fields import computed
+from aineca.config import SMTP_SECURITY
 from aineca.db import get_session
 from aineca.models.auth import ApiToken, User
 
@@ -127,19 +128,63 @@ class TokenSchema(ma.Schema):
     last_used = ma.fields.AwareDateTime(allow_none=True)
 
 
+class MailServerSchema(ma.Schema):
+    """The server that outgoing e-mail goes through."""
+
+    host = ma.fields.String(required=True, metadata={"description": "Host name or IP address"})
+    port = ma.fields.Integer(load_default=587)
+    security = ma.fields.String(
+        load_default="starttls",
+        validate=ma.validate.OneOf(SMTP_SECURITY),
+        metadata={"description": "none is for a relay on AINECA's own machine only"},
+    )
+    username = ma.fields.String(
+        load_default="",
+        metadata={
+            "description": "Login, if the server asks for one. Its password is in the "
+            "configuration file, for the server named by smtp_password_host"
+        },
+    )
+    sender = ma.fields.String(
+        required=True, metadata={"description": "Such as AINECA <pki@example.org>"}
+    )
+
+
 class SettingsSchema(ma.Schema):
-    """The settings kept in the database."""
+    """Changes to the settings kept in the database; omitted ones stay as they are."""
+
+    self_registration = ma.fields.Boolean(
+        metadata={"description": "Whether people may create their own account"}
+    )
+    mail = ma.fields.Nested(
+        MailServerSchema,
+        allow_none=True,
+        metadata={
+            "description": "The mail server, or null to stop sending. Refused if the "
+            "configuration file sets it"
+        },
+    )
+
+
+class SettingsStateSchema(ma.Schema):
+    """The settings, and what they depend on."""
 
     self_registration = ma.fields.Boolean(
         required=True, metadata={"description": "Whether people may create their own account"}
     )
-
-
-class SettingsStateSchema(SettingsSchema):
-    """The settings, and what they depend on."""
+    mail = ma.fields.Nested(
+        MailServerSchema,
+        required=True,
+        allow_none=True,
+        metadata={"description": "The mail server in use, or null"},
+    )
+    mail_from_file = ma.fields.Boolean(
+        required=True,
+        metadata={"description": "Whether the configuration file sets the mail server"},
+    )
 
     mail_ready = ma.fields.Boolean(
-        required=True, metadata={"description": "Whether outgoing e-mail is configured"}
+        required=True, metadata={"description": "Whether AINECA can send e-mail"}
     )
     self_registration_open = ma.fields.Boolean(
         required=True,
@@ -227,17 +272,26 @@ class Settings(MethodView):
         session = get_session()
         return {
             "self_registration": settings.get(session, settings.SELF_REGISTRATION),
-            "mail_ready": mail.ready(),
+            "mail": mail.server(session),
+            "mail_from_file": mail.from_file() is not None,
+            "mail_ready": mail.ready(session),
             "self_registration_open": signup.is_open(session),
         }
 
     @options.arguments(SettingsSchema)  # type: ignore[untyped-decorator]
     @options.response(200, SettingsStateSchema)  # type: ignore[untyped-decorator]
     def patch(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Change the settings."""
+        """Change the settings: all that are given, or none."""
         session = get_session()
         try:
-            signup.allow(session, actor=current_actor(), value=data["self_registration"])
+            if "mail" in data:
+                server = mail.check(**data["mail"]) if data["mail"] else None
+                mail.configure(session, actor=current_actor(), value=server)
+            if "self_registration" in data:
+                signup.allow(session, actor=current_actor(), value=data["self_registration"])
+        except mail.MailSettingError as exc:
+            session.rollback()
+            abort(409 if exc.code == "file" else 422, message=str(exc))
         except signup.SignupError as exc:
             session.rollback()
             abort(409, message=str(exc))

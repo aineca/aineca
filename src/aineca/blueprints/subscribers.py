@@ -65,7 +65,7 @@ def _index(error: str = "") -> str:
         "subscribers/index.html",
         users=subscribers.list_all(session),
         choices=_choices(),
-        allowed=mail.ready() and settings.get(session, settings.SELF_REGISTRATION),
+        allowed=mail.ready(session) and settings.get(session, settings.SELF_REGISTRATION),
         error=error,
     )
 

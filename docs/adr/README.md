@@ -46,9 +46,10 @@ Statuses:
 | [0028](0028-command-line-help-and-completion.md) | Command-line help and shell completion | Accepted |
 | [0029](0029-authorities-and-certificate-profiles.md) | Authorities and certificate profiles in phase 1 | Accepted, access rule amended by 0030 |
 | [0030](0030-public-ca-certificates.md) | CA certificates are public | Accepted |
-| [0031](0031-mail-and-self-registration.md) | Outgoing e-mail, verified addresses and self-registration | Proposed |
+| [0031](0031-mail-and-self-registration.md) | Outgoing e-mail, verified addresses and self-registration | Proposed, mail server in 0034 |
 | [0032](0032-ca-profiles-and-renewal.md) | CA certificate profiles and renewal of a CA's certificate | Proposed |
 | [0033](0033-publishing-revocations.md) | Publishing revocations with CRLs and OCSP | Proposed |
+| [0034](0034-mail-server-from-the-web-pages.md) | The mail server, from the file or from the web pages | Proposed |
 
 ## Runtime dependencies
 

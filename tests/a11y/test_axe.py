@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from pathlib import Path
 from typing import Any
@@ -281,6 +282,34 @@ def test_self_registration_pages(  # noqa: PLR0917
         run_jobs(live_app)
         themed_page.goto(f"{live_server}{mailbox.link()}")
         _check(themed_page)
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_mail_settings(themed_page: Page, live_app: Flask, live_server: str, lang: str) -> None:
+    """A refused form, a server set from the page, and one whose password is missing."""
+    from aineca import mail
+    from aineca.db import get_session
+
+    def configure(value: mail.Server | None) -> None:
+        with live_app.app_context():
+            session = get_session()
+            mail.configure(session, actor="tests", value=value)
+            session.commit()
+
+    themed_page.goto(f"{live_server}/admin/settings?lang={lang}")
+    themed_page.fill("#host", "smtp.example.org")
+    themed_page.fill("#sender", "nobody")
+    themed_page.locator("form[action='/admin/settings/mail'] button").click()
+    themed_page.locator(".report--error").wait_for()
+    _check(themed_page)
+    server = mail.Server("smtp.example.org", 587, "starttls", "", "AINECA <pki@example.org>")
+    try:
+        for username in ("", "aineca"):
+            configure(dataclasses.replace(server, username=username))
+            themed_page.goto(f"{live_server}/admin/settings?lang={lang}")
+            _check(themed_page)
+    finally:
+        configure(None)
 
 
 @pytest.mark.parametrize("lang", ["en", "fr"])

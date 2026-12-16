@@ -33,18 +33,74 @@
 </section>
 <section class="panel" aria-labelledby="mail-heading">
   <h2 id="mail-heading">{{ _("Outgoing e-mail") }}</h2>
-  {%- if mail_ready %}
+  {%- if not config.PUBLIC_URL %}
+  <div class="notice"><p>{{ _("AINECA sends nothing until public_url is set in the configuration file: links in messages start with it.") }}</p></div>
+  {%- endif %}
+  {%- if password_missing %}
+  <div class="notice"><p>{{ _("AINECA sends nothing: the configuration file holds no password for %(host)s.", host=server.host) }}</p></div>
+  {%- endif %}
+  {%- if server %}
   <dl class="facts">
-    <dt>{{ _("Server") }}</dt><dd>{{ config.SMTP_HOST }}:{{ config.SMTP_PORT }} ({{ config.SMTP_SECURITY }})</dd>
-    <dt>{{ _("Sender") }}</dt><dd>{{ config.MAIL_FROM }}</dd>
+    {%- if from_file %}
+    <dt>{{ _("Server") }}</dt><dd>{{ server.host }}:{{ server.port }} ({{ server.security }})</dd>
+    {%- if server.username %}
+    <dt>{{ _("User name") }}</dt><dd>{{ server.username }}</dd>
+    {%- endif %}
+    <dt>{{ _("Sender") }}</dt><dd>{{ server.sender }}</dd>
+    {%- endif %}
     <dt>{{ _("Last message") }}</dt><dd>{% if status %}{{ utc(status_time) }}, {% if status.ok %}{{ _("accepted by the server") }}{% else %}<span class="outcome--failed">{{ _("not sent: %(error)s", error=status.error) }}</span>{% endif %}{% else %}{{ _("none yet") }}{% endif %}</dd>
   </dl>
+  {%- endif %}
+  {%- if from_file %}
+  <p>{{ _("The configuration file sets this server. To choose it here instead, remove smtp_host from the file, then restart AINECA.") }} <a href="{{ url_for('help.show', page='admin') }}">{{ _("How to set up e-mail") }}</a></p>
+  {%- else %}
+  <form method="post" action="{{ url_for('admin.settings_mail') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="host">{{ _("Server") }}</label>
+      <input id="host" name="host" value="{{ typed.host }}" maxlength="253" size="40" autocomplete="off" spellcheck="false" aria-describedby="host-hint" required>
+      <p id="host-hint" class="hint">{{ _("The name on its certificate, such as smtp.example.org.") }}</p>
+    </div>
+    <div class="field">
+      <label for="security">{{ _("Encryption") }}</label>
+      <select id="security" name="security">
+        {%- for value, label in (("starttls", _("STARTTLS (often port 587)")), ("tls", _("TLS from the start (often port 465)")), ("none", _("None: relay on this machine only"))) %}
+        <option value="{{ value }}"{% if value == typed.security %} selected{% endif %}>{{ label }}</option>
+        {%- endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="port">{{ _("Port") }}</label>
+      <input id="port" name="port" type="number" min="1" max="65535" value="{{ typed.port }}" required>
+    </div>
+    <div class="field">
+      <label for="sender">{{ _("Sender") }}</label>
+      <input id="sender" name="sender" value="{{ typed.sender }}" maxlength="320" size="40" autocomplete="off" spellcheck="false" aria-describedby="sender-hint" required>
+      <p id="sender-hint" class="hint">{{ _("Such as %(example)s.", example="AINECA <pki@example.org>") }}</p>
+    </div>
+    <div class="field">
+      <label for="username">{{ _("User name") }}</label>
+      <input id="username" name="username" value="{{ typed.username }}" maxlength="200" autocomplete="off" spellcheck="false" aria-describedby="username-hint">
+      <p id="username-hint" class="hint">{{ _("Only if the server asks for one.") }} {% if config.SMTP_PASSWORD_HOST %}{{ _("The password is in the configuration file, for %(host)s only.", host=config.SMTP_PASSWORD_HOST) }}{% else %}{{ _("The password is never typed here: first put it on the server, with smtp_password_file and smtp_password_host.") }}{% endif %} <a href="{{ url_for('help.show', page='admin') }}">{{ _("How to set up e-mail") }}</a></p>
+    </div>
+    <button type="submit" class="button">{{ _("Save") }}</button>
+  </form>
+  {%- endif %}
+  {%- if mail_ready or (server and not from_file) %}
+  <div class="actions">
+  {%- if mail_ready %}
   <form method="post" action="{{ url_for('admin.settings_test_mail') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="button button--secondary">{{ _("Send a test message to my address") }}</button>
   </form>
-  {%- else %}
-  <p>{{ _("Set the server, the sender and the public address in the configuration file, then restart AINECA.") }} <a href="{{ url_for('help.show', page='admin') }}">{{ _("How to set up e-mail") }}</a></p>
+  {%- endif %}
+  {%- if server and not from_file %}
+  <form method="post" action="{{ url_for('admin.settings_mail_remove') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Stop sending e-mail") }}</button>
+  </form>
+  {%- endif %}
+  </div>
   {%- endif %}
 </section>
 {% endblock %}

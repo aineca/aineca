@@ -110,14 +110,14 @@ def test_a_server_without_a_trusted_certificate_gets_nothing(tmp_path: Path) -> 
     with mail_server(context) as mailbox, app.app_context():
         app.config.update(SMTP_HOST="localhost", SMTP_PORT=mailbox.port, SMTP_SECURITY="tls")
         with pytest.raises(ssl.SSLCertVerificationError):
-            mail.send("alice@example.org", "Subject", "Text")
+            mail.send(mail.from_file(), "alice@example.org", "Subject", "Text")
         assert mailbox.messages == []
 
 
 def test_a_worker_without_mail_settings_says_so() -> None:
     app = make_app()
     with app.app_context(), pytest.raises(mail.MailNotConfiguredError):
-        mail.send("alice@example.org", "Subject", "Text")
+        mail.send(mail.from_file(), "alice@example.org", "Subject", "Text")
 
 
 def test_starttls_is_not_optional() -> None:
@@ -126,7 +126,7 @@ def test_starttls_is_not_optional() -> None:
     with mail_server() as mailbox, app.app_context():
         app.config.update(SMTP_HOST="localhost", SMTP_PORT=mailbox.port)
         with pytest.raises(OSError, match="STARTTLS"):
-            mail.send("alice@example.org", "Subject", "Text")
+            mail.send(mail.from_file(), "alice@example.org", "Subject", "Text")
         assert mailbox.messages == []
 
 
@@ -488,6 +488,14 @@ def test_api(app: Flask) -> None:
     path = "/api/v1/settings"
     assert client.get(path, headers=admin).json == {
         "self_registration": False,
+        "mail": {
+            "host": "127.0.0.1",
+            "port": app.config["SMTP_PORT"],
+            "security": "none",
+            "username": "",
+            "sender": "AINECA <pki@example.org>",
+        },
+        "mail_from_file": True,
         "mail_ready": True,
         "self_registration_open": False,
     }
