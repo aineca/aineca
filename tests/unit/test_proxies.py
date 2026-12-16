@@ -278,7 +278,12 @@ def test_the_access_log_names_the_proxy_and_the_header(tmp_path: Path) -> None:
         subprocess.Popen(
             [sys.executable, "-m", "gunicorn", "-c", "python:aineca.gunicorn_conf", "small:app"],
             cwd=tmp_path,
-            env={**os.environ, "AINECA_GUNICORN_BIND": f"127.0.0.1:{port}"},
+            # One worker: another one, still starting, could miss the request to stop.
+            env={
+                **os.environ,
+                "AINECA_GUNICORN_BIND": f"127.0.0.1:{port}",
+                "AINECA_GUNICORN_WORKERS": "1",
+            },
             stdout=out,
             stderr=out,
         ) as server,
