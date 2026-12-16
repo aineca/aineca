@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import datetime
 import re
+from collections.abc import Mapping
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 from flask_babel import get_locale
 from flask_babel import gettext as _
+from flask_babel import lazy_gettext as _l
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from werkzeug.wrappers import Response
@@ -45,14 +47,36 @@ def index() -> str:
     return render_template("admin/index.html")
 
 
-def _settings(error: str = "") -> str:
+MAIL_ERRORS = {
+    "file": _l("The configuration file sets the mail server: change it there."),
+    "host": _l("The server must be a host name or an IP address."),
+    "port": _l("The port must be a number between 1 and 65535."),
+    "security": _l("Choose how the connection is encrypted."),
+    "relay": _l("Only a relay on this machine (localhost) can go without encryption."),
+    "relay-login": _l("A user name and password are never sent without encryption."),
+    "username": _l("The user name can only hold unaccented letters, digits and signs."),
+    "password": _l(
+        "The configuration file holds no password for this server. Set smtp_password_file and "
+        "smtp_password_host there and restart AINECA, or leave the user name empty."
+    ),
+    "sender": _l("The sender must be an address, such as AINECA <pki@example.org>."),
+}
+MAIL_FIELDS = ("host", "port", "security", "username", "sender")
+
+
+def _settings(error: str = "", typed: Mapping[str, str] | None = None) -> str:
     session = get_session()
     status = settings.get(session, settings.MAIL_STATUS)
+    server = mail.server(session)
     return render_template(
         "admin/settings.html",
         allowed=settings.get(session, settings.SELF_REGISTRATION),
         open_profiles=signup.open_profiles(session),
-        mail_ready=mail.ready(),
+        mail_ready=mail.ready(session),
+        server=server,
+        typed=typed or server or {"port": 587, "security": "starttls"},
+        from_file=mail.from_file() is not None,
+        password_missing=bool(server and server.username and not mail.password_for(server.host)),
         status=status,
         status_time=datetime.datetime.fromisoformat(status["at"]) if status else None,
         error=error,
@@ -88,6 +112,51 @@ def settings_self_registration() -> Response | tuple[str, int]:
     return redirect(url_for("admin.settings_page", done="saved"), code=303)
 
 
+@bp.post("/settings/mail")
+@require("settings.manage")
+def settings_mail() -> Response | tuple[str, int]:
+    """Set the mail server, when the configuration file names none.
+
+    Returns:
+        A redirect to the settings, or the page with an error.
+    """
+    typed = {name: request.form.get(name, "").strip() for name in MAIL_FIELDS}
+    port = typed["port"]
+    session = get_session()
+    try:
+        server = mail.check(
+            host=typed["host"],
+            port=int(port) if port.isascii() and port.isdigit() and len(port) < 6 else 0,  # noqa: PLR2004
+            security=typed["security"],
+            username=typed["username"],
+            sender=typed["sender"],
+        )
+        mail.configure(session, actor=current_actor(), value=server)
+    except mail.MailSettingError as exc:
+        session.rollback()
+        return _settings(str(MAIL_ERRORS[exc.code]), typed), 409 if exc.code == "file" else 400
+    session.commit()
+    return redirect(url_for("admin.settings_page", done="saved"), code=303)
+
+
+@bp.post("/settings/mail/remove")
+@require("settings.manage")
+def settings_mail_remove() -> Response | tuple[str, int]:
+    """Forget the mail server set here: AINECA sends nothing any more.
+
+    Returns:
+        A redirect to the settings, or the page with an error.
+    """
+    session = get_session()
+    try:
+        mail.configure(session, actor=current_actor(), value=None)
+    except mail.MailSettingError as exc:
+        session.rollback()
+        return _settings(str(MAIL_ERRORS[exc.code])), 409
+    session.commit()
+    return redirect(url_for("admin.settings_page", done="saved"), code=303)
+
+
 @bp.post("/settings/test-mail")
 @require("settings.manage")
 def settings_test_mail() -> Response | tuple[str, int]:
@@ -100,7 +169,7 @@ def settings_test_mail() -> Response | tuple[str, int]:
     if user is None:  # require() refused anonymous requests already
         abort(401)
     try:
-        signup.send_trial(user, language=str(get_locale()))
+        signup.send_trial(get_session(), user, language=str(get_locale()))
     except signup.SignupError as exc:
         if exc.code == "no-address":
             return _settings(_("Your account has no e-mail address: add one first.")), 409

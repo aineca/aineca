@@ -42,8 +42,10 @@ def _send(session: Session, to: str, subject: str, paragraphs: list[str]) -> Non
         _("AINECA sent this message from %(url)s.", url=current_app.config["PUBLIC_URL"])
     )
     failure: OSError | None = None
+    server = mail.server(session)
+    session.commit()  # no transaction stays open while the server answers
     try:
-        mail.send(to, _SUBJECT_PREFIX + subject, "\n\n".join(paragraphs) + "\n")
+        mail.send(server, to, _SUBJECT_PREFIX + subject, "\n\n".join(paragraphs) + "\n")
     except OSError as exc:
         failure = exc
     error = _describe(failure) if failure else ""

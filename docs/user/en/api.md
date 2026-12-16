@@ -51,7 +51,7 @@ when there is one, `message`.
 | `/api/v1/me` | Your account, roles and permissions | everyone |
 | `/api/v1/me/tokens` | Your tokens; `DELETE /api/v1/me/tokens/<id>` revokes one | everyone |
 | `/api/v1/users` | Accounts: list, create (returns the setup link), read, change, reset | administrators; auditors read |
-| `/api/v1/settings` | Self-registration: read, allow (`PATCH`), and whether e-mail is configured | administrators |
+| `/api/v1/settings` | Self-registration and the mail server: read, change (`PATCH`) | administrators |
 | `/api/v1/authorities` | CAs: list, import, read, update the certificate (`PUT`), remove | CA administrators |
 | `/api/v1/ca-profiles` | CA profiles; `/versions` adds the `file` for the ceremony and its `file_sha256` | CA administrators |
 | `/api/v1/profiles` | Certificate profiles: list, create, read, change (`PUT`, with the `base_version` it starts from), enable or disable (`PATCH`), `/versions`, `/approval` (officers and number of approvals), and `/templates` to start from | CA administrators |

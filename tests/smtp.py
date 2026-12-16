@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import base64
 import email
 import email.policy
 import re
@@ -27,6 +28,8 @@ class Mailbox:
 
     port: int = 0
     messages: list[EmailMessage] = field(default_factory=list)
+    # The user names and passwords received.
+    logins: list[tuple[str, str]] = field(default_factory=list)
     # The answer to RCPT TO, to refuse recipients.
     recipient_answer: str = "250 ok"
 
@@ -59,6 +62,13 @@ class _Handler(socketserver.StreamRequestHandler):
                 message = email.message_from_bytes(b"".join(lines), policy=email.policy.default)
                 mailbox.messages.append(cast("EmailMessage", message))
                 self._say("250 kept")
+            elif verb == "EHLO":
+                self._say("250-test")
+                self._say("250 AUTH PLAIN")
+            elif verb == "AUTH":
+                _, user, password = base64.b64decode(line.split()[2]).decode().split("\0")
+                mailbox.logins.append((user, password))
+                self._say("235 welcome")
             elif verb == "RCPT":
                 self._say(mailbox.recipient_answer)
             elif verb == "QUIT":

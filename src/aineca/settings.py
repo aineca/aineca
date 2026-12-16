@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Settings that administrators change from the web pages (ADR 0031).
+"""Settings that administrators change from the web pages (ADR 0031, ADR 0034).
 
 What the server needs to start, and every secret, stays in the configuration
 file (:mod:`aineca.config`).
@@ -16,10 +16,16 @@ from aineca import audit
 from aineca.models.settings import Setting
 
 SELF_REGISTRATION: Final = "self_registration"
+# The SMTP server, when the configuration file names none: see aineca.mail.
+MAIL_SERVER: Final = "mail_server"
 # Written by the job worker, not by administrators: how the last message went.
 MAIL_STATUS: Final = "mail_status"
 
-DEFAULTS: Final[dict[str, Any]] = {SELF_REGISTRATION: False, MAIL_STATUS: None}
+DEFAULTS: Final[dict[str, Any]] = {
+    SELF_REGISTRATION: False,
+    MAIL_SERVER: None,
+    MAIL_STATUS: None,
+}
 
 
 def get(session: Session, key: str) -> Any:

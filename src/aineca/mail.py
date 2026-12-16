@@ -3,19 +3,30 @@
 
 Only the job worker sends: the web tier queues the number of a database row,
 never an address or a link (ADR 0005, ADR 0031).
+
+The server comes from the configuration file or, if that names none, from the
+administrators' settings. Its password only ever comes from the file, which
+also names the server that may receive it (ADR 0034).
 """
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import smtplib
 import ssl
 import urllib.parse
+from dataclasses import asdict, dataclass
+from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
 from typing import Final
 
 from flask import current_app
+from sqlalchemy.orm import Session
+
+from aineca import settings
+from aineca.config import LOCAL_HOSTS, SMTP_SECURITY
 
 TIMEOUT: Final = 20
 MAX_ADDRESS: Final = 200
@@ -23,17 +34,201 @@ _LOCAL: Final = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&
 _LABEL: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
+MAX_HOST: Final = 253
+MAX_USERNAME: Final = 200
+MAX_NAME: Final = 100
+_SENDER: Final = re.compile(r'(?:"?(?P<name>[^"<>\\]*?)"?\s*<(?P<inner>[^<>]+)>|(?P<bare>[^<>]+))')
+
+
 class MailNotConfiguredError(OSError):
     """Raised when the process that sends has no mail settings."""
 
 
-def ready() -> bool:
-    """Whether the configuration lets AINECA send messages.
+class MailSettingError(ValueError):
+    """Raised when administrators ask for mail settings that cannot be used.
+
+    Attributes:
+        code: What is wrong: ``file``, ``host``, ``port``, ``security``,
+            ``relay``, ``relay-login``, ``username``, ``password`` or ``sender``.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        """Remember what is wrong.
+
+        Args:
+            code: The reason, for the pages to translate.
+            message: The reason in English.
+        """
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Server:
+    """An SMTP server and how to use it, without its password."""
+
+    host: str
+    port: int
+    security: str
+    username: str
+    sender: str
+
+
+def from_file() -> Server | None:
+    """The server that the configuration file or the environment names.
 
     Returns:
-        True if the SMTP server, the sender and the public address are set.
+        The server, or None if administrators choose it from the web pages.
     """
-    return all(current_app.config[key] for key in ("SMTP_HOST", "MAIL_FROM", "PUBLIC_URL"))
+    config = current_app.config
+    if not config["SMTP_HOST"]:
+        return None
+    return Server(
+        host=config["SMTP_HOST"],
+        port=config["SMTP_PORT"],
+        security=config["SMTP_SECURITY"],
+        username=config["SMTP_USERNAME"],
+        sender=config["MAIL_FROM"],
+    )
+
+
+def server(session: Session) -> Server | None:
+    """The server to send through: the file's, or the administrators'.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        The server, or None if there is none.
+    """
+    found = from_file()
+    if found is None and (stored := settings.get(session, settings.MAIL_SERVER)):
+        found = Server(**stored)
+    return found
+
+
+def password_for(host: str) -> str:
+    """The password, if this server may receive it.
+
+    Args:
+        host: The server's name.
+
+    Returns:
+        The password from the configuration file, or an empty string if there is
+        none or the file keeps it for another server.
+    """
+    config = current_app.config
+    allowed = config["SMTP_HOST"] or config["SMTP_PASSWORD_HOST"]
+    return str(config["SMTP_PASSWORD"]) if host.lower() == allowed.lower() else ""
+
+
+def ready(session: Session) -> bool:
+    """Whether AINECA can send messages.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        True if the public address, the SMTP server and the sender are set, and
+        the password too if the server needs one.
+    """
+    found = server(session)
+    return bool(
+        current_app.config["PUBLIC_URL"]
+        and found
+        and found.sender
+        and (not found.username or password_for(found.host))
+    )
+
+
+def _host(typed: str) -> str:
+    host = typed.strip().lower()
+    try:
+        return str(ipaddress.IPv4Address(host) if ":" not in host else ipaddress.IPv6Address(host))
+    except ValueError:
+        pass
+    try:
+        host = host.encode("idna").decode()
+    except UnicodeError:
+        host = ""
+    if len(host) > MAX_HOST or not all(_LABEL.fullmatch(label) for label in host.split(".")):
+        raise MailSettingError("host", "the server must be a host name or an IP address")
+    return host
+
+
+def _sender(typed: str) -> str:
+    found = _SENDER.fullmatch(typed.strip())
+    name = (found["name"] or "").strip() if found else ""
+    address = normalise(found["inner"] or found["bare"]) if found else None
+    if address is None or not name.isprintable() or len(name) > MAX_NAME:
+        raise MailSettingError(
+            "sender", "the sender must be an address, such as AINECA <pki@example.org>"
+        )
+    return str(Address(name, addr_spec=address))
+
+
+def check(*, host: str, port: int, security: str, username: str, sender: str) -> Server:
+    """Check the settings that an administrator typed.
+
+    The rules are those of the configuration file (:mod:`aineca.config`).
+
+    Args:
+        host: The server's name or IP address.
+        port: Its port.
+        security: One of :data:`aineca.config.SMTP_SECURITY`.
+        username: The login, or an empty string.
+        sender: The sender, as ``Name <address>`` or an address alone.
+
+    Returns:
+        The server, its values written in one way.
+
+    Raises:
+        MailSettingError: If they cannot be used.
+    """
+    name, login = _host(host), username.strip()
+    if not 0 < port < 65536:  # noqa: PLR2004
+        raise MailSettingError("port", "the port must be between 1 and 65535")
+    if security not in SMTP_SECURITY:
+        raise MailSettingError("security", f"security must be one of {', '.join(SMTP_SECURITY)}")
+    # Messages carry one-time links: they never cross a network in clear text.
+    if security == "none" and name not in LOCAL_HOSTS:
+        raise MailSettingError("relay", "security can only be none for a relay on this machine")
+    if security == "none" and login:
+        raise MailSettingError("relay-login", "a user name needs starttls or tls")
+    if not login.isascii() or not login.isprintable() or len(login) > MAX_USERNAME:
+        raise MailSettingError("username", "the user name must be printable ASCII")
+    if login and not password_for(name):
+        raise MailSettingError(
+            "password",
+            "the configuration file holds no password for this server: set "
+            "smtp_password_file and smtp_password_host",
+        )
+    return Server(name, port, security, login, _sender(sender))
+
+
+def configure(session: Session, *, actor: str, value: Server | None) -> None:
+    """Change the administrators' mail settings; the caller commits.
+
+    Args:
+        session: The database session.
+        actor: Who changes them.
+        value: The server, from :func:`check`, or None to stop sending.
+
+    Raises:
+        MailSettingError: If the configuration file names the server.
+    """
+    if from_file() is not None:
+        raise MailSettingError("file", "the configuration file sets the mail server")
+    if value == server(session):
+        return
+    settings.change(
+        session,
+        actor=actor,
+        key=settings.MAIL_SERVER,
+        value=asdict(value) if value else None,
+    )
+    # How the last message went says nothing about the new server.
+    settings.put(session, settings.MAIL_STATUS, None)
 
 
 def normalise(address: str) -> str | None:
@@ -64,10 +259,11 @@ def normalise(address: str) -> str | None:
     return found if len(found) <= MAX_ADDRESS else None
 
 
-def send(to: str, subject: str, body: str) -> None:
+def send(through: Server | None, to: str, subject: str, body: str) -> None:
     """Send a message now; only the job worker calls this.
 
     Args:
+        through: The server, from :func:`server`.
         to: The recipient, from :func:`normalise`.
         subject: The subject.
         body: The text.
@@ -77,30 +273,33 @@ def send(to: str, subject: str, body: str) -> None:
             (``smtplib.SMTPException`` is one), or if this process has no mail
             settings (:class:`MailNotConfiguredError`).
     """
-    if not ready():
-        raise MailNotConfiguredError("smtp_host, mail_from or public_url is not set")
-    config = current_app.config
+    public_url = current_app.config["PUBLIC_URL"]
+    if through is None or not public_url:
+        raise MailNotConfiguredError("the mail server or public_url is not set")
+    password = password_for(through.host) if through.username else ""
+    if through.username and not password:
+        raise MailNotConfiguredError("no password for this mail server")
     message = EmailMessage()
-    message["From"] = config["MAIL_FROM"]
+    message["From"] = through.sender
     message["To"] = to
     message["Subject"] = subject
     message["Date"] = formatdate()
-    domain = parseaddr(config["MAIL_FROM"])[1].rpartition("@")[2]
+    domain = parseaddr(through.sender)[1].rpartition("@")[2]
     message["Message-ID"] = make_msgid(domain=domain)
     # No out-of-office answers, please (RFC 3834).
     message["Auto-Submitted"] = "auto-generated"
     message.set_content(body)
-    name = urllib.parse.urlsplit(config["PUBLIC_URL"]).hostname
-    host, port = config["SMTP_HOST"], config["SMTP_PORT"]
+    name = urllib.parse.urlsplit(public_url).hostname
+    host, port = through.host, through.port
     context = ssl.create_default_context()
     client: smtplib.SMTP
-    if config["SMTP_SECURITY"] == "tls":
+    if through.security == "tls":
         client = smtplib.SMTP_SSL(host, port, local_hostname=name, timeout=TIMEOUT, context=context)
     else:
         client = smtplib.SMTP(host, port, local_hostname=name, timeout=TIMEOUT)
     with client:
-        if config["SMTP_SECURITY"] == "starttls":
+        if through.security == "starttls":
             client.starttls(context=context)
-        if config["SMTP_USERNAME"]:
-            client.login(config["SMTP_USERNAME"], config["SMTP_PASSWORD"])
+        if through.username:
+            client.login(through.username, password)
         client.send_message(message)

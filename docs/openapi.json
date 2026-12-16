@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev8"
+    "version": "0.1.0.dev9"
   },
   "security": [
     {
@@ -1783,6 +1783,43 @@
         },
         "additionalProperties": false
       },
+      "MailServer": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Host name or IP address"
+          },
+          "port": {
+            "type": "integer",
+            "default": 587
+          },
+          "security": {
+            "type": "string",
+            "default": "starttls",
+            "enum": [
+              "starttls",
+              "tls",
+              "none"
+            ],
+            "description": "none is for a relay on AINECA's own machine only"
+          },
+          "username": {
+            "type": "string",
+            "default": "",
+            "description": "Login, if the server asks for one. Its password is in the configuration file, for the server named by smtp_password_host"
+          },
+          "sender": {
+            "type": "string",
+            "description": "Such as AINECA <pki@example.org>"
+          }
+        },
+        "required": [
+          "host",
+          "sender"
+        ],
+        "additionalProperties": false
+      },
       "SettingsState": {
         "type": "object",
         "properties": {
@@ -1790,9 +1827,24 @@
             "type": "boolean",
             "description": "Whether people may create their own account"
           },
+          "mail": {
+            "description": "The mail server in use, or null",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailServer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mail_from_file": {
+            "type": "boolean",
+            "description": "Whether the configuration file sets the mail server"
+          },
           "mail_ready": {
             "type": "boolean",
-            "description": "Whether outgoing e-mail is configured"
+            "description": "Whether AINECA can send e-mail"
           },
           "self_registration_open": {
             "type": "boolean",
@@ -1800,6 +1852,8 @@
           }
         },
         "required": [
+          "mail",
+          "mail_from_file",
           "mail_ready",
           "self_registration",
           "self_registration_open"
@@ -1812,11 +1866,19 @@
           "self_registration": {
             "type": "boolean",
             "description": "Whether people may create their own account"
+          },
+          "mail": {
+            "description": "The mail server, or null to stop sending. Refused if the configuration file sets it",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailServer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": [
-          "self_registration"
-        ],
         "additionalProperties": false
       },
       "Entry": {
@@ -4313,7 +4375,7 @@
             }
           }
         },
-        "summary": "Change the settings.",
+        "summary": "Change the settings: all that are given, or none.",
         "tags": [
           "settings-api"
         ]

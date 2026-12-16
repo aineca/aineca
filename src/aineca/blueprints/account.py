@@ -97,7 +97,7 @@ def _page(**context: Any) -> str:
         roles=[(ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
         permissions=sorted(permissions_of(user.role_names)),
         webauthn_ready=wa.relying_party() is not None,
-        mail_ready=mail.ready(),
+        mail_ready=mail.ready(get_session()),
         mtls_ready=bool(current_app.config["MTLS_BIND"]),
         fresh=flows.fresh(),
         factors=principal().detail if principal() else "",  # type: ignore[union-attr]

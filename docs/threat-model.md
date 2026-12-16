@@ -104,6 +104,7 @@ Trust boundaries:
 | S | Registering with someone else's address | The account is created only from a link sent to that address **[P1]**; the address is marked confirmed only then **[P1]** |
 | S | Taking over an account through its owner's mailbox | E-mail never resets an account; changing the address needs a recent sign-in and the same session, and tells the old address **[P1]** |
 | T | Message altered or redirected on the way | TLS with the server's certificate checked, never clear text except to a relay on the same machine **[P1]**; links built from `public_url` only **[P1]** |
+| S | An administrator, or a stolen session, names a mail server of their own to receive its password | The password stays in a file, which names the only server that may receive it; checked when saving and before sending **[P1]**; every change audited **[P1]** |
 | I | Finding out who has an account | The page answers the same for every address **[P1]** |
 | I | Link or address read in the queue or the logs | Jobs carry a row's number, secrets are stored as hashes, errors are reported without addresses **[P1]** |
 | D | Flooding a mailbox, or the server | Three messages an hour per address, ten requests an hour per network address **[P1]** |
@@ -228,3 +229,4 @@ Trust boundaries:
 | 2026-12-15 | Outgoing e-mail, verified addresses and self-registration (ADR 0031). |
 | 2026-12-15 | CA certificate profiles carried as files, renewal of a CA's certificate (ADR 0032). |
 | 2026-12-15 | CRL and OCSP: delegated key trusted from its store, no nonce, offline CRLs (ADR 0033). |
+| 2026-12-16 | Mail server set from the web pages, its password bound to one server (ADR 0034). |

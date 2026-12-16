@@ -165,6 +165,9 @@ msgid ""
 "like a password."
 msgstr ""
 
+msgid "A user name and password are never sent without encryption."
+msgstr ""
+
 msgid ""
 "A user name has 1 to 64 lower-case letters, digits, dots, dashes or "
 "underscores, and starts with a letter or a digit."
@@ -215,6 +218,17 @@ msgid ""
 msgstr ""
 
 msgid "AINECA sends it a link, and uses the address once you opened that link."
+msgstr ""
+
+msgid ""
+"AINECA sends nothing until public_url is set in the configuration file: "
+"links in messages start with it."
+msgstr ""
+
+#, python-format
+msgid ""
+"AINECA sends nothing: the configuration file holds no password for "
+"%(host)s."
 msgstr ""
 
 #, python-format
@@ -732,6 +746,9 @@ msgstr ""
 msgid "Choose from 1 year to the longest validity."
 msgstr ""
 
+msgid "Choose how the connection is encrypted."
+msgstr ""
+
 msgid "Choose one of the levels offered."
 msgstr ""
 
@@ -973,6 +990,9 @@ msgid ""
 msgstr ""
 
 msgid "Enable"
+msgstr ""
+
+msgid "Encryption"
 msgstr ""
 
 msgid "Enrolment protocols"
@@ -1548,6 +1568,9 @@ msgstr ""
 msgid "None: it only issues to people and servers"
 msgstr ""
 
+msgid "None: relay on this machine only"
+msgstr ""
+
 msgid "Normal for a renewal. If another subscriber made them, ask why."
 msgstr ""
 
@@ -1632,7 +1655,13 @@ msgstr ""
 msgid "Online answers (OCSP)"
 msgstr ""
 
+msgid "Only a relay on this machine (localhost) can go without encryption."
+msgstr ""
+
 msgid "Only if entries are waiting, as the timer does:"
+msgstr ""
+
+msgid "Only if the server asks for one."
 msgstr ""
 
 msgid "Only those that are not in the request already, one per line."
@@ -1738,6 +1767,9 @@ msgid "Place in the hierarchy"
 msgstr ""
 
 msgid "Planned"
+msgstr ""
+
+msgid "Port"
 msgstr ""
 
 msgid "Portal"
@@ -2028,6 +2060,9 @@ msgstr ""
 msgid "SHA-256 fingerprint"
 msgstr ""
 
+msgid "STARTTLS (often port 587)"
+msgstr ""
+
 msgid "Save"
 msgstr ""
 
@@ -2137,11 +2172,6 @@ msgid "Service health"
 msgstr ""
 
 msgid "Sessions"
-msgstr ""
-
-msgid ""
-"Set the server, the sender and the public address in the configuration "
-"file, then restart AINECA."
 msgstr ""
 
 msgid "Set up your account"
@@ -2275,6 +2305,9 @@ msgid ""
 "account page."
 msgstr ""
 
+msgid "Stop sending e-mail"
+msgstr ""
+
 msgid "Stopped"
 msgstr ""
 
@@ -2302,10 +2335,17 @@ msgstr ""
 msgid "Subscribers request certificates under the profiles you choose for them."
 msgstr ""
 
+#, python-format
+msgid "Such as %(example)s."
+msgstr ""
+
 msgid "TEXT"
 msgstr ""
 
 msgid "TLS client"
+msgstr ""
+
+msgid "TLS from the start (often port 465)"
 msgstr ""
 
 msgid "TLS server"
@@ -2401,6 +2441,20 @@ msgstr ""
 msgid "The commands are %(first)s, then %(second)s."
 msgstr ""
 
+msgid ""
+"The configuration file holds no password for this server. Set "
+"smtp_password_file and smtp_password_host there and restart AINECA, or "
+"leave the user name empty."
+msgstr ""
+
+msgid "The configuration file sets the mail server: change it there."
+msgstr ""
+
+msgid ""
+"The configuration file sets this server. To choose it here instead, "
+"remove smtp_host from the file, then restart AINECA."
+msgstr ""
+
 msgid "The current password is wrong."
 msgstr ""
 
@@ -2462,6 +2516,9 @@ msgstr ""
 msgid "The message cannot be sent now. Try again later."
 msgstr ""
 
+msgid "The name on its certificate, such as smtp.example.org."
+msgstr ""
+
 msgid "The name shown."
 msgstr ""
 
@@ -2480,11 +2537,23 @@ msgstr ""
 msgid "The password cannot be the user name."
 msgstr ""
 
+#, python-format
+msgid "The password is in the configuration file, for %(host)s only."
+msgstr ""
+
+msgid ""
+"The password is never typed here: first put it on the server, with "
+"smtp_password_file and smtp_password_host."
+msgstr ""
+
 msgid "The password is too long."
 msgstr ""
 
 #, python-format
 msgid "The password needs at least %(num)d characters."
+msgstr ""
+
+msgid "The port must be a number between 1 and 65535."
 msgstr ""
 
 #, python-format
@@ -2573,6 +2642,12 @@ msgstr ""
 msgid "The security key did not answer, or the request was cancelled. Try again."
 msgstr ""
 
+msgid "The sender must be an address, such as AINECA <pki@example.org>."
+msgstr ""
+
+msgid "The server must be a host name or an IP address."
+msgstr ""
+
 msgid "The sign-in took too long. Start again."
 msgstr ""
 
@@ -2609,6 +2684,9 @@ msgid "The subscriber reads it."
 msgstr ""
 
 msgid "The two passwords differ."
+msgstr ""
+
+msgid "The user name can only hold unaccented letters, digits and signs."
 msgstr ""
 
 msgid "The user name or the password is wrong."

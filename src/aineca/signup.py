@@ -86,7 +86,7 @@ def is_open(session: Session) -> bool:
         open to it.
     """
     return (
-        mail.ready()
+        mail.ready(session)
         and bool(settings.get(session, settings.SELF_REGISTRATION))
         and bool(open_profiles(session))
     )
@@ -103,8 +103,8 @@ def allow(session: Session, *, actor: str, value: bool) -> None:
     Raises:
         SignupError: If AINECA cannot send messages.
     """
-    if value and not mail.ready():
-        raise SignupError("mail", "self-registration needs outgoing e-mail: set smtp_host")
+    if value and not mail.ready(session):
+        raise SignupError("mail", "self-registration needs outgoing e-mail: set it up first")
     settings.change(session, actor=actor, key=settings.SELF_REGISTRATION, value=value)
 
 
@@ -229,7 +229,7 @@ def ask_change(session: Session, user: User, *, email: str, language: str) -> st
     Raises:
         SignupError: If nothing can be sent.
     """
-    if not mail.ready():
+    if not mail.ready(session):
         raise SignupError("mail", "AINECA does not send e-mail")
     address = _address(email)
     if address == user.email and user.email_verified is not None:
@@ -379,7 +379,7 @@ def change_address(session: Session, confirmation: EmailConfirmation, user: User
     confirmation.used = chain.now()
     accounts.confirm_email(session, user, actor=user.username, email=confirmation.email)
     session.commit()
-    if confirmation.previous and mail.ready():
+    if confirmation.previous and mail.ready(session):
         try:
             _queue(NOTICE_JOB, confirmation.id)
         except SignupError:
@@ -387,17 +387,18 @@ def change_address(session: Session, confirmation: EmailConfirmation, user: User
             return
 
 
-def send_trial(user: User, *, language: str) -> None:
+def send_trial(session: Session, user: User, *, language: str) -> None:
     """Queue a test message to an administrator's own address.
 
     Args:
+        session: The database session.
         user: The administrator.
         language: The language of the message.
 
     Raises:
         SignupError: If nothing can be sent.
     """
-    if not mail.ready():
+    if not mail.ready(session):
         raise SignupError("mail", "AINECA does not send e-mail")
     if mail.normalise(user.email) is None:
         raise SignupError("no-address", "your account has no e-mail address")

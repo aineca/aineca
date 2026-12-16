@@ -75,7 +75,39 @@ AINECA sends messages to confirm an address, when someone creates their own
 account or changes their address. It works without e-mail; these two functions
 are then closed.
 
-In `/etc/aineca/aineca.toml`, with `public_url` set too:
+The mail server is set in one of two places. Both need `public_url` in the
+configuration file.
+
+- **From the web pages**, in [Settings](/admin/settings): the change applies to
+  the next message, without a restart.
+- **In the configuration file**: if it has `smtp_host`, the file decides
+  everything, and the page only shows the settings.
+
+#### From the web pages
+
+Fill in the server, the encryption, the port and the sender, then **Save** and
+**Send a test message to my address**. **Stop sending e-mail** removes the server.
+
+If the server asks for a user name and a password, put the password on the machine
+first: it is never typed in a page. In `/etc/aineca/aineca.toml`, without
+`smtp_host`:
+
+```toml
+smtp_password_file = "/etc/aineca/smtp_password"
+smtp_password_host = "smtp.example.org"
+```
+
+`smtp_password_host` names the only server that may receive this password. The
+**Server** typed in the page must be the same name. Protect the file and restart the
+services as described below, then type the user name in the page.
+
+To move from the file to the pages, remove `smtp_host`, `smtp_username` and
+`mail_from` from the file, and add `smtp_password_host` if it keeps a password:
+without it AINECA refuses to start.
+
+#### In the configuration file
+
+In `/etc/aineca/aineca.toml`:
 
 ```toml
 smtp_host = "smtp.example.org"
@@ -88,22 +120,26 @@ mail_from = "AINECA <pki@example.org>"
 
 Put the password alone in its file, readable by root and the `aineca` group
 (`chown root:aineca`, `chmod 640`). Leave out the user name and password if the
-server asks for none. Then restart the services:
+server asks for none, and `smtp_password_host`, which is for the web pages only.
+Then restart the services:
 
 ```sh
 sudo systemctl restart aineca-web aineca-worker
 ```
 
+#### In both cases
+
 The connection is always encrypted, and the server's certificate checked with the
 certificates this machine trusts. If an internal CA issued it, add its root to
-the machine (see [Public portal](portal)). `smtp_security = "none"` is accepted
-only for a relay on this machine (`localhost`), such as Postfix.
+the machine (see [Public portal](portal)). No encryption (`"none"`) is accepted only
+for a relay on this machine (`localhost`), such as Postfix.
 
 [Settings](/admin/settings) shows the server, and how the last message went.
 **Send a test message to my address** checks the whole path. A message that is
 refused for now is tried again after 1, 5 and 15 minutes. `journalctl -u
 aineca-worker` has the details. *MailNotConfiguredError* means that `aineca-worker`
-was not restarted after the settings changed.
+was not restarted after the configuration file changed. Each change made from the
+page is in the audit log as `settings.change`.
 
 ### Self-registration
 

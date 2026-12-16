@@ -81,7 +81,41 @@ AINECA envoie des messages pour confirmer une adresse, quand quelqu'un crée son
 compte ou change d'adresse. Il fonctionne aussi sans e-mail ; ces deux fonctions
 sont alors fermées.
 
-Dans `/etc/aineca/aineca.toml`, avec `public_url` renseigné aussi :
+Le serveur d'e-mail se règle à l'un de ces deux endroits. Dans les deux cas,
+`public_url` doit être renseigné dans le fichier de configuration.
+
+- **Depuis l'interface web**, dans [Réglages](/admin/settings) : le changement
+  vaut dès le message suivant, sans redémarrage.
+- **Dans le fichier de configuration** : s'il contient `smtp_host`, c'est le
+  fichier qui décide de tout, et la page ne fait qu'afficher les réglages.
+
+#### Depuis l'interface web
+
+Renseignez le serveur, le chiffrement, le port et l'expéditeur, puis
+**Enregistrer** et **Envoyer un message d'essai à mon adresse**. **Ne plus envoyer
+d'e-mails** retire le serveur.
+
+Si le serveur demande un nom d'utilisateur et un mot de passe, déposez d'abord le
+mot de passe sur la machine : il ne se saisit jamais dans une page. Dans
+`/etc/aineca/aineca.toml`, sans `smtp_host` :
+
+```toml
+smtp_password_file = "/etc/aineca/smtp_password"
+smtp_password_host = "smtp.example.org"
+```
+
+`smtp_password_host` nomme le seul serveur qui peut recevoir ce mot de passe. Le
+**Serveur** saisi dans la page doit porter le même nom. Protégez le fichier et
+redémarrez les services comme indiqué plus bas, puis saisissez le nom d'utilisateur
+dans la page.
+
+Pour passer du fichier à l'interface web, retirez du fichier `smtp_host`,
+`smtp_username` et `mail_from`, et ajoutez `smtp_password_host` s'il garde un mot de
+passe : sans cette ligne, AINECA refuse de démarrer.
+
+#### Dans le fichier de configuration
+
+Dans `/etc/aineca/aineca.toml` :
 
 ```toml
 smtp_host = "smtp.example.org"
@@ -94,23 +128,27 @@ mail_from = "AINECA <pki@example.org>"
 
 Mettez le mot de passe seul dans son fichier, lisible par root et le groupe
 `aineca` (`chown root:aineca`, `chmod 640`). Omettez le nom d'utilisateur et le
-mot de passe si le serveur n'en demande pas. Redémarrez ensuite les services :
+mot de passe si le serveur n'en demande pas, ainsi que `smtp_password_host`, réservé
+à l'interface web. Redémarrez ensuite les services :
 
 ```sh
 sudo systemctl restart aineca-web aineca-worker
 ```
 
+#### Dans les deux cas
+
 La connexion est toujours chiffrée, et le certificat du serveur vérifié avec les
 certificats auxquels cette machine fait confiance. S'il vient d'une AC interne,
 ajoutez sa racine à la machine (voir [Portail public](portal)).
-`smtp_security = "none"` n'est accepté que pour un relais sur cette machine
+L'absence de chiffrement (`"none"`) n'est acceptée que pour un relais sur cette machine
 (`localhost`), comme Postfix.
 
 [Réglages](/admin/settings) montre le serveur et le résultat du dernier message.
 **Envoyer un message d'essai à mon adresse** vérifie toute la chaîne. Un message
 refusé provisoirement est renvoyé après 1, 5 et 15 minutes. `journalctl -u
 aineca-worker` donne les détails. *MailNotConfiguredError* signifie
-qu'`aineca-worker` n'a pas été redémarré après le changement de configuration.
+qu'`aineca-worker` n'a pas été redémarré après un changement du fichier de configuration. Chaque
+changement fait depuis la page est inscrit au journal d'audit en `settings.change`.
 
 ### Auto-enregistrement
 
