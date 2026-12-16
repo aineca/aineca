@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""REST API for accounts and roles, and for the caller's own account."""
+"""REST API for accounts, roles and settings, and for the caller's own account."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from sqlalchemy import select
 
-from aineca import audit
+from aineca import audit, mail, settings, signup
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
 from aineca.auth.roles import ROLES, permissions_of
 from aineca.blueprints._api_fields import computed
@@ -32,6 +32,13 @@ me = ApiBlueprint(
     description="The account behind the token or certificate.",
 )
 
+options = ApiBlueprint(
+    "settings-api",
+    __name__,
+    url_prefix="/api/v1/settings",
+    description="Settings of AINECA itself (administrators).",
+)
+
 ERRORS = {
     "username": ("a user name has 1 to 64 lower-case letters, digits, dots, dashes or underscores"),
     "exists": "this user name is taken",
@@ -47,6 +54,11 @@ class UserSchema(ma.Schema):
     username = ma.fields.String(required=True)
     display_name = ma.fields.String(required=True)
     email = ma.fields.String(required=True)
+    email_verified = computed(
+        "boolean",
+        lambda u: u.email_verified is not None,
+        "Whether the owner proved they read this address",
+    )
     roles = computed("array", lambda u: sorted(u.role_names), "Roles")
     active = ma.fields.Boolean(required=True)
     set_up = computed(
@@ -113,6 +125,26 @@ class TokenSchema(ma.Schema):
     created = ma.fields.AwareDateTime(required=True)
     expires = ma.fields.AwareDateTime(required=True)
     last_used = ma.fields.AwareDateTime(allow_none=True)
+
+
+class SettingsSchema(ma.Schema):
+    """The settings kept in the database."""
+
+    self_registration = ma.fields.Boolean(
+        required=True, metadata={"description": "Whether people may create their own account"}
+    )
+
+
+class SettingsStateSchema(SettingsSchema):
+    """The settings, and what they depend on."""
+
+    mail_ready = ma.fields.Boolean(
+        required=True, metadata={"description": "Whether outgoing e-mail is configured"}
+    )
+    self_registration_open = ma.fields.Boolean(
+        required=True,
+        metadata={"description": "Whether someone can register now: needs an open profile too"},
+    )
 
 
 def _load(username: str) -> User:
@@ -183,6 +215,34 @@ class UserReset(MethodView):
         secret = accounts.reset(get_session(), user, actor=current_actor())
         get_session().commit()
         return {"user": user, "setup_link": flows.setup_link(secret)}
+
+
+@options.route("")
+class Settings(MethodView):
+    """The settings."""
+
+    @options.response(200, SettingsStateSchema)  # type: ignore[untyped-decorator]
+    def get(self) -> dict[str, Any]:
+        """Return the settings."""
+        session = get_session()
+        return {
+            "self_registration": settings.get(session, settings.SELF_REGISTRATION),
+            "mail_ready": mail.ready(),
+            "self_registration_open": signup.is_open(session),
+        }
+
+    @options.arguments(SettingsSchema)  # type: ignore[untyped-decorator]
+    @options.response(200, SettingsStateSchema)  # type: ignore[untyped-decorator]
+    def patch(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Change the settings."""
+        session = get_session()
+        try:
+            signup.allow(session, actor=current_actor(), value=data["self_registration"])
+        except signup.SignupError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        session.commit()
+        return self.get()  # type: ignore[no-any-return]
 
 
 @me.route("")

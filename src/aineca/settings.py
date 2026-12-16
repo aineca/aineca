@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Settings that administrators change from the web pages (ADR 0031).
+
+What the server needs to start, and every secret, stays in the configuration
+file (:mod:`aineca.config`).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Final
+
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from aineca import audit
+from aineca.models.settings import Setting
+
+SELF_REGISTRATION: Final = "self_registration"
+# Written by the job worker, not by administrators: how the last message went.
+MAIL_STATUS: Final = "mail_status"
+
+DEFAULTS: Final[dict[str, Any]] = {SELF_REGISTRATION: False, MAIL_STATUS: None}
+
+
+def get(session: Session, key: str) -> Any:
+    """Read a setting.
+
+    Args:
+        session: The database session.
+        key: Its name, from :data:`DEFAULTS`.
+
+    Returns:
+        Its value, or its default.
+    """
+    found = session.get(Setting, key, populate_existing=True)
+    return DEFAULTS[key] if found is None else found.value
+
+
+def put(session: Session, key: str, value: Any) -> None:
+    """Write a setting, without an audit entry; the caller commits.
+
+    Args:
+        session: The database session.
+        key: Its name, from :data:`DEFAULTS`.
+        value: Its value.
+    """
+    if key not in DEFAULTS:
+        raise KeyError(key)
+    query = insert(Setting).values(key=key, value=value)
+    session.execute(
+        query.on_conflict_do_update(
+            index_elements=[Setting.key],
+            set_={"value": query.excluded.value, "updated": query.excluded.updated},
+        )
+    )
+
+
+def change(session: Session, *, actor: str, key: str, value: Any) -> None:
+    """Change a setting on behalf of an administrator; the caller commits.
+
+    Args:
+        session: The database session.
+        actor: Who changes it.
+        key: Its name.
+        value: Its new value.
+    """
+    before = get(session, key)
+    if before == value:
+        return
+    put(session, key, value)
+    audit.record(
+        session,
+        actor=actor,
+        action="settings.change",
+        target=f"setting:{key}",
+        details={"before": before, "after": value},
+    )

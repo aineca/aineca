@@ -13,6 +13,7 @@ import subprocess
 import threading
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,9 +22,14 @@ from flask import Flask
 from playwright.sync_api import ConsoleMessage, Page
 from werkzeug.serving import make_server
 
+from aineca import signup
+from aineca.auth import accounts
+from aineca.db import get_session
+from aineca.jobs import get_redis
 from aineca.signer import service
 from tests.conftest import TEST_SECRET, make_app, sign_in
 from tests.registration import add_profile, allow, attach_everywhere, install, rule, signer_store
+from tests.smtp import Mailbox, use
 
 STAFF = ("admin", "ca", "ra", "auditor")
 
@@ -105,9 +111,12 @@ def browser_context_args(
     return {**browser_context_args, "storage_state": signed_in_state}
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def worker(live_server: str) -> Iterator[None]:
-    """Run an aineca-worker subprocess against the test services."""
+    """Run an aineca-worker subprocess against the test services.
+
+    It stops with the module: it would take the messages of other tests.
+    """
     executable = shutil.which("aineca-worker")
     assert executable, "aineca-worker is not installed"
     env = {
@@ -163,6 +172,31 @@ def two_approvals(app: Flask, ra: Registration) -> str:
     rule(app, profile, 2, [second])
     allow(app, ra.subscriber, [ra.profile, profile])
     return profile
+
+
+@contextmanager
+def self_registration(app: Flask, ra: Registration, mailbox: Mailbox) -> Iterator[None]:
+    """Open self-registration under the test profile, and close it after."""
+    before = {key: app.config[key] for key in ("SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY")}
+    use(app, mailbox)
+
+    def set_to(value: bool) -> None:
+        with app.app_context():
+            session = get_session()
+            officer = accounts.find(session, "browser")
+            assert officer is not None
+            signup.allow(session, actor="tests", value=value)
+            names = [ra.profile] if value else []
+            signup.set_profiles(session, officer, actor="tests", names=names)
+            session.commit()
+
+    set_to(True)
+    with app.app_context():
+        # Every browser has the same address: start its hourly count again.
+        get_redis().delete("aineca:signup:127.0.0.1")
+    yield
+    set_to(False)
+    app.config.update(before)
 
 
 @dataclass

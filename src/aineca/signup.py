@@ -1,0 +1,404 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Self-registration of subscribers, and verified e-mail addresses (ADR 0031).
+
+Both start with a message to an address, holding a link that works once. The
+web tier only records who asked; the job worker makes the link's secret when
+it sends the message, so that it is never stored nor queued.
+
+Self-registration needs the administrators' switch, at least one profile that
+a registration officer opened to it, and a working mail configuration. It only
+gives the right to ask: an officer still approves every request.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import secrets
+from collections.abc import Iterable
+from typing import Final
+
+from flask import current_app
+from redis.exceptions import RedisError
+from rq import Retry
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from aineca import audit, mail, officers, settings, subscribers
+from aineca.audit import chain
+from aineca.auth import accounts
+from aineca.auth.roles import SUBSCRIBER
+from aineca.jobs import get_queue
+from aineca.models.auth import EmailConfirmation, User
+from aineca.models.pki import Profile
+from aineca.profiles import store
+
+LINK_HOURS: Final = 24
+# Messages to one address, per hour.
+ADDRESS_LIMIT: Final = 3
+# Days before the trace of a message is deleted.
+KEPT_DAYS: Final = 2
+DELIVER_JOB: Final = "aineca.jobs.mail.deliver"
+NOTICE_JOB: Final = "aineca.jobs.mail.notice"
+TRIAL_JOB: Final = "aineca.jobs.mail.trial"
+# A server may ask to come back later (greylisting).
+_RETRY_AFTER: Final = [60, 300, 900]
+
+
+class SignupError(ValueError):
+    """Raised for a request that is refused; ``code`` names the reason."""
+
+    def __init__(self, code: str, message: str) -> None:
+        """Create the error.
+
+        Args:
+            code: A short reason, such as ``address``.
+            message: The explanation, in English.
+        """
+        super().__init__(message)
+        self.code = code
+
+
+# Who may register, and under what ----------------------------------------------------
+
+
+def open_profiles(session: Session) -> list[Profile]:
+    """The profiles that people who register by themselves may use.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        The active profiles opened to self-registration, by name.
+    """
+    query = select(Profile).where(Profile.self_registration, Profile.active)
+    return list(session.scalars(query.order_by(Profile.name)))
+
+
+def is_open(session: Session) -> bool:
+    """Whether anyone may register now.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        True if AINECA sends e-mail, administrators allow it and a profile is
+        open to it.
+    """
+    return (
+        mail.ready()
+        and bool(settings.get(session, settings.SELF_REGISTRATION))
+        and bool(open_profiles(session))
+    )
+
+
+def allow(session: Session, *, actor: str, value: bool) -> None:
+    """Turn the administrators' switch; the caller commits.
+
+    Args:
+        session: The database session.
+        actor: Who turns it.
+        value: Whether self-registration is allowed at all.
+
+    Raises:
+        SignupError: If AINECA cannot send messages.
+    """
+    if value and not mail.ready():
+        raise SignupError("mail", "self-registration needs outgoing e-mail: set smtp_host")
+    settings.change(session, actor=actor, key=settings.SELF_REGISTRATION, value=value)
+
+
+def set_profiles(session: Session, officer: User, *, actor: str, names: Iterable[str]) -> None:
+    """Choose which of an officer's profiles are open to self-registration.
+
+    Profiles the officer is not attached to stay as they are. Accounts that
+    registered already keep theirs.
+
+    Args:
+        session: The database session; the caller commits.
+        officer: The registration officer.
+        actor: The same, for the audit log.
+        names: The profiles to open; the officer's others are closed.
+
+    Raises:
+        SignupError: If a profile is not one of the officer's.
+    """
+    mine = officers.profiles_of(session, officer)
+    wanted = set(names)
+    strangers = wanted - {profile.name for profile in mine}
+    if strangers:
+        raise SignupError("profile", f"not one of your profiles: {', '.join(sorted(strangers))}")
+    for profile in mine:
+        value = profile.name in wanted
+        if profile.self_registration == value:
+            continue
+        profile.self_registration = value
+        audit.record(
+            session,
+            actor=actor,
+            action=f"profile.self-registration.{'allow' if value else 'withdraw'}",
+            target=store.target(profile),
+        )
+    session.flush()
+
+
+# Messages ----------------------------------------------------------------------------
+
+
+def _queue(job: str, *args: int | str) -> None:
+    try:
+        get_queue().enqueue(
+            job,
+            *args,
+            job_timeout=60,
+            result_ttl=0,
+            failure_ttl=86400,
+            retry=Retry(max=len(_RETRY_AFTER), interval=_RETRY_AFTER),
+        )
+    except RedisError as exc:
+        current_app.logger.exception("the job queue is out of reach")
+        raise SignupError("queue", "the job queue is out of reach") from exc
+
+
+def _ask(session: Session, email: str, language: str, user: User | None) -> bool:
+    """Record a message to send, and queue it.
+
+    Returns:
+        False if the address was written to too often lately.
+    """
+    now = chain.now()
+    session.execute(
+        delete(EmailConfirmation).where(
+            EmailConfirmation.created < now - datetime.timedelta(days=KEPT_DAYS)
+        )
+    )
+    lately = select(func.count()).where(
+        EmailConfirmation.email == email,
+        EmailConfirmation.created > now - datetime.timedelta(hours=1),
+    )
+    if (session.scalar(lately) or 0) >= ADDRESS_LIMIT:
+        return False
+    row = EmailConfirmation(
+        user_id=user.id if user else None, email=email, previous="", language=language
+    )
+    session.add(row)
+    session.commit()
+    _queue(DELIVER_JOB, row.id)
+    return True
+
+
+def _address(typed: str) -> str:
+    email = mail.normalise(typed)
+    if email is None:
+        raise SignupError("address", "this is not an e-mail address")
+    return email
+
+
+def ask_registration(session: Session, *, email: str, language: str) -> None:
+    """Send a registration link to an address.
+
+    The answer is the same whether or not an account has this address, or it
+    was written to too often: only its owner learns more, from the message.
+
+    Args:
+        session: The database session; this commits.
+        email: The address typed.
+        language: The language of the message.
+
+    Raises:
+        SignupError: If registration is closed, the address is not one, or the
+            message cannot be queued.
+    """
+    if not is_open(session):
+        raise SignupError("closed", "self-registration is closed")
+    _ask(session, _address(email), language, None)
+
+
+def ask_change(session: Session, user: User, *, email: str, language: str) -> str:
+    """Send a link to the address that an account's owner wants to use.
+
+    Args:
+        session: The database session; this commits.
+        user: The account.
+        email: The address typed, which may be the present one.
+        language: The language of the message.
+
+    Returns:
+        The address written to.
+
+    Raises:
+        SignupError: If nothing can be sent.
+    """
+    if not mail.ready():
+        raise SignupError("mail", "AINECA does not send e-mail")
+    address = _address(email)
+    if address == user.email and user.email_verified is not None:
+        raise SignupError("same", "this address is confirmed already")
+    if not _ask(session, address, language, user):
+        raise SignupError("often", "too many messages to this address: try again in an hour")
+    return address
+
+
+def find(session: Session, secret: str, user: User | None = None) -> EmailConfirmation | None:
+    """What a link was made for.
+
+    Args:
+        session: The database session.
+        secret: The secret from the link.
+        user: The signed-in account, for a change of address.
+
+    Returns:
+        The confirmation, or None if the link is unknown, used, expired or
+        another account's.
+    """
+    if not secret or len(secret) > accounts.MAX_SECRET_LENGTH:
+        return None
+    digest = hashlib.sha256(secret.encode()).digest()
+    found = session.scalars(
+        select(EmailConfirmation)
+        .where(EmailConfirmation.secret_hash == digest)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if (
+        found is None
+        or found.used is not None
+        or found.expires is None
+        or found.expires <= chain.now()
+        or found.user_id != (user.id if user else None)
+    ):
+        return None
+    return found
+
+
+def new_secret(confirmation: EmailConfirmation) -> str:
+    """Make a link's secret, when the worker sends it; the caller commits.
+
+    Args:
+        confirmation: What the link is for.
+
+    Returns:
+        The secret; only its hash is kept.
+    """
+    secret = secrets.token_urlsafe(32)
+    confirmation.secret_hash = hashlib.sha256(secret.encode()).digest()
+    confirmation.expires = chain.now() + datetime.timedelta(hours=LINK_HOURS)
+    return secret
+
+
+def accounts_at(session: Session, email: str) -> list[User]:
+    """The accounts with this address, whether checked or not.
+
+    Args:
+        session: The database session.
+        email: The address, from :func:`aineca.mail.normalise`.
+
+    Returns:
+        The accounts.
+    """
+    return list(session.scalars(select(User).where(func.lower(User.email) == email)))
+
+
+def unfinished(users: Iterable[User]) -> User | None:
+    """The account whose owner registered, then never set it up.
+
+    Sending a new setup link is safe only here. After a reset, a setup link
+    would let whoever reads the mailbox take over an account in use: officers
+    give that one themselves.
+
+    Args:
+        users: The accounts with an address.
+
+    Returns:
+        The account, or None.
+    """
+    for user in users:
+        if (
+            user.active
+            and user.email_verified is not None
+            and user.last_login is None
+            and not user.password_hash
+            and subscribers.manageable(user)
+        ):
+            return user
+    return None
+
+
+# Finishing ---------------------------------------------------------------------------
+
+
+def register(
+    session: Session,
+    confirmation: EmailConfirmation,
+    *,
+    actor: str,
+    username: str,
+    display_name: str,
+) -> str:
+    """Create the account of someone who proved they read their address.
+
+    Args:
+        session: The database session; the caller commits.
+        confirmation: From :func:`find`.
+        actor: Who registers.
+        username: The user name they chose.
+        display_name: Their name.
+
+    Returns:
+        The setup link's secret, to go on with the password and second factor.
+
+    Raises:
+        SignupError: If registration closed meanwhile, or an account has the
+            address by now.
+        AccountError: If the user name is refused.
+    """
+    if not is_open(session):
+        raise SignupError("closed", "self-registration is closed")
+    if accounts_at(session, confirmation.email):
+        raise SignupError("known", "an account has this address")
+    user, secret = accounts.create(
+        session, actor=actor, username=username, roles=[SUBSCRIBER], display_name=display_name
+    )
+    accounts.confirm_email(session, user, actor=actor, email=confirmation.email)
+    subscribers.set_profiles(
+        session, user, actor=actor, names=[profile.name for profile in open_profiles(session)]
+    )
+    confirmation.used = chain.now()
+    return secret
+
+
+def change_address(session: Session, confirmation: EmailConfirmation, user: User) -> None:
+    """Give an account the address its owner proved to read, and tell the old one.
+
+    Args:
+        session: The database session; this commits.
+        confirmation: From :func:`find`.
+        user: The account.
+    """
+    confirmation.previous = user.email if user.email != confirmation.email else ""
+    confirmation.used = chain.now()
+    accounts.confirm_email(session, user, actor=user.username, email=confirmation.email)
+    session.commit()
+    if confirmation.previous and mail.ready():
+        try:
+            _queue(NOTICE_JOB, confirmation.id)
+        except SignupError:
+            # The change stands; _queue() logged why nobody was told.
+            return
+
+
+def send_trial(user: User, *, language: str) -> None:
+    """Queue a test message to an administrator's own address.
+
+    Args:
+        user: The administrator.
+        language: The language of the message.
+
+    Raises:
+        SignupError: If nothing can be sent.
+    """
+    if not mail.ready():
+        raise SignupError("mail", "AINECA does not send e-mail")
+    if mail.normalise(user.email) is None:
+        raise SignupError("no-address", "your account has no e-mail address")
+    _queue(TRIAL_JOB, user.id, language)

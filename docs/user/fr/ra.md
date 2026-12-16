@@ -30,6 +30,21 @@ facteur. Désactiver un compte ne révoque pas ses certificats.
 Si le compte a aussi un autre rôle, vous ne pouvez choisir que ses profils : un
 administrateur s'occupe du reste.
 
+À côté d'une adresse e-mail, *confirmée* signifie que son propriétaire a prouvé
+qu'il la lit. Une adresse que vous saisissez est *non confirmée*, jusqu'à ce que
+son propriétaire la confirme depuis la page de son compte.
+
+### Auto-enregistrement
+
+Si un [administrateur](admin) l'autorise, chacun peut créer son compte d'abonné.
+Sous **Auto-enregistrement**, en bas de la page [Abonnés](/ra/subscribers/),
+cochez les profils utilisables ainsi. Seuls vos propres profils sont proposés, et
+les choix des autres opérateurs pour les leurs sont conservés.
+
+Une adresse confirmée prouve que la personne lit cette boîte, rien de plus :
+vérifiez qui elle est avant d'approuver sa première demande. Fermer un profil ne
+le retire pas aux comptes qui l'ont déjà.
+
 ## Traiter une demande
 
 [Demandes](/ra/) affiche d'abord celles qui attendent une approbation. La page
@@ -100,7 +115,7 @@ certificat des endroits où il est accepté.
 ## Journal d'audit
 
 Le [journal d'audit](/admin/audit/) inscrit `request.create`, `request.approve`,
-`request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke` et
-`subscriber.profiles`. Il désigne les demandes par leur numéro. Les
+`request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`,
+`subscriber.profiles` et `profile.self-registration`. Il désigne les demandes par leur numéro. Les
 commentaires, motifs et notes restent avec la demande, car le journal ne peut
 jamais oublier ce qu'il contient.

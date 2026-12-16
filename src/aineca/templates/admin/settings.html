@@ -1,0 +1,50 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% from "audit/_time.html" import utc %}
+{% block title %}{{ _("Settings") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Settings") }}</h1>
+{%- set done = request.args.get("done") %}
+{%- if done %}
+<p class="status-message" role="status">{{ _("Test message queued. Reload this page in a few seconds to see how it went.") if done == "test" else _("Saved.") }}</p>
+{%- endif %}
+{% include "auth/_error.html" %}
+<section class="panel" aria-labelledby="self-heading">
+  <h2 id="self-heading">{{ _("Self-registration") }}</h2>
+  <p>{{ _("Lets people create their own subscriber account from the portal, after confirming their e-mail address. They can then only request certificates under the profiles that registration officers open to them, and officers still approve every request.") }}</p>
+  {%- if not mail_ready %}
+  <div class="notice"><p>{{ _("AINECA cannot send e-mail yet, so self-registration stays closed: see below.") }}</p></div>
+  {%- elif allowed and not open_profiles %}
+  <div class="notice"><p>{{ _("No profile is open to self-registration: nobody can register until a registration officer opens one, on the Subscribers page.") }}</p></div>
+  {%- endif %}
+  <form method="post" action="{{ url_for('admin.settings_self_registration') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <div class="check">
+        <input id="allowed" name="allowed" type="checkbox" value="1"{% if allowed %} checked{% endif %}{% if not mail_ready and not allowed %} disabled{% endif %}>
+        <label for="allowed">{{ _("Allow self-registration") }}</label>
+      </div>
+    </div>
+    <button type="submit" class="button"{% if not mail_ready and not allowed %} disabled{% endif %}>{{ _("Save") }}</button>
+  </form>
+  {%- if open_profiles %}
+  <p>{{ _("Open profiles: %(names)s.", names=open_profiles|map(attribute="name")|join(", ")) }}</p>
+  {%- endif %}
+</section>
+<section class="panel" aria-labelledby="mail-heading">
+  <h2 id="mail-heading">{{ _("Outgoing e-mail") }}</h2>
+  {%- if mail_ready %}
+  <dl class="facts">
+    <dt>{{ _("Server") }}</dt><dd>{{ config.SMTP_HOST }}:{{ config.SMTP_PORT }} ({{ config.SMTP_SECURITY }})</dd>
+    <dt>{{ _("Sender") }}</dt><dd>{{ config.MAIL_FROM }}</dd>
+    <dt>{{ _("Last message") }}</dt><dd>{% if status %}{{ utc(status_time) }}, {% if status.ok %}{{ _("accepted by the server") }}{% else %}<span class="outcome--failed">{{ _("not sent: %(error)s", error=status.error) }}</span>{% endif %}{% else %}{{ _("none yet") }}{% endif %}</dd>
+  </dl>
+  <form method="post" action="{{ url_for('admin.settings_test_mail') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Send a test message to my address") }}</button>
+  </form>
+  {%- else %}
+  <p>{{ _("Set the server, the sender and the public address in the configuration file, then restart AINECA.") }} <a href="{{ url_for('help.show', page='admin') }}">{{ _("How to set up e-mail") }}</a></p>
+  {%- endif %}
+</section>
+{% endblock %}

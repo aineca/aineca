@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev5"
+    "version": "0.1.0.dev6"
   },
   "security": [
     {
@@ -247,6 +247,11 @@
           },
           "email": {
             "type": "string"
+          },
+          "email_verified": {
+            "readOnly": true,
+            "type": "boolean",
+            "description": "Whether the owner proved they read this address"
           },
           "roles": {
             "readOnly": true,
@@ -848,6 +853,22 @@
         ],
         "additionalProperties": false
       },
+      "OpenProfiles": {
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "description": "Among those you are attached to; your others are closed",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "profiles"
+        ],
+        "additionalProperties": false
+      },
       "Subscriber": {
         "type": "object",
         "properties": {
@@ -859,6 +880,11 @@
           },
           "email": {
             "type": "string"
+          },
+          "email_verified": {
+            "readOnly": true,
+            "type": "boolean",
+            "description": "Whether the owner proved they read this address"
           },
           "active": {
             "type": "boolean"
@@ -1380,6 +1406,42 @@
             "type": "boolean"
           }
         },
+        "additionalProperties": false
+      },
+      "SettingsState": {
+        "type": "object",
+        "properties": {
+          "self_registration": {
+            "type": "boolean",
+            "description": "Whether people may create their own account"
+          },
+          "mail_ready": {
+            "type": "boolean",
+            "description": "Whether outgoing e-mail is configured"
+          },
+          "self_registration_open": {
+            "type": "boolean",
+            "description": "Whether someone can register now: needs an open profile too"
+          }
+        },
+        "required": [
+          "mail_ready",
+          "self_registration",
+          "self_registration_open"
+        ],
+        "additionalProperties": false
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "self_registration": {
+            "type": "boolean",
+            "description": "Whether people may create their own account"
+          }
+        },
+        "required": [
+          "self_registration"
+        ],
         "additionalProperties": false
       },
       "Entry": {
@@ -2480,6 +2542,63 @@
         }
       ]
     },
+    "/api/v1/registration/open-profiles": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenProfiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List which of your profiles are open to self-registration.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenProfiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenProfiles"
+              }
+            }
+          }
+        },
+        "summary": "Choose which of your profiles are open to self-registration.",
+        "tags": [
+          "registration-api"
+        ]
+      }
+    },
     "/api/v1/subscribers": {
       "get": {
         "responses": {
@@ -3275,6 +3394,63 @@
         }
       ]
     },
+    "/api/v1/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return the settings.",
+        "tags": [
+          "settings-api"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Settings"
+              }
+            }
+          }
+        },
+        "summary": "Change the settings.",
+        "tags": [
+          "settings-api"
+        ]
+      }
+    },
     "/api/v1/audit/entries": {
       "get": {
         "parameters": [
@@ -3612,6 +3788,10 @@
     {
       "name": "users-api",
       "description": "Accounts and their roles."
+    },
+    {
+      "name": "settings-api",
+      "description": "Settings of AINECA itself (administrators)."
     },
     {
       "name": "audit-log",

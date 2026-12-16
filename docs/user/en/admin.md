@@ -5,7 +5,7 @@ Auditors see the same pages, but read only.
 
 Planned features:
 
-- settings, including the logo shown at the top left of every page;
+- the logo shown at the top left of every page, as a setting;
 - the audit log's retention period.
 
 ## Accounts and roles
@@ -66,6 +66,66 @@ session ends. After five failed sign-ins in a row an account is locked, from
 one minute up to an hour; an address with 30 failures in a quarter of an hour
 is refused for a while. Both are recorded in the audit log as
 `auth.login` `failed` or `refused`.
+
+## E-mail and self-registration
+
+### Outgoing e-mail
+
+AINECA sends messages to confirm an address, when someone creates their own
+account or changes their address. It works without e-mail; these two functions
+are then closed.
+
+In `/etc/aineca/aineca.toml`, with `public_url` set too:
+
+```toml
+smtp_host = "smtp.example.org"
+smtp_port = 587
+smtp_security = "starttls"          # or "tls" (often port 465)
+smtp_username = "aineca"
+smtp_password_file = "/etc/aineca/smtp_password"
+mail_from = "AINECA <pki@example.org>"
+```
+
+Put the password alone in its file, readable by root and the `aineca` group
+(`chown root:aineca`, `chmod 640`). Leave out the user name and password if the
+server asks for none. Then restart the services:
+
+```sh
+sudo systemctl restart aineca-web aineca-worker
+```
+
+The connection is always encrypted, and the server's certificate checked with the
+certificates this machine trusts. If an internal CA issued it, add its root to
+the machine (see [Public portal](portal)). `smtp_security = "none"` is accepted
+only for a relay on this machine (`localhost`), such as Postfix.
+
+[Settings](/admin/settings) shows the server, and how the last message went.
+**Send a test message to my address** checks the whole path. A message that is
+refused for now is tried again after 1, 5 and 15 minutes. `journalctl -u
+aineca-worker` has the details. *MailNotConfiguredError* means that `aineca-worker`
+was not restarted after the settings changed.
+
+### Self-registration
+
+By default, only administrators and registration officers create accounts. With
+self-registration, people create their own subscriber account from the portal.
+Nobody can register until:
+
+1. outgoing e-mail works;
+2. an administrator ticks **Allow self-registration** in
+   [Settings](/admin/settings);
+3. a [registration officer](ra) opens at least one certificate profile to it.
+
+The person proves that they read their e-mail address, then chooses a user name, a
+password and a second factor. They can only request certificates under the open
+profiles, and an officer still approves every request.
+
+The portal never says whether an address already has an account: only a message to
+that address does. AINECA sends at most three messages an hour to one address.
+Clearing the box closes registration at once; existing accounts stay.
+
+The audit log records `settings.change`, `profile.self-registration.allow` and
+`withdraw`, and `user.email.confirm`.
 
 ## Reverse proxy, public address and client certificates
 

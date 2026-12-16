@@ -24,10 +24,11 @@ from flask import (
     session,
     url_for,
 )
+from flask_babel import get_locale
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response
 
-from aineca import audit
+from aineca import audit, mail, signup
 from aineca.audit import chain
 from aineca.auth import (
     accounts,
@@ -96,6 +97,7 @@ def _page(**context: Any) -> str:
         roles=[(ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
         permissions=sorted(permissions_of(user.role_names)),
         webauthn_ready=wa.relying_party() is not None,
+        mail_ready=mail.ready(),
         mtls_ready=bool(current_app.config["MTLS_BIND"]),
         fresh=flows.fresh(),
         factors=principal().detail if principal() else "",  # type: ignore[union-attr]
@@ -123,6 +125,58 @@ def reauthenticate() -> Response:
     """
     end_session()
     return redirect(url_for("auth.login", next=url_for("account.index")), code=303)
+
+
+# E-mail address ---------------------------------------------------------------------
+
+
+@bp.post("/email")
+@needs_fresh_sign_in
+def email_change() -> Response | tuple[str, int]:
+    """Send a link to a new address, or to the present one to confirm it.
+
+    Returns:
+        A redirect to the account page, or the page with an error.
+    """
+    user = _user()
+    session_ = get_session()
+    try:
+        signup.ask_change(
+            session_, user, email=request.form.get("email", ""), language=str(get_locale())
+        )
+    except signup.SignupError as exc:
+        session_.rollback()
+        message = {
+            "address": _("This is not an e-mail address AINECA can write to."),
+            "same": _("This address is confirmed already."),
+            "often": _("Several messages were sent to this address already. Try again in an hour."),
+        }.get(exc.code, _("The message cannot be sent now. Try again later."))
+        return _page(email_error=message), 503 if exc.code in {"mail", "queue"} else 400
+    return redirect(url_for("account.index", done="email-sent"), code=303)
+
+
+@bp.route("/email/<secret>", methods=["GET", "POST"])
+def email_confirm(secret: str) -> Response | str:
+    """Use the address whose owner opened the link, after one more click.
+
+    Opening the link changes nothing by itself: mail filters open links too.
+
+    Args:
+        secret: The link's secret.
+
+    Returns:
+        The question, or a redirect to the account page.
+    """
+    user = _user()
+    confirmation = signup.find(get_session(), secret, user)
+    if confirmation is None:
+        abort(404)
+    if request.method == "GET":
+        return render_template(
+            "account/email.html", user=user, email=confirmation.email, secret=secret
+        )
+    signup.change_address(get_session(), confirmation, user)
+    return redirect(url_for("account.index", done="email"), code=303)
 
 
 # Password and sessions --------------------------------------------------------------

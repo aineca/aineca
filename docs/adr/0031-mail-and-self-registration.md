@@ -1,0 +1,50 @@
+# ADR 0031: Outgoing e-mail, verified addresses and self-registration
+
+- Status: Proposed (the rules on who opens self-registration were agreed with Max
+  on 2026-12-15)
+- Date: 2026-12-15
+- Amends: "No self-registration" in [ADR 0027](0027-accounts-sign-in-and-roles.md)
+
+## Context
+
+ADR 0027 left account e-mails and self-registration for later. Subscribers now
+exist, and an organisation may want them to create their own accounts.
+
+## Decision
+
+- **Two switches.** Administrators allow self-registration at all; it is off by
+  default. Registration officers open it, profile by profile, among the profiles
+  they are attached to. Neither is part of a profile's versions.
+- **It only gives the right to ask.** A self-registered account is a subscriber
+  under the open profiles. It needs a second factor, and officers approve each of
+  its requests.
+- **An address is proved by a link** that works once, for 24 hours. The address
+  comes first, the account after: an unproved address creates nothing. Opening
+  the link changes nothing by itself, since mail filters open links too.
+- **The portal never says who has an account.** Its answer is the same for every
+  address; only the message differs.
+- **E-mail never recovers an account.** A reset still goes through an officer or
+  an administrator. The one setup link sent by mail is for a self-registered
+  account that was never set up.
+- **Changing one's address** needs a recent sign-in, a link opened from the new
+  address in the same account's session, and tells the old address. An address
+  typed by someone else is marked as not confirmed.
+- **Only the job worker sends.** The queue carries a row's number. The worker
+  reads the address from the database and makes the link's secret itself, so
+  that the secret is stored as a hash only and never queued.
+- **Encrypted SMTP only**, STARTTLS or TLS, with the server's certificate checked.
+  Clear text is accepted for a relay on the same machine. The standard library's
+  `smtplib` is enough: no new dependency.
+- **Server, sender and password stay in the configuration file.** The database
+  holds the administrators' switch and how the last message went.
+
+## Consequences
+
+- The job worker now also runs RQ's scheduler, to send again a message that the
+  server refused for now.
+- Limits: three messages an hour per address, ten requests an hour per network
+  address.
+- The trace of a message, which holds the address, is deleted after two days, when
+  the next message is asked for.
+- Whoever reads a mailbox can register, whatever its domain: an officer must check
+  who they are before approving a request.

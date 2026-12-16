@@ -7,7 +7,7 @@ from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response
 
-from aineca import officers, subscribers
+from aineca import mail, officers, settings, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.db import get_session
 from aineca.models.auth import User
@@ -56,7 +56,38 @@ def index() -> str:
     Returns:
         The page.
     """
-    return render_template("subscribers/index.html", users=subscribers.list_all(get_session()))
+    return _index()
+
+
+def _index(error: str = "") -> str:
+    session = get_session()
+    return render_template(
+        "subscribers/index.html",
+        users=subscribers.list_all(session),
+        choices=_choices(),
+        allowed=mail.ready() and settings.get(session, settings.SELF_REGISTRATION),
+        error=error,
+    )
+
+
+# No user name starts with a dash, so this path is nobody's.
+@bp.post("/-/open-profiles")
+def self_registration() -> Response | tuple[str, int]:
+    """Choose the profiles open to people who register by themselves.
+
+    Returns:
+        A redirect to the subscribers, or the page with an error.
+    """
+    session = get_session()
+    try:
+        signup.set_profiles(
+            session, _officer(), actor=current_actor(), names=request.form.getlist("profiles")
+        )
+    except signup.SignupError:
+        session.rollback()
+        return _index(_("This profile does not exist, or you are not attached to it.")), 400
+    session.commit()
+    return redirect(url_for("subscribers.index", done="self-registration"), code=303)
 
 
 @bp.route("/new", methods=["GET", "POST"])

@@ -145,6 +145,7 @@ def test_role_permissions() -> None:
     assert permissions_of(["admin"]) == {
         "users.read",
         "users.manage",
+        "settings.manage",
         "audit.read",
         "audit.verify",
         "audit.checkpoint",

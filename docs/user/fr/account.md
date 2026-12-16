@@ -1,7 +1,20 @@
 # Votre compte
 
-Chaque personne a son propre compte. Un administrateur le crée et vous remet
-un **lien de configuration**, qui ne sert qu'une fois, pendant 72 heures.
+Chaque personne a son propre compte. Un administrateur ou un opérateur d'AE le
+crée et vous remet un **lien de configuration**, qui ne sert qu'une fois, pendant
+72 heures.
+
+## Créer votre compte vous-même
+
+Si votre organisation le permet, le [portail](/) propose **Créer un compte** :
+
+1. Indiquez votre adresse e-mail. AINECA y envoie un lien qui fonctionne une seule
+   fois, pendant 24 heures.
+2. Ouvrez le lien et choisissez un nom d'utilisateur.
+3. Choisissez un mot de passe et un second facteur, comme ci-dessous.
+
+Si vous avez fermé la page avant la fin, redemandez le lien : le nouveau message
+vous ramène là où vous vous étiez arrêté.
 
 ## Configurer votre compte
 
@@ -44,6 +57,9 @@ Votre nom, en haut à droite, ouvre la page de votre compte. Elle indique vos
 rôles et vous permet de :
 
 - **changer votre mot de passe**. Vos autres sessions prennent fin ;
+- **changer votre adresse e-mail**, ou confirmer l'adresse actuelle. AINECA envoie
+  un lien à l'adresse ; ouvrez-le en étant connecté, puis confirmez. Votre ancienne
+  adresse est prévenue du changement ;
 - **ajouter ou retirer des seconds facteurs** : ajouter une deuxième clé de
   sécurité en secours, ou remplacer votre application d'authentification.
   Vous ne pouvez pas retirer le dernier ;

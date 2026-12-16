@@ -11,13 +11,16 @@
   {%- if can("audit.read") %}
   <li><a href="{{ url_for('audit.index') }}">{{ _("Audit log") }}</a>: {{ _("every action on a key or a CA, chained and signed") }}</li>
   {%- endif %}
+  {%- if can("settings.manage") %}
+  <li><a href="{{ url_for('admin.settings_page') }}">{{ _("Settings") }}</a>: {{ _("self-registration and outgoing e-mail") }}</li>
+  {%- endif %}
   {%- if config.DEMO_MODE and can("demo.run") %}
   <li><a href="{{ url_for('admin.demo_job') }}">{{ _("Demo job") }}</a></li>
   {%- endif %}
 </ul>
 <h2>{{ _("Planned") }}</h2>
 <ul class="plain-list">
-  <li>{{ _("Settings, including the logo shown on every page") }}</li>
+  <li>{{ _("The logo shown on every page, as a setting") }}</li>
   <li>{{ _("Audit log retention") }}</li>
 </ul>
 {% endblock %}

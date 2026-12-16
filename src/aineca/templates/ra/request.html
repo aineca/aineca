@@ -47,7 +47,7 @@
 <dl class="facts">
   <dt>{{ _("Subscriber") }}</dt><dd><a href="{{ url_for('subscribers.show', username=req.requester.username) }}">{{ req.requester.label }}</a> ({{ req.requester.username }})</dd>
   {%- if req.requester.email %}
-  <dt>{{ _("E-mail") }}</dt><dd>{{ req.requester.email }}</dd>
+  <dt>{{ _("E-mail") }}</dt><dd>{{ req.requester.email }} {% with user = req.requester %}{% include "users/_email_state.html" %}{% endwith %}</dd>
   {%- endif %}
   <dt>{{ _("Filed") }}</dt><dd>{{ utc(req.created) }}</dd>
   {%- if req.comment %}

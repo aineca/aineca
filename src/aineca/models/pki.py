@@ -111,6 +111,9 @@ class Profile(Base):
     # How many registration officers approve a request. Like who they are, it
     # is not part of the versions: it says who decides, not what is issued.
     approvals: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Whether people who register by themselves may use it. Registration
+    # officers decide; like the above, it is not part of the versions.
+    self_registration: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

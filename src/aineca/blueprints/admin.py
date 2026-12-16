@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Administration: users, roles, settings, audit viewer, and the demo job page."""
+"""Administration: its home page, the settings, and the demo job page."""
 
 from __future__ import annotations
 
+import datetime
 import re
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
+from flask_babel import get_locale
+from flask_babel import gettext as _
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from werkzeug.wrappers import Response
 
-from aineca.auth import can
+from aineca import mail, settings, signup
+from aineca.auth import can, current_actor, current_user, require
+from aineca.db import get_session
 from aineca.jobs import SERIALIZER, get_queue, get_redis
 from aineca.jobs.demo import PROGRESS, demo_progress
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 # The administration area opens to whoever holds one of these.
-AREA_PERMISSIONS = ("users.read", "audit.read", "demo.run")
+AREA_PERMISSIONS = ("users.read", "audit.read", "settings.manage", "demo.run")
 
 
 @bp.before_request
@@ -38,6 +43,69 @@ def index() -> str:
         The page.
     """
     return render_template("admin/index.html")
+
+
+def _settings(error: str = "") -> str:
+    session = get_session()
+    status = settings.get(session, settings.MAIL_STATUS)
+    return render_template(
+        "admin/settings.html",
+        allowed=settings.get(session, settings.SELF_REGISTRATION),
+        open_profiles=signup.open_profiles(session),
+        mail_ready=mail.ready(),
+        status=status,
+        status_time=datetime.datetime.fromisoformat(status["at"]) if status else None,
+        error=error,
+    )
+
+
+@bp.get("/settings")
+@require("settings.manage")
+def settings_page() -> str:
+    """Show the settings that administrators change here.
+
+    Returns:
+        The page.
+    """
+    return _settings()
+
+
+@bp.post("/settings/self-registration")
+@require("settings.manage")
+def settings_self_registration() -> Response | tuple[str, int]:
+    """Allow or refuse self-registration.
+
+    Returns:
+        A redirect to the settings, or the page with an error.
+    """
+    session = get_session()
+    try:
+        signup.allow(session, actor=current_actor(), value=request.form.get("allowed") == "1")
+    except signup.SignupError:
+        session.rollback()
+        return _settings(_("Self-registration needs outgoing e-mail: set it up first.")), 409
+    session.commit()
+    return redirect(url_for("admin.settings_page", done="saved"), code=303)
+
+
+@bp.post("/settings/test-mail")
+@require("settings.manage")
+def settings_test_mail() -> Response | tuple[str, int]:
+    """Send a test message to the administrator's own address.
+
+    Returns:
+        A redirect to the settings, or the page with an error.
+    """
+    user = current_user()
+    if user is None:  # require() refused anonymous requests already
+        abort(401)
+    try:
+        signup.send_trial(user, language=str(get_locale()))
+    except signup.SignupError as exc:
+        if exc.code == "no-address":
+            return _settings(_("Your account has no e-mail address: add one first.")), 409
+        return _settings(_("The message cannot be sent now. Try again later.")), 503
+    return redirect(url_for("admin.settings_page", done="test"), code=303)
 
 
 def _require_demo() -> None:

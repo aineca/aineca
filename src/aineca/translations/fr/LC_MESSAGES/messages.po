@@ -158,6 +158,13 @@ msgstr ""
 " profil ne l'utilise. Sa clé n'est pas détruite et son certificat reste "
 "valable."
 
+msgid ""
+"AINECA cannot send e-mail yet, so self-registration stays closed: see "
+"below."
+msgstr ""
+"AINECA ne peut pas encore envoyer d'e-mails, l'auto-enregistrement reste "
+"donc fermé : voir plus bas."
+
 msgid "AINECA does not know the CA that signed this certificate. Import it first."
 msgstr "AINECA ne connaît pas l'AC qui a signé ce certificat. Importez-la d'abord."
 
@@ -176,6 +183,13 @@ msgstr ""
 "3 ou ultérieure."
 
 msgid ""
+"AINECA is sending a message to the address you gave. Open the link it "
+"holds to go on."
+msgstr ""
+"AINECA envoie un message à l'adresse indiquée. Ouvrez le lien qu'il "
+"contient pour continuer."
+
+msgid ""
 "AINECA makes a one-time link. The subscriber opens it to choose a "
 "password and a second factor."
 msgstr ""
@@ -184,6 +198,22 @@ msgstr ""
 
 msgid "AINECA needs at least one active administrator."
 msgstr "AINECA a besoin d'au moins un administrateur actif."
+
+msgid ""
+"AINECA sends it a link to go on. The registration officers will see this "
+"address."
+msgstr ""
+"AINECA y envoie un lien pour continuer. Les opérateurs d'AE verront cette"
+" adresse."
+
+msgid "AINECA sends it a link, and uses the address once you opened that link."
+msgstr ""
+"AINECA y envoie un lien, et n'utilise l'adresse qu'une fois ce lien "
+"ouvert et confirmé."
+
+#, python-format
+msgid "AINECA sent this message from %(url)s."
+msgstr "Message envoyé par AINECA depuis %(url)s."
 
 msgid "AINECA signer service and key ceremonies."
 msgstr "Service de signature d'AINECA et cérémonies des clés."
@@ -299,6 +329,9 @@ msgstr "Autorisez au moins un champ du sujet ou un nom alternatif."
 msgid "Allow or refuse sign-in."
 msgstr "Autoriser ou refuser la connexion."
 
+msgid "Allow self-registration"
+msgstr "Autoriser l'auto-enregistrement"
+
 msgid "Allow the aineca-signer role:"
 msgstr "Autoriser le rôle aineca-signer :"
 
@@ -313,6 +346,16 @@ msgstr "Une clé racine ML-DSA-87, pour la hiérarchie post-quantique :"
 
 msgid "An RA officer who is also an auditor, with a name:"
 msgstr "Un opérateur d'AE qui est aussi auditeur, avec un nom :"
+
+msgid "An account has this address by now. Sign in to it."
+msgstr "Un compte a désormais cette adresse. Connectez-vous à ce compte."
+
+msgid ""
+"An administrator has not allowed self-registration: your choice below has"
+" no effect until they do."
+msgstr ""
+"Un administrateur n'a pas autorisé l'auto-enregistrement : votre choix "
+"ci-dessous reste sans effet d'ici là."
 
 msgid "An e-mail address."
 msgstr "Une adresse électronique."
@@ -665,6 +708,12 @@ msgstr ""
 msgid "Confirm"
 msgstr "Confirmer"
 
+msgid "Confirm this address"
+msgstr "Confirmer cette adresse"
+
+msgid "Confirm your e-mail address"
+msgstr "Confirmez votre adresse e-mail"
+
 msgid "Confirming a new application replaces the current one."
 msgstr "Confirmer une nouvelle application remplace l'actuelle."
 
@@ -702,6 +751,9 @@ msgstr "Créer un compte"
 msgid "Create an account and print its one-time setup link."
 msgstr "Créer un compte et afficher son lien de configuration à usage unique."
 
+msgid "Create my account"
+msgstr "Créer mon compte"
+
 msgid "Create the account"
 msgstr "Créer le compte"
 
@@ -713,6 +765,9 @@ msgstr "Créer le profil"
 
 msgid "Create the store root-p384:"
 msgstr "Créer le magasin root-p384 :"
+
+msgid "Create your account"
+msgstr "Créez votre compte"
 
 msgid "Created"
 msgstr "Créé le"
@@ -805,10 +860,16 @@ msgid "Downloads"
 msgstr "Téléchargements"
 
 msgid "E-mail"
-msgstr "Courriel"
+msgstr "E-mail"
 
 msgid "E-mail (S/MIME)"
 msgstr "Messagerie (S/MIME)"
+
+msgid "E-mail address"
+msgstr "Adresse e-mail"
+
+msgid "E-mail address confirmed."
+msgstr "Adresse e-mail confirmée."
 
 msgid "E-mail addresses"
 msgstr "Adresses e-mail"
@@ -936,6 +997,9 @@ msgstr "Filtrer"
 msgid "Fingerprint in the ceremony record (SHA-256)"
 msgstr "Empreinte au procès-verbal de la cérémonie (SHA-256)"
 
+msgid "Finish creating your account"
+msgstr "Terminez la création de votre compte"
+
 msgid "Finished"
 msgstr "Terminée"
 
@@ -961,6 +1025,9 @@ msgid ""
 msgstr ""
 "Générer une clé dans un magasin ; affiche son identifiant et l'empreinte "
 "de sa clé publique."
+
+msgid "Give the address again"
+msgstr "Indiquer l'adresse à nouveau"
 
 msgid "Give the fixed value."
 msgstr "Indiquez la valeur fixe."
@@ -1026,8 +1093,14 @@ msgstr "Comment créer une demande"
 msgid "How to run a key ceremony"
 msgstr "Mener une cérémonie de clés"
 
+msgid "How to set up e-mail"
+msgstr "Comment configurer l'envoi d'e-mails"
+
 msgid "How to sign in to the API, and what its errors mean"
 msgstr "S'authentifier auprès de l'API et comprendre ses erreurs"
+
+msgid "I already have an account"
+msgstr "J'ai déjà un compte"
 
 msgid "IP addresses"
 msgstr "Adresses IP"
@@ -1041,6 +1114,27 @@ msgid ""
 msgstr ""
 "Si le service de signature ou Valkey s'est arrêté entre-temps, renvoyez "
 "la demande. Le certificat n'est jamais émis deux fois."
+
+msgid "If you can read this, AINECA can send e-mail."
+msgstr "Si vous lisez ceci, AINECA peut envoyer des e-mails."
+
+msgid "If you did not ask for this, ignore this message: nothing changes."
+msgstr ""
+"Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : "
+"rien ne change."
+
+msgid "If you did not ask for this, ignore this message: nothing happens."
+msgstr ""
+"Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : il "
+"ne se passera rien."
+
+msgid ""
+"If you did not make this change, tell your organisation's administrators "
+"at once: someone else may be using your account."
+msgstr ""
+"Si ce changement ne vient pas de vous, prévenez tout de suite les "
+"administrateurs de votre organisation : quelqu'un d'autre utilise peut-"
+"être votre compte."
 
 msgid "Import"
 msgstr "Importer"
@@ -1076,6 +1170,10 @@ msgstr "AC émettrice"
 
 msgid "It stays in this page and is forgotten when you leave it."
 msgstr "Il reste dans cette page et disparaît quand vous la quittez."
+
+#, python-format
+msgid "It works once, for %(hours)d hours."
+msgstr "Il fonctionne une seule fois, pendant %(hours)d heures."
 
 #, python-format
 msgid "Job %(id)s"
@@ -1122,6 +1220,9 @@ msgstr "Langue"
 msgid "Last checkpoint"
 msgstr "Dernier point de contrôle"
 
+msgid "Last message"
+msgstr "Dernier message"
+
 msgid "Last sign-in"
 msgstr "Dernière connexion"
 
@@ -1130,6 +1231,17 @@ msgstr "Dernière utilisation"
 
 msgid "Latest requests"
 msgstr "Dernières demandes"
+
+msgid ""
+"Lets people create their own subscriber account from the portal, after "
+"confirming their e-mail address. They can then only request certificates "
+"under the profiles that registration officers open to them, and officers "
+"still approve every request."
+msgstr ""
+"Permet à chacun de créer son compte d'abonné depuis le portail, après "
+"avoir confirmé son adresse e-mail. Il ne peut ensuite demander des "
+"certificats que sous les profils que les opérateurs d'AE lui ouvrent, et "
+"les opérateurs approuvent toujours chaque demande."
 
 msgid "Lifetime in days"
 msgstr "Durée de vie en jours"
@@ -1208,6 +1320,13 @@ msgstr "Gère les autorités de certification, leurs clés et leurs profils."
 msgid "Max lost their security key:"
 msgstr "Max a perdu sa clé de sécurité :"
 
+msgid ""
+"Message sent. Open the link it holds to confirm the address; your present"
+" address stays until then."
+msgstr ""
+"Message envoyé. Ouvrez le lien qu'il contient pour confirmer l'adresse ; "
+"l'adresse actuelle reste en place d'ici là."
+
 msgid "Missing argument"
 msgstr "Argument manquant"
 
@@ -1250,6 +1369,9 @@ msgstr "Entrée suivante"
 msgid "No CA yet."
 msgstr "Aucune AC pour l'instant."
 
+msgid "No account yet?"
+msgstr "Pas encore de compte ?"
+
 msgid ""
 "No account yet? Ask the registration authority of your organisation for "
 "an invitation link."
@@ -1288,6 +1410,14 @@ msgstr "Plus utilisé"
 
 msgid "No particular reason"
 msgstr "Sans motif particulier"
+
+msgid ""
+"No profile is open to self-registration: nobody can register until a "
+"registration officer opens one, on the Subscribers page."
+msgstr ""
+"Aucun profil n'est ouvert à l'auto-enregistrement : personne ne peut "
+"s'inscrire tant qu'un opérateur d'AE n'en ouvre pas un, sur la page "
+"Abonnés."
 
 msgid "No profile yet."
 msgstr "Aucun profil pour l'instant."
@@ -1387,6 +1517,13 @@ msgstr ""
 "Avec ce profil, les opérateurs d'AE peuvent approuver leurs propres "
 "demandes."
 
+msgid ""
+"Officers still approve every request. Accounts that exist already keep "
+"their profiles."
+msgstr ""
+"Les opérateurs approuvent toujours chaque demande. Les comptes existants "
+"gardent leurs profils."
+
 msgid "Older certificates"
 msgstr "Certificats plus anciens"
 
@@ -1420,6 +1557,10 @@ msgstr "Seulement ceux qui ne sont pas déjà dans la demande, un par ligne."
 
 msgid "Only when entries are waiting (for a timer)."
 msgstr "Seulement quand des entrées attendent (pour un minuteur)."
+
+#, python-format
+msgid "Open profiles: %(names)s."
+msgstr "Profils ouverts : %(names)s."
 
 msgid "Open to anyone, without a token."
 msgstr "Ouvert à tous, sans jeton."
@@ -1475,6 +1616,9 @@ msgstr "Autres demandes avec la même clé"
 msgid "Outcome"
 msgstr "Résultat"
 
+msgid "Outgoing e-mail"
+msgstr "Envoi d'e-mails"
+
 msgid "PEM file to write"
 msgstr "fichier PEM à écrire"
 
@@ -1503,6 +1647,13 @@ msgid ""
 msgstr ""
 "Collez un jeton d'API pour envoyer des appels d'ici. Ils sont réels : un "
 "appel qui modifie quelque chose le modifie vraiment."
+
+msgid ""
+"People can create their own subscriber account from the portal, after "
+"confirming their e-mail address, as long as a profile is open to them."
+msgstr ""
+"Chacun peut créer son compte d'abonné depuis le portail, après avoir "
+"confirmé son adresse e-mail, tant qu'un profil lui est ouvert."
 
 msgid "People, devices or programs that prove who they are to a server."
 msgstr ""
@@ -1542,6 +1693,9 @@ msgstr "Profil désactivé."
 
 msgid "Profile enabled."
 msgstr "Profil activé."
+
+msgid "Profiles that people who register by themselves may use"
+msgstr "Profils utilisables par les personnes qui s'inscrivent elles-mêmes"
 
 msgid "Programs can do what the web pages do, with the same roles."
 msgstr ""
@@ -1586,6 +1740,9 @@ msgstr "nom RFC 4514, par exemple « CN=Example Root,O=Example,C=FR »"
 
 msgid "ROLE"
 msgstr "RÔLE"
+
+msgid "Read your messages"
+msgstr "Consultez vos messages"
 
 msgid ""
 "Reads and verifies the audit log and the list of accounts, and changes "
@@ -1792,6 +1949,9 @@ msgstr "Enregistrer comme nouvelle version"
 msgid "Save the approval rule"
 msgstr "Enregistrer la règle d'approbation"
 
+msgid "Save the open profiles"
+msgstr "Enregistrer les profils ouverts"
+
 msgid "Save the profiles"
 msgstr "Enregistrer les profils"
 
@@ -1851,14 +2011,34 @@ msgstr "Voir le certificat"
 msgid "See the request"
 msgstr "Voir la demande"
 
+msgid "Self-registration"
+msgstr "Auto-enregistrement"
+
+msgid "Self-registration needs outgoing e-mail: set it up first."
+msgstr ""
+"L'auto-enregistrement a besoin de l'envoi d'e-mails : configurez-le "
+"d'abord."
+
 msgid "Self-sign a root CA certificate with a key of the store."
 msgstr "Auto-signer un certificat d'AC racine avec une clé du magasin."
 
 msgid "Send"
 msgstr "Envoyer"
 
+msgid "Send a test message to my address"
+msgstr "Envoyer un message d'essai à mon adresse"
+
+msgid "Send me the link"
+msgstr "M'envoyer le lien"
+
+msgid "Send the link"
+msgstr "Envoyer le lien"
+
 msgid "Send to the signer again"
 msgstr "Renvoyer au service de signature"
+
+msgid "Sender"
+msgstr "Expéditeur"
 
 msgid "Sent to the signer again."
 msgstr "Demande renvoyée au service de signature."
@@ -1866,17 +2046,27 @@ msgstr "Demande renvoyée au service de signature."
 msgid "Serial number"
 msgstr "Numéro de série"
 
+msgid "Server"
+msgstr "Serveur"
+
 msgid "Service health"
 msgstr "État du service"
 
 msgid "Sessions"
 msgstr "Sessions"
 
+msgid ""
+"Set the server, the sender and the public address in the configuration "
+"file, then restart AINECA."
+msgstr ""
+"Indiquez le serveur, l'expéditeur et l'adresse publique dans le fichier "
+"de configuration, puis redémarrez AINECA."
+
 msgid "Set up your account"
 msgstr "Configurer votre compte"
 
-msgid "Settings, including the logo shown on every page"
-msgstr "Réglages, dont le logo affiché sur chaque page"
+msgid "Settings"
+msgstr "Réglages"
 
 msgid "Setup link"
 msgstr "Lien de configuration"
@@ -1884,6 +2074,11 @@ msgstr "Lien de configuration"
 #, python-format
 msgid "Setup link for %(name)s"
 msgstr "Lien de configuration pour %(name)s"
+
+msgid "Several messages were sent to this address already. Try again in an hour."
+msgstr ""
+"Plusieurs messages ont déjà été envoyés à cette adresse. Réessayez dans "
+"une heure."
 
 msgid "Show a command's options and examples:"
 msgstr "Afficher les options et les exemples d'une commande :"
@@ -1968,6 +2163,15 @@ msgstr ""
 "Choisissez une AC dans le profil."
 
 msgid ""
+"Someone asked to create an account with this address, but an account has "
+"it already. Sign in to that account. If you cannot, ask the registration "
+"authority of your organisation."
+msgstr ""
+"Quelqu'un a demandé à créer un compte avec cette adresse, mais un compte "
+"l'a déjà. Connectez-vous à ce compte. Si vous n'y arrivez pas, adressez-"
+"vous à l'autorité d'enregistrement de votre organisation."
+
+msgid ""
 "Someone else changed this profile while you were editing it. Nothing was "
 "saved. Open the profile in another tab, compare, then start again from "
 "its new version."
@@ -2047,8 +2251,32 @@ msgstr "Cible"
 msgid "Target contains"
 msgstr "La cible contient"
 
+msgid "Test message"
+msgstr "Message d'essai"
+
+msgid "Test message queued. Reload this page in a few seconds to see how it went."
+msgstr ""
+"Message d'essai mis en file. Rechargez cette page dans quelques secondes "
+"pour voir le résultat."
+
 msgid "The CA that signed this certificate may not certify other CAs."
 msgstr "L'AC qui a signé ce certificat n'a pas le droit de certifier d'autres AC."
+
+#, python-format
+msgid ""
+"The account %(name)s now uses another e-mail address. This one will not "
+"receive its messages any more."
+msgstr ""
+"Le compte %(name)s utilise désormais une autre adresse e-mail. Celle-ci "
+"ne recevra plus ses messages."
+
+#, python-format
+msgid ""
+"The account %(name)s wants to use this address. To confirm, open this "
+"link, signed in to that account:"
+msgstr ""
+"Le compte %(name)s souhaite utiliser cette adresse. Pour confirmer, "
+"ouvrez ce lien en étant connecté à ce compte :"
 
 msgid "The account is disabled, or may no longer use this profile."
 msgstr "Le compte est désactivé, ou ne peut plus utiliser ce profil."
@@ -2139,6 +2367,22 @@ msgstr ""
 
 msgid "The key leaked, or may have leaked"
 msgstr "La clé a fuité, ou a pu fuiter"
+
+#, python-format
+msgid ""
+"The link works once, for %(hours)d hours. If nothing comes within a few "
+"minutes, look among the unwanted messages, then check the address and ask"
+" again."
+msgstr ""
+"Le lien fonctionne une seule fois, pendant %(hours)d heures. Si rien "
+"n'arrive en quelques minutes, regardez parmi les messages indésirables, "
+"puis vérifiez l'adresse et refaites la demande."
+
+msgid "The logo shown on every page, as a setting"
+msgstr "Le logo affiché sur chaque page, parmi les réglages"
+
+msgid "The message cannot be sent now. Try again later."
+msgstr "Le message ne peut pas être envoyé pour l'instant. Réessayez plus tard."
 
 msgid "The name shown."
 msgstr "Le nom affiché."
@@ -2334,6 +2578,9 @@ msgstr ""
 "Ce compte n'est pas encore configuré. Demandez un lien de configuration à"
 " un administrateur."
 
+msgid "This address is confirmed already."
+msgstr "Cette adresse est déjà confirmée."
+
 msgid "This attribute appears twice in the subject."
 msgstr "Cet attribut figure deux fois dans le sujet."
 
@@ -2397,6 +2644,9 @@ msgstr "Ce n'est pas un certificat au format PEM ou DER."
 
 msgid "This is not a certificate request (PKCS#10) that AINECA can read."
 msgstr "Ce n'est pas une demande de certificat (PKCS#10) qu'AINECA sait lire."
+
+msgid "This is not an e-mail address AINECA can write to."
+msgstr "Ce n'est pas une adresse e-mail à laquelle AINECA peut écrire."
 
 msgid ""
 "This is where you request certificates, follow your requests and download"
@@ -2501,6 +2751,9 @@ msgstr "Date"
 msgid "Title"
 msgstr "Titre"
 
+msgid "To create your account, open this link:"
+msgstr "Pour créer votre compte, ouvrez ce lien :"
+
 msgid "Token revoked."
 msgstr "Jeton révoqué."
 
@@ -2521,6 +2774,9 @@ msgid ""
 msgstr ""
 "Trop d'échecs de connexion depuis votre adresse. Réessayez dans un quart "
 "d'heure."
+
+msgid "Too many requests from your address. Try again in an hour."
+msgstr "Trop de demandes depuis votre adresse réseau. Réessayez dans une heure."
 
 #, python-format
 msgid "Try %(call)s"
@@ -2558,6 +2814,10 @@ msgstr ""
 
 msgid "Usage:"
 msgstr "Utilisation :"
+
+#, python-format
+msgid "Use %(email)s for the account %(name)s?"
+msgstr "Utiliser %(email)s pour le compte %(name)s ?"
 
 msgid "Use my security key"
 msgstr "Utiliser ma clé de sécurité"
@@ -2676,6 +2936,13 @@ msgstr "Le demandeur"
 msgid "Wildcard names"
 msgstr "Noms génériques"
 
+msgid ""
+"With an account, you can request certificates. A registration officer "
+"approves or rejects each request."
+msgstr ""
+"Avec un compte, vous pouvez demander des certificats. Un opérateur d'AE "
+"approuve ou refuse chaque demande."
+
 msgid "Withdraw the request"
 msgstr "Retirer la demande"
 
@@ -2684,6 +2951,9 @@ msgstr "Écrivez un domaine par ligne, comme example.org, 100 au maximum."
 
 msgid "YEARS"
 msgstr "ANS"
+
+msgid "You already have an account"
+msgstr "Vous avez déjà un compte"
 
 msgid "You approved this request already: another officer must."
 msgstr ""
@@ -2736,11 +3006,22 @@ msgstr ""
 "Vous n'étiez pas rattaché à ce profil au dépôt de la demande : c'est aux "
 "opérateurs qui l'étaient de décider."
 
+msgid "You will be able to request:"
+msgstr "Vous pourrez demander :"
+
 msgid "Your API tokens"
 msgstr "Vos jetons d'API"
 
 msgid "Your account"
 msgstr "Votre compte"
+
+#, python-format
+msgid ""
+"Your account %(name)s is waiting for its password and second factor. "
+"Choose them from this link:"
+msgstr ""
+"Votre compte %(name)s attend son mot de passe et son second facteur. "
+"Choisissez-les depuis ce lien :"
 
 msgid ""
 "Your account cannot request certificates: an administrator can give it "
@@ -2749,8 +3030,28 @@ msgstr ""
 "Votre compte ne peut pas demander de certificat : un administrateur peut "
 "lui donner le rôle d'abonné."
 
+msgid "Your account has no e-mail address: add one first."
+msgstr "Votre compte n'a pas d'adresse e-mail : ajoutez-en une d'abord."
+
+msgid "Your address"
+msgstr "Votre adresse"
+
+#, python-format
+msgid ""
+"Your address %(email)s is confirmed. Choose a user name; you will then "
+"choose a password and a second factor."
+msgstr ""
+"Votre adresse %(email)s est confirmée. Choisissez un nom d'utilisateur ; "
+"vous choisirez ensuite un mot de passe et un second facteur."
+
 msgid "Your approval is recorded. The request still needs others."
 msgstr "Votre approbation est enregistrée. Il en manque encore pour cette demande."
+
+msgid "Your e-mail address was changed"
+msgstr "Votre adresse e-mail a été changée"
+
+msgid "Your full name helps the officers who decide on your requests."
+msgstr "Votre nom complet aide les opérateurs qui décident de vos demandes."
 
 msgid "Your other sessions have ended."
 msgstr "Vos autres sessions sont closes."
@@ -2769,6 +3070,9 @@ msgstr "[OPTIONS]"
 
 msgid "a name for the key, such as root-p384-2026"
 msgstr "un nom pour la clé, par exemple root-p384-2026"
+
+msgid "accepted by the server"
+msgstr "accepté par le serveur"
 
 msgid "accounts, their roles and their setup links"
 msgstr "les comptes, leurs rôles et leurs liens de configuration"
@@ -2815,6 +3119,9 @@ msgstr "commande"
 
 msgid "commands"
 msgstr "commandes"
+
+msgid "confirmed"
+msgstr "confirmée"
 
 #, python-brace-format
 msgid "default: {default}"
@@ -2889,6 +3196,13 @@ msgstr "aucun"
 msgid "none yet"
 msgstr "aucun pour l'instant"
 
+msgid "not confirmed"
+msgstr "non confirmée"
+
+#, python-format
+msgid "not sent: %(error)s"
+msgstr "non envoyé : %(error)s"
+
 msgid "not signed yet"
 msgstr "pas encore signée"
 
@@ -2932,6 +3246,9 @@ msgstr "obligatoire"
 
 msgid "revoked"
 msgstr "révoqué"
+
+msgid "self-registration and outgoing e-mail"
+msgstr "auto-enregistrement et envoi d'e-mails"
 
 msgid "show this help message and exit"
 msgstr "afficher ce message d'aide et quitter"

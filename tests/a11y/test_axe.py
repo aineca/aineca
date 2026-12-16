@@ -11,9 +11,10 @@ import pytest
 from flask import Flask
 from playwright.sync_api import Browser, Page
 
-from tests.browser import PLACEHOLDER_PAGES, Registration, two_approvals
+from tests.browser import PLACEHOLDER_PAGES, Registration, self_registration, two_approvals
 from tests.pki import make_ca
 from tests.registration import allow, approve, file_request, make_csr, run_signer
+from tests.smtp import mail_server, run_jobs
 
 AXE = Path(__file__).parent / "vendor" / "axe.min.js"
 WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]
@@ -37,6 +38,7 @@ PAGES = [
     "/admin/users/new",
     "/admin/users/browser",
     "/account/",
+    "/admin/settings",
     "/account/totp",
     "/does-not-exist",
 ]
@@ -200,6 +202,42 @@ def test_authority_and_legacy_profile_pages(
     _check(themed_page)
     width = themed_page.evaluate("document.documentElement.scrollWidth")
     assert width <= 320, "the form scrolls sideways"
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_self_registration_pages(  # noqa: PLR0917
+    themed_page: Page,
+    anonymous_page: Page,
+    live_app: Flask,
+    live_server: str,
+    live_registration: Registration,
+    lang: str,
+) -> None:
+    """Every page between the portal and the password, the settings and the open profiles."""
+    with mail_server() as mailbox, self_registration(live_app, live_registration, mailbox):
+        for path in ("/", "/register/", "/register/sent"):
+            anonymous_page.goto(f"{live_server}{path}?lang={lang}")
+            _check(anonymous_page)
+        anonymous_page.goto(f"{live_server}/register/")
+        anonymous_page.fill("#email", f"{uuid.uuid4().hex}@example.org")
+        anonymous_page.locator("main form button").click()
+        anonymous_page.wait_for_url("**/register/sent")
+        run_jobs(live_app)
+        anonymous_page.goto(f"{live_server}{mailbox.link()}")
+        _check(anonymous_page)
+        anonymous_page.fill("#username", "browser")
+        anonymous_page.locator("main form button").click()
+        anonymous_page.locator(".report--error").wait_for()
+        _check(anonymous_page)
+        for path in ("/admin/settings", "/ra/subscribers/", "/account/"):
+            themed_page.goto(f"{live_server}{path}?lang={lang}")
+            _check(themed_page)
+        themed_page.fill("#email", f"{uuid.uuid4().hex}@example.org")
+        themed_page.locator("form[action='/account/email'] button").click()
+        themed_page.wait_for_url("**done=email-sent")
+        run_jobs(live_app)
+        themed_page.goto(f"{live_server}{mailbox.link()}")
+        _check(themed_page)
 
 
 @pytest.mark.parametrize("lang", ["en", "fr"])

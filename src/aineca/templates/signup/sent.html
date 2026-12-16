@@ -1,0 +1,9 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Read your messages") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Read your messages") }}</h1>
+<p class="lead">{{ _("AINECA is sending a message to the address you gave. Open the link it holds to go on.") }}</p>
+<p>{{ _("The link works once, for %(hours)d hours. If nothing comes within a few minutes, look among the unwanted messages, then check the address and ask again.", hours=hours) }}</p>
+<p><a href="{{ url_for('signup.index') }}">{{ _("Give the address again") }}</a></p>
+{% endblock %}

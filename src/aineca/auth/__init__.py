@@ -36,6 +36,7 @@ API_PREFIX: Final = "/api/v1/"
 PUBLIC_BLUEPRINTS: Final = frozenset(
     {
         "public",
+        "signup",
         "authorities",
         "help",
         "ops",
@@ -65,6 +66,7 @@ BLUEPRINT_PERMISSIONS: Final = {
     "audit-log": "audit.read",
     "users": "users.read",
     "users-api": "users.read",
+    "settings-api": "settings.manage",
 }
 # Seconds between two updates of the session's last activity.
 _SEEN_RESOLUTION: Final = 60

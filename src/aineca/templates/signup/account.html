@@ -1,0 +1,22 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Create an account") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Create an account") }}</h1>
+{% include "auth/_error.html" %}
+<p>{{ _("Your address %(email)s is confirmed. Choose a user name; you will then choose a password and a second factor.", email=email) }}</p>
+<form class="form-narrow" method="post" action="{{ url_for('signup.register', secret=secret) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="username">{{ _("User name") }}</label>
+    <input id="username" name="username" value="{{ form.username }}" maxlength="64" autocapitalize="none" spellcheck="false" autocomplete="username" aria-describedby="username-hint" required>
+    <p id="username-hint" class="hint">{{ _("Lower-case letters, digits, dots, dashes and underscores.") }}</p>
+  </div>
+  <div class="field">
+    <label for="display_name">{{ _("Name") }}</label>
+    <input id="display_name" name="display_name" value="{{ form.display_name }}" maxlength="200" autocomplete="name" aria-describedby="name-hint">
+    <p id="name-hint" class="hint">{{ _("Your full name helps the officers who decide on your requests.") }}</p>
+  </div>
+  <button type="submit" class="button">{{ _("Create my account") }}</button>
+</form>
+{% endblock %}
