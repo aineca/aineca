@@ -25,8 +25,12 @@ Copy the `certificate sha256` from the ceremony record into the form: if the
 file was replaced on the way, the import is refused. Only import certificates,
 never a private key.
 
-The page of a CA shows its fingerprints and validity, and offers its
-certificate for download. **Remove** makes AINECA forget a CA imported by
+As soon as it is imported, a CA appears on the public
+[Authorities](/authorities/) page, where anyone can see its name, subject and
+fingerprint, and download its certificate and its chain, without an account.
+
+The page of a CA shows its fingerprints and validity, and offers the same
+downloads. **Remove** makes AINECA forget a CA imported by
 mistake, as long as no other CA and no profile version uses it. The CA's key
 is not destroyed and its certificate stays valid.
 

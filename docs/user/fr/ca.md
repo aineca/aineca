@@ -26,8 +26,12 @@ Recopiez dans le formulaire le `certificate sha256` du procès-verbal de la
 cérémonie : si le fichier a été remplacé en chemin, l'import est refusé.
 N'importez que des certificats, jamais une clé privée.
 
-La page d'une AC montre ses empreintes et sa validité, et permet de télécharger
-son certificat. **Retirer** fait oublier à AINECA une AC importée par erreur,
+Dès son import, une AC apparaît sur la page publique
+[Autorités](/authorities/), où tout le monde peut voir son nom, son sujet et son
+empreinte, et télécharger son certificat et sa chaîne, sans compte.
+
+La page d'une AC montre ses empreintes et sa validité, et propose les mêmes
+téléchargements. **Retirer** fait oublier à AINECA une AC importée par erreur,
 tant qu'aucune autre AC ni aucune version de profil ne l'utilise. La clé de l'AC
 n'est pas détruite et son certificat reste valable.
 

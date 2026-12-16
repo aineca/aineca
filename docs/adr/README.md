@@ -44,7 +44,8 @@ Statuses:
 | [0026](0026-audit-chain.md) | Audit chain, signed checkpoints and syslog copy | Accepted |
 | [0027](0027-accounts-sign-in-and-roles.md) | Accounts, sign-in and roles in phase 1 | Accepted |
 | [0028](0028-command-line-help-and-completion.md) | Command-line help and shell completion | Accepted |
-| [0029](0029-authorities-and-certificate-profiles.md) | Authorities and certificate profiles in phase 1 | Accepted |
+| [0029](0029-authorities-and-certificate-profiles.md) | Authorities and certificate profiles in phase 1 | Accepted, access rule amended by 0030 |
+| [0030](0030-public-ca-certificates.md) | CA certificates are public | Accepted |
 
 ## Runtime dependencies
 

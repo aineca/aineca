@@ -50,6 +50,40 @@ Une fois le certificat émis, téléchargez-le :
 La racine n'est pas dans la chaîne : les machines qui lui font confiance doivent
 déjà l'avoir.
 
+## Faire confiance aux certificats
+
+[Autorités](/authorities/) dessine les arbres de certification : chaque racine,
+et les AC qu'elle a certifiées. Tout le monde peut l'ouvrir, sans compte, et y
+télécharger :
+
+| Fichier | À quoi il sert |
+| --- | --- |
+| Certificat d'une **racine** | Faire accepter par une machine ou un navigateur tout ce qui est émis sous elle |
+| Certificat d'une AC **intermédiaire** | Compléter un serveur qui ne l'envoie pas |
+| **Chaîne** | L'AC et toutes celles au-dessus, racine comprise, dans un seul fichier |
+
+Choisissez PEM pour la plupart des logiciels sous Linux et des serveurs web, DER
+pour Windows, Java et les équipements qui le demandent. Une chaîne en DER est un
+fichier PKCS#7 (`.p7b`).
+
+Avant de faire confiance à une racine, vérifiez que son empreinte SHA-256 est
+celle que votre organisation vous a donnée par un autre moyen. Pour comparer,
+retirez les deux-points et passez en minuscules :
+
+```sh
+openssl x509 -in root.pem -noout -fingerprint -sha256
+```
+
+Sous Debian, pour faire confiance à une racine sur toute la machine :
+
+```sh
+sudo cp root.pem /usr/local/share/ca-certificates/root.crt
+sudo update-ca-certificates
+```
+
+Beaucoup de programmes n'acceptent pas encore les racines post-quantiques
+(ML-DSA).
+
 ## Si votre clé fuite
 
 Cessez d'utiliser le certificat et prévenez tout de suite l'autorité

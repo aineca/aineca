@@ -9,6 +9,7 @@ from tests.conftest import make_app
 
 PAGES = {
     "/": ("Public portal", "Portail public"),
+    "/authorities/": ("Certification trees", "Arbres de certification"),
     "/ra/": ("Registration authority", "Autorité d'enregistrement"),
     "/ca/": ("Certification authority", "Autorité de certification"),
     "/admin/": ("Administration", "Administration"),

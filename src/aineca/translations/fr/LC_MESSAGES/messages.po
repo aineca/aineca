@@ -69,6 +69,11 @@ msgstr "Une AC ne certifie jamais une clé de l'autre hiérarchie."
 msgid "A P-384 root key:"
 msgstr "Une clé racine P-384 :"
 
+msgid "A chain holds the CA's certificate and all those above it, root included."
+msgstr ""
+"Une chaîne contient le certificat de l'AC et tous ceux au-dessus, racine "
+"comprise."
+
 msgid "A country is two capital letters, such as FR."
 msgstr "Un pays s'écrit en deux lettres majuscules, comme FR."
 
@@ -446,6 +451,13 @@ msgstr "Retour au profil"
 msgid "Back to the subscriber"
 msgstr "Retour à l'abonné"
 
+msgid ""
+"Before you trust a root, compare its SHA-256 fingerprint with the one "
+"your organisation gives you by another means."
+msgstr ""
+"Avant de faire confiance à une racine, comparez son empreinte SHA-256 "
+"avec celle que votre organisation vous donne par un autre moyen."
+
 msgid "Body (JSON)"
 msgstr "Corps (JSON)"
 
@@ -458,6 +470,9 @@ msgstr "AC %(name)s"
 
 msgid "CA administrator"
 msgstr "Administrateur d'AC"
+
+msgid "CA certificates"
+msgstr "Certificats des AC"
 
 msgid "CA imported. Compare its fingerprint with the ceremony record."
 msgstr "AC importée. Comparez son empreinte avec le procès-verbal de la cérémonie."
@@ -526,10 +541,16 @@ msgstr "Autorités de certification"
 msgid "Certification authority"
 msgstr "Autorité de certification"
 
+msgid "Certification trees"
+msgstr "Arbres de certification"
+
 msgid "Certify a subordinate CA from its request, checked against its SHA-256."
 msgstr ""
 "Certifier une AC subordonnée à partir de sa demande, vérifiée par son "
 "SHA-256."
+
+msgid "Chain"
+msgstr "Chaîne"
 
 msgid "Chain status"
 msgstr "État de la chaîne"
@@ -780,6 +801,9 @@ msgstr "Télécharger le certificat (PEM)"
 msgid "Download the certificate and its chain (PEM)"
 msgstr "Télécharger le certificat et sa chaîne (PEM)"
 
+msgid "Downloads"
+msgstr "Téléchargements"
+
 msgid "E-mail"
 msgstr "Courriel"
 
@@ -1029,6 +1053,9 @@ msgstr "Importer un journal d'événements de clés"
 
 msgid "Imported by mistake?"
 msgstr "Importée par erreur ?"
+
+msgid "Intermediate"
+msgstr "Intermédiaire"
 
 #, python-brace-format
 msgid "Invalid value for {param_hint}: {message}"
@@ -1713,6 +1740,9 @@ msgstr "Rôle nécessaire : %(roles)s."
 msgid "Roles"
 msgstr "Rôles"
 
+msgid "Root"
+msgstr "Racine"
+
 msgid "Rule"
 msgstr "Règle"
 
@@ -1749,6 +1779,9 @@ msgstr "SCEP, pour les équipements anciens, désactivé sauf activation explici
 
 msgid "SHA-256"
 msgstr "SHA-256"
+
+msgid "SHA-256 fingerprint"
+msgstr "Empreinte SHA-256"
 
 msgid "Save"
 msgstr "Enregistrer"
@@ -2044,6 +2077,14 @@ msgstr ""
 
 msgid "The certificate's signature does not verify."
 msgstr "La signature du certificat n'est pas valide."
+
+msgid ""
+"The certification authorities (CAs), from each root to the CAs it "
+"certified. Download their certificates here to trust what they issue."
+msgstr ""
+"Les autorités de certification (AC), de chaque racine aux AC qu'elle a "
+"certifiées. Téléchargez ici leurs certificats pour faire confiance à ce "
+"qu'elles émettent."
 
 msgid "The current password is wrong."
 msgstr "Le mot de passe actuel est faux."
@@ -2623,6 +2664,9 @@ msgstr ""
 "seconds facteurs, les jetons d'API et les certificats clients, clore "
 "toutes les sessions, et créer un nouveau lien de configuration."
 
+msgid "Which file do I need?"
+msgstr "De quel fichier ai-je besoin ?"
+
 msgid "Who approves requests"
 msgstr "Qui approuve les demandes"
 
@@ -2757,6 +2801,14 @@ msgstr "déjà rattaché à tous les profils"
 
 msgid "below the crypto floor"
 msgstr "sous le plancher cryptographique"
+
+#, python-format
+msgid "certificate of %(name)s"
+msgstr "certificat de %(name)s"
+
+#, python-format
+msgid "chain of %(name)s"
+msgstr "chaîne de %(name)s"
 
 msgid "command"
 msgstr "commande"

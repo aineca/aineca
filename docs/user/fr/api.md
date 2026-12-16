@@ -51,6 +51,7 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | Chemin | Ce qu'il fait | Qui |
 | --- | --- | --- |
 | `/api/v1/health` | Indique si AINECA, sa base de données et sa file de tâches fonctionnent | tout le monde |
+| `/api/v1/ca-certificates` | Certificats des AC en PEM ; `/api/v1/ca-certificates/<nom>` ajoute la `chain` | tout le monde |
 | `/api/v1/me` | Votre compte, vos rôles et vos permissions | chaque compte |
 | `/api/v1/me/tokens` | Vos jetons ; `DELETE /api/v1/me/tokens/<id>` en révoque un | chaque compte |
 | `/api/v1/users` | Comptes : lister, créer (renvoie le lien de configuration), lire, modifier, réinitialiser | administrateurs ; les auditeurs lisent |
@@ -61,6 +62,18 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | `/api/v1/registration/...` | Demandes (approuver, refuser, renvoyer au service de signature) et certificats (révoquer) des profils auxquels vous êtes rattaché | opérateurs d'AE |
 | `/api/v1/subscribers` | Abonnés : lister, inviter (renvoie le lien de configuration), lire, modifier, réinitialiser | opérateurs d'AE |
 | `/api/v1/audit/...` | Journal d'audit : entrées, vérification, points de contrôle, import | voir [Administration](admin) |
+
+## Télécharger les certificats des AC
+
+Aucun jeton n'est nécessaire. Les fichiers de la page
+[Autorités](/authorities/) ont des adresses fixes, pour les scripts :
+
+```sh
+curl -fO https://pki.example.org/authorities/root/certificate.pem
+curl -fO https://pki.example.org/authorities/issuing/chain.pem
+```
+
+En DER, ce sont `certificate.crt` et `chain.p7b` (PKCS#7).
 
 ## Demander un certificat
 

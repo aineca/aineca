@@ -109,6 +109,7 @@ def init_app(app: Flask) -> Api:
     api = Api(app)
     for blueprint in (
         health,
+        api_ca.certificates,
         api_users.me,
         api_ra.my,
         api_ra.registry,

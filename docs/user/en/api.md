@@ -47,6 +47,7 @@ when there is one, `message`.
 | Path | What it does | Who |
 | --- | --- | --- |
 | `/api/v1/health` | Whether AINECA, its database and its job queue work | anyone |
+| `/api/v1/ca-certificates` | The CAs' certificates in PEM; `/api/v1/ca-certificates/<name>` adds the `chain` | anyone |
 | `/api/v1/me` | Your account, roles and permissions | everyone |
 | `/api/v1/me/tokens` | Your tokens; `DELETE /api/v1/me/tokens/<id>` revokes one | everyone |
 | `/api/v1/users` | Accounts: list, create (returns the setup link), read, change, reset | administrators; auditors read |
@@ -57,6 +58,18 @@ when there is one, `message`.
 | `/api/v1/registration/...` | Requests (approve, reject, send to the signer again) and certificates (revoke) of the profiles you are attached to | RA officers |
 | `/api/v1/subscribers` | Subscribers: list, invite (returns the setup link), read, change, reset | RA officers |
 | `/api/v1/audit/...` | Audit log: entries, verification, checkpoints, import | see [Administration](admin) |
+
+## Downloading the CAs' certificates
+
+No token is needed. The files of the [Authorities](/authorities/) page have fixed
+addresses, for scripts:
+
+```sh
+curl -fO https://pki.example.org/authorities/root/certificate.pem
+curl -fO https://pki.example.org/authorities/issuing/chain.pem
+```
+
+In DER, they are `certificate.crt` and `chain.p7b` (PKCS#7).
 
 ## Requesting a certificate
 

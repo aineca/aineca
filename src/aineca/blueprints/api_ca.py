@@ -6,8 +6,6 @@ from __future__ import annotations
 from typing import Any, NoReturn
 
 import marshmallow as ma
-from cryptography import x509
-from cryptography.hazmat.primitives import serialization
 from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
@@ -18,11 +16,18 @@ from aineca import officers
 from aineca import profiles as rules
 from aineca.auth import current_actor
 from aineca.blueprints._api_fields import computed
+from aineca.blueprints._certificates import pem
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
 from aineca.profiles import store, templates
 
+certificates = ApiBlueprint(
+    "ca-certificates-api",
+    __name__,
+    url_prefix="/api/v1/ca-certificates",
+    description="The CAs' certificates and chains, for whoever must trust them.",
+)
 authorities = ApiBlueprint(
     "authorities-api",
     __name__,
@@ -43,11 +48,6 @@ people = ApiBlueprint(
 )
 
 
-def _pem(ca: CertificateAuthority) -> str:
-    certificate = x509.load_der_x509_certificate(ca.certificate)
-    return certificate.public_bytes(serialization.Encoding.PEM).decode()
-
-
 class AuthoritySchema(ma.Schema):
     """A CA."""
 
@@ -65,7 +65,17 @@ class AuthoritySchema(ma.Schema):
     public_key_sha256 = computed("string", lambda ca: ca.public_key_sha256.hex())
     not_before = ma.fields.AwareDateTime(required=True)
     not_after = ma.fields.AwareDateTime(required=True)
-    certificate = computed("string", _pem, "PEM")
+    certificate = computed("string", lambda ca: pem([ca.certificate]), "PEM")
+
+
+class AuthorityChainSchema(AuthoritySchema):
+    """A CA with its chain."""
+
+    chain = computed(
+        "string",
+        lambda ca: pem(cas.chain(ca)),
+        "PEM: the certificate, then the CAs above it, the root last",
+    )
 
 
 class NewAuthoritySchema(ma.Schema):
@@ -84,6 +94,28 @@ def _authority(name: str) -> CertificateAuthority:
     if ca is None:
         abort(404, message="no such CA")
     return ca  # type: ignore[return-value]
+
+
+@certificates.route("")
+class CACertificates(MethodView):
+    """The CAs' certificates (no authentication)."""
+
+    @certificates.doc(security=[])  # type: ignore[untyped-decorator]
+    @certificates.response(200, AuthoritySchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[CertificateAuthority]:
+        """List the CAs with their certificates, each after its issuer."""
+        return cas.list_all(get_session())
+
+
+@certificates.route("/<name>")
+class CACertificate(MethodView):
+    """One CA's certificate (no authentication)."""
+
+    @certificates.doc(security=[])  # type: ignore[untyped-decorator]
+    @certificates.response(200, AuthorityChainSchema)  # type: ignore[untyped-decorator]
+    def get(self, name: str) -> CertificateAuthority:
+        """Return a CA's certificate and its chain."""
+        return _authority(name)
 
 
 @authorities.route("")

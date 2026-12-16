@@ -88,10 +88,11 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
+| S | A false root served in place of AINECA's | TLS with HSTS **[P0]**; the page asks to compare the root's fingerprint with one received by other means (ADR 0030) **[P1]** |
 | S | Impersonating an RA officer or CA admin | A second factor (WebAuthn or TOTP) for every account, Argon2id passwords, optional client certificates, one-time setup links stored as hashes, sessions ended by idle and absolute timeouts and by password changes (ADR 0027) **[P1]**; API tokens stored as hashes, limited to 365 days **[P1]**; client certificates for the API and protocols only, read from the TLS connection of the mTLS listener, never from a header **[P1]** |
 | T | XSS through Markdown, profile fields or uploaded logos | Strict CSP with per-request nonces, no inline script or style **[P0]**; Jinja autoescaping **[P0]**; Markdown with raw HTML disabled and nh3 sanitising **[P0]**; SVG logos served with a sandbox CSP **[P0]**; schema validation of all input **[P1]** |
 | R | Changes made without a trace | Every action in the audit chain **[P1]** |
-| I | Configuration secrets or keys exposed by the web process | Web tier never loads key store code (unit test) **[P0]**; secrets only from files or environment, masked by `describe()` **[P0]**; `/metrics` restricted at the proxy **[P0]**; HSTS, CSP and other headers on errors too **[P0]** |
+| I | Configuration secrets or keys exposed by the web process | Web tier never loads key store code (unit test) **[P0]**; secrets only from files or environment, masked by `describe()` **[P0]**; `/metrics` restricted at the proxy **[P0]**; HSTS, CSP and other headers on errors too **[P0]**; of the CAs, only certificates are public, never end-entity certificates (ADR 0030) **[P1]** |
 | D | Slow signing blocks web workers | Signing always queued, web workers only enqueue **[P0 design]** |
 | E | Officer escalates to CA admin; RA approves its own request | Deny-by-default access with one role-to-permission table, pinned by a test that every private route refuses anonymous requests **[P1]**; account changes audited with their before and after values; no one removes their own admin role **[P1]**; officers only reach the requests of the profiles a CA administrator attached them to, filtered on the server for the pages and the API **[P1]**; a profile can ask for several approvals, each from a different officer **[P1]**; approving one's own request refused, unless the profile allows it and asks for one approval only **[P1]**; the signer counts the approvals again **[P1]**; officers change subscribers' accounts only **[P1]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
 
@@ -201,3 +202,4 @@ Trust boundaries:
 | 2026-12-15 | Phase 1 audit chain: checkpoints, signer database role, offline log import, syslog copy (ADR 0026). |
 | 2026-12-15 | Phase 1 accounts: second factor for all, roles, API tokens, client certificates (ADR 0027). |
 | 2026-12-15 | Trusted proxies by address; WebAuthn and links from `public_url` only; mTLS on its own listener for the API and protocols (ADR 0027). |
+| 2026-12-15 | CA certificates and certification trees open to anyone (ADR 0030). |

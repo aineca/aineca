@@ -23,6 +23,7 @@ from aineca.auth.roles import PERMISSIONS, ROLE_LABELS
 
 GROUPS: Final[dict[str, LazyString]] = {
     "health": _l("Service health"),
+    "ca-certificates-api": _l("CA certificates"),
     "me-api": _l("Your account"),
     "my-api": _l("Your requests and certificates"),
     "registration-api": _l("Registration authority"),

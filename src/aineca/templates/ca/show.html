@@ -20,10 +20,8 @@
   <dt>{{ _("Certificate SHA-256") }}</dt><dd><code class="hash">{{ ca.fingerprint.hex() }}</code></dd>
   <dt>{{ _("Public key SHA-256") }}</dt><dd><code class="hash">{{ ca.public_key_sha256.hex() }}</code></dd>
 </dl>
-<ul class="plain-list">
-  <li><a href="{{ url_for('ca.download', name=ca.name, form='pem') }}">{{ _("Download the certificate (PEM)") }}</a></li>
-  <li><a href="{{ url_for('ca.download', name=ca.name, form='crt') }}">{{ _("Download the certificate (DER)") }}</a></li>
-</ul>
+<h2>{{ _("Downloads") }}</h2>
+{% include "authorities/_downloads.html" %}
 <section class="panel" aria-labelledby="remove-heading">
   <h2 id="remove-heading">{{ _("Imported by mistake?") }}</h2>
   <p>{{ _("AINECA can forget this CA as long as no other CA and no profile version uses it. Its key is not destroyed, and its certificate stays valid.") }}</p>
