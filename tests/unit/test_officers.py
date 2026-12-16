@@ -342,6 +342,7 @@ def test_never_more_approvals_than_officers(app: Flask) -> None:
 
 def test_self_approval_excludes_several_approvals(app: Flask) -> None:
     add_profile(app, "lax", self_approval=True)
+    assert _rule_refused(app, 10**30, ["ana", "bob"]) == "not-enough"
     assert _rule_refused(app, 2, ["ana", "bob"], "lax") == "self-approval"
     rule(app, "web", 2, ["ana", "bob"])
     with app.app_context():

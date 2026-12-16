@@ -13,6 +13,7 @@ from flask_smorest import abort
 
 from aineca import officers, registration, revocation, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
+from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._api_fields import computed
 from aineca.blueprints._certificates import pem
 from aineca.blueprints.api_users import ERRORS
@@ -161,7 +162,10 @@ class NewRequestSchema(ma.Schema):
 class PageSchema(ma.Schema):
     """Where a list starts."""
 
-    before = ma.fields.Integer(metadata={"description": "Only ids smaller than this one"})
+    before = ma.fields.Integer(
+        validate=ma.validate.Range(min=1, max=numbers.INTEGER),
+        metadata={"description": "Only ids smaller than this one"},
+    )
     limit = ma.fields.Integer(load_default=50, validate=ma.validate.Range(1, 500))
 
 

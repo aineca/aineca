@@ -13,6 +13,7 @@ from werkzeug.wrappers import Response as BaseResponse
 from aineca import officers, registration, revocation
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
+from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._pki_labels import STATUS_LABELS, problem_label
 from aineca.db import get_session
 from aineca.models.auth import User
@@ -58,7 +59,7 @@ def index() -> str:
         get_session(),
         officer=_officer(),
         status="" if status == "all" else status,
-        before=common.before(),
+        before=numbers.before(),
         limit=common.PAGE + 1,
     )
     return render_template(
@@ -188,7 +189,7 @@ def certificates() -> str:
         get_session(),
         officer=_officer(),
         text=text,
-        before=common.before(),
+        before=numbers.before(),
         limit=common.PAGE + 1,
     )
     return render_template(

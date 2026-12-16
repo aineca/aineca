@@ -388,14 +388,15 @@ def token_create() -> str | tuple[str, int]:
     user = _user()
     name = request.form.get("name", "").strip()[:100]
     days = request.form.get("days", "90")
-    if not name or not days.isdigit() or not 1 <= int(days) <= tokens.MAX_DAYS:
+    lifetime = int(days) if days.isascii() and days.isdigit() and len(days) < 6 else 0  # noqa: PLR2004
+    if not name or not 1 <= lifetime <= tokens.MAX_DAYS:
         return _page(
             token_error=_(
                 "Give the token a name, and a lifetime from 1 to %(num)d days.",
                 num=tokens.MAX_DAYS,
             )
         ), 400
-    token, secret = tokens.create(get_session(), user, name, int(days))
+    token, secret = tokens.create(get_session(), user, name, lifetime)
     _record("auth.token.create", name=name, expires=chain.format_time(token.expires))
     get_session().commit()
     return _page(new_token=secret, new_token_name=name)

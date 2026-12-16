@@ -137,15 +137,18 @@ def may_see(user: User, *, in_progress: bool = True) -> ColumnElement[bool]:
     return or_(own, CertificateRequest.status.in_(IN_PROGRESS) & CertificateRequest.id.in_(named))
 
 
+def _not_enough(name: str, approvals: int, count: int) -> OfficerError:
+    return OfficerError(
+        "not-enough",
+        f"profile {name} needs {approvals} approvals, and would have {count} active officers",
+        name,
+    )
+
+
 def _check_enough(session: Session, profile: Profile) -> None:
     count = len(attached(session, profile))
     if profile.approvals > count:
-        raise OfficerError(
-            "not-enough",
-            f"profile {profile.name} needs {profile.approvals} approvals, "
-            f"and would have {count} active officers",
-            profile.name,
-        )
+        raise _not_enough(profile.name, profile.approvals, count)
 
 
 def set_approval(
@@ -179,6 +182,8 @@ def set_approval(
     unknown = [name for name in wanted if name not in officers]
     if unknown:
         raise OfficerError("unknown", f"not registration officers: {', '.join(unknown)}")
+    if approvals > len(officers):  # checked before it is written
+        raise _not_enough(profile.name, approvals, len(officers))
     ids = chosen(session, profile)
     before: dict[str, Any] = {
         "approvals": profile.approvals,

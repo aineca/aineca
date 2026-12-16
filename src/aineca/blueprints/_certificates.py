@@ -7,7 +7,7 @@ from typing import Any, Final
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
-from flask import Response, abort, request
+from flask import Response, abort
 from flask_babel import gettext as _
 
 from aineca import registration
@@ -29,15 +29,6 @@ def context() -> dict[str, Any]:
         The template context.
     """
     return {"labels": labels}
-
-
-def before() -> int | None:
-    """The ``before`` argument of a list.
-
-    Returns:
-        The number to list from, or None.
-    """
-    return request.args.get("before", type=int)
 
 
 def pem(ders: list[bytes]) -> str:

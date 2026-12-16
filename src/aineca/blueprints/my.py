@@ -10,6 +10,7 @@ from werkzeug.wrappers import Response as BaseResponse
 from aineca import registration, subscribers
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
+from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._pki_labels import problem_label
 from aineca.db import get_session
 from aineca.models.auth import User
@@ -54,7 +55,7 @@ def index() -> str:
     Returns:
         The page.
     """
-    session, me, before = get_session(), _me(), common.before()
+    session, me, before = get_session(), _me(), numbers.before()
     found = registration.certificates(session, owner=me, before=before, limit=common.PAGE + 1)
     return render_template(
         "my/index.html",
@@ -73,7 +74,7 @@ def requests() -> str:
         The page.
     """
     found = registration.requests(
-        get_session(), requester=_me(), before=common.before(), limit=common.PAGE + 1
+        get_session(), requester=_me(), before=numbers.before(), limit=common.PAGE + 1
     )
     return render_template(
         "my/requests.html",
