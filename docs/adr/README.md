@@ -50,6 +50,7 @@ Statuses:
 | [0032](0032-ca-profiles-and-renewal.md) | CA certificate profiles and renewal of a CA's certificate | Proposed |
 | [0033](0033-publishing-revocations.md) | Publishing revocations with CRLs and OCSP | Proposed |
 | [0034](0034-mail-server-from-the-web-pages.md) | The mail server, from the file or from the web pages | Proposed |
+| [0035](0035-input-validation.md) | One place validates what comes from outside | Proposed |
 
 ## Runtime dependencies
 

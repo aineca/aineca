@@ -14,7 +14,8 @@ EnvironmentFile=-/etc/default/aineca
 ExecStart=/opt/aineca/venv/bin/aineca-worker
 KillSignal=SIGTERM
 TimeoutStopSec=60
-Restart=on-failure
+# RQ also stops, without an error, on a job it cannot read or when Valkey is slow.
+Restart=always
 RestartSec=5s
 UMask=0027
 

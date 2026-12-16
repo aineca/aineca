@@ -168,9 +168,7 @@ def test_set_use_and_remove(app: Flask, admin: FlaskClient, mailbox: Mailbox) ->
         ({"username": "é"}, "unaccented"),
         ({"username": "aineca"}, "holds no password for this server"),
         ({"sender": "AINECA"}, "The sender must be an address"),
-        ({"sender": "a@example.org\nBcc: b@example.org"}, "The sender must be an address"),
         ({"sender": "a@example.org, b@example.org"}, "The sender must be an address"),
-        ({"sender": "A\nB <a@example.org>"}, "The sender must be an address"),
     ],
 )
 def test_bad_values_are_refused_and_shown_again(
@@ -183,6 +181,18 @@ def test_bad_values_are_refused_and_shown_again(
     if "port" not in changes:
         assert 'value="2525"' in page
     assert _server(app) is None
+
+
+@pytest.mark.parametrize("sender", ["a@example.org\nBcc: b@example.org", "A\nB <a@example.org>"])
+def test_a_sender_is_one_line(app: Flask, admin: FlaskClient, sender: str) -> None:
+    refused = admin.post("/admin/settings/mail", data={**FORM, "port": "2525", "sender": sender})
+    assert refused.status_code == 400
+    assert "sender" in refused.get_data(as_text=True)
+    assert _server(app) is None
+    with app.app_context(), pytest.raises(mail.MailSettingError):
+        mail.check(
+            host="smtp.example.org", port=25, security="starttls", username="", sender=sender
+        )
 
 
 @pytest.mark.parametrize(

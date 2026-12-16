@@ -15,8 +15,9 @@ from flask_smorest.fields import Upload
 from aineca import audit
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, request_checkpoint
 from aineca.auth import current_actor, require
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _numbers as numbers
-from aineca.blueprints._api_fields import computed
+from aineca.blueprints._api_fields import Line, computed
 from aineca.db import get_session
 
 blp = ApiBlueprint(
@@ -53,11 +54,9 @@ class EntrySchema(ma.Schema):
 class EntryQuerySchema(ma.Schema):
     """Entry filters; all optional."""
 
-    action = ma.fields.String(
-        load_default="", metadata={"description": "Actions starting with this"}
-    )
-    actor = ma.fields.String(load_default="", metadata={"description": "Actors containing this"})
-    target = ma.fields.String(load_default="", metadata={"description": "Targets containing this"})
+    action = Line(100, load_default="", metadata={"description": "Actions starting with this"})
+    actor = Line(100, load_default="", metadata={"description": "Actors containing this"})
+    target = Line(200, load_default="", metadata={"description": "Targets containing this"})
     outcome = ma.fields.String(
         load_default="", validate=ma.validate.OneOf(["", *sorted(audit.OUTCOMES)])
     )
@@ -251,7 +250,7 @@ class Imports(MethodView):
         data = upload.read(MAX_IMPORT + 1)
         if len(data) > MAX_IMPORT:
             abort(413, message="the log is larger than 1 MiB")
-        name = (upload.filename or "key-events.jsonl").rsplit("/", 1)[-1][:200]
+        name = inputs.filename(upload, "key-events.jsonl")
         session = get_session()
         try:
             result = audit.import_key_event_log(session, data, actor=current_actor(), name=name)

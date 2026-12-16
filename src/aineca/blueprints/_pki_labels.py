@@ -101,6 +101,7 @@ PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "server-san": _l("A server certificate needs DNS names or IP addresses."),
     "email-san": _l("An e-mail certificate needs e-mail addresses."),
     "fixed-value": _l("Give the fixed value."),
+    "characters": _l("This value holds control or invisible characters."),
     "country": _l("A country is two capital letters, such as FR."),
     "no-identity": _l("Allow at least one subject field or alternative name."),
     "domain": _l("Write one domain per line, such as example.org, 100 at most."),

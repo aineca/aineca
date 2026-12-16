@@ -2570,6 +2570,13 @@ msgid ""
 " expects STARTTLS, choose STARTTLS instead of TLS."
 msgstr ""
 
+#, python-format
+msgid ""
+"The field “%(field)s” is too long, or holds characters that AINECA does "
+"not accept, such as control or invisible ones. They often come with a "
+"text that was copied. Go back, type it again and retry."
+msgstr ""
+
 msgid "The file holds several certificates. Import them one by one, root first."
 msgstr ""
 
@@ -2874,6 +2881,9 @@ msgid ""
 "larger, or ML-DSA, signed with SHA-256 or stronger."
 msgstr ""
 
+msgid "This CA's name holds control or invisible characters."
+msgstr ""
+
 msgid "This CA, or one above it, is revoked."
 msgstr ""
 
@@ -2895,6 +2905,9 @@ msgid ""
 msgstr ""
 
 msgid "This CRL suspends a certificate: AINECA only knows revocations for good."
+msgstr ""
+
+msgid "This CRL's number is too large for AINECA, or negative."
 msgstr ""
 
 msgid ""
@@ -3044,6 +3057,9 @@ msgstr ""
 msgid "This name is taken."
 msgstr ""
 
+msgid "This name is too long, or holds control or invisible characters."
+msgstr ""
+
 msgid "This page does not exist."
 msgstr ""
 
@@ -3093,6 +3109,9 @@ msgid "This took too long. Start again."
 msgstr ""
 
 msgid "This user name is taken."
+msgstr ""
+
+msgid "This value holds control or invisible characters."
 msgstr ""
 
 msgid "This value is too long or not valid."

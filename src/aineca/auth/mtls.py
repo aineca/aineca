@@ -15,11 +15,10 @@ import datetime
 import hashlib
 from dataclasses import dataclass
 
-from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
 from flask import current_app, request
 
-from aineca import proxies
+from aineca import proxies, readx509
 from aineca.audit import chain
 
 
@@ -56,12 +55,11 @@ def parse(data: bytes) -> ClientCert:
         CertificateError: If it is not a certificate.
     """
     try:
-        if b"-----BEGIN" in data:
-            certificate = x509.load_pem_x509_certificate(data)
-        else:
-            certificate = x509.load_der_x509_certificate(data)
-    except ValueError as exc:
+        certificate = readx509.certificate(data)
+    except readx509.UnreadableError as exc:
         raise CertificateError("not an X.509 certificate") from exc
+    if not (readx509.shows_as_is(certificate.subject) and readx509.shows_as_is(certificate.issuer)):
+        raise CertificateError("its names hold control or invisible characters")
     der = certificate.public_bytes(Encoding.DER)
     return ClientCert(
         fingerprint=hashlib.sha256(der).digest(),

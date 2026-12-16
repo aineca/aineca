@@ -3,12 +3,13 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, redirect, render_template, url_for
 from werkzeug.wrappers import Response
 
 from aineca import officers
 from aineca.auth import accounts, current_actor
 from aineca.auth.roles import RA
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints._pki_labels import officer_error
 from aineca.db import get_session
 
@@ -49,7 +50,7 @@ def update(username: str) -> Response | tuple[str, int]:
     user = accounts.find(session, username)
     if user is None or RA not in user.role_names:
         abort(404)
-    value = request.form.get("every_profile") == "1"
+    value = inputs.ticked("every_profile")
     try:
         officers.set_everywhere(session, user, actor=current_actor(), value=value)
     except officers.OfficerError as exc:

@@ -28,7 +28,7 @@ from flask_babel import get_locale
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response
 
-from aineca import audit, mail, signup
+from aineca import audit, authorities, mail, signup
 from aineca.audit import chain
 from aineca.auth import (
     accounts,
@@ -44,6 +44,7 @@ from aineca.auth import (
 )
 from aineca.auth import webauthn as wa
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, permissions_of
+from aineca.blueprints import _inputs as inputs
 from aineca.db import get_session
 from aineca.models.auth import ApiToken, ClientCertificate, TotpSecret, User
 
@@ -141,9 +142,7 @@ def email_change() -> Response | tuple[str, int]:
     user = _user()
     session_ = get_session()
     try:
-        signup.ask_change(
-            session_, user, email=request.form.get("email", ""), language=str(get_locale())
-        )
+        signup.ask_change(session_, user, email=inputs.line("email"), language=str(get_locale()))
     except signup.SignupError as exc:
         session_.rollback()
         message = {
@@ -195,10 +194,10 @@ def change_password() -> Response | tuple[str, int]:
         A redirect to the account page, or the page with an error.
     """
     user = _user()
-    if not passwords.verify_password(request.form.get("current", ""), user.password_hash):
+    if not passwords.verify_password(inputs.secret("current"), user.password_hash):
         return _page(password_error=_("The current password is wrong.")), 400
-    new = request.form.get("password", "")
-    if new != request.form.get("confirm", ""):
+    new = inputs.secret("password")
+    if new != inputs.secret("confirm"):
         return _page(password_error=_("The two passwords differ.")), 400
     try:
         accounts.set_password(user, new)
@@ -276,7 +275,7 @@ def totp_add() -> Response | tuple[str, int]:
     seed = flows.kept_totp_seed(user.id)
     if seed is None:
         return redirect(url_for("account.totp_form"))
-    step = totp.match(seed, request.form.get("code", ""), 0)
+    step = totp.match(seed, inputs.secret("code"), 0)
     if step is None:
         return _totp_page(user, seed, _("This code is wrong. Check the time on your phone.")), 400
     replaced = user.totp is not None
@@ -344,7 +343,7 @@ def webauthn_add() -> tuple[Response, int] | Response:
         new = wa.verify_registration(rp, challenge, request.get_data(as_text=True))
     except wa.WebAuthnError:
         return jsonify(error=_("The security key could not be verified.")), 400
-    name = (request.args.get("name") or "").strip()[:100] or _("Security key")
+    name = inputs.query("name", tokens.MAX_NAME) or _("Security key")
     user.webauthn.append(wa.stored(user, new, name))
     _record("auth.factor.add", kind="webauthn", name=name)
     get_session().commit()
@@ -386,9 +385,8 @@ def token_create() -> str | tuple[str, int]:
         The page with the secret.
     """
     user = _user()
-    name = request.form.get("name", "").strip()[:100]
-    days = request.form.get("days", "90")
-    lifetime = int(days) if days.isascii() and days.isdigit() and len(days) < 6 else 0  # noqa: PLR2004
+    name = inputs.line("name", tokens.MAX_NAME)
+    lifetime = inputs.whole("days")
     if not name or not 1 <= lifetime <= tokens.MAX_DAYS:
         return _page(
             token_error=_(
@@ -434,8 +432,7 @@ def certificate_add() -> Response | tuple[str, int]:
         A redirect to the account page, or the page with an error.
     """
     user = _user()
-    upload = request.files.get("certificate")
-    data = upload.read(65536) if upload else b""
+    data = inputs.upload("certificate", authorities.MAX_CERTIFICATE)
     try:
         cert = mtls.parse(data) if data else None
     except mtls.CertificateError:

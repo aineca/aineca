@@ -21,7 +21,9 @@ from typing import Any, Final
 from cryptography import x509
 from cryptography.x509.oid import NameOID
 
+from aineca import readx509
 from aineca.cryptofloor import KeyAlgorithm, LegacyKeyType
+from aineca.inputs import is_line
 from aineca.profiles import (
     DOMAIN,
     SAN_TYPES,
@@ -35,7 +37,7 @@ from aineca.profiles import (
 
 MAX_CSR: Final = 64 * 1024
 MAX_NAMES: Final = 100
-_MAX_URI: Final = 2000
+MAX_URI: Final = 2000
 _MAX_EMAIL: Final = 254
 # From the most general to the most specific, the usual order in a subject.
 _OIDS: Final = {
@@ -49,8 +51,6 @@ _OIDS: Final = {
 _ATTRIBUTES: Final = {oid: name for name, oid in _OIDS.items()}
 _LOCAL_PART: Final = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$")
 _COUNTRY: Final = re.compile(r"^[A-Z]{2}$")
-_FIRST_PRINTABLE: Final = 0x20
-_DELETE: Final = 0x7F
 
 
 @dataclass(frozen=True)
@@ -100,23 +100,15 @@ def load_csr(data: bytes) -> x509.CertificateSigningRequest:
     if b"PRIVATE KEY-----" in data:
         raise ProfileError([Problem("csr", "private-key", "this holds a private key")])
     try:
-        if b"-----BEGIN" in data:
-            csr = x509.load_pem_x509_csr(data)
-        else:
-            csr = x509.load_der_x509_csr(data)
-        signed = csr.is_signature_valid
-    except Exception:  # noqa: BLE001 (untrusted input: whatever goes wrong, it is refused)
+        csr = readx509.request(data)
+    except readx509.UnreadableError:
         problem = Problem("csr", "csr-unreadable", "this is not a certificate request")
         raise ProfileError([problem]) from None
-    if not signed:
+    if not readx509.is_signed(csr):
         raise ProfileError(
             [Problem("csr", "csr-signature", "the request is not signed by its own key")]
         )
     return csr
-
-
-def _plain(value: str) -> bool:
-    return all(ord(c) >= _FIRST_PRINTABLE and ord(c) != _DELETE for c in value)
 
 
 def _in_domains(spec: ProfileSpec, name: str) -> bool:
@@ -172,9 +164,9 @@ def _uri(_spec: ProfileSpec, value: str) -> tuple[str, str]:
         good = bool(parts.scheme and (parts.netloc or parts.path))
     except ValueError:
         good = False
-    if not good or not value.isascii() or not _plain(value) or " " in value:
+    if not good or not value.isascii() or not is_line(value) or " " in value:
         return value, "bad-name"
-    return value, "" if len(value) <= _MAX_URI else "bad-name"
+    return value, "" if len(value) <= MAX_URI else "bad-name"
 
 
 _KINDS: Final = {"dns": _dns, "ip": _ip, "email": _email, "uri": _uri}
@@ -247,7 +239,7 @@ def _names(
 
 
 def _check_value(attribute: str, value: str) -> Iterator[tuple[str, str]]:
-    if len(value) > SUBJECT_ATTRIBUTES[attribute] or not _plain(value) or value != value.strip():
+    if len(value) > SUBJECT_ATTRIBUTES[attribute] or not is_line(value) or value != value.strip():
         yield "bad-value", "this value is too long or not valid"
     elif attribute == "C" and not _COUNTRY.fullmatch(value):
         yield "country", "a country is two capital letters, such as FR"

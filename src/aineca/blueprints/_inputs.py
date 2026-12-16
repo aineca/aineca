@@ -1,0 +1,315 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Where the web application reads what browsers and programs send (ADR 0035).
+
+Every request is checked once before any view runs: addresses, forms, JSON and
+file names hold usable characters only. Views then read each field through the
+functions below, which know what kind of value it is. They never use
+``request.form`` and the like themselves: a unit test refuses it.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from typing import Any, Final
+
+from flask import Flask, current_app, request
+from werkzeug.datastructures import FileStorage, MultiDict
+from werkzeug.exceptions import BadRequest
+
+from aineca import inputs
+from aineca.inputs import whole as _whole
+
+# Deeper than any document the API reads.
+_DEPTH: Final = 20
+# Any character goes in a password; it is hashed, never stored or shown.
+_SECRETS: Final = frozenset({"password", "confirm", "current"})
+_MAX_FILENAME: Final = 200
+
+
+class RefusedInputError(BadRequest):
+    """A field that cannot be used; answered with 400."""
+
+    def __init__(self, field: str, why: str) -> None:
+        """Create the error.
+
+        Args:
+            field: The field's name; it may come from outside too.
+            why: What is wrong, without the value.
+        """
+        self.field = inputs.visible(field)[:100]
+        super().__init__(f"{self.field}: {why}")
+        # Where flask-smorest looks for the message of an API error.
+        self.data = {"message": self.description}
+
+
+def _pairs(values: MultiDict[str, str]) -> Iterator[tuple[str, str]]:
+    for name, value in values.items(multi=True):
+        yield name, name
+        if name not in _SECRETS:
+            yield name, value
+
+
+def _json_texts(document: Any) -> Iterator[tuple[str, str]]:
+    waiting = [("body", document, 0)]
+    while waiting:
+        place, value, depth = waiting.pop()
+        if depth > _DEPTH:
+            raise RefusedInputError(place, "nested too deeply")
+        if isinstance(value, str):
+            yield place, value
+        elif isinstance(value, list):
+            waiting += [(place, item, depth + 1) for item in value]
+        elif isinstance(value, dict):
+            for name, item in value.items():
+                yield place, name
+                waiting.append((name, item, depth + 1))
+
+
+def _texts() -> Iterator[tuple[str, str]]:
+    """Every text of the request, with the name of its field."""
+    for name, value in (request.view_args or {}).items():
+        if isinstance(value, str):
+            yield name, value
+    yield from _pairs(request.args)
+    yield from _pairs(request.form)
+    for name, upload in request.files.items(multi=True):
+        yield name, name
+        yield name, upload.filename or ""
+    if request.is_json:
+        yield from _json_texts(_json_body())
+
+
+def _json_body() -> Any:
+    try:
+        return json.loads(request.get_data())
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None  # the view says what is wrong
+    except RecursionError:
+        raise RefusedInputError("body", "nested too deeply") from None
+    except ValueError:
+        raise RefusedInputError("body", "a number with too many digits") from None
+
+
+def check_shape() -> None:
+    """Refuse a request that the libraries cannot read (``before_request``).
+
+    Raises:
+        RefusedInputError: If its ``Host`` header is not a host, or if a part
+            of its form has no name, which Flask-WTF does not expect.
+    """
+    if not inputs.is_host(request.host):
+        raise RefusedInputError("Host", "not a host name or address")
+    if any(name is None for name in (*request.form, *request.files)):
+        raise RefusedInputError("body", "a field without a name")
+
+
+def check_request() -> None:
+    """Refuse a request holding unusable characters (``before_request``).
+
+    Raises:
+        RefusedInputError: If it does.
+    """
+    if request.endpoint is None:
+        return
+    for name, text in _texts():
+        if not inputs.is_usable(text):
+            raise RefusedInputError(name, "characters that cannot be used")
+
+
+def log_refusal(error: RefusedInputError) -> None:
+    """Log that an input was refused: the field, never its value.
+
+    Args:
+        error: The refusal.
+    """
+    current_app.logger.warning(
+        "input refused: %s (%s %s from %s)",
+        error.description,
+        request.method,
+        request.endpoint,
+        request.remote_addr,
+    )
+
+
+def line(name: str, limit: int = inputs.LINE, default: str = "") -> str:
+    """Read a form field of one line.
+
+    Args:
+        name: The field's name.
+        limit: The most characters it may have.
+        default: The value of a missing field.
+
+    Returns:
+        The text.
+    """
+    return _line(request.form, name, limit, default)
+
+
+def query(name: str, limit: int = inputs.LINE, default: str = "") -> str:
+    """Read an argument of the address, of one line.
+
+    Args:
+        name: The argument's name.
+        limit: The most characters it may have.
+        default: The value of a missing argument.
+
+    Returns:
+        The text.
+    """
+    return _line(request.args, name, limit, default)
+
+
+def _line(values: MultiDict[str, str], name: str, limit: int, default: str) -> str:
+    try:
+        return inputs.line(values.get(name, default), limit)
+    except inputs.InputError as exc:
+        raise RefusedInputError(name, str(exc)) from None
+
+
+def prose(name: str, limit: int = inputs.PROSE) -> str:
+    """Read a form field that may have several lines.
+
+    Args:
+        name: The field's name.
+        limit: The most characters it may have.
+
+    Returns:
+        The text.
+    """
+    try:
+        return inputs.prose(request.form.get(name, ""), limit)
+    except inputs.InputError as exc:
+        raise RefusedInputError(name, str(exc)) from None
+
+
+def secret(name: str) -> str:
+    """Read a password, or a code: nothing about it is changed.
+
+    Args:
+        name: The field's name.
+
+    Returns:
+        The text.
+    """
+    text = request.form.get(name, "")
+    if len(text) > inputs.PROSE:
+        raise RefusedInputError(name, f"at most {inputs.PROSE} characters")
+    return text
+
+
+def several(name: str, limit: int = inputs.LINE) -> list[str]:
+    """Read a form field sent several times, such as boxes to tick.
+
+    Args:
+        name: The field's name.
+        limit: The most characters that each value may have.
+
+    Returns:
+        The values.
+    """
+    values = request.form.getlist(name)
+    if len(values) > inputs.LIST:
+        raise RefusedInputError(name, f"at most {inputs.LIST} values")
+    try:
+        return [inputs.line(value, limit) for value in values]
+    except inputs.InputError as exc:
+        raise RefusedInputError(name, str(exc)) from None
+
+
+def ticked(name: str) -> bool:
+    """Whether a box of the form is ticked.
+
+    Args:
+        name: The field's name.
+
+    Returns:
+        Whether its value is 1.
+    """
+    return request.form.get(name) == "1"
+
+
+def whole(name: str, wrong: int = 0) -> int:
+    """Read a whole number of the form.
+
+    Args:
+        name: The field's name.
+        wrong: What anything else gives.
+
+    Returns:
+        The number.
+    """
+    return _whole(request.form.get(name, "").strip(), wrong)
+
+
+def query_whole(name: str, default: int) -> int:
+    """Read a whole number of the address.
+
+    Args:
+        name: The argument's name.
+        default: What a missing argument gives.
+
+    Returns:
+        The number; 0 if it is not one.
+    """
+    return _whole(request.args[name]) if name in request.args else default
+
+
+def upload(name: str, limit: int) -> bytes:
+    """Read a file of the form.
+
+    Args:
+        name: The field's name.
+        limit: The most bytes it may have.
+
+    Returns:
+        Its first bytes, one more than the limit if it is larger; nothing if
+        no file was chosen.
+    """
+    found = request.files.get(name)
+    return found.read(limit + 1) if found and found.filename else b""
+
+
+def upload_name(name: str, default: str = "") -> str:
+    """The name of a file of the form, without its folders.
+
+    Args:
+        name: The field's name.
+        default: The name of a file without one.
+
+    Returns:
+        The name, for a log.
+    """
+    return filename(request.files.get(name), default)
+
+
+def filename(found: FileStorage | None, default: str = "") -> str:
+    """The name of a file, without its folders.
+
+    Args:
+        found: The file.
+        default: The name of a file without one.
+
+    Returns:
+        The name, for a log.
+    """
+    name = (found.filename if found else "") or default
+    return inputs.visible(name.replace("\\", "/").rsplit("/", 1)[-1])[:_MAX_FILENAME]
+
+
+def prepare(app: Flask) -> None:
+    """Check the shape of every request, before any library reads it.
+
+    Args:
+        app: The application.
+    """
+    app.before_request(check_shape)
+
+
+def init_app(app: Flask) -> None:
+    """Check every request, once its sender is known and allowed.
+
+    Args:
+        app: The application.
+    """
+    app.before_request(check_request)

@@ -8,6 +8,8 @@ from typing import Any
 
 import marshmallow as ma
 
+from aineca import inputs
+
 
 def computed(
     kind: str | list[str], value: Callable[[Any], Any], description: str = ""
@@ -26,3 +28,50 @@ def computed(
     if description:
         metadata["description"] = description
     return ma.fields.Function(value, metadata=metadata)
+
+
+class _Text(ma.fields.String):
+    """A text of a request, checked as in the pages; its limit is published."""
+
+    _check = staticmethod(inputs.line)
+
+    def __init__(self, limit: int, **options: Any) -> None:
+        """Create the field.
+
+        Args:
+            limit: The most characters it may have.
+            options: Those of any field.
+        """
+        self.limit = limit
+        super().__init__(validate=ma.validate.Length(max=limit), **options)
+
+    def _deserialize(self, value: Any, attr: Any, data: Any, **kwargs: Any) -> str:
+        text = super()._deserialize(value, attr, data, **kwargs)
+        try:
+            return self._check(str(text), self.limit)
+        except inputs.InputError as exc:
+            raise ma.ValidationError(str(exc)) from None
+
+
+class Line(_Text):
+    """A text of one line, with nothing invisible: a name, a title."""
+
+
+class Prose(_Text):
+    """A text that may have several lines: a comment, a description, a PEM file."""
+
+    _check = staticmethod(inputs.prose)
+
+
+def lines(limit: int, most: int = inputs.LIST, **options: Any) -> ma.fields.List[Any]:
+    """A list of texts of one line.
+
+    Args:
+        limit: The most characters each may have.
+        most: The most texts.
+        options: Those of any field.
+
+    Returns:
+        The field.
+    """
+    return ma.fields.List(Line(limit), validate=ma.validate.Length(max=most), **options)

@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import socket
 import struct
 import threading
@@ -32,6 +33,8 @@ from typing import Any, Final
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session
+
+from aineca.inputs import visible
 
 log = logging.getLogger("aineca.audit")
 
@@ -48,6 +51,7 @@ NOTICE: Final = 5
 WARNING: Final = 4
 _SD_PARAMS: Final = ("seq", "action", "outcome", "actor", "target", "hash")
 _TIMEOUT: Final = 2.0
+_PORT: Final = re.compile(r"[0-9]{1,5}")
 
 
 class SyslogConfigError(ValueError):
@@ -101,7 +105,7 @@ def parse_target(text: str, facility: str, sd_id: str) -> Target:
         return Target("unix", rest, number, sd_id)
     if kind in {"udp", "tcp"}:
         host, _, port = rest.rpartition(":")
-        if host and port.isdigit() and 0 < int(port) < 65536:  # noqa: PLR2004
+        if host and _PORT.fullmatch(port) and 0 < int(port) < 65536:  # noqa: PLR2004
             return Target(kind, (host.strip("[]"), int(port)), number, sd_id)
     raise SyslogConfigError(
         "audit_syslog must be journald, unix:/path, udp:host:port, tcp:host:port "
@@ -111,7 +115,7 @@ def parse_target(text: str, facility: str, sd_id: str) -> Target:
 
 def _sd_value(value: str) -> str:
     """Escape a structured data parameter value (RFC 5424, 6.3.3)."""
-    return value.replace("\\", "\\\\").replace('"', '\\"').replace("]", "\\]")
+    return visible(value).replace("\\", "\\\\").replace('"', '\\"').replace("]", "\\]")
 
 
 def message(entry: Mapping[str, Any]) -> str:
@@ -123,7 +127,8 @@ def message(entry: Mapping[str, Any]) -> str:
     Returns:
         The JSON text.
     """
-    return json.dumps({"aineca_audit": 1, **entry}, ensure_ascii=False, sort_keys=True)
+    # What is hidden becomes \uXXXX, which JSON readers turn back.
+    return visible(json.dumps({"aineca_audit": 1, **entry}, ensure_ascii=False, sort_keys=True))
 
 
 def structured_data(entry: Mapping[str, Any], sd_id: str) -> str:

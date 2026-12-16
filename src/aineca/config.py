@@ -28,6 +28,8 @@ from typing import Any, Final
 
 from sqlalchemy import URL, make_url
 
+from aineca import inputs
+
 DEFAULT_CONFIG_PATH: Final = Path("/etc/aineca/aineca.toml")
 ENV_PREFIX: Final = "AINECA_"
 # Variables read by other components, not by the application settings.
@@ -150,6 +152,9 @@ def _coerce(key: str, raw: Any) -> Any:
     if isinstance(default, bool):
         return _coerce_bool(key, raw)
     if isinstance(default, int):
+        # A float or a boolean is not cut down to an integer.
+        if isinstance(raw, bool | float):
+            raise ConfigError(f"{key} must be an integer")
         try:
             return int(raw)
         except (TypeError, ValueError) as exc:
@@ -218,6 +223,10 @@ def _read_secret_file(origin: str, path: str) -> str:
         return Path(path).read_text(encoding="utf-8").strip()
     except OSError as exc:
         raise ConfigError(f"cannot read {origin}: {exc.strerror}") from exc
+    except ValueError:
+        raise ConfigError(
+            f"cannot read {origin}: it is not UTF-8 text, or not a file name"
+        ) from None
 
 
 def _from_file(path: Path) -> dict[str, Any]:
@@ -235,7 +244,7 @@ def _from_file(path: Path) -> dict[str, Any]:
     try:
         with path.open("rb") as handle:
             data = tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
     settings: dict[str, Any] = {}
     for name, value in data.items():
@@ -389,6 +398,23 @@ def signer_role(settings: Mapping[str, Any], *, peer_only: bool = False) -> str 
     return url.username
 
 
+def _split(url: str) -> urllib.parse.SplitResult | None:
+    """Take an address apart.
+
+    Args:
+        url: The address.
+
+    Returns:
+        Its parts, or None if its host or its port is not one.
+    """
+    try:
+        parts = urllib.parse.urlsplit(url)
+        _ = parts.port  # read here, since it fails only when it is used
+    except ValueError:
+        return None
+    return parts if inputs.is_host(parts.netloc) else None
+
+
 def _check_public_url(url: str) -> None:
     """Accept an HTTPS origin, or HTTP on the local machine (for tests).
 
@@ -400,10 +426,11 @@ def _check_public_url(url: str) -> None:
     """
     if not url:
         return
-    parts = urllib.parse.urlsplit(url)
-    local = parts.hostname in LOCAL_HOSTS
+    parts = _split(url)
+    local = parts is not None and parts.hostname in LOCAL_HOSTS
     if (
-        parts.scheme not in {"https", "http"}
+        parts is None
+        or parts.scheme not in {"https", "http"}
         or (parts.scheme == "http" and not local)
         or not parts.hostname
         or parts.path not in {"", "/"}
@@ -425,11 +452,11 @@ def _check_validation(settings: Mapping[str, Any]) -> None:
     """
     url, store = settings["VALIDATION_URL"], settings["OCSP_KEYSTORE"]
     if url:
-        parts = urllib.parse.urlsplit(url)
+        parts = _split(url)
         if (
-            parts.scheme != "http"
+            parts is None
+            or parts.scheme != "http"
             or not parts.hostname
-            or parts.netloc != parts.netloc.strip()
             or not url.isascii()
             or parts.path not in {"", "/"}
             or parts.query

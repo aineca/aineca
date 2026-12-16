@@ -30,6 +30,7 @@ from aineca.audit.chain import (
     now,
     verify_signature,
 )
+from aineca.inputs import visible
 from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditHead
 
 __all__ = [
@@ -119,10 +120,11 @@ def record(
     entry = AuditEntry(
         seq=head.seq + 1,
         time=now(),
-        actor=actor,
-        action=action,
+        # One line each in every log, whatever was typed.
+        actor=visible(actor),
+        action=visible(action),
         outcome=outcome,
-        target=target,
+        target=visible(target),
         details=dict(details or {}),
         prev_hash=head.hash,
         imported_from=imported_from,
@@ -383,7 +385,7 @@ def _offline_lines(data: bytes) -> list[tuple[int, bytes, dict[str, Any], bool]]
             continue
         try:
             fields = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise LogImportError(f"line {number} is not JSON") from None
         if not isinstance(fields, dict):
             raise LogImportError(f"line {number} is not a JSON object")

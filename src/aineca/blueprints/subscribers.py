@@ -9,6 +9,7 @@ from werkzeug.wrappers import Response
 
 from aineca import mail, officers, settings, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
+from aineca.blueprints import _inputs as inputs
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.models.pki import Profile
@@ -24,6 +25,8 @@ def _message(error: accounts.AccountError) -> str:
             "underscores, and starts with a letter or a digit."
         ),
         "exists": _("This user name is taken."),
+        "display-name": _("This name is too long, or holds control or invisible characters."),
+        "email": _("This is not an e-mail address AINECA can write to."),
         "profile": _("This profile does not exist, or you are not attached to it."),
         "self": _("You cannot disable your own account."),
     }
@@ -81,7 +84,7 @@ def self_registration() -> Response | tuple[str, int]:
     session = get_session()
     try:
         signup.set_profiles(
-            session, _officer(), actor=current_actor(), names=request.form.getlist("profiles")
+            session, _officer(), actor=current_actor(), names=inputs.several("profiles")
         )
     except signup.SignupError:
         session.rollback()
@@ -97,8 +100,8 @@ def create() -> str | tuple[str, int]:
     Returns:
         The form, or the page with the setup link.
     """
-    form = {k: request.form.get(k, "") for k in ("username", "display_name", "email")}
-    chosen = request.form.getlist("profiles")
+    form = {k: inputs.line(k) for k in ("username", "display_name", "email")}
+    chosen = inputs.several("profiles")
     if request.method == "GET":
         return render_template("subscribers/new.html", form=form, chosen=chosen, choices=_choices())
     session = get_session()
@@ -164,9 +167,9 @@ def update(username: str) -> Response | tuple[str, int]:
             _load(username),
             actor=current_actor(),
             acting_user=current_user(),
-            display_name=request.form.get("display_name", ""),
-            email=request.form.get("email", ""),
-            active=request.form.get("active") == "1",
+            display_name=inputs.line("display_name"),
+            email=inputs.line("email"),
+            active=inputs.ticked("active"),
         )
     except accounts.AccountError as exc:
         session.rollback()
@@ -189,7 +192,7 @@ def set_profiles(username: str) -> Response | tuple[str, int]:
         A redirect to the subscriber, or the page with an error.
     """
     session = get_session()
-    names = request.form.getlist("profiles")
+    names = inputs.several("profiles")
     try:
         subscribers.set_profiles(
             session, _load(username), actor=current_actor(), officer=_officer(), names=names

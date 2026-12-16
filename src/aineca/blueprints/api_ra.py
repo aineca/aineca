@@ -11,10 +11,10 @@ from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 
-from aineca import officers, registration, revocation, signup, subscribers
+from aineca import inputs, mail, officers, registration, revocation, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _numbers as numbers
-from aineca.blueprints._api_fields import computed
+from aineca.blueprints._api_fields import Line, Prose, computed, lines
 from aineca.blueprints._certificates import pem
 from aineca.blueprints.api_users import ERRORS
 from aineca.db import get_session
@@ -22,7 +22,7 @@ from aineca.models.auth import User
 from aineca.models.pki import Profile
 from aineca.models.ra import STATUSES, Certificate, CertificateRequest, RevocationRequest
 from aineca.profiles import SAN_TYPES, ProfileError
-from aineca.profiles.identity import MAX_CSR
+from aineca.profiles.identity import MAX_CSR, MAX_NAMES, MAX_URI
 
 my = ApiBlueprint(
     "my-api",
@@ -138,15 +138,15 @@ class CertificateChainSchema(CertificateSchema):
 class NewRequestSchema(ma.Schema):
     """A request to file."""
 
-    profile = ma.fields.String(required=True)
-    csr = ma.fields.String(
+    profile = Line(inputs.NAME, required=True)
+    csr = Prose(
+        MAX_CSR,
         required=True,
-        validate=ma.validate.Length(max=MAX_CSR),
         metadata={"description": "PKCS#10 in PEM"},
     )
     names = ma.fields.Dict(
         keys=ma.fields.String(validate=ma.validate.OneOf(SAN_TYPES)),
-        values=ma.fields.List(ma.fields.String()),
+        values=lines(MAX_URI, MAX_NAMES),
         load_default=dict,
         metadata={"description": "Alternative names besides those in the request"},
     )
@@ -154,9 +154,10 @@ class NewRequestSchema(ma.Schema):
         load_default=None,
         allow_none=True,
         strict=True,
+        validate=ma.validate.Range(1, numbers.INTEGER),
         metadata={"description": "The profile's usual validity by default"},
     )
-    comment = ma.fields.String(load_default="")
+    comment = Prose(inputs.TEXT, load_default="")
 
 
 class PageSchema(ma.Schema):
@@ -178,8 +179,8 @@ class RequestPageSchema(PageSchema):
 class CertificatePageSchema(PageSchema):
     """Which certificates."""
 
-    text = ma.fields.String(
-        load_default="", metadata={"description": "In the subject, serial number or user name"}
+    text = Line(
+        200, load_default="", metadata={"description": "In the subject, serial number or user name"}
     )
 
 
@@ -197,15 +198,16 @@ class ApprovalSchema(ma.Schema):
     profile_version = ma.fields.Integer(
         required=True,
         strict=True,
+        validate=ma.validate.Range(1, numbers.INTEGER),
         metadata={"description": "The profile version the decision is based on"},
     )
-    reason = ma.fields.String(load_default="")
+    reason = Prose(inputs.TEXT, load_default="")
 
 
 class RejectionSchema(ma.Schema):
     """A rejection."""
 
-    reason = ma.fields.String(required=True, metadata={"description": "The subscriber reads it"})
+    reason = Prose(inputs.TEXT, required=True, metadata={"description": "The subscriber reads it"})
 
 
 class RevocationSchema(ma.Schema):
@@ -219,8 +221,8 @@ class RevocationSchema(ma.Schema):
 class RevocationAskSchema(RevocationSchema):
     """A subscriber's request to revoke a certificate."""
 
-    comment = ma.fields.String(
-        load_default="", metadata={"description": "The registration officers read it"}
+    comment = Prose(
+        inputs.TEXT, load_default="", metadata={"description": "The registration officers read it"}
     )
 
 
@@ -268,26 +270,30 @@ class SubscriberSchema(ma.Schema):
 class NewSubscriberSchema(ma.Schema):
     """A subscriber to invite."""
 
-    username = ma.fields.String(required=True)
-    display_name = ma.fields.String(load_default="")
-    email = ma.fields.String(load_default="")
-    profiles = ma.fields.List(ma.fields.String(), load_default=list)
+    username = Line(inputs.NAME, required=True)
+    display_name = Line(inputs.TITLE, load_default="")
+    email = Line(mail.MAX_ADDRESS, load_default="")
+    profiles = lines(inputs.NAME, load_default=list)
 
 
 class SubscriberChangeSchema(ma.Schema):
     """Changes to a subscriber; omitted fields stay as they are."""
 
-    display_name = ma.fields.String()
-    email = ma.fields.String()
+    display_name = Line(
+        inputs.TITLE,
+    )
+    email = Line(
+        mail.MAX_ADDRESS,
+    )
     active = ma.fields.Boolean()
-    profiles = ma.fields.List(ma.fields.String())
+    profiles = lines(inputs.NAME)
 
 
 class OpenProfilesSchema(ma.Schema):
     """The caller's profiles that people who register by themselves may use."""
 
-    profiles = ma.fields.List(
-        ma.fields.String(),
+    profiles = lines(
+        inputs.NAME,
         required=True,
         metadata={"description": "Among those you are attached to; your others are closed"},
     )

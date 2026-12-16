@@ -16,13 +16,13 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from cryptography import x509
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aineca import audit
+from aineca import audit, readx509
 from aineca.cryptofloor import key_algorithm
 from aineca.models.pki import CertificateAuthority, ProfileVersion
 from aineca.models.status import CRL
@@ -179,16 +179,12 @@ def load(data: bytes) -> x509.Certificate:
     if b"PRIVATE KEY-----" in data:
         raise AuthorityError("private-key", "this file holds a private key")
     try:
-        if b"-----BEGIN" in data:
-            found = x509.load_pem_x509_certificates(data)
-            if len(found) != 1:
-                raise AuthorityError("several", "import one certificate at a time, the root first")
-            return found[0]
-        return x509.load_der_x509_certificate(data)
-    except AuthorityError:
-        raise
-    except ValueError:
+        found = readx509.certificates(data)
+    except readx509.UnreadableError:
         raise AuthorityError("unreadable", "this is not a certificate in PEM or DER") from None
+    if len(found) != 1:
+        raise AuthorityError("several", "import one certificate at a time, the root first")
+    return found[0]
 
 
 def _key_sha256(certificate: x509.Certificate) -> bytes:
@@ -219,10 +215,12 @@ def _check_ca(certificate: x509.Certificate) -> tuple[str, int | None]:
         raise AuthorityError("not-a-ca", "this is not a CA certificate") from None
     if not constraints.ca or not usage.key_cert_sign or not certificate.subject.rdns:
         raise AuthorityError("not-a-ca", "this is not a CA certificate")
+    if not (readx509.shows_as_is(certificate.subject) and readx509.shows_as_is(certificate.issuer)):
+        raise AuthorityError("hidden", "the CA's name holds control or invisible characters")
     try:
         algorithm = key_algorithm(certificate.public_key())
         digest = certificate.signature_hash_algorithm
-    except ValueError as exc:
+    except (ValueError, UnsupportedAlgorithm) as exc:
         raise AuthorityError("floor", f"the CA's key is refused: {exc}") from None
     # ML-DSA has no separate digest.
     if digest is not None and not isinstance(digest, _DIGESTS):
@@ -230,14 +228,6 @@ def _check_ca(certificate: x509.Certificate) -> tuple[str, int | None]:
     if certificate.not_valid_after_utc <= datetime.datetime.now(datetime.UTC):
         raise AuthorityError("expired", "this certificate has expired")
     return algorithm.value, constraints.path_length
-
-
-def _signed_by(certificate: x509.Certificate, issuer: x509.Certificate) -> bool:
-    try:
-        certificate.verify_directly_issued_by(issuer)
-    except (ValueError, TypeError, InvalidSignature):
-        return False
-    return True
 
 
 def _parent(session: Session, certificate: x509.Certificate) -> CertificateAuthority | None:
@@ -254,7 +244,7 @@ def _parent(session: Session, certificate: x509.Certificate) -> CertificateAutho
         AuthorityError: If the issuer is unknown or may not certify a CA.
     """
     if certificate.subject == certificate.issuer:
-        if _signed_by(certificate, certificate):
+        if readx509.is_issued_by(certificate, certificate):
             return None
         raise AuthorityError("signature", "the certificate's signature does not verify")
     issuer = certificate.issuer.rfc4514_string()
@@ -263,7 +253,7 @@ def _parent(session: Session, certificate: x509.Certificate) -> CertificateAutho
         .where(CertificateAuthority.subject == issuer)
         .with_for_update(read=True)
     ):
-        if _signed_by(certificate, x509.load_der_x509_certificate(ca.certificate)):
+        if readx509.is_issued_by(certificate, x509.load_der_x509_certificate(ca.certificate)):
             if ca.path_length == 0:
                 raise AuthorityError("path-length", "its issuer may not certify CAs")
             return ca

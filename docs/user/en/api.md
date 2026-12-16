@@ -61,6 +61,15 @@ when there is one, `message`.
 | `/api/v1/subscribers` | Subscribers: list, invite (returns the setup link), read, change, reset | RA officers |
 | `/api/v1/audit/...` | Audit log: entries, verification, checkpoints, import | see [Administration](admin) |
 
+## What is accepted
+
+Each field has a limit, shown in its description: longest text, smallest and largest
+number. Beyond it, or with an unknown field, the answer is 422.
+
+Texts holding control characters, or marks that reverse the reading direction, are
+refused with 400. Names also refuse line breaks and invisible characters. Nothing is
+cut or corrected: the message names the field to change.
+
 ## Downloading the CAs' certificates
 
 No token is needed. The files of the [Authorities](/authorities/) page have fixed

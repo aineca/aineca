@@ -25,7 +25,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from aineca import audit, authorities, registration
+from aineca import audit, authorities, readx509, registration
 from aineca.audit.chain import now
 from aineca.jobs import get_queue
 from aineca.models.pki import CertificateAuthority
@@ -37,6 +37,7 @@ RESPONDER_JOB: Final = "aineca.signer.publication.certify_ocsp_key"
 OCSP_JOB: Final = "aineca.signer.publication.sign_ocsp_responses"
 MAX_CRL: Final = 16 * 1024 * 1024
 MAX_REQUEST: Final = 8 * 1024
+MAX_NUMBER: Final = 2**63 - 1
 
 # A CRL is valid for a week and made anew every day, or at the next revocation.
 CRL_VALIDITY: Final = datetime.timedelta(days=7)
@@ -265,10 +266,8 @@ def outdated(session: Session, ca: CertificateAuthority, last: CRL | None) -> bo
 
 def _load_crl(data: bytes) -> x509.CertificateRevocationList:
     try:
-        if b"-----BEGIN" in data:
-            return x509.load_pem_x509_crl(data)
-        return x509.load_der_x509_crl(data)
-    except ValueError:
+        return readx509.crl(data)
+    except readx509.UnreadableError:
         raise RevocationError("unreadable", "this is not a CRL in PEM or DER") from None
 
 
@@ -302,6 +301,8 @@ def check_crl(data: bytes, issuer: x509.Certificate) -> tuple[x509.CertificateRe
     number = extensions.get(x509.CRLNumber.oid)
     if number is None or crl.next_update_utc is None:
         raise RevocationError("unnumbered", "this CRL has no number or no next update")
+    if not 0 <= number.value.crl_number <= MAX_NUMBER:
+        raise RevocationError("number", f"the CRL's number must be between 0 and {MAX_NUMBER}")
     return crl, number.value.crl_number
 
 

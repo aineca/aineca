@@ -24,6 +24,7 @@ from typing import cast
 from asn1crypto import csr as asn1_csr
 from asn1crypto import x509 as asn1_x509
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, mldsa, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.types import (
@@ -32,6 +33,7 @@ from cryptography.hazmat.primitives.asymmetric.types import (
 )
 from cryptography.x509.oid import AuthorityInformationAccessOID
 
+from aineca import readx509
 from aineca.cryptofloor import KeyAlgorithm, hierarchy, key_algorithm
 from aineca.keystore import KeyHandle, KeyStore, SignatureMechanism
 from aineca.profiles import KeyRefusedError, ProfileSpec, check_key, usage_extensions
@@ -168,6 +170,23 @@ def parse_subject(text: str) -> x509.Name:
         raise CertificateError(f"not a distinguished name: {text!r}") from exc
     if not name.get_attributes_for_oid(x509.NameOID.COMMON_NAME):
         raise CertificateError("a CA name needs a common name (CN=…)")
+    return _readable(name)
+
+
+def _readable(name: x509.Name) -> x509.Name:
+    """Refuse a name that would not show as it is: the last check before signing.
+
+    Args:
+        name: The subject to certify.
+
+    Returns:
+        The same name.
+
+    Raises:
+        CertificateError: If a value holds control or invisible characters.
+    """
+    if not readx509.shows_as_is(name):
+        raise CertificateError("the name holds control or invisible characters")
     return name
 
 
@@ -270,7 +289,7 @@ def create_root(
     start = _now()
     builder = (
         x509.CertificateBuilder()
-        .subject_name(subject)
+        .subject_name(_readable(subject))
         .issuer_name(subject)
         .public_key(public)
         .serial_number(x509.random_serial_number())
@@ -298,7 +317,7 @@ def create_request(
     Returns:
         The request, its signature verified.
     """
-    builder = x509.CertificateSigningRequestBuilder().subject_name(subject)
+    builder = x509.CertificateSigningRequestBuilder().subject_name(_readable(subject))
     layout = _lay_out_request(builder, key.algorithm)
     # Swap the throwaway public key for the real one in the request info, then
     # assemble CertificationRequest ::= SEQUENCE { info, algorithm, signature }.
@@ -437,9 +456,12 @@ def sign_subordinate(  # noqa: PLR0917
     if issuer.public_key() != issuer_public:
         raise CertificateError("the issuer certificate does not match the issuer key")
     _check_issuer(issuer, for_ca=True)
-    if not request.is_signature_valid:
+    if not readx509.is_signed(request):
         raise CertificateError("the request's signature does not verify")
-    public = _held_public_key(request.public_key())
+    try:
+        public = _held_public_key(request.public_key())
+    except (ValueError, UnsupportedAlgorithm) as exc:
+        raise CertificateError(f"the request's key is refused: {exc}") from None
     algorithm = key_algorithm(public)
     _check_profile(spec, SUBORDINATE, algorithm, years)
     path_length = _path_length(spec, issuer)
@@ -456,7 +478,7 @@ def sign_subordinate(  # noqa: PLR0917
         )
     builder = (
         x509.CertificateBuilder()
-        .subject_name(request.subject)
+        .subject_name(_readable(request.subject))
         .issuer_name(issuer.subject)
         .public_key(public)
         .serial_number(x509.random_serial_number())
@@ -525,7 +547,7 @@ def issue(
     subject = identity.name()
     builder = (
         x509.CertificateBuilder()
-        .subject_name(subject)
+        .subject_name(_readable(subject))
         .issuer_name(issuer.subject)
         .public_key(public_key)
         .serial_number(x509.random_serial_number())

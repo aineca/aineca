@@ -320,10 +320,20 @@ def test_refused_security_keys(app: Flask, client: FlaskClient) -> None:
     assert _factors(app) == (True, [])
 
 
-def test_a_key_without_a_name_gets_one(app: Flask, client: FlaskClient) -> None:
+def test_names_of_keys(app: Flask, client: FlaskClient) -> None:
     _add_key(client, "  ")
-    _add_key(client, "x" * 300)
+    _add_key(client, "x" * 100)
     assert _factors(app)[1] == ["Security key", "x" * 100]
+    key = SoftAuthenticator("pki.example.org", ORIGIN)
+    options = client.post("/account/webauthn/options").get_data(as_text=True)
+    refused = client.post(
+        "/account/webauthn",
+        query_string={"name": "x" * 101},
+        data=key.create(options),
+        content_type="application/json",
+    )
+    assert refused.status_code == 400
+    assert "name" in refused.get_json()["error"]  # the page's script shows it
 
 
 # API tokens ---------------------------------------------------------------------------

@@ -33,7 +33,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, mldsa, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.types import PrivateKeyTypes
@@ -161,7 +161,7 @@ def is_unprotected(directory: Path) -> bool:
     """
     try:
         metadata = json.loads((directory / METADATA).read_bytes())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return False
     return isinstance(metadata, dict) and metadata.get("protection") == UNPROTECTED
 
@@ -453,9 +453,11 @@ class SoftwareKeyStore(KeyStore):
         Raises:
             KeyStoreError: If the directory cannot be read.
         """
-        return [
-            (str(d["label"]), _unb64(d["public_key"])) for d in self._peek("label", "public_key")
-        ]
+        found = []
+        for document in self._peek("label", "public_key"):
+            with contextlib.suppress(ValueError):
+                found.append((str(document["label"]), _unb64(document["public_key"])))
+        return found
 
     def _peek(self, *needed: str) -> list[dict[str, Any]]:
         """Read the key files that can be, without checking them.
@@ -472,9 +474,11 @@ class SoftwareKeyStore(KeyStore):
         found = []
         try:
             for path in sorted(self.directory.glob("*.key")):
-                with contextlib.suppress(OSError, ValueError, TypeError):
+                with contextlib.suppress(OSError, ValueError, RecursionError):
                     document = json.loads(path.read_bytes())
-                    if all(isinstance(document.get(name), str) for name in needed):
+                    if isinstance(document, dict) and all(
+                        isinstance(document.get(name), str) for name in needed
+                    ):
                         found.append(document)
         except OSError as exc:
             raise KeyStoreError(f"cannot read key store {self.name}: {exc}") from None
@@ -569,13 +573,13 @@ class SoftwareKeyStore(KeyStore):
             metadata = json.loads(path.read_bytes())
         except OSError as exc:
             raise KeyStoreError(f"no key store in {self.directory}: {exc.strerror}") from exc
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
             raise KeyStoreError(f"{path} is not valid JSON") from exc
         if (
             not isinstance(metadata, dict)
             or metadata.get("format") != STORE_FORMAT
             or metadata.get("version") != VERSION
-            or metadata.get("protection") not in {PROTECTED, UNPROTECTED}
+            or metadata.get("protection") not in (PROTECTED, UNPROTECTED)
         ):
             raise KeyStoreError(f"{path} is not a version {VERSION} AINECA software key store")
         if metadata.get("name") != self.name:
@@ -653,7 +657,7 @@ class SoftwareKeyStore(KeyStore):
             raise
         except InvalidTag:
             raise CorruptKeyError(f"{path} has been altered or damaged") from None
-        except (OSError, KeyError, TypeError, ValueError, binascii.Error) as exc:
+        except (OSError, KeyError, TypeError, ValueError, RecursionError) as exc:
             raise CorruptKeyError(f"{path} is not a valid key file") from exc
         private = _load_private(path, pkcs8)
         actual = private.public_key()
@@ -672,7 +676,7 @@ class SoftwareKeyStore(KeyStore):
 def _load_private(path: Path, pkcs8: bytes) -> _SigningKey:
     try:
         private: PrivateKeyTypes = serialization.load_der_private_key(pkcs8, password=None)
-    except ValueError as exc:
+    except (ValueError, UnsupportedAlgorithm) as exc:
         raise CorruptKeyError(f"{path} does not hold a readable private key") from exc
     if not isinstance(
         private,

@@ -20,6 +20,7 @@ from aineca.auth.roles import ROLES
 from aineca.clitext import N_, CompletedArgument, LocalizedGroup
 from aineca.config import signer_role
 from aineca.db import get_engine, get_session
+from aineca.inputs import visible
 from aineca.paths import data_dir
 
 db_cli = LocalizedGroup(
@@ -318,7 +319,7 @@ def user_create(username: str, roles: tuple[str, ...], display_name: str, email:
         )
     except accounts.AccountError as exc:
         session.rollback()
-        click.echo(f"refused: {exc}", err=True)
+        click.echo(f"refused: {visible(str(exc))}", err=True)
         sys.exit(1)
     session.commit()
     click.echo(f"account {user.username} created; setup link (works once, for 72 hours):")
@@ -341,7 +342,7 @@ def user_reset(username: str) -> None:
     session = get_session()
     user = accounts.find(session, username)
     if user is None:
-        click.echo(f"no account {username}", err=True)
+        click.echo(f"no account {visible(username)}", err=True)
         sys.exit(1)
     secret = accounts.reset(session, user, actor=_cli_actor())
     session.commit()
@@ -376,7 +377,7 @@ def user_update(
     session = get_session()
     user = accounts.find(session, username)
     if user is None:
-        click.echo(f"no account {username}", err=True)
+        click.echo(f"no account {visible(username)}", err=True)
         sys.exit(1)
     try:
         changes = accounts.update(
@@ -389,7 +390,7 @@ def user_update(
         )
     except accounts.AccountError as exc:
         session.rollback()
-        click.echo(f"refused: {exc}", err=True)
+        click.echo(f"refused: {visible(str(exc))}", err=True)
         sys.exit(1)
     session.commit()
     click.echo(f"{user.username}: {changes or 'no change'}")
