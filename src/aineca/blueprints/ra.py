@@ -7,12 +7,13 @@ anything else does not exist for them.
 
 from __future__ import annotations
 
-from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, redirect, render_template, url_for
 from werkzeug.wrappers import Response as BaseResponse
 
 from aineca import officers, registration, revocation
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._pki_labels import STATUS_LABELS, problem_label
 from aineca.db import get_session
@@ -52,7 +53,7 @@ def index() -> str:
     Returns:
         The page.
     """
-    status = request.args.get("status", "pending")
+    status = inputs.query("status", default="pending")
     if status not in {*STATUS_LABELS, "all"}:
         abort(404)
     found = registration.requests(
@@ -120,8 +121,8 @@ def approve(number: int) -> BaseResponse | tuple[str, int]:
             found,
             _officer(),
             actor=current_actor(),
-            version=request.form.get("version", 0, type=int),
-            reason=request.form.get("reason", ""),
+            version=inputs.whole("version"),
+            reason=inputs.prose("reason"),
         )
     except registration.RegistrationError as exc:
         session.rollback()
@@ -154,7 +155,7 @@ def reject(number: int) -> BaseResponse | tuple[str, int]:
             _request(number),
             _officer(),
             actor=current_actor(),
-            reason=request.form.get("reason", ""),
+            reason=inputs.prose("reason"),
         )
     except registration.RegistrationError as exc:
         session.rollback()
@@ -184,7 +185,7 @@ def certificates() -> str:
     Returns:
         The page.
     """
-    text = request.args.get("q", "").strip()[:200]
+    text = inputs.query("q", 200)
     found = registration.certificates(
         get_session(),
         officer=_officer(),
@@ -249,7 +250,7 @@ def revoke(number: int) -> BaseResponse | tuple[str, int]:
     session, certificate = get_session(), _certificate(number)
     try:
         registration.revoke(
-            session, certificate, actor=current_actor(), reason=request.form.get("reason", "")
+            session, certificate, actor=current_actor(), reason=inputs.prose("reason")
         )
     except registration.RegistrationError as exc:
         session.rollback()
@@ -288,7 +289,7 @@ def keep(number: int) -> BaseResponse | tuple[str, int]:
         return redirect(url_for("ra.show_certificate", number=number), code=303)
     try:
         registration.refuse_revocation(
-            session, waiting, actor=current_actor(), reason=request.form.get("why", "")
+            session, waiting, actor=current_actor(), reason=inputs.prose("why")
         )
     except registration.RegistrationError as exc:
         session.rollback()

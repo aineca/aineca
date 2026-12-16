@@ -20,6 +20,7 @@ from cryptography import x509
 from cryptography.x509.oid import NameOID
 
 from aineca.cryptofloor import KeyAlgorithm, hierarchy
+from aineca.inputs import is_line
 from aineca.profiles import (
     HIERARCHIES,
     KEY_TYPES,
@@ -32,6 +33,7 @@ from aineca.profiles import (
     check_subject_rules,
     normalise_subject,
     ordered,
+    read,
     whole_number,
 )
 
@@ -259,7 +261,7 @@ def parse(data: Mapping[str, Any]) -> CASpec:
     Raises:
         ProfileError: If anything is wrong; it lists every problem.
     """
-    spec = load(data)
+    spec = read(load, data)
     problems = [Problem(*found) for check in _CHECKS for found in check(spec)]
     if problems:
         raise ProfileError(problems)
@@ -323,7 +325,7 @@ def read_file(data: bytes, expected_sha256: str) -> ProfileFile:
             raise ValueError(document["format"])
         name, version, content = (document[k] for k in ("name", "version", "content"))
         unknown = document["format_version"] != _FORMAT_VERSION or set(content) - FIELDS
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         raise ProfileFileError("this is not a CA certificate profile") from None
     if unknown:
         # An option left out in silence would give another certificate.
@@ -377,6 +379,8 @@ def subject(spec: CASpec, wanted: x509.Name, *, complete: bool) -> x509.Name:
             raise SubjectRefusedError(f"the profile wants {attribute}={rule['value']}")
         elif value is not None and len(value) > SUBJECT_ATTRIBUTES[attribute]:
             raise SubjectRefusedError(f"{attribute} is too long")
+        elif value is not None and not is_line(value):
+            raise SubjectRefusedError(f"{attribute} holds control or invisible characters")
     if not added:
         return wanted
     return x509.Name(

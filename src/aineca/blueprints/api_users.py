@@ -12,10 +12,10 @@ from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from sqlalchemy import select
 
-from aineca import audit, mail, settings, signup
+from aineca import audit, inputs, mail, settings, signup
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
 from aineca.auth.roles import ROLES, permissions_of
-from aineca.blueprints._api_fields import computed
+from aineca.blueprints._api_fields import Line, computed
 from aineca.config import SMTP_SECURITY
 from aineca.db import get_session
 from aineca.jobs import worker_state
@@ -44,6 +44,8 @@ options = ApiBlueprint(
 ERRORS = {
     "username": ("a user name has 1 to 64 lower-case letters, digits, dots, dashes or underscores"),
     "exists": "this user name is taken",
+    "display-name": "a display name has at most 200 characters, none invisible",
+    "email": "this is not an e-mail address AINECA can write to",
     "role": "unknown role",
     "self": "you cannot remove your own administrator role or disable your own account",
     "last-admin": "AINECA needs at least one active administrator",
@@ -83,9 +85,9 @@ _ROLE_FIELD = ma.fields.List(
 class NewUserSchema(ma.Schema):
     """A new account."""
 
-    username = ma.fields.String(required=True)
-    display_name = ma.fields.String(load_default="")
-    email = ma.fields.String(load_default="")
+    username = Line(inputs.NAME, required=True)
+    display_name = Line(inputs.TITLE, load_default="")
+    email = Line(mail.MAX_ADDRESS, load_default="")
     roles = ma.fields.List(
         ma.fields.String(validate=ma.validate.OneOf(ROLES)),
         load_default=list,
@@ -96,8 +98,12 @@ class NewUserSchema(ma.Schema):
 class UserChangeSchema(ma.Schema):
     """Changes to an account; omitted fields stay as they are."""
 
-    display_name = ma.fields.String()
-    email = ma.fields.String()
+    display_name = Line(
+        inputs.TITLE,
+    )
+    email = Line(
+        mail.MAX_ADDRESS,
+    )
     roles = _ROLE_FIELD
     active = ma.fields.Boolean()
 
@@ -132,22 +138,23 @@ class TokenSchema(ma.Schema):
 class MailServerSchema(ma.Schema):
     """The server that outgoing e-mail goes through."""
 
-    host = ma.fields.String(required=True, metadata={"description": "Host name or IP address"})
-    port = ma.fields.Integer(load_default=587)
+    host = Line(mail.MAX_HOST, required=True, metadata={"description": "Host name or IP address"})
+    port = ma.fields.Integer(load_default=587, validate=ma.validate.Range(1, 65535))
     security = ma.fields.String(
         load_default="starttls",
         validate=ma.validate.OneOf(SMTP_SECURITY),
         metadata={"description": "none is for a relay on AINECA's own machine only"},
     )
-    username = ma.fields.String(
+    username = Line(
+        mail.MAX_USERNAME,
         load_default="",
         metadata={
             "description": "Login, if the server asks for one. Its password is in the "
             "configuration file, for the server named by smtp_password_host"
         },
     )
-    sender = ma.fields.String(
-        required=True, metadata={"description": "Such as AINECA <pki@example.org>"}
+    sender = Line(
+        mail.MAX_SENDER, required=True, metadata={"description": "Such as AINECA <pki@example.org>"}
     )
 
 

@@ -8,7 +8,7 @@ from typing import Any
 
 from flask import Flask
 
-__version__ = "0.1.0.dev12"
+__version__ = "0.1.0.dev13"
 
 
 def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
@@ -50,6 +50,7 @@ def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
         syslog.configure(app.config)
     except syslog.SyslogConfigError as exc:
         raise ConfigError(str(exc)) from exc
+    blueprints.prepare(app)
     security.init_app(app)
     i18n.init_app(app)
     db.init_app(app)

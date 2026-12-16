@@ -17,6 +17,7 @@ from aineca.models.auth import ApiToken, User
 PREFIX: Final = "aineca_"
 MAX_DAYS: Final = 365
 MAX_LENGTH: Final = 100
+MAX_NAME: Final = 100  # of a token or a security key
 
 
 def digest(token: str) -> bytes:

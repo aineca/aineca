@@ -1,0 +1,401 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Nothing hostile gets past the door, whatever the route (ADR 0035).
+
+The last tests go through every route, every field of the API and every module,
+so that what is added later is covered without thinking of it.
+"""
+
+from __future__ import annotations
+
+import ast
+import io
+import json
+import logging
+import re
+import unicodedata
+import urllib.parse
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from cryptography import x509
+from flask import Flask
+from flask.testing import FlaskClient
+from sqlalchemy import select
+from werkzeug.test import TestResponse
+
+from aineca import audit, inputs
+from aineca.audit import chain, syslog
+from aineca.auth import accounts
+from aineca.db import get_session
+from aineca.models.auth import User
+from aineca.profiles import ProfileError
+from aineca.signer import certificates
+from tests.conftest import api_headers, sign_in
+from tests.registration import make_csr
+
+services = pytest.mark.services
+ROOT = Path(__file__).resolve().parents[2]
+ROLES = ("admin", "ca", "ra", "auditor", "subscriber")
+
+NUL, SURROGATE, ESCAPE = "a\0b", "a\ud800b", "a\x1b[31mb"
+OVERRIDE, ISOLATE = f"a{chr(0x202E)}b", f"a{chr(0x2066)}b"
+BROKEN, NONCHARACTER = f"a{chr(0xFFFD)}b", f"a{chr(0xFFFF)}b"
+UNUSABLE = {
+    "nul": NUL,
+    "surrogate": SURROGATE,
+    "escape": ESCAPE,
+    "delete": "a\x7fb",
+    "c1": "a\x85b",
+    "override": OVERRIDE,
+    "isolate": ISOLATE,
+    "broken": BROKEN,
+    "noncharacter": NONCHARACTER,
+}
+# Accepted in a comment, not in a name.
+HIDDEN = {
+    "newline": "a\nb",
+    "return": "a\rb",
+    "tab": "a\tb",
+    "zero-width": f"a{chr(0x200B)}b",
+    "soft-hyphen": f"a{chr(0xAD)}b",
+    "line-separator": f"a{chr(0x2028)}b",
+    "tag": f"a{chr(0xE0041)}b",
+    "private": f"a{chr(0xE000)}b",
+}
+cases = pytest.mark.parametrize("value", UNUSABLE.values(), ids=UNUSABLE)
+
+
+# The rules ----------------------------------------------------------------------------
+
+
+@cases
+def test_unusable_characters(value: str) -> None:
+    assert not inputs.is_usable(value)
+    assert not inputs.is_line(value)
+    for check in (inputs.line, inputs.prose):
+        with pytest.raises(inputs.InputError) as caught:
+            check(value)
+        assert value not in str(caught.value)
+
+
+@pytest.mark.parametrize("value", HIDDEN.values(), ids=HIDDEN)
+def test_names_hide_nothing(value: str) -> None:
+    with pytest.raises(inputs.InputError):
+        inputs.line(value)
+    assert inputs.prose(value)
+
+
+@pytest.mark.parametrize(
+    "value", ["Zoé d'Aÿ", "山田太郎", "Ελένη", "محمد", "O'Brien & Co", "🦆", "<b>"]
+)
+def test_names_of_the_world(value: str) -> None:
+    """Markup included: escaping is for the page that shows it."""
+    assert inputs.line(f"  {value} ") == value
+
+
+def test_one_form_and_no_truncation() -> None:
+    decomposed = unicodedata.normalize("NFD", "Zoé")
+    assert inputs.line(decomposed) == "Zoé"
+    assert inputs.prose("a\r\nb\rc ") == "a\nb\nc"
+    assert inputs.line("x" * 64, 64) == "x" * 64
+    for check in (inputs.line, inputs.prose):
+        with pytest.raises(inputs.InputError, match="at most 64"):
+            check("x" * 65, 64)
+
+
+def test_whole_numbers() -> None:
+    assert inputs.whole("397") == 397
+    for text in ("", "-1", "1.5", "1e3", " 1", "²", "٣", "9" * 10, "9" * 5000):
+        assert inputs.whole(text, -7) == -7
+
+
+def test_visible_text_is_one_harmless_line() -> None:
+    for value in (*UNUSABLE.values(), *HIDDEN.values()):
+        shown = inputs.visible(value)
+        assert inputs.is_line(shown)
+        assert json.loads(f'"{shown}"') == value
+    assert inputs.visible("Zoé") == "Zoé"
+
+
+# Logs and certificates ------------------------------------------------------------------
+
+
+def test_syslog_lines_cannot_be_forged() -> None:
+    forged = f"bob\n<13>1 - host sshd - - - fake {chr(0x202E)}"
+    entry = {"time": "2026-12-16T00:00:00Z", "action": "auth.login", "target": f"user:{forged}"}
+    target = syslog.Target("unix", "/dev/log", 13, "aineca@1")
+    for text in (syslog.structured_data(entry, "aineca@1"), syslog.message(entry)):
+        assert inputs.is_line(text)
+    assert b"\n" not in syslog.rfc5424(entry, target, "pki")
+    assert json.loads(syslog.message(entry))["target"] == f"user:{forged}"
+
+
+def test_the_chain_refuses_what_postgresql_cannot_hold() -> None:
+    for value in (NUL, SURROGATE):
+        with pytest.raises(chain.AuditFormatError):
+            chain.canonical({"details": {"reason": [value]}})
+
+
+@pytest.mark.parametrize("value", [ESCAPE, OVERRIDE, *HIDDEN.values()])
+def test_the_signer_refuses_misleading_names(value: str) -> None:
+    """The last check, whatever the database says."""
+    name = x509.Name([x509.NameAttribute(x509.NameOID.ORGANIZATION_NAME, value)])
+    with pytest.raises(certificates.CertificateError, match="invisible"):
+        certificates._readable(name)
+
+
+@services
+@pytest.mark.parametrize("value", [OVERRIDE, *HIDDEN.values()])
+def test_requests_with_misleading_names(value: str) -> None:
+    from aineca.profiles import parse
+    from aineca.profiles.identity import check, load_csr
+    from aineca.profiles.templates import content
+
+    spec = parse(
+        {
+            **content("tls-server", ("classical",)),
+            "title": "T",
+            "subject": {a: {"rule": "optional", "value": ""} for a in ("CN", "O")},
+        }
+    )
+    subject = x509.Name([x509.NameAttribute(x509.NameOID.ORGANIZATION_NAME, value)])
+    csr = load_csr(make_csr(dns=["www.example.org"], subject=subject))
+    with pytest.raises(ProfileError) as caught:
+        check(spec, csr, {})
+    assert ("subject.O", "bad-value") in {(p.field, p.code) for p in caught.value.problems}
+
+
+# Accounts -------------------------------------------------------------------------------
+
+
+@services
+@pytest.mark.parametrize(
+    ("field", "value", "code"),
+    [
+        *(("display_name", v, "display-name") for v in (OVERRIDE, "a\nb", "x" * 201)),
+        *(("email", v, "email") for v in ("no", "a\r\nBcc: v@example.org", f"{OVERRIDE}@e.org")),
+    ],
+)
+def test_accounts_check_names_themselves(db_app: Flask, field: str, value: str, code: str) -> None:
+    """The command line uses them too, without the web application's checks."""
+    sign_in(db_app, db_app.test_client(), "rita", ("ra",))
+    with db_app.app_context():
+        session = get_session()
+        rita = accounts.find(session, "rita")
+        assert rita is not None
+        more: dict[str, Any] = {field: value}
+        for change in (
+            lambda: accounts.create(session, actor="t", username="bob", roles=["ra"], **more),
+            lambda: accounts.update(session, rita, actor="t", acting_user=None, **more),
+        ):
+            with pytest.raises(accounts.AccountError) as caught:
+                change()
+            assert caught.value.code == code
+
+
+@services
+@pytest.mark.parametrize("typed", ["my secret password", "bob\nroot", "x" * 65, "Zoé"])
+def test_odd_user_names_are_not_logged(db_app: Flask, typed: str) -> None:
+    db_app.config["WTF_CSRF_ENABLED"] = False
+    answer = db_app.test_client().post("/login", data={"username": typed, "password": "x"})
+    assert answer.status_code in {400, 401}
+    with db_app.app_context():
+        entries = audit.list_entries(get_session(), audit.EntryFilter(), 5)
+        assert [e.target for e in entries] in ([], ["user:-"])
+
+
+# Every route ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def app(db_app: Flask) -> Flask:
+    db_app.config.update(WTF_CSRF_ENABLED=False, PUBLIC_URL="https://pki.example.org")
+    return db_app
+
+
+def _routes(app: Flask) -> Iterator[tuple[str, str, bool]]:
+    for rule in app.url_map.iter_rules():
+        if rule.endpoint not in {"static", "auth.logout"}:
+            for method in sorted((rule.methods or set()) - {"HEAD", "OPTIONS"}):
+                yield rule.rule, method, rule.rule.startswith("/api/")
+
+
+def _send(
+    app: Flask, client: FlaskClient, headers: dict[str, str], rule: str, method: str, **how: Any
+) -> TestResponse:
+    path = re.sub(r"<(big)?int:[^>]+>", "1", how.pop("path", rule))
+    path = re.sub(r"<[^>]+>", "x", path)
+    if rule.startswith("/api/"):
+        return app.test_client().open(path, method=method, headers=headers, **how)
+    return client.open(path, method=method, **how)
+
+
+def _quoted(value: str) -> str:
+    return urllib.parse.quote(value, errors="surrogatepass")
+
+
+@services
+@cases
+def test_every_route_refuses_unusable_characters(app: Flask, value: str) -> None:
+    client, headers = app.test_client(), api_headers(app, "robot", ROLES)
+    sign_in(app, client, "everyone", ROLES)
+    quoted = _quoted(value)
+    # Broken bytes stay "%ED%A0%80" in an address, which is harmless; only JSON
+    # can hold half of a character.
+    in_json_only = value == SURROGATE
+    for rule, method, api in _routes(app):
+
+        def refused(what: str, rule: str = rule, method: str = method, **how: Any) -> None:
+            answer = _send(app, client, headers, rule, method, **how)
+            assert answer.status_code == 400, (what, method, rule, answer.status_code)
+
+        if not in_json_only:
+            refused("argument", query_string=f"anything={quoted}")
+            refused("argument's name", query_string=f"{quoted}=1")
+            for part in re.findall(r"<(?!int:|bigint:)[^>]+>", rule):
+                refused("address", path=rule.replace(part, quoted))
+        if method == "GET":
+            continue
+        refused("JSON", json={"a": [{"b": value}]})
+        refused("JSON key", json={"a": {value: 1}})
+        if not (api or in_json_only):
+            form = "application/x-www-form-urlencoded"
+            refused("form", data=f"anything={quoted}", content_type=form)
+            refused("form's field", data=f"{quoted}=1", content_type=form)
+    with app.app_context():
+        assert all(
+            inputs.is_usable(f"{u.display_name}{u.email}")
+            for u in get_session().scalars(select(User))
+        )
+
+
+@services
+def test_deep_and_broken_json(app: Flask) -> None:
+    client, headers = app.test_client(), api_headers(app, "robot", ROLES)
+    sign_in(app, client, "everyone", ROLES)
+    bodies = [b"[" * 100_000 + b"]" * 100_000, b"[" * 30 + b"]" * 30, b'{"a":', b'{"a":"\xff"}']
+    for rule, method, api in _routes(app):
+        if method != "GET" and api:
+            for body in bodies:
+                answer = _send(
+                    app, client, headers, rule, method, data=body, content_type="application/json"
+                )
+                # A call that takes no body ignores it.
+                assert answer.status_code < 500, (method, rule, body[:10])
+
+
+@services
+def test_refusals_are_explained_and_logged(app: Flask, caplog: pytest.LogCaptureFixture) -> None:
+    client, headers = app.test_client(), api_headers(app, "robot", ROLES)
+    with caplog.at_level(logging.WARNING):
+        page = client.post("/login", data={"username": ESCAPE, "password": "x"})
+        answer = app.test_client().post("/api/v1/users", json={"username": NUL}, headers=headers)
+    assert "username" in page.get_data(as_text=True)
+    assert "invisible" in page.get_data(as_text=True)
+    assert answer.get_json()["message"] == "username: characters that cannot be used"
+    logged = [r.getMessage() for r in caplog.records if "input refused" in r.getMessage()]
+    assert len(logged) == 2
+    assert all(inputs.is_line(line) and "[31m" not in line for line in logged)
+
+
+@services
+def test_passwords_may_hold_any_character(app: Flask) -> None:
+    """They are hashed: refusing one would lock its owner out."""
+    data = {"username": "bob", "password": f"{OVERRIDE}{ESCAPE}"}
+    assert app.test_client().post("/login", data=data).status_code == 401
+
+
+@services
+def test_file_names(app: Flask) -> None:
+    client = app.test_client()
+    sign_in(app, client, "everyone", ROLES)
+
+    def send(name: str) -> int:
+        return client.post(
+            "/admin/audit/import",
+            data={"log": (io.BytesIO(b"nothing"), name)},
+            content_type="multipart/form-data",
+        ).status_code
+
+    assert send(f"{OVERRIDE}.jsonl") == 400
+    assert send("../../etc/events.jsonl") == 422
+    with app.app_context():
+        last = audit.list_entries(get_session(), audit.EntryFilter(), 1)[0]
+        assert last.target == "file:events.jsonl"
+
+
+# What is added later ------------------------------------------------------------------------
+
+
+def _requests() -> Iterator[tuple[str, dict[str, Any]]]:
+    """Each schema that the API reads, with its place."""
+    spec = json.loads((ROOT / "docs" / "openapi.json").read_text())
+    known = spec["components"]["schemas"]
+    for path, calls in spec["paths"].items():
+        for method, call in calls.items():
+            if method == "parameters" or "responses" not in call:
+                continue
+            waiting = [
+                (f"{method} {path} {p['name']}", p["schema"])
+                for p in call.get("parameters", [])
+                if p.get("in") == "query"
+            ]
+            waiting += [
+                (f"{method} {path}", content["schema"])
+                for kind, content in call.get("requestBody", {}).get("content", {}).items()
+                if kind == "application/json"
+            ]
+            while waiting:
+                place, schema = waiting.pop()
+                if "$ref" in schema:
+                    schema = known[schema["$ref"].rsplit("/", 1)[-1]]
+                if schema.get("readOnly"):
+                    continue
+                yield place, schema
+                waiting += [(f"{place} {n}", s) for n, s in schema.get("properties", {}).items()]
+                more = [schema.get("items"), schema.get("additionalProperties")]
+                more += [*schema.get("anyOf", []), *schema.get("allOf", [])]
+                waiting += [(place, s) for s in more if isinstance(s, dict) and s]
+
+
+def test_every_field_of_the_api_has_a_limit() -> None:
+    checked = 0
+    for place, schema in _requests():
+        kinds = schema.get("type", [])
+        kinds = {kinds} if isinstance(kinds, str) else set(kinds)
+        if "enum" in schema:
+            continue
+        if "string" in kinds:
+            assert "maxLength" in schema, f"{place}: use Line or Prose (_api_fields)"
+            checked += 1
+        if "integer" in kinds:
+            assert {"minimum", "maximum"} <= schema.keys(), f"{place}: give it a range"
+            checked += 1
+        if "array" in kinds and "enum" not in schema.get("items", {}):
+            assert "maxItems" in schema, f"{place}: use lines (_api_fields)"
+    assert checked > 50
+
+
+def test_views_read_requests_through_the_checks() -> None:
+    """``request.form`` and the like stay in the modules that check them."""
+    readers = {"form", "args", "values", "files", "json", "get_json"}
+    allowed = {
+        "blueprints/_inputs.py": readers,
+        "blueprints/_numbers.py": {"args"},  # a number only
+        "i18n.py": {"args"},  # compared with the languages known
+    }
+    source = ROOT / "src" / "aineca"
+    found = []
+    for path in sorted(source.rglob("*.py")):
+        name = path.relative_to(source).as_posix()
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "request"
+                and node.attr in readers - allowed.get(name, set())
+            ):
+                found.append(f"{name}:{node.lineno} request.{node.attr}")
+    assert not found, "read them through aineca.blueprints._inputs"

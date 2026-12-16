@@ -8,11 +8,11 @@ from typing import Any
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_babel import gettext as _
 from sqlalchemy import select
-from werkzeug.datastructures import MultiDict
 from werkzeug.wrappers import Response
 
 from aineca import authorities, officers, profiles
 from aineca.auth import current_actor
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _pki_labels as labels
 from aineca.db import get_session
 from aineca.models.pki import Profile, ProfileVersion
@@ -40,63 +40,43 @@ def _version(profile: Profile, number: int) -> ProfileVersion:
     return version
 
 
-def read_int(text: str, wrong: int = 0) -> int:
-    """Read a whole number typed in a form.
-
-    Args:
-        text: What was typed.
-        wrong: What anything else gives, such as a number out of range.
-
-    Returns:
-        The number.
-    """
-    small = text.isascii() and text.isdigit() and len(text) < 10  # noqa: PLR2004
-    return int(text) if small else wrong
-
-
-def read_subject(form: MultiDict[str, str]) -> dict[str, dict[str, str]]:
-    """Read the rules of the subject attributes.
-
-    Args:
-        form: A profile form.
+def read_subject() -> dict[str, dict[str, str]]:
+    """Read the rules of the subject attributes in a profile form.
 
     Returns:
         For each attribute, its rule and its value.
     """
     return {
         a: {
-            "rule": form.get(f"subject-{a}-rule", "forbidden"),
-            "value": form.get(f"subject-{a}-value", ""),
+            "rule": inputs.line(f"subject-{a}-rule", default="forbidden"),
+            "value": inputs.line(f"subject-{a}-value"),
         }
         for a in profiles.SUBJECT_ATTRIBUTES
     }
 
 
-def _content(form: MultiDict[str, str]) -> dict[str, Any]:
+def _content() -> dict[str, Any]:
     """Read the profile form.
-
-    Args:
-        form: The form.
 
     Returns:
         The content, for :func:`aineca.profiles.parse`.
     """
     return {
-        "title": form.get("title", ""),
-        "description": form.get("description", "").replace("\r\n", "\n"),
-        "authorities": {h: form.get(f"authority-{h}", "") for h in profiles.HIERARCHIES},
-        "key_types": form.getlist("key_types"),
-        "legacy_key_types": form.getlist("legacy_key_types"),
-        "legacy_reason": form.get("legacy_reason", "").replace("\r\n", "\n"),
-        "key_usage": form.getlist("key_usage"),
-        "extended_key_usage": form.getlist("extended_key_usage"),
-        "subject": read_subject(form),
-        "san": {k: form.get(f"san-{k}", "forbidden") for k in profiles.SAN_TYPES},
-        "domains": form.get("domains", "").split(),
-        "wildcards": bool(form.get("wildcards")),
-        "self_approval": bool(form.get("self_approval")),
-        "max_days": read_int(form.get("max_days", "")),
-        "default_days": read_int(form.get("default_days", "")),
+        "title": inputs.line("title"),
+        "description": inputs.prose("description"),
+        "authorities": {h: inputs.line(f"authority-{h}") for h in profiles.HIERARCHIES},
+        "key_types": inputs.several("key_types"),
+        "legacy_key_types": inputs.several("legacy_key_types"),
+        "legacy_reason": inputs.prose("legacy_reason"),
+        "key_usage": inputs.several("key_usage"),
+        "extended_key_usage": inputs.several("extended_key_usage"),
+        "subject": read_subject(),
+        "san": {k: inputs.line(f"san-{k}", default="forbidden") for k in profiles.SAN_TYPES},
+        "domains": inputs.prose("domains").split(),
+        "wildcards": inputs.ticked("wildcards"),
+        "self_approval": inputs.ticked("self_approval"),
+        "max_days": inputs.whole("max_days"),
+        "default_days": inputs.whole("default_days"),
     }
 
 
@@ -147,7 +127,7 @@ def create() -> str | tuple[str, int] | Response:
     """
     if request.method == "POST":
         session = get_session()
-        name, content = request.form.get("name", ""), _content(request.form)
+        name, content = inputs.line("name"), _content()
         try:
             profile = store.create(session, actor=current_actor(), name=name, content=content)
         except profiles.ProfileError as exc:
@@ -155,7 +135,7 @@ def create() -> str | tuple[str, int] | Response:
             return _form_page(content, name=name, problems=exc.problems), 400
         session.commit()
         return redirect(url_for("profiles.show", name=profile.name, done="created"), code=303)
-    template = request.args.get("template", "")
+    template = inputs.query("template")
     if not template:
         return render_template("profiles/new.html")
     if template not in templates.TEMPLATES:
@@ -188,8 +168,8 @@ def _page(name: str, error: str = "") -> str:
     every, chosen = officers.everywhere(session), officers.chosen(session, profile)
     approvals = profile.approvals
     if error:  # what was typed, not what is stored
-        approvals = read_int(request.form.get("approvals", ""))
-        names = request.form.getlist("officers")
+        approvals = inputs.whole("approvals")
+        names = inputs.several("officers")
         chosen = {o.id for o in officers.list_all(session) if o.username in names}
     return render_template(
         "profiles/show.html",
@@ -222,8 +202,8 @@ def set_approval(name: str) -> str | tuple[str, int] | Response:
             session,
             _load(name),
             actor=current_actor(),
-            approvals=read_int(request.form.get("approvals", "")),
-            names=request.form.getlist("officers"),
+            approvals=inputs.whole("approvals"),
+            names=inputs.several("officers"),
         )
     except officers.OfficerError as exc:
         session.rollback()
@@ -262,11 +242,11 @@ def edit(name: str) -> str | tuple[str, int] | Response:
     """
     profile = _load(name)
     if request.method == "GET":
-        number = request.args.get("from", profile.version, type=int)
+        number = inputs.query_whole("from", profile.version)
         spec = store.spec_of(_version(profile, number))
         return _form_page(spec.content(), profile=profile, base=profile.version)
     session = get_session()
-    content, base = _content(request.form), read_int(request.form.get("base", ""))
+    content, base = _content(), inputs.whole("base")
     try:
         store.update(session, profile, actor=current_actor(), base=base, content=content)
     except profiles.ProfileError as exc:
@@ -298,7 +278,7 @@ def set_state(name: str) -> Response:
         A redirect to the profile.
     """
     session = get_session()
-    active = request.form.get("active") == "1"
+    active = inputs.ticked("active")
     store.set_active(session, _load(name), actor=current_actor(), active=active)
     session.commit()
     done = "enabled" if active else "disabled"

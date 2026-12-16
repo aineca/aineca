@@ -9,6 +9,7 @@ from werkzeug.wrappers import Response as BaseResponse
 
 from aineca import authorities, registration, revocation
 from aineca.auth import current_actor
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints._pki_labels import HIERARCHY_LABELS, KEY_TYPE_LABELS, REVOCATION_LABELS
 from aineca.db import get_session
 from aineca.models.pki import CertificateAuthority
@@ -35,6 +36,7 @@ def _message(error: authorities.AuthorityError) -> str:
             "record: the file may have been replaced."
         ),
         "not-a-ca": _("This is not a CA certificate."),
+        "hidden": _("This CA's name holds control or invisible characters."),
         "floor": _(
             "This CA is too weak: AINECA accepts EC P-384 or larger, RSA 3072 bits or larger, "
             "or ML-DSA, signed with SHA-256 or stronger."
@@ -71,6 +73,7 @@ def _refusal(error: revocation.RevocationError) -> str:
         "signature": _("The CRL's signature does not verify with the key of this CA."),
         "partial": _("This CRL covers only part of the certificates: AINECA needs a full one."),
         "unnumbered": _("This CRL has no number, or does not say when the next one is due."),
+        "number": _("This CRL's number is too large for AINECA, or negative."),
         "expired": _("This CRL has expired."),
         "future": _("This CRL is not valid yet. Check the clock of the machine that made it."),
         "older": _("A CRL with this number, or a newer one, is already here."),
@@ -116,10 +119,10 @@ def _submitted() -> tuple[dict[str, str], bytes]:
     Returns:
         The text fields, and the certificate file or the text pasted instead.
     """
-    form = {key: request.form.get(key, "") for key in ("name", "sha256", "pem")}
-    upload = request.files.get("certificate")
-    data = upload.read(authorities.MAX_CERTIFICATE) if upload and upload.filename else b""
-    return form, data or form["pem"].strip().encode()
+    form = {key: inputs.line(key) for key in ("name", "sha256")}
+    form["pem"] = inputs.prose("pem", authorities.MAX_CERTIFICATE)
+    data = inputs.upload("certificate", authorities.MAX_CERTIFICATE)
+    return form, data or form["pem"].encode()
 
 
 @bp.route("/import", methods=["GET", "POST"])
@@ -264,8 +267,7 @@ def import_crl(name: str) -> str | tuple[str, int] | BaseResponse:
     ca = _load(name)
     if request.method == "GET":
         return render_template("ca/crl.html", ca=ca)
-    upload = request.files.get("crl")
-    data = upload.read(revocation.MAX_CRL) if upload and upload.filename else b""
+    data = inputs.upload("crl", revocation.MAX_CRL)
     if not data:
         return render_template("ca/crl.html", ca=ca, error=_("Choose a CRL file.")), 400
     session = get_session()
@@ -289,11 +291,11 @@ def revoke(name: str) -> BaseResponse | tuple[str, int]:
         A redirect to the CA, or its page with the refusal.
     """
     session, ca = get_session(), _load(name)
-    if request.form.get("confirm", "").strip() != ca.name:
+    if inputs.line("confirm") != ca.name:
         return _page(ca, _("Nothing was revoked: type the name of the CA to confirm.")), 400
     try:
         revocation.revoke_authority(
-            session, ca, actor=current_actor(), reason=request.form.get("reason", "")
+            session, ca, actor=current_actor(), reason=inputs.line("reason")
         )
     except revocation.RevocationError as exc:
         session.rollback()

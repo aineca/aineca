@@ -18,6 +18,7 @@ from werkzeug.wrappers import Response
 from aineca import mail, settings, signup
 from aineca.audit import chain
 from aineca.auth import can, current_actor, current_user, require
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints._mail_labels import explain
 from aineca.db import get_session
 from aineca.jobs import SERIALIZER, get_queue, get_redis, worker_state
@@ -123,7 +124,7 @@ def settings_self_registration() -> Response | tuple[str, int]:
     """
     session = get_session()
     try:
-        signup.allow(session, actor=current_actor(), value=request.form.get("allowed") == "1")
+        signup.allow(session, actor=current_actor(), value=inputs.ticked("allowed"))
     except signup.SignupError:
         session.rollback()
         return _settings(_("Self-registration needs outgoing e-mail: set it up first.")), 409
@@ -139,13 +140,12 @@ def settings_mail() -> Response | tuple[str, int]:
     Returns:
         A redirect to the settings, or the page with an error.
     """
-    typed = {name: request.form.get(name, "").strip() for name in MAIL_FIELDS}
-    port = typed["port"]
+    typed = {name: inputs.line(name) for name in MAIL_FIELDS}
     session = get_session()
     try:
         server = mail.check(
             host=typed["host"],
-            port=int(port) if port.isascii() and port.isdigit() and len(port) < 6 else 0,  # noqa: PLR2004
+            port=inputs.whole("port"),
             security=typed["security"],
             username=typed["username"],
             sender=typed["sender"],
@@ -187,7 +187,7 @@ def settings_test_mail() -> Response | tuple[str, int]:
     """
     session = get_session()
     try:
-        signup.send_trial(session, email=request.form.get("to", ""), language=str(get_locale()))
+        signup.send_trial(session, email=inputs.line("to"), language=str(get_locale()))
     except signup.SignupError as exc:
         session.rollback()
         message = {
@@ -266,7 +266,7 @@ def demo_job() -> str:
         The page.
     """
     _require_demo()
-    job_id = request.args.get("job", "")
+    job_id = inputs.query("job")
     context = _status_context(_load_job(job_id)) if job_id else {}
     return render_template("admin/demo_job.html", **context)
 

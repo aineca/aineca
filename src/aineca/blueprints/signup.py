@@ -13,6 +13,7 @@ from werkzeug.wrappers import Response
 
 from aineca import signup
 from aineca.auth import accounts, current_actor, current_user
+from aineca.blueprints import _inputs as inputs
 from aineca.db import get_session
 from aineca.jobs import get_redis
 from aineca.models.auth import EmailConfirmation
@@ -62,7 +63,7 @@ def index() -> str | tuple[str, int] | Response:
     """
     if request.method == "GET":
         return render_template("signup/index.html", email="", titles=_titles())
-    email = request.form.get("email", "")
+    email = inputs.line("email")
     if _too_many():
         error, status = _("Too many requests from your address. Try again in an hour."), 429
     else:
@@ -107,7 +108,7 @@ def register(secret: str) -> str | tuple[str, int] | Response:
         The form, or a redirect to the choice of a password and second factor.
     """
     confirmation = _load(secret)
-    form = {key: request.form.get(key, "") for key in ("username", "display_name")}
+    form = {key: inputs.line(key) for key in ("username", "display_name")}
     if request.method == "GET":
         return render_template(
             "signup/account.html", secret=secret, email=confirmation.email, form=form
@@ -123,6 +124,7 @@ def register(secret: str) -> str | tuple[str, int] | Response:
                 "underscores, and starts with a letter or a digit."
             ),
             "exists": _("This user name is taken."),
+            "display-name": _("This name is too long, or holds control or invisible characters."),
         }[exc.code]
     except signup.SignupError:
         session.rollback()

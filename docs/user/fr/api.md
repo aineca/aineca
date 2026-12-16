@@ -65,6 +65,16 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | `/api/v1/subscribers` | Abonnés : lister, inviter (renvoie le lien de configuration), lire, modifier, réinitialiser | opérateurs d'AE |
 | `/api/v1/audit/...` | Journal d'audit : entrées, vérification, points de contrôle, import | voir [Administration](admin) |
 
+## Ce qui est accepté
+
+Chaque champ a une limite, indiquée dans sa description : longueur maximale, plus
+petit et plus grand nombre. Au-delà, ou avec un champ inconnu, la réponse est 422.
+
+Les textes contenant des caractères de contrôle, ou des marques qui inversent le sens
+de lecture, sont refusés avec une erreur 400. Les noms refusent aussi les retours à la
+ligne et les caractères invisibles. Rien n'est coupé ni corrigé : le message donne le
+nom du champ à modifier.
+
 ## Télécharger les certificats des AC
 
 Aucun jeton n'est nécessaire. Les fichiers de la page

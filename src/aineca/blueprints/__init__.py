@@ -12,11 +12,13 @@ from flask import Flask, current_app, jsonify, render_template, request
 from flask_babel import gettext as _
 from flask_babel import lazy_gettext as _l
 from flask_wtf.csrf import CSRFError
-from werkzeug.exceptions import HTTPException
+from gunicorn.http.errors import NoMoreData, ParseException
+from werkzeug.exceptions import BadHost, HTTPException
 from werkzeug.wrappers import Response
 
-from aineca import auth, security
+from aineca import auth, inputs, security
 from aineca.blueprints import (
+    _inputs,
     _numbers,
     account,
     admin,
@@ -70,13 +72,29 @@ def _error_handler(api_errors: ApiErrorHandler) -> Callable[[HTTPException], Any
 
     def handle(error: HTTPException) -> tuple[str, int] | tuple[Response, int, dict[str, str]]:
         code = error.code or 500
+        if isinstance(error, BadHost) or not inputs.is_host(request.host):
+            # Without a host, Flask makes no address, and no page can be shown.
+            return Response(f"{code} {error.name}\n", mimetype="text/plain"), code, {}
+        if isinstance(error, _inputs.RefusedInputError):
+            _inputs.log_refusal(error)
         if auth.is_api_request():
             payload, status, headers = api_errors(error)
             headers = dict(headers or {})
             if status == 401:  # noqa: PLR2004
                 headers["WWW-Authenticate"] = 'Bearer realm="AINECA"'
             return jsonify(payload), status, headers
-        hint = _refused_form(error) if isinstance(error, CSRFError) else None
+        hint = None
+        if isinstance(error, CSRFError):
+            hint = _refused_form(error)
+        elif isinstance(error, _inputs.RefusedInputError):
+            hint = _(
+                "The field “%(field)s” is too long, or holds characters that AINECA does not "
+                "accept, such as control or invisible ones. They often come with a text "
+                "that was copied. Go back, type it again and retry.",
+                field=error.field,
+            )
+            if request.is_json:  # sent by a script of the page, which shows it
+                return jsonify(error=hint), code, {}
         return render_template("error.html", code=code, hint=hint), code
 
     return handle
@@ -127,12 +145,22 @@ def _visible(permissions: tuple[str, ...]) -> bool:
     return not permissions or any(auth.can(p) for p in permissions)
 
 
+def prepare(app: Flask) -> None:
+    """Install the checks that come before everything else.
+
+    Args:
+        app: The application.
+    """
+    _inputs.prepare(app)
+
+
 def register(app: Flask) -> None:
     """Register every blueprint on the application.
 
     Args:
         app: The application.
     """
+    _inputs.init_app(app)
     _numbers.init_app(app)  # before any route
     for module in (
         public,
@@ -163,4 +191,12 @@ def register(app: Flask) -> None:
     app.jinja_env.globals["utc_zone"] = datetime.UTC
     app.jinja_env.filters["pki_key_type"] = KEY_TYPE_LABELS.__getitem__
     app.jinja_env.globals["sha256_hex"] = lambda data: hashlib.sha256(data).hexdigest()
-    app.register_error_handler(HTTPException, _error_handler(rest.handle_http_exception))
+    handle = _error_handler(rest.handle_http_exception)
+    app.register_error_handler(HTTPException, handle)
+
+    def broken_body(_error: Exception) -> Any:
+        return handle(_inputs.RefusedInputError("body", "not a valid HTTP body"))
+
+    # Gunicorn reads a chunked body when a view asks for it, and fails only then.
+    app.register_error_handler(ParseException, broken_body)
+    app.register_error_handler(NoMoreData, broken_body)

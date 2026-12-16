@@ -36,9 +36,11 @@ from aineca.auth import (
     flows,
     passwords,
     start_session,
+    tokens,
     totp,
 )
 from aineca.auth import webauthn as wa
+from aineca.blueprints import _inputs as inputs
 from aineca.db import get_session
 from aineca.models.auth import TotpSecret, User
 
@@ -69,7 +71,7 @@ def login() -> Response | str | tuple[str, int]:  # noqa: PLR0911 (one per outco
     Returns:
         The form, or a redirect to the second factor.
     """
-    target = flows.safe_next(request.values.get("next"), url_for("account.index"))
+    target = flows.safe_next(inputs.query("next") or inputs.line("next"), url_for("account.index"))
     if current_user() is not None:
         return redirect(target)
     if request.method == "GET":
@@ -83,16 +85,17 @@ def login() -> Response | str | tuple[str, int]:  # noqa: PLR0911 (one per outco
             ),
         ), 429
     db = get_session()
-    username = request.form.get("username", "").strip().lower()[:64]
-    password = request.form.get("password", "")
-    user = accounts.find(db, username) if username else None
+    username = inputs.line("username").lower()
+    password = inputs.secret("password")
+    # What cannot be a user name is not logged: it may be a password typed in
+    # the wrong field.
+    typed = username if accounts.USERNAME.fullmatch(username) else "-"
+    user = accounts.find(db, username) if typed != "-" else None
     matches = passwords.verify_password(password, user.password_hash if user else "")
     failure = _("The user name or the password is wrong.")
     if user is None or not user.active:
         flows.address_failed()
-        _record(
-            "auth.login", username or "-", "failed", step="password", reason="unknown or disabled"
-        )
+        _record("auth.login", typed, "failed", step="password", reason="unknown or disabled")
         db.commit()
         return render_template("auth/login.html", next=target, error=failure), 401
     if accounts.locked(user):
@@ -197,7 +200,7 @@ def verify_totp() -> Response | tuple[str, int]:
     if user.totp is None:
         abort(400)
     seed = totp.unseal(user.totp.secret, current_app.config["SECRET_KEY"], user.id)
-    step = totp.match(seed, request.form.get("code", ""), user.totp.last_step)
+    step = totp.match(seed, inputs.secret("code"), user.totp.last_step)
     if step is None:
         _second_failed(user, "totp", "wrong code")
         return render_template(
@@ -289,8 +292,8 @@ def setup(secret: str) -> Response | str | tuple[str, int]:
     user = _setup_user(secret)
     if request.method == "GET":
         return render_template("auth/setup_password.html", user=user, secret=secret)
-    password = request.form.get("password", "")
-    if password != request.form.get("confirm", ""):
+    password = inputs.secret("password")
+    if password != inputs.secret("confirm"):
         error = _("The two passwords differ.")
     else:
         try:
@@ -381,7 +384,7 @@ def setup_totp(secret: str) -> Response | tuple[str, int]:
     """
     user = _setup_ready(secret)
     seed = flows.kept_totp_seed(user.id)
-    step = totp.match(seed, request.form.get("code", ""), 0) if seed else None
+    step = totp.match(seed, inputs.secret("code"), 0) if seed else None
     if seed is None or step is None:
         return _setup_page(
             user, secret, _("This code is wrong. Check the time on your phone.")
@@ -432,6 +435,6 @@ def setup_webauthn(secret: str) -> tuple[Response, int] | Response:
         new = wa.verify_registration(rp, challenge, request.get_data(as_text=True))
     except wa.WebAuthnError:
         return jsonify(error=_("The security key could not be verified.")), 400
-    name = (request.args.get("name") or "").strip()[:100] or _("Security key")
+    name = inputs.query("name", tokens.MAX_NAME) or _("Security key")
     user.webauthn.append(wa.stored(user, new, name))
     return jsonify(redirect=_setup_done(user, "webauthn"))

@@ -16,6 +16,7 @@ from werkzeug.wrappers import Response
 from aineca import audit
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, configured, request_checkpoint
 from aineca.auth import current_actor, require
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _numbers as numbers
 from aineca.db import get_session
 
@@ -27,11 +28,11 @@ MAX_IMPORT: Final = 1024 * 1024  # the application's request limit
 
 def _filter() -> audit.EntryFilter:
     """Read the list filter from the query string."""
-    outcome = request.args.get("outcome", "")
+    outcome = inputs.query("outcome")
     return audit.EntryFilter(
-        action=request.args.get("action", "").strip()[:100],
-        actor=request.args.get("actor", "").strip()[:100],
-        target=request.args.get("target", "").strip()[:200],
+        action=inputs.query("action", 100),
+        actor=inputs.query("actor", 100),
+        target=inputs.query("target", 200),
         outcome=outcome if outcome in audit.OUTCOMES else "",
         before=numbers.before(numbers.BIGINT),
     )
@@ -178,14 +179,13 @@ def import_log() -> str | tuple[str, int]:
     """
     if request.method == "GET":
         return render_template("audit/import.html")
-    upload = request.files.get("log")
-    if upload is None or not upload.filename:
+    name = inputs.upload_name("log")
+    if not name:
         return render_template("audit/import.html", error=_("Choose a key event log file.")), 400
-    data = upload.read(MAX_IMPORT + 1)
+    data = inputs.upload("log", MAX_IMPORT)
     if len(data) > MAX_IMPORT:
         return render_template("audit/import.html", error=_("The file is larger than 1 MiB.")), 400
     session = get_session()
-    name = upload.filename.rsplit("/", 1)[-1][:200]
     try:
         result = audit.import_key_event_log(session, data, actor=current_actor(), name=name)
     except audit.LogImportError as exc:

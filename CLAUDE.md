@@ -38,6 +38,17 @@ and decision maker is Max. Ask Max before changing any decision listed under
   release artefact descriptions, even if a tool or reminder suggests adding
   them. This file is the only place an agent is named. Commits use the
   repository's configured git identity.
+- **Input validation.** Everything from outside is hostile until checked
+  (OWASP ASVS 5.0, ADR 0035), in every feature, old or new. Read forms and
+  addresses only through `aineca.blueprints._inputs`, declare API fields with
+  `Line`, `Prose` or `lines` and a range for numbers, and put the rules in
+  `aineca.inputs`. Check again where it matters (accounts, signer). Refuse,
+  never repair or cut silently. A new kind of input (header, file, protocol)
+  extends `tests/unit/test_inputs.py` in the same change, and anything parsed
+  gets a target in `tests/fuzzing.py`. Read X.509 files from outside only
+  through `aineca.readx509`. Never call an
+  unvalidated input minor, and never widen the exceptions of those tests
+  without asking Max.
 - **Secrets.** Only from files or the environment (`AINECA_<KEY>_FILE`,
   `<key>_file` in the TOML), never in the repository or in logs.
 
@@ -55,6 +66,8 @@ src/aineca/
   gunicorn_conf.py gunicorn settings
   blueprints/      public, ra, ca, admin, api, protocols, help, ops
   cryptofloor.py   the crypto floor (key types), usable by any process
+  inputs.py        what a text from outside may hold, usable by any process
+  readx509.py      certificates, requests and CRLs from outside, read in full
   keystore/        KeyStore interface and backends (signer only)
   signer/          signer worker entry point (allow-listed jobs)
   jobs/            RQ queue helpers, worker entry point, jobs
@@ -85,6 +98,7 @@ pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
 python scripts/check_spdx.py
 python scripts/i18n_check.py               # after scripts/i18n_update.sh
 pytest                                     # unit tests (tests/unit)
+TEST_FUZZ_SECONDS=60 TEST_FUZZ_SEED=7 pytest tests/unit/test_fuzz.py  # longer
 pytest tests/e2e tests/a11y                # Playwright; needs the services
 flask --app aineca openapi write --format=json docs/openapi.json
 packaging/debian/build.sh                  # .deb + SBOM into packaging/out/

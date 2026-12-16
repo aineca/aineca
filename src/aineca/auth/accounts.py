@@ -17,7 +17,7 @@ from typing import Any, Final
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from aineca import audit
+from aineca import audit, inputs, mail
 from aineca.audit import chain
 from aineca.auth import passwords
 from aineca.auth.roles import ADMIN, ROLES
@@ -70,7 +70,26 @@ def find(session: Session, username: str) -> User | None:
     Returns:
         The account, or None.
     """
-    return session.scalars(select(User).where(User.username == username.strip().lower())).first()
+    username = username.strip().lower()
+    if not USERNAME.fullmatch(username):
+        return None
+    return session.scalars(select(User).where(User.username == username)).first()
+
+
+def _display_name(text: str) -> str:
+    try:
+        return inputs.line(text, inputs.TITLE)
+    except inputs.InputError as exc:
+        raise AccountError("display-name", f"the display name is refused: {exc}") from None
+
+
+def _email(text: str) -> str:
+    if not text.strip():
+        return ""
+    found = mail.normalise(text)
+    if found is None:
+        raise AccountError("email", "this is not an e-mail address")
+    return found
 
 
 def _check_roles(roles: Iterable[str]) -> list[str]:
@@ -159,8 +178,8 @@ def create(
         raise AccountError("exists", "this user name is taken")
     user = User(
         username=username,
-        display_name=display_name.strip()[:200],
-        email=email.strip()[:200],
+        display_name=_display_name(display_name),
+        email=_email(email),
         active=True,
         password_hash=NO_PASSWORD,
         failed_logins=0,
@@ -229,9 +248,9 @@ def update(
         if not active:
             user.session_epoch += 1
     if display_name is not None:
-        user.display_name = display_name.strip()[:200]
-    if email is not None and email.strip()[:200] != user.email:
-        user.email = email.strip()[:200]
+        user.display_name = _display_name(display_name)
+    if email is not None and email.strip() != user.email:
+        user.email = _email(email)
         # Whoever typed it is not its owner, who has proved nothing yet.
         user.email_verified = None
     session.flush()

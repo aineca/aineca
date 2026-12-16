@@ -115,7 +115,10 @@ def ocsp_post() -> Response:
         abort(415)
     if (request.content_length or 0) > revocation.MAX_REQUEST:
         abort(413)
-    return _answer(request.get_data(cache=False))
+    body = request.get_data(cache=False)
+    if len(body) > revocation.MAX_REQUEST:  # a chunked body does not say its length
+        abort(413)
+    return _answer(body)
 
 
 # The encoded request may hold "//", which must not be taken for a mistake.

@@ -40,11 +40,12 @@ from rq import Worker
 from rq.job import Job
 from sqlalchemy import create_engine
 
-from aineca import clitext
+from aineca import clitext, readx509
 from aineca.audit import syslog
 from aineca.clitext import N_, _
 from aineca.config import ConfigError, load_settings, signer_database_url
 from aineca.cryptofloor import KeyAlgorithm
+from aineca.inputs import is_line, visible
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
@@ -83,9 +84,46 @@ class SignerJob(Job):
             PermissionError: If the function is not on the allow-list.
         """
         if self.func_name not in ALLOWED_FUNCTIONS:
-            log.error("refusing job %s: %s is not a signer function", self.id, self.func_name)
+            log.error(
+                "refusing job %s: %s is not a signer function",
+                self.id,
+                visible(str(self.func_name)),
+            )
             raise PermissionError(f"{self.func_name} is not a signer function")
         return super().perform()
+
+
+def _say(text: str, *, error: bool = False) -> None:
+    """Print one line, with the code of whatever would not show.
+
+    Names come from files made by others: a hidden character, or one that the
+    terminal obeys, must not change what a ceremony's witnesses read.
+
+    Args:
+        text: The line.
+        error: Whether it goes to the standard error.
+    """
+    print(visible(text), file=sys.stderr if error else sys.stdout)
+
+
+def _ask_secret(prompt: str) -> bytes:
+    """Ask for a secret at the terminal.
+
+    Args:
+        prompt: What to show.
+
+    Returns:
+        The secret.
+
+    Raises:
+        CommandError: If what is typed is not text.
+    """
+    try:
+        return getpass.getpass(prompt).encode()
+    except UnicodeEncodeError:
+        raise CommandError(
+            "what you typed is not valid UTF-8 text: check the terminal's character encoding"
+        ) from None
 
 
 class CommandError(Exception):
@@ -131,7 +169,7 @@ class _Context:
         if found is not None or not prompt:
             return found
         what = "PIN" if config.backend == "pkcs11" else "passphrase"
-        return getpass.getpass(f"{what.capitalize()} of key store {config.name}: ").encode()
+        return _ask_secret(f"{what.capitalize()} of key store {config.name}: ")
 
     @contextmanager
     def store(self) -> Iterator[KeyStore]:
@@ -253,7 +291,7 @@ def _read_pem(path: Path, loader: Callable[[bytes], Any], what: str) -> Any:
 def _report(lines: dict[str, str]) -> None:
     width = max(len(name) for name in lines)
     for name, value in lines.items():
-        print(f"{name.ljust(width)}  {value}")
+        _say(f"{name.ljust(width)}  {value}")
 
 
 def _key_lines(store: KeyStore, key: KeyHandle) -> dict[str, str]:
@@ -524,8 +562,8 @@ def _init_store(args: argparse.Namespace) -> None:
     if not args.no_passphrase:
         passphrase = ctx.secret(config, prompt=False)
         if passphrase is None:
-            passphrase = getpass.getpass(f"New passphrase of key store {config.name}: ").encode()
-            if getpass.getpass("Repeat it: ").encode() != passphrase:
+            passphrase = _ask_secret(f"New passphrase of key store {config.name}: ")
+            if _ask_secret("Repeat it: ") != passphrase:
                 raise CommandError("the passphrases differ")
     if config.directory is None:
         raise CommandError(f"key store {config.name} has no directory")
@@ -544,6 +582,8 @@ def _init_store(args: argparse.Namespace) -> None:
 
 def _generate_key(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
+    if not is_line(args.label):
+        raise CommandError("the label holds control or invisible characters")
     with ctx.store() as store:
         details = {"label": args.label, "algorithm": args.algorithm}
         with _requested(ctx, "key.generate", f"keystore:{store.name}", details):
@@ -562,7 +602,7 @@ def _list_keys(args: argparse.Namespace) -> None:
     with ctx.store() as store:
         for key in store.list_keys():
             fingerprint = _fingerprint(store.public_key(key))
-            print(f"{key.key_id}  {key.algorithm.value:<10}  {fingerprint}  {key.label}")
+            _say(f"{key.key_id}  {key.algorithm.value:<10}  {fingerprint}  {key.label}")
 
 
 def _destroy_key(args: argparse.Namespace) -> None:
@@ -635,8 +675,8 @@ def _create_request(args: argparse.Namespace) -> None:
 
 def _sign_subordinate(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
-    issuer = _read_pem(Path(args.issuer), x509.load_pem_x509_certificate, "certificate")
-    request = _read_pem(Path(args.request), x509.load_pem_x509_csr, "certificate request")
+    issuer = _read_pem(Path(args.issuer), readx509.certificate, "certificate")
+    request = _read_pem(Path(args.request), readx509.request, "certificate request")
     received = _fingerprint(request.public_bytes(serialization.Encoding.DER))
     if received != args.request_sha256.strip().lower():
         raise CommandError(
@@ -667,7 +707,7 @@ def _create_crl(args: argparse.Namespace) -> None:
     from aineca.signer import status  # noqa: PLC0415
 
     ctx = _Context(args, require_secret_key=False)
-    issuer = _read_pem(Path(args.issuer), x509.load_pem_x509_certificate, "certificate")
+    issuer = _read_pem(Path(args.issuer), readx509.certificate, "certificate")
     if not 1 <= args.days <= _CRL_MAX_DAYS:
         raise CommandError(f"a CRL is valid for 1 to {_CRL_MAX_DAYS} days")
     moment = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
@@ -683,7 +723,7 @@ def _create_crl(args: argparse.Namespace) -> None:
             raise CommandError(f"{args.previous}: {exc}") from exc
         number = last + 1
     for path in args.revoke:
-        certificate = _read_pem(Path(path), x509.load_pem_x509_certificate, "certificate")
+        certificate = _read_pem(Path(path), readx509.certificate, "certificate")
         try:
             certificate.verify_directly_issued_by(issuer)
         except (ValueError, TypeError, InvalidSignature):
@@ -1108,14 +1148,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as exc:
         # A key file or the key event log that cannot be written or read.
         error = _file_error("use", exc.filename, exc) if exc.filename else CommandError(str(exc))
-        print(f"aineca-signer {args.command}: {error}", file=sys.stderr)
+        _say(f"aineca-signer {args.command}: {error}", error=True)
         return 1
     except AuditUnavailableError as exc:
         # A ceremony recorded its request first, so the step was carried out.
         what = "" if args.command == "serve" else "done, but its result is not recorded: "
-        print(f"aineca-signer {args.command}: {what}{exc}", file=sys.stderr)
+        _say(f"aineca-signer {args.command}: {what}{exc}", error=True)
         return 1
     except CommandError as exc:
-        print(f"aineca-signer {args.command}: {exc}", file=sys.stderr)
+        _say(f"aineca-signer {args.command}: {exc}", error=True)
         return 1
     return 0

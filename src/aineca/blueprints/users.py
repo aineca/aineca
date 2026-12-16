@@ -11,6 +11,7 @@ from werkzeug.wrappers import Response
 from aineca import audit
 from aineca.auth import accounts, current_actor, current_user, flows, require
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, ROLES
+from aineca.blueprints import _inputs as inputs
 from aineca.db import get_session
 from aineca.models.auth import ApiToken, User
 
@@ -24,6 +25,8 @@ def _errors() -> dict[str, str]:
             "underscores, and starts with a letter or a digit."
         ),
         "exists": _("This user name is taken."),
+        "display-name": _("This name is too long, or holds control or invisible characters."),
+        "email": _("This is not an e-mail address AINECA can write to."),
         "role": _("Unknown role."),
         "self": _("You cannot remove your own administrator role or disable your own account."),
         "last-admin": _("AINECA needs at least one active administrator."),
@@ -62,10 +65,10 @@ def create() -> str | tuple[str, int]:
     """
     if request.method == "GET":
         return render_template("users/new.html", form={}, **_roles_context())
-    username = request.form.get("username", "")
-    display_name = request.form.get("display_name", "")
-    email = request.form.get("email", "")
-    roles = request.form.getlist("roles")
+    username = inputs.line("username")
+    display_name = inputs.line("display_name")
+    email = inputs.line("email")
+    roles = inputs.several("roles")
     form = {"username": username, "display_name": display_name, "email": email, "roles": roles}
     try:
         user, secret = accounts.create(
@@ -120,10 +123,10 @@ def update(username: str) -> Response | tuple[str, int]:
             user,
             actor=current_actor(),
             acting_user=current_user(),
-            roles=request.form.getlist("roles"),
-            active=request.form.get("active") == "1",
-            display_name=request.form.get("display_name", ""),
-            email=request.form.get("email", ""),
+            roles=inputs.several("roles"),
+            active=inputs.ticked("active"),
+            display_name=inputs.line("display_name"),
+            email=inputs.line("email"),
         )
     except accounts.AccountError as exc:
         get_session().rollback()

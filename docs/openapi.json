@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev12"
+    "version": "0.1.0.dev13"
   },
   "security": [
     {
@@ -516,7 +516,8 @@
         "type": "object",
         "properties": {
           "profile": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "csr": {
             "type": "string",
@@ -528,8 +529,10 @@
             "description": "Alternative names besides those in the request",
             "additionalProperties": {
               "type": "array",
+              "maxItems": 100,
               "items": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2000
               }
             }
           },
@@ -539,11 +542,14 @@
               "null"
             ],
             "default": null,
+            "minimum": 1,
+            "maximum": 2147483647,
             "description": "The profile's usual validity by default"
           },
           "comment": {
             "type": "string",
-            "default": ""
+            "default": "",
+            "maxLength": 2000
           }
         },
         "required": [
@@ -773,6 +779,7 @@
           "comment": {
             "type": "string",
             "default": "",
+            "maxLength": 2000,
             "description": "The registration officers read it"
           }
         },
@@ -918,11 +925,14 @@
         "properties": {
           "profile_version": {
             "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
             "description": "The profile version the decision is based on"
           },
           "reason": {
             "type": "string",
-            "default": ""
+            "default": "",
+            "maxLength": 2000
           }
         },
         "required": [
@@ -935,6 +945,7 @@
         "properties": {
           "reason": {
             "type": "string",
+            "maxLength": 2000,
             "description": "The subscriber reads it"
           }
         },
@@ -968,9 +979,11 @@
         "properties": {
           "profiles": {
             "type": "array",
+            "maxItems": 1000,
             "description": "Among those you are attached to; your others are closed",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 64
             }
           }
         },
@@ -1022,20 +1035,25 @@
         "type": "object",
         "properties": {
           "username": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "display_name": {
             "type": "string",
-            "default": ""
+            "default": "",
+            "maxLength": 200
           },
           "email": {
             "type": "string",
-            "default": ""
+            "default": "",
+            "maxLength": 200
           },
           "profiles": {
             "type": "array",
+            "maxItems": 1000,
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 64
             }
           }
         },
@@ -1065,18 +1083,22 @@
         "type": "object",
         "properties": {
           "display_name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "email": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "active": {
             "type": "boolean"
           },
           "profiles": {
             "type": "array",
+            "maxItems": 1000,
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 64
             }
           }
         },
@@ -1086,15 +1108,18 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "certificate": {
             "type": "string",
+            "maxLength": 65536,
             "description": "PEM"
           },
           "sha256": {
             "type": "string",
             "default": "",
+            "maxLength": 200,
             "description": "The expected fingerprint, from the ceremony record"
           }
         },
@@ -1109,11 +1134,13 @@
         "properties": {
           "certificate": {
             "type": "string",
+            "maxLength": 65536,
             "description": "PEM"
           },
           "sha256": {
             "type": "string",
             "default": "",
+            "maxLength": 200,
             "description": "The expected fingerprint, from the ceremony record"
           }
         },
@@ -1168,6 +1195,7 @@
         "properties": {
           "crl": {
             "type": "string",
+            "maxLength": 1048576,
             "description": "PEM"
           }
         },
@@ -1240,6 +1268,7 @@
           "value": {
             "type": "string",
             "default": "",
+            "maxLength": 200,
             "description": "The value, when the rule is fixed"
           }
         },
@@ -1252,11 +1281,13 @@
         "type": "object",
         "properties": {
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "description": {
             "type": "string",
-            "default": ""
+            "default": "",
+            "maxLength": 2000
           },
           "kind": {
             "type": "string",
@@ -1294,22 +1325,30 @@
               "null"
             ],
             "default": null,
+            "minimum": -1,
+            "maximum": 2147483647,
             "description": "Levels of CAs allowed below; null for no limit"
           },
           "max_years": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "default_years": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "crl_url": {
             "type": "string",
             "default": "",
+            "maxLength": 500,
             "description": "http:// address of the CRL of the CA that signs"
           },
           "issuer_url": {
             "type": "string",
             "default": "",
+            "maxLength": 500,
             "description": "http:// address of the certificate of the CA that signs"
           }
         },
@@ -1327,7 +1366,8 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "content": {
             "$ref": "#/components/schemas/CAProfileContent"
@@ -1344,6 +1384,8 @@
         "properties": {
           "base_version": {
             "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
             "description": "The version this change starts from"
           },
           "content": {
@@ -1477,17 +1519,20 @@
         "type": "object",
         "properties": {
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "description": {
             "type": "string",
-            "default": ""
+            "default": "",
+            "maxLength": 2000
           },
           "authorities": {
             "type": "object",
             "description": "The issuing CA's name for each hierarchy",
             "additionalProperties": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 64
             }
           },
           "key_types": {
@@ -1520,6 +1565,7 @@
           "legacy_reason": {
             "type": "string",
             "default": "",
+            "maxLength": 2000,
             "description": "Required with legacy_key_types"
           },
           "key_usage": {
@@ -1567,9 +1613,11 @@
           },
           "domains": {
             "type": "array",
+            "maxItems": 1000,
             "description": "Domains that DNS names and e-mail addresses must be in",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 1000
             }
           },
           "wildcards": {
@@ -1582,10 +1630,14 @@
             "description": "Whether an officer may approve their own requests"
           },
           "max_days": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "default_days": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
           }
         },
         "required": [
@@ -1599,7 +1651,8 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "content": {
             "$ref": "#/components/schemas/ProfileContent"
@@ -1634,6 +1687,8 @@
         "properties": {
           "base_version": {
             "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
             "description": "The version this change starts from"
           },
           "content": {
@@ -1677,13 +1732,17 @@
         "properties": {
           "approvals": {
             "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
             "description": "How many officers approve each request"
           },
           "officers": {
             "type": "array",
+            "maxItems": 1000,
             "description": "User names of those attached to this very profile",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 64
             }
           },
           "every_profile": {
@@ -1742,15 +1801,18 @@
         "type": "object",
         "properties": {
           "username": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "display_name": {
             "type": "string",
-            "default": ""
+            "default": "",
+            "maxLength": 200
           },
           "email": {
             "type": "string",
-            "default": ""
+            "default": "",
+            "maxLength": 200
           },
           "roles": {
             "type": "array",
@@ -1793,10 +1855,12 @@
         "type": "object",
         "properties": {
           "display_name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "email": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "roles": {
             "type": "array",
@@ -1823,11 +1887,14 @@
         "properties": {
           "host": {
             "type": "string",
+            "maxLength": 253,
             "description": "Host name or IP address"
           },
           "port": {
             "type": "integer",
-            "default": 587
+            "default": 587,
+            "minimum": 1,
+            "maximum": 65535
           },
           "security": {
             "type": "string",
@@ -1842,10 +1909,12 @@
           "username": {
             "type": "string",
             "default": "",
+            "maxLength": 200,
             "description": "Login, if the server asks for one. Its password is in the configuration file, for the server named by smtp_password_host"
           },
           "sender": {
             "type": "string",
+            "maxLength": 400,
             "description": "Such as AINECA <pki@example.org>"
           }
         },
@@ -2994,7 +3063,8 @@
             "description": "In the subject, serial number or user name",
             "schema": {
               "type": "string",
-              "default": ""
+              "default": "",
+              "maxLength": 200
             },
             "required": false
           }
@@ -4494,7 +4564,8 @@
             "description": "Actions starting with this",
             "schema": {
               "type": "string",
-              "default": ""
+              "default": "",
+              "maxLength": 100
             },
             "required": false
           },
@@ -4504,7 +4575,8 @@
             "description": "Actors containing this",
             "schema": {
               "type": "string",
-              "default": ""
+              "default": "",
+              "maxLength": 100
             },
             "required": false
           },
@@ -4514,7 +4586,8 @@
             "description": "Targets containing this",
             "schema": {
               "type": "string",
-              "default": ""
+              "default": "",
+              "maxLength": 200
             },
             "required": false
           },

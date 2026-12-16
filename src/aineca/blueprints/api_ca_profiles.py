@@ -11,10 +11,12 @@ from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from redis.exceptions import RedisError
 
+from aineca import inputs
 from aineca import profiles as common
 from aineca.auth import current_actor
-from aineca.blueprints._api_fields import computed
-from aineca.blueprints.api_ca import ProfileStateSchema, SubjectRuleSchema, refuse
+from aineca.blueprints import _numbers as numbers
+from aineca.blueprints._api_fields import Line, Prose, computed
+from aineca.blueprints.api_ca import ProfileStateSchema, SubjectRuleSchema, refuse, whole_number
 from aineca.db import get_session
 from aineca.models.pki import CAProfile, CAProfileVersion
 from aineca.profiles import ca as rules
@@ -32,8 +34,8 @@ blp = ApiBlueprint(
 class CAProfileContentSchema(ma.Schema):
     """What a CA certificate profile says."""
 
-    title = ma.fields.String(required=True)
-    description = ma.fields.String(load_default="")
+    title = Line(inputs.TITLE, required=True)
+    description = Prose(inputs.TEXT, load_default="")
     kind = ma.fields.String(
         required=True,
         validate=ma.validate.OneOf(rules.KINDS),
@@ -52,15 +54,18 @@ class CAProfileContentSchema(ma.Schema):
         load_default=None,
         allow_none=True,
         strict=True,
+        validate=ma.validate.Range(-1, numbers.INTEGER),
         metadata={"description": "Levels of CAs allowed below; null for no limit"},
     )
-    max_years = ma.fields.Integer(required=True, strict=True)
-    default_years = ma.fields.Integer(required=True, strict=True)
-    crl_url = ma.fields.String(
+    max_years = whole_number()
+    default_years = whole_number()
+    crl_url = Line(
+        rules.MAX_ADDRESS,
         load_default="",
         metadata={"description": "http:// address of the CRL of the CA that signs"},
     )
-    issuer_url = ma.fields.String(
+    issuer_url = Line(
+        rules.MAX_ADDRESS,
         load_default="",
         metadata={"description": "http:// address of the certificate of the CA that signs"},
     )
@@ -69,7 +74,7 @@ class CAProfileContentSchema(ma.Schema):
 class NewCAProfileSchema(ma.Schema):
     """A new CA certificate profile."""
 
-    name = ma.fields.String(required=True)
+    name = Line(inputs.NAME, required=True)
     content = ma.fields.Nested(CAProfileContentSchema, required=True)
 
 
@@ -79,6 +84,7 @@ class CAProfileChangeSchema(ma.Schema):
     base_version = ma.fields.Integer(
         required=True,
         strict=True,
+        validate=ma.validate.Range(0, numbers.INTEGER),
         metadata={"description": "The version this change starts from"},
     )
     content = ma.fields.Nested(CAProfileContentSchema, required=True)

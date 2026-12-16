@@ -17,13 +17,13 @@ from flask import (
 )
 from flask_babel import gettext as _
 from redis.exceptions import RedisError
-from werkzeug.datastructures import MultiDict
 from werkzeug.wrappers import Response as BaseResponse
 
 from aineca import profiles
 from aineca.auth import current_actor, public
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _pki_labels as labels
-from aineca.blueprints.profiles import read_int, read_subject
+from aineca.blueprints.profiles import read_subject
 from aineca.db import get_session
 from aineca.models.pki import CAProfile, CAProfileVersion
 from aineca.profiles import ca as rules
@@ -52,28 +52,27 @@ def _version(profile: CAProfile, number: int) -> CAProfileVersion:
     return version
 
 
-def _content(form: MultiDict[str, str], kind: str) -> dict[str, Any]:
+def _content(kind: str) -> dict[str, Any]:
     """Read the profile form.
 
     Args:
-        form: The form.
         kind: ``root`` or ``subordinate``.
 
     Returns:
         The content, for :func:`aineca.profiles.ca.parse`.
     """
-    path_length = form.get("path_length", "")
+    path_length = inputs.line("path_length")
     return {
-        "title": form.get("title", ""),
-        "description": form.get("description", "").replace("\r\n", "\n"),
+        "title": inputs.line("title"),
+        "description": inputs.prose("description"),
         "kind": kind,
-        "key_types": form.getlist("key_types"),
-        "subject": read_subject(form),
-        "path_length": read_int(path_length, wrong=-1) if path_length else None,
-        "max_years": read_int(form.get("max_years", "")),
-        "default_years": read_int(form.get("default_years", "")),
-        "crl_url": form.get("crl_url", ""),
-        "issuer_url": form.get("issuer_url", ""),
+        "key_types": inputs.several("key_types"),
+        "subject": read_subject(),
+        "path_length": inputs.whole("path_length", wrong=-1) if path_length else None,
+        "max_years": inputs.whole("max_years"),
+        "default_years": inputs.whole("default_years"),
+        "crl_url": inputs.line("crl_url"),
+        "issuer_url": inputs.line("issuer_url"),
     }
 
 
@@ -131,7 +130,7 @@ def create(kind: str) -> str | tuple[str, int] | BaseResponse:
         content["title"] = str(labels.CA_KIND_LABELS[kind])
         return _form_page(content)
     session = get_session()
-    name, content = request.form.get("name", ""), _content(request.form, kind)
+    name, content = inputs.line("name"), _content(kind)
     try:
         profile = store.create(session, actor=current_actor(), name=name, content=content)
     except profiles.ProfileError as exc:
@@ -286,12 +285,12 @@ def edit(name: str) -> str | tuple[str, int] | BaseResponse:
     """
     profile = _load(name)
     if request.method == "GET":
-        number = request.args.get("from", profile.version, type=int)
+        number = inputs.query_whole("from", profile.version)
         spec = rules.load(_version(profile, number).content)
         return _form_page(spec.content(), profile=profile, base=profile.version)
     session = get_session()
     kind = profile.current.content["kind"]
-    content, base = _content(request.form, kind), read_int(request.form.get("base", ""))
+    content, base = _content(kind), inputs.whole("base")
     try:
         store.update(session, profile, actor=current_actor(), base=base, content=content)
     except profiles.ProfileError as exc:
@@ -323,7 +322,7 @@ def set_state(name: str) -> BaseResponse:
         A redirect to the profile.
     """
     session = get_session()
-    active = request.form.get("active") == "1"
+    active = inputs.ticked("active")
     store.set_active(session, _load(name), actor=current_actor(), active=active)
     session.commit()
     done = "enabled" if active else "disabled"

@@ -10,6 +10,7 @@ from werkzeug.wrappers import Response as BaseResponse
 from aineca import registration, subscribers
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._pki_labels import problem_label
 from aineca.db import get_session
@@ -101,7 +102,7 @@ def create() -> str | tuple[str, int] | BaseResponse:
         The profiles, the form, or a redirect to the new request.
     """
     profiles = {p.name: p for p in _profiles()}
-    name = request.values.get("profile", "")
+    name = inputs.query("profile") or inputs.line("profile")
     if not name and len(profiles) == 1:
         name = next(iter(profiles))
     if not name:
@@ -112,14 +113,12 @@ def create() -> str | tuple[str, int] | BaseResponse:
         abort(404)
     if request.method == "GET":
         return _form_page(profile, {}, [])
-    form = {k: request.form.get(k, "") for k in ("csr", "days", "comment")}
-    form |= {f"san-{kind}": request.form.get(f"san-{kind}", "") for kind in SAN_TYPES}
-    upload = request.files.get("file")
-    data = upload.read(MAX_CSR + 1) if upload and upload.filename else b""
-    data = data or form["csr"].strip().encode()
+    form = {"csr": inputs.prose("csr", MAX_CSR), "days": inputs.line("days")}
+    form["comment"] = inputs.prose("comment")
+    form |= {f"san-{kind}": inputs.prose(f"san-{kind}") for kind in SAN_TYPES}
+    data = inputs.upload("file", MAX_CSR) or form["csr"].encode()
     if not data or len(data) > MAX_CSR:
         return _form_page(profile, form, [_("Choose a request file, or paste the request.")]), 400
-    days = form["days"].strip()
     session = get_session()
     try:
         filed = registration.file_request(
@@ -129,10 +128,8 @@ def create() -> str | tuple[str, int] | BaseResponse:
             profile=name,
             csr=data,
             names={kind: form[f"san-{kind}"].splitlines() for kind in SAN_TYPES},
-            days=(int(days) if days.isascii() and days.isdigit() and len(days) < 6 else 0)  # noqa: PLR2004
-            if days
-            else None,
-            comment=form["comment"].replace("\r\n", "\n"),
+            days=inputs.whole("days") if form["days"] else None,
+            comment=form["comment"],
         )
     except ProfileError as exc:
         session.rollback()
@@ -215,8 +212,8 @@ def ask_revocation(number: int) -> BaseResponse | tuple[str, int]:
             session,
             _certificate(number),
             actor=current_actor(),
-            reason=request.form.get("reason", ""),
-            comment=request.form.get("comment", ""),
+            reason=inputs.line("reason"),
+            comment=inputs.prose("comment"),
         )
     except registration.RegistrationError as exc:
         session.rollback()

@@ -14,10 +14,11 @@ from flask_smorest import abort
 from sqlalchemy import select
 
 from aineca import authorities as cas
-from aineca import officers, revocation
+from aineca import inputs, officers, revocation
 from aineca import profiles as rules
 from aineca.auth import current_actor
-from aineca.blueprints._api_fields import computed
+from aineca.blueprints import _numbers as numbers
+from aineca.blueprints._api_fields import Line, Prose, computed, lines
 from aineca.blueprints._certificates import pem
 from aineca.db import get_session
 from aineca.models.auth import User
@@ -86,9 +87,10 @@ class AuthorityChainSchema(AuthoritySchema):
 class NewAuthoritySchema(ma.Schema):
     """A CA to import."""
 
-    name = ma.fields.String(required=True)
-    certificate = ma.fields.String(required=True, metadata={"description": "PEM"})
-    sha256 = ma.fields.String(
+    name = Line(inputs.NAME, required=True)
+    certificate = Prose(cas.MAX_CERTIFICATE, required=True, metadata={"description": "PEM"})
+    sha256 = Line(
+        200,
         load_default="",
         metadata={"description": "The expected fingerprint, from the ceremony record"},
     )
@@ -97,8 +99,9 @@ class NewAuthoritySchema(ma.Schema):
 class AuthorityUpdateSchema(ma.Schema):
     """A CA's renewed certificate."""
 
-    certificate = ma.fields.String(required=True, metadata={"description": "PEM"})
-    sha256 = ma.fields.String(
+    certificate = Prose(cas.MAX_CERTIFICATE, required=True, metadata={"description": "PEM"})
+    sha256 = Line(
+        200,
         load_default="",
         metadata={"description": "The expected fingerprint, from the ceremony record"},
     )
@@ -129,7 +132,7 @@ class CRLSchema(ma.Schema):
 class NewCRLSchema(ma.Schema):
     """A CRL made in a ceremony."""
 
-    crl = ma.fields.String(required=True, metadata={"description": "PEM"})
+    crl = Prose(1024 * 1024, required=True, metadata={"description": "PEM"})
 
 
 class AuthorityRevocationSchema(ma.Schema):
@@ -284,6 +287,13 @@ class AuthorityRevocation(MethodView):
         return ca
 
 
+def whole_number() -> ma.fields.Integer:
+    """A whole number that the database can hold."""
+    return ma.fields.Integer(
+        required=True, strict=True, validate=ma.validate.Range(0, numbers.INTEGER)
+    )
+
+
 def _choices(values: Any, description: str = "") -> ma.fields.Field[Any]:
     return ma.fields.List(
         ma.fields.String(validate=ma.validate.OneOf(tuple(values))),
@@ -296,19 +306,19 @@ class SubjectRuleSchema(ma.Schema):
     """What a subject attribute must be."""
 
     rule = ma.fields.String(required=True, validate=ma.validate.OneOf(rules.SUBJECT_RULES))
-    value = ma.fields.String(
-        load_default="", metadata={"description": "The value, when the rule is fixed"}
+    value = Line(
+        inputs.TITLE, load_default="", metadata={"description": "The value, when the rule is fixed"}
     )
 
 
 class ProfileContentSchema(ma.Schema):
     """What a profile says."""
 
-    title = ma.fields.String(required=True)
-    description = ma.fields.String(load_default="")
+    title = Line(inputs.TITLE, required=True)
+    description = Prose(inputs.TEXT, load_default="")
     authorities = ma.fields.Dict(
         keys=ma.fields.String(validate=ma.validate.OneOf(rules.HIERARCHIES)),
-        values=ma.fields.String(),
+        values=Line(inputs.NAME),
         load_default=dict,
         metadata={"description": "The issuing CA's name for each hierarchy"},
     )
@@ -316,8 +326,8 @@ class ProfileContentSchema(ma.Schema):
     legacy_key_types = _choices(
         rules.LEGACY_KEY_TYPES, "Exception: key types allowed below the crypto floor"
     )
-    legacy_reason = ma.fields.String(
-        load_default="", metadata={"description": "Required with legacy_key_types"}
+    legacy_reason = Prose(
+        inputs.TEXT, load_default="", metadata={"description": "Required with legacy_key_types"}
     )
     key_usage = _choices(rules.KEY_USAGES)
     extended_key_usage = _choices(rules.EXTENDED_KEY_USAGES)
@@ -333,8 +343,8 @@ class ProfileContentSchema(ma.Schema):
         load_default=dict,
         metadata={"description": "Kinds of alternative names left out are forbidden"},
     )
-    domains = ma.fields.List(
-        ma.fields.String(),
+    domains = lines(
+        inputs.LINE,
         load_default=list,
         metadata={"description": "Domains that DNS names and e-mail addresses must be in"},
     )
@@ -343,14 +353,14 @@ class ProfileContentSchema(ma.Schema):
         load_default=False,
         metadata={"description": "Whether an officer may approve their own requests"},
     )
-    max_days = ma.fields.Integer(required=True, strict=True)
-    default_days = ma.fields.Integer(required=True, strict=True)
+    max_days = whole_number()
+    default_days = whole_number()
 
 
 class NewProfileSchema(ma.Schema):
     """A new profile."""
 
-    name = ma.fields.String(required=True)
+    name = Line(inputs.NAME, required=True)
     content = ma.fields.Nested(ProfileContentSchema, required=True)
 
 
@@ -360,6 +370,7 @@ class ProfileChangeSchema(ma.Schema):
     base_version = ma.fields.Integer(
         required=True,
         strict=True,
+        validate=ma.validate.Range(0, numbers.INTEGER),
         metadata={"description": "The version this change starts from"},
     )
     content = ma.fields.Nested(ProfileContentSchema, required=True)
@@ -377,10 +388,11 @@ class ApprovalRuleSchema(ma.Schema):
     approvals = ma.fields.Integer(
         required=True,
         strict=True,
+        validate=ma.validate.Range(0, numbers.INTEGER),
         metadata={"description": "How many officers approve each request"},
     )
-    officers = ma.fields.List(
-        ma.fields.String(),
+    officers = lines(
+        inputs.NAME,
         required=True,
         metadata={"description": "User names of those attached to this very profile"},
     )

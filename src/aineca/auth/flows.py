@@ -6,7 +6,7 @@ from __future__ import annotations
 import base64
 import io
 import time
-from typing import Any, Final
+from typing import Final
 
 import segno
 from flask import current_app, request, session, url_for
@@ -196,9 +196,3 @@ def setup_link(secret: str) -> str:
     path = url_for("auth.setup", secret=secret)
     base = current_app.config["PUBLIC_URL"].rstrip("/")
     return f"{base}{path}"
-
-
-def json_body() -> dict[str, Any]:
-    """The request's JSON object, or an empty one."""
-    data = request.get_json(silent=True)
-    return data if isinstance(data, dict) else {}

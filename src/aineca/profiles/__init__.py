@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric.types import PublicKeyTypes
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
 from aineca.cryptofloor import KeyAlgorithm, LegacyKeyType, end_entity_key_type, hierarchy
+from aineca.inputs import is_line
 
 HIERARCHIES: Final = ("classical", "ml-dsa")
 KEY_TYPES: Final = tuple(a.value for a in KeyAlgorithm)
@@ -230,6 +231,26 @@ def load(data: Mapping[str, Any]) -> ProfileSpec:
     )
 
 
+def read[T](load: Callable[[Mapping[str, Any]], T], data: Mapping[str, Any]) -> T:
+    """Read a content that may not even have the shape of a profile.
+
+    Args:
+        load: What reads it.
+        data: The content.
+
+    Returns:
+        What was read.
+
+    Raises:
+        ProfileError: If a list is given for a text, for instance.
+    """
+    try:
+        return load(data)
+    except (AttributeError, TypeError):
+        problem = Problem("content", "bad-value", "this is not the content of a profile")
+        raise ProfileError([problem]) from None
+
+
 _Found = Iterable[tuple[str, str, str]]
 
 
@@ -308,6 +329,8 @@ def check_subject_rules(rules: Mapping[str, Mapping[str, str]]) -> _Found:
             yield "subject.C", "country", "a country is two capital letters, such as FR"
         elif len(value) > longest:
             yield f"subject.{attribute}", "too-long", "this text is too long"
+        elif not is_line(value):
+            yield f"subject.{attribute}", "characters", "control or invisible characters"
 
 
 def _check_names(spec: ProfileSpec) -> _Found:
@@ -351,7 +374,7 @@ def parse(data: Mapping[str, Any]) -> ProfileSpec:
     Raises:
         ProfileError: If anything is wrong; it lists every problem.
     """
-    spec = load(data)
+    spec = read(load, data)
     problems = [Problem(*found) for check in _CHECKS for found in check(spec)]
     if problems:
         raise ProfileError(problems)

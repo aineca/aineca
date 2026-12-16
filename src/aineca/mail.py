@@ -40,6 +40,7 @@ _LABEL: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 MAX_HOST: Final = 253
 MAX_USERNAME: Final = 200
 MAX_NAME: Final = 100
+MAX_SENDER: Final = 400  # a name and an address
 MAX_REPLY: Final = 500
 _SENDER: Final = re.compile(r'(?:"?(?P<name>[^"<>\\]*?)"?\s*<(?P<inner>[^<>]+)>|(?P<bare>[^<>]+))')
 
