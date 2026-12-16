@@ -9,15 +9,17 @@ import marshmallow as ma
 from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
+from redis.exceptions import RedisError
 
 from aineca import profiles as common
 from aineca.auth import current_actor
 from aineca.blueprints._api_fields import computed
 from aineca.blueprints.api_ca import ProfileStateSchema, SubjectRuleSchema, refuse
 from aineca.db import get_session
-from aineca.models.pki import CAProfile
+from aineca.models.pki import CAProfile, CAProfileVersion
 from aineca.profiles import ca as rules
 from aineca.profiles import ca_store as store
+from aineca.profiles import handover
 
 blp = ApiBlueprint(
     "ca-profiles-api",
@@ -108,11 +110,34 @@ class CAProfileVersionSchema(ma.Schema):
     )
 
 
+class CAProfileDownloadSchema(ma.Schema):
+    """One download of a version, without signing in."""
+
+    url = ma.fields.String(required=True)
+    token = ma.fields.String(
+        required=True,
+        metadata={"description": "To send once as Authorization: Bearer; not shown again"},
+    )
+    expires = ma.fields.AwareDateTime(required=True)
+    filename = ma.fields.String(required=True, attribute="file.filename")
+    file_sha256 = ma.fields.String(required=True, attribute="file.sha256")
+    command = ma.fields.String(
+        required=True, metadata={"description": "Shell commands that fetch the file and check it"}
+    )
+
+
 def _profile(name: str) -> CAProfile:
     profile = store.find(get_session(), name)
     if profile is None:
         abort(404, message="no such profile")
     return profile  # type: ignore[return-value]
+
+
+def _version(profile: CAProfile, number: int) -> CAProfileVersion:
+    version = next((v for v in profile.versions if v.number == number), None)
+    if version is None:
+        abort(404, message="no such version")
+    return version  # type: ignore[return-value]
 
 
 @blp.route("")
@@ -202,4 +227,26 @@ class CAProfileVersions(MethodView):
                     "file_sha256": file.sha256,
                 }
             )
+        return found
+
+
+@blp.route("/<name>/versions/<int:number>/downloads")
+class CAProfileDownloads(MethodView):
+    """Downloads of a version by a machine that does not sign in."""
+
+    @blp.response(201, CAProfileDownloadSchema)  # type: ignore[untyped-decorator]
+    def post(self, name: str, number: int) -> handover.Download:
+        """Allow one download of a version's file, within 15 minutes."""
+        profile = _profile(name)
+        version = _version(profile, number)
+        session = get_session()
+        try:
+            found = handover.allow(session, profile, version, actor=current_actor())
+        except handover.HandoverError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        except RedisError:
+            session.rollback()
+            abort(503, message="Valkey is out of reach")
+        session.commit()
         return found

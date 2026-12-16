@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev10"
+    "version": "0.1.0.dev11"
   },
   "security": [
     {
@@ -1401,6 +1401,41 @@
           "file",
           "file_sha256",
           "number"
+        ],
+        "additionalProperties": false
+      },
+      "CAProfileDownload": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "To send once as Authorization: Bearer; not shown again"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "file_sha256": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string",
+            "description": "Shell commands that fetch the file and check it"
+          }
+        },
+        "required": [
+          "command",
+          "expires",
+          "file_sha256",
+          "filename",
+          "token",
+          "url"
         ],
         "additionalProperties": false
       },
@@ -3800,6 +3835,49 @@
           "schema": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/ca-profiles/{name}/versions/{number}/downloads": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CAProfileDownload"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Allow one download of a version's file, within 15 minutes.",
+        "tags": [
+          "ca-profiles-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       ]

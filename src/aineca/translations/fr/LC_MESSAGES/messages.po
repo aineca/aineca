@@ -825,6 +825,9 @@ msgstr "Changer le mot de passe"
 msgid "Change the profile %(name)s"
 msgstr "Modifier le profil %(name)s"
 
+msgid "Check it in the ceremony"
+msgstr "Le vérifier pendant la cérémonie"
+
 msgid ""
 "Check that the subscriber is who they claim to be, and controls the names "
 "above. AINECA only checks them against the profile."
@@ -959,6 +962,9 @@ msgstr "Sommaire"
 msgid "Continue"
 msgstr "Continuer"
 
+msgid "Copy this command now: it is not shown again."
+msgstr "Copiez cette commande maintenant : elle ne sera plus affichée."
+
 msgid "Country (C)"
 msgstr "Pays (C)"
 
@@ -1087,6 +1093,9 @@ msgstr "Domaines"
 #, python-format
 msgid "Download %(file)s"
 msgstr "Télécharger %(file)s"
+
+msgid "Download command"
+msgstr "Commande de téléchargement"
 
 msgid "Download the CRL (DER)"
 msgstr "Télécharger la CRL (DER)"
@@ -1370,6 +1379,22 @@ msgstr "J'ai déjà un compte"
 msgid "IP addresses"
 msgstr "Adresses IP"
 
+msgid ""
+"If its last line reports an error, do not use the file. Write the "
+"fingerprint down from this page, not from that machine."
+msgstr ""
+"Si sa dernière ligne signale une erreur, n'utilisez pas le fichier. Notez "
+"l'empreinte depuis cette page, pas depuis l'autre machine."
+
+#, python-format
+msgid ""
+"If that machine reaches AINECA, a command can download the file and check "
+"it. It works once, within %(minutes)s minutes, and for this version only."
+msgstr ""
+"Si cette machine peut joindre AINECA, une commande peut télécharger le "
+"fichier et le vérifier. Elle sert une seule fois, dans les %(minutes)s "
+"minutes, et pour cette version seulement."
+
 msgid "If the key leaked, AINECA also refuses it in new requests."
 msgstr "Si la clé a fuité, AINECA la refuse aussi dans les nouvelles demandes."
 
@@ -1481,6 +1506,13 @@ msgstr "Tâche %(id)s"
 
 msgid "KEY"
 msgstr "CLÉ"
+
+msgid ""
+"Keep the machine of a root in use off the network: run the command on "
+"another machine, then carry the file."
+msgstr ""
+"Gardez hors réseau la machine d'une racine en service : lancez la commande "
+"sur une autre machine, puis portez le fichier."
 
 msgid "Key"
 msgstr "Clé"
@@ -1602,8 +1634,14 @@ msgstr ""
 "Faire une demande de certificat pour la clé d'une AC subordonnée ; affiche "
 "son SHA-256."
 
+msgid "Make a download command"
+msgstr "Créer une commande de téléchargement"
+
 msgid "Make alice a CA administrator only:"
 msgstr "Faire d'alice une administratrice d'AC seulement :"
+
+msgid "Make another command"
+msgstr "Créer une autre commande"
 
 msgid "Make the CRL of an offline CA: the subordinate CAs it revoked, if any."
 msgstr ""
@@ -1971,6 +2009,9 @@ msgstr "Facultatif : à quoi sert le certificat, ou qui peut confirmer la demand
 
 msgid "Options"
 msgstr "Options"
+
+msgid "Or fetch it with a command"
+msgstr "Ou le télécharger par une commande"
 
 msgid "Or paste the certificate (PEM)"
 msgstr "Ou collez le certificat (PEM)"
@@ -2481,6 +2522,11 @@ msgstr "État du service"
 msgid "Sessions"
 msgstr "Sessions"
 
+msgid "Set public_url in the configuration file first: the command needs it."
+msgstr ""
+"Renseignez d'abord public_url dans le fichier de configuration : la commande"
+" en a besoin."
+
 msgid "Set up your account"
 msgstr "Configurer votre compte"
 
@@ -2775,6 +2821,9 @@ msgstr ""
 "Les autorités de certification (AC), de chaque racine aux AC qu'elle a "
 "certifiées. Téléchargez ici leurs certificats pour faire confiance à ce "
 "qu'elles émettent."
+
+msgid "The command cannot be made now: Valkey is out of reach."
+msgstr "La commande ne peut pas être créée pour le moment : Valkey est injoignable."
 
 #, python-format
 msgid "The command is %(command)s."
@@ -3414,6 +3463,9 @@ msgstr ""
 "Ce profil a moins d'opérateurs actifs qu'il ne demande d'approbations : "
 "personne ne peut demander de certificat selon ce profil. Rattachez des "
 "opérateurs ci-dessous."
+
+msgid "This profile is disabled: its file is not offered."
+msgstr "Ce profil est désactivé : son fichier n'est pas proposé."
 
 msgid ""
 "This profile is disabled: its file is not offered. Files downloaded before "

@@ -244,6 +244,9 @@ def test_ca_profile_pages(themed_page: Page, live_app: Flask, live_server: str, 
     themed_page.set_viewport_size({"width": 320, "height": 640})
     themed_page.goto(f"{live_server}/ca/ca-profiles/{name}?lang={lang}")
     _check(themed_page)
+    themed_page.locator("form[action*='/command'] button").click()
+    themed_page.get_by_text("curl -fsS").wait_for()
+    _check(themed_page)
     width = themed_page.evaluate("document.documentElement.scrollWidth")
     assert width <= 320, "the page scrolls sideways"
 

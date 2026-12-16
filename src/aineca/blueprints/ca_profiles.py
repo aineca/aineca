@@ -5,26 +5,37 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from flask_babel import gettext as _
+from redis.exceptions import RedisError
 from werkzeug.datastructures import MultiDict
 from werkzeug.wrappers import Response as BaseResponse
 
 from aineca import profiles
-from aineca.auth import current_actor
+from aineca.auth import current_actor, public
 from aineca.blueprints import _pki_labels as labels
 from aineca.blueprints.profiles import read_int, read_subject
 from aineca.db import get_session
 from aineca.models.pki import CAProfile, CAProfileVersion
 from aineca.profiles import ca as rules
 from aineca.profiles import ca_store as store
+from aineca.profiles import handover
 
 bp = Blueprint("ca_profiles", __name__, url_prefix="/ca/ca-profiles")
 
 
 @bp.context_processor
 def _labels() -> dict[str, Any]:
-    return {"labels": labels, "rules": rules}
+    return {"labels": labels, "rules": rules, "download_minutes": handover.MINUTES}
 
 
 def _load(name: str) -> CAProfile:
@@ -162,13 +173,17 @@ def show_version(name: str, number: int) -> str:
         The page.
     """
     profile = _load(name)
-    version = _version(profile, number)
+    return _version_page(profile, _version(profile, number))
+
+
+def _version_page(profile: CAProfile, version: CAProfileVersion, **context: Any) -> str:
     return render_template(
         "ca_profiles/version.html",
         profile=profile,
         version=version,
         spec=rules.load(version.content),
         file=store.file_of(profile, version),
+        **context,
     )
 
 
@@ -186,10 +201,77 @@ def download(name: str, number: int) -> Response:
     profile = _load(name)
     if not profile.active:
         abort(404)
-    found = store.file_of(profile, _version(profile, number))
-    response = Response(found.dump(), mimetype="application/json")
-    response.headers.set("Content-Disposition", "attachment", filename=found.filename)
+    return _file_response(store.file_of(profile, _version(profile, number)))
+
+
+def _file_response(file: rules.ProfileFile) -> Response:
+    response = Response(file.dump(), mimetype="application/json")
+    response.headers.set("Content-Disposition", "attachment", filename=file.filename)
     return response
+
+
+@bp.post("/<name>/versions/<int:number>/command")
+def download_command(name: str, number: int) -> str | tuple[str, int]:
+    """Make a command that downloads a version once, without signing in.
+
+    Args:
+        name: The profile's name.
+        number: The version's number.
+
+    Returns:
+        The version's page with the command, which is not shown again.
+    """
+    profile = _load(name)
+    version = _version(profile, number)
+    session = get_session()
+    try:
+        found = handover.allow(session, profile, version, actor=current_actor())
+    except handover.HandoverError as exc:
+        session.rollback()
+        message = {
+            "disabled": _("This profile is disabled: its file is not offered."),
+            "address": _("Set public_url in the configuration file first: the command needs it."),
+        }[exc.code]
+        return _version_page(profile, version, command_error=message), 409
+    except RedisError:
+        session.rollback()
+        current_app.logger.exception("cannot keep a download token in Valkey")
+        message = _("The command cannot be made now: Valkey is out of reach.")
+        return _version_page(profile, version, command_error=message), 503
+    session.commit()
+    return _version_page(profile, version, command=found.command)
+
+
+@bp.get("/<name>/versions/<int:number>/<filename>.json")
+@public
+def fetch(name: str, number: int, filename: str) -> Response:
+    """Download a version with a token that works once.
+
+    Args:
+        name: The profile's name.
+        number: The version's number.
+        filename: The file's name, which ``curl -O`` would give it.
+
+    Returns:
+        The file, or a refusal in plain text.
+    """
+    if request.method == "HEAD":
+        abort(405)  # it would use the token up for nothing
+    scheme, _space, token = request.headers.get("Authorization", "").partition(" ")
+    allowed_by = handover.claim(token.strip(), name, number) if scheme.lower() == "bearer" else None
+    if allowed_by is None:
+        text = "This command was used already, or is too old: make another on the profile's page.\n"
+        refused = Response(text, status=401, mimetype="text/plain")
+        refused.headers["WWW-Authenticate"] = "Bearer"
+        return refused
+    profile = _load(name)
+    file = store.file_of(profile, _version(profile, number))
+    if not profile.active or file.filename != f"{filename}.json":
+        abort(404)
+    session = get_session()
+    handover.fetched(session, profile, file, actor=current_actor(), allowed_by=allowed_by)
+    session.commit()
+    return _file_response(file)
 
 
 @bp.route("/<name>/edit", methods=["GET", "POST"])
