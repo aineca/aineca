@@ -2743,7 +2743,9 @@ msgid "The server refuses the sender's address. %(detail)s"
 msgstr ""
 
 #, python-format
-msgid "The server refuses the user name or the password. %(detail)s"
+msgid ""
+"The server refuses the user name or the password. If you have just "
+"changed the password, restart aineca-worker. %(detail)s"
 msgstr ""
 
 msgid "The sign-in took too long. Start again."

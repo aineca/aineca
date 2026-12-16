@@ -8,6 +8,7 @@ and makes the link itself, so that neither goes through the queue.
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 from typing import Any, Final
 
 from flask import current_app, url_for
@@ -218,13 +219,17 @@ def trial(identifier: str) -> None:
         if asked is None or asked["id"] != identifier:
             return
         server = mail.server(session)
-        with _language(asked["language"]):
-            failure = _send(
-                session,
-                asked["to"],
-                _("Test message"),
-                [_("If you can read this, AINECA can send e-mail.")],
-            )
+        failure: Exception | None
+        if server is None or asdict(server) != asked["server"]:
+            failure = mail.MailNotConfiguredError("not the server that the web pages show")
+        else:
+            with _language(asked["language"]):
+                failure = _send(
+                    session,
+                    asked["to"],
+                    _("Test message"),
+                    [_("If you can read this, AINECA can send e-mail.")],
+                )
         # The administrator typed the address: the server's words can quote it.
         found = outcome(server, failure, words=True)
         # Another server or another test may have been chosen meanwhile.

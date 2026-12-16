@@ -161,8 +161,10 @@ cela. Si la page dit que :
   certificat, et cette machine doit faire confiance à l'AC qui l'a émis ;
 - **le serveur refuse…** : le serveur d'e-mail a bien été joint, et sa propre réponse
   suit ;
-- **la configuration n'est pas la même** : redémarrez `aineca-worker` après un changement
-  du fichier de configuration.
+- **la configuration n'est pas la même** : `aineca-worker` utilise encore le fichier de
+  configuration tel qu'il était à son démarrage. Lancez
+  `sudo systemctl restart aineca-worker` après chaque changement de ce fichier, ou de
+  celui du mot de passe.
 
 Si le serveur a accepté le message, cherchez dans son propre journal. De ce côté-ci,
 `sudo journalctl -u aineca-worker` donne les détails.

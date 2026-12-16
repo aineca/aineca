@@ -16,6 +16,7 @@ import datetime
 import hashlib
 import secrets
 from collections.abc import Iterable
+from dataclasses import asdict
 from typing import Final
 
 from flask import current_app
@@ -415,7 +416,8 @@ def send_trial(session: Session, *, email: str, language: str) -> None:
     Raises:
         SignupError: If nothing can be sent.
     """
-    if not mail.ready(session):
+    server = mail.server(session)
+    if server is None or not mail.ready(session):
         raise SignupError("mail", "AINECA does not send e-mail")
     address = _address(email)
     _need_worker()
@@ -423,6 +425,8 @@ def send_trial(session: Session, *, email: str, language: str) -> None:
         "id": secrets.token_hex(8),
         "to": address,
         "language": language,
+        # What the administrator sees: the worker may have read an older file.
+        "server": asdict(server),
         "at": chain.now().isoformat(),
         "outcome": None,
     }

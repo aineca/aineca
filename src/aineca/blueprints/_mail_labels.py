@@ -60,7 +60,11 @@ def explain(outcome: Mapping[str, Any]) -> str:
             "another port.",
             **where,
         ),
-        "login": _("The server refuses the user name or the password. %(detail)s", **where),
+        "login": _(
+            "The server refuses the user name or the password. If you have just changed the "
+            "password, restart aineca-worker. %(detail)s",
+            **where,
+        ),
         "sender": _("The server refuses the sender's address. %(detail)s", **where),
         "recipient": _("The server refuses the recipient's address. %(detail)s", **where),
         "closed": _("%(host)s closed the connection on port %(port)s.", **where),

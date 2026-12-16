@@ -149,8 +149,9 @@ seconds what happened. Your own account needs no address for that. If the page s
 - **the certificate is not accepted**: the server's name must be in its certificate, and
   this machine must trust the CA that issued it;
 - **the server refuses…**: the mail server was reached, and its own answer follows;
-- **does not have the same configuration**: restart `aineca-worker` after changing the
-  configuration file.
+- **does not have the same configuration**: `aineca-worker` still uses the configuration
+  file as it was when it started. Run `sudo systemctl restart aineca-worker` after each
+  change of the file, including the password's.
 
 If the server accepted the message, look in its own log. `sudo journalctl -u aineca-worker`
 has the details on this side.

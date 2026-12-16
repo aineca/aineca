@@ -354,6 +354,21 @@ def test_the_cause_is_explained(
     assert page.count(message) == 2  # the test, and the last message
 
 
+def test_a_worker_with_an_older_file_is_told_apart(
+    app: Flask, admin: FlaskClient, mailbox: Mailbox
+) -> None:
+    """The file changed and only the web application was restarted."""
+    new = {"SMTP_HOST": "new.example.org", "MAIL_FROM": "pki@example.org"}
+    for old in ("", "127.0.0.1"):
+        app.config.update(new)
+        assert _try(admin).status_code == 303
+        app.config.update(SMTP_HOST=old, SMTP_PORT=mailbox.port, SMTP_SECURITY="none")
+        run_jobs(app)
+        app.config.update(new, SMTP_PORT=587, SMTP_SECURITY="starttls")
+        assert "Restart aineca-worker" in _text(admin)
+    assert mailbox.messages == []
+
+
 _REPLY = (535, b"5.7.8 refused for a@example.org")
 
 
