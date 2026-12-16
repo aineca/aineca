@@ -264,12 +264,24 @@ trusted_proxies = ["10.0.0.10", "127.0.0.1", "::1"]
 ```
 
 Listez les mandataires eux-mêmes, jamais un réseau où se trouvent aussi des
-clients. Sans ce réglage, aucun en-tête transmis n'est cru : le journal
-d'audit affiche alors l'adresse du mandataire pour chaque requête. Les
-en-têtes qui indiquent l'hôte, le port ou le préfixe sont toujours ignorés.
+clients. Sans ce réglage, aucun en-tête transmis n'est cru : dans les journaux,
+toutes les requêtes semblent venir du mandataire, et tous les utilisateurs partagent
+les mêmes limites de tentatives de connexion et d'inscription. Les en-têtes qui
+indiquent l'hôte, le port ou le préfixe sont toujours ignorés.
 Ce réglage remplace `proxy_fix_hops`, qu'AINECA refuse désormais.
 Lors d'une mise à jour, le paquet le signale si `proxy_fix_hops` figure
 encore dans `/etc/aineca/aineca.toml`.
+
+Pour vérifier, ouvrez les [Réglages](/admin/settings) : **Votre adresse, vue par
+AINECA** doit être celle de votre propre machine, pas celle d'un mandataire. Si c'est
+celle d'un mandataire, ajoutez-la à `trusted_proxies` et redémarrez `aineca-web`.
+Chaque mandataire doit aussi transmettre l'en-tête en y ajoutant l'adresse qu'il voit,
+comme dans les exemples (`$proxy_add_x_forwarded_for` pour Nginx).
+
+Dans le journal des accès (`journalctl -u aineca-web`), chaque ligne commence par
+l'adresse du client. Elle se termine par `peer=`, la machine qui s'est vraiment
+connectée, et `forwarded-for=`, l'en-tête tel que reçu : un client peut y écrire
+n'importe quoi, ne vous en servez que pour une enquête.
 
 ### Derrière un mandataire qui termine TLS
 
@@ -286,9 +298,11 @@ fait. Dans celui-ci :
   (`allow`, puis `deny all`) : il affirme à AINECA que chaque requête est
   arrivée en HTTPS.
 - `set_real_ip_from` avec l'adresse du mandataire de tête reprend l'adresse
-  du client dans son `X-Forwarded-For`, pour le journal d'audit.
+  du client dans son `X-Forwarded-For`, pour les journaux et les limites. Il faut
+  l'adresse que voit Nginx, celle du lien privé.
 - `public_url` est le nom qu'utilisent les navigateurs, et `trusted_proxies`
-  reste `["127.0.0.1", "::1"]` : AINECA n'entend que le Nginx local.
+  peut rester `["127.0.0.1", "::1"]` : AINECA n'entend que le Nginx local. Sans
+  `set_real_ip_from`, ajoutez-y aussi l'adresse du mandataire de tête.
 
 L'écoute mTLS n'est pas joignable à travers un tel mandataire, puisqu'il
 termine la connexion TLS à laquelle appartient le certificat client.

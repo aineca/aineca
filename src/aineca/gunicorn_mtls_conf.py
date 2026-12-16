@@ -23,6 +23,7 @@ from typing import Any
 from aineca.config import ConfigError, load_settings
 from aineca.gunicorn_conf import (
     _env,
+    access_log_format,
     accesslog,
     control_socket_disable,
     errorlog,
@@ -41,6 +42,7 @@ from aineca.gunicorn_conf import (
 )
 
 __all__ = [
+    "access_log_format",
     "accesslog",
     "bind",
     "ca_certs",

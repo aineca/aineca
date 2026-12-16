@@ -18,11 +18,16 @@ believes no forwarded header at all, whatever its peer.
 from __future__ import annotations
 
 import ipaddress
+import logging
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Final
 
+from aineca.inputs import visible
+
 if TYPE_CHECKING:
     from _typeshed.wsgi import StartResponse, WSGIApplication, WSGIEnvironment
+
+_log = logging.getLogger(__name__)
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -41,6 +46,18 @@ FORWARDED_KEYS: Final = frozenset(
 )
 # Where the original peer address is kept, for logs.
 PEER_KEY: Final = "aineca.peer_addr"
+# The X-Forwarded-For header as received, for logs and for the settings page
+# only: whoever sends a request can write anything in it.
+CHAIN_KEY: Final = "aineca.forwarded_for"
+# Set when that header names addresses nobody trusted vouches for, behind what
+# is probably a proxy missing from the setting.
+UNLISTED_KEY: Final = "aineca.unlisted_proxy"
+_MAX_CHAIN: Final = 200
+# Addresses already warned about, in each process.
+_MAX_WARNED: Final = 100
+# What one client of an IPv6 network holds: counting single addresses would
+# let it change address for each attempt.
+_IPV6_CLIENT: Final = 64
 
 
 def tls_socket(environ: WSGIEnvironment) -> Any:
@@ -95,6 +112,24 @@ def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     return address
 
 
+def limit_key(address: str | None) -> str:
+    """Name a client in the counters that limit attempts.
+
+    Args:
+        address: The client's address, once the forwarded headers are applied
+            (``request.remote_addr``).
+
+    Returns:
+        The address, or its /64 network for IPv6.
+    """
+    found = _address(address or "")
+    if found is None:
+        return "unknown"
+    if found.version == 6:  # noqa: PLR2004
+        return str(ipaddress.ip_network((found, _IPV6_CLIENT), strict=False))
+    return str(found)
+
+
 class TrustedProxies:
     """WSGI middleware applying the forwarded headers of trusted proxies only."""
 
@@ -107,6 +142,7 @@ class TrustedProxies:
         """
         self.app = app
         self.networks = parse_networks(trusted)
+        self._warned: set[str] = set()
 
     def trusted(self, address: ipaddress.IPv4Address | ipaddress.IPv6Address | None) -> bool:
         """Whether an address belongs to a trusted proxy.
@@ -134,24 +170,60 @@ class TrustedProxies:
         headers = {key: environ.pop(key) for key in FORWARDED_KEYS if key in environ}
         peer = environ.get("REMOTE_ADDR", "")
         environ[PEER_KEY] = peer
-        if not on_mtls_listener(environ) and self.trusted(_address(peer)):
-            self._apply(environ, headers)
+        chain = headers.get("HTTP_X_FORWARDED_FOR", "")
+        if chain:
+            # The end is kept: proxies add to the right.
+            environ[CHAIN_KEY] = visible(chain[-_MAX_CHAIN:])
+        if not on_mtls_listener(environ):
+            unread = [hop for hop in chain.split(",") if hop.strip()]
+            if self.trusted(_address(peer)):
+                unread = self._apply(environ, headers, unread)
+            self._look_for_unlisted(environ, unread)
         return self.app(environ, start_response)
 
-    def _apply(self, environ: WSGIEnvironment, headers: dict[str, str]) -> None:
+    def _look_for_unlisted(self, environ: WSGIEnvironment, unread: list[str]) -> None:
+        """Notice a proxy missing from the setting, and say so once.
+
+        Its address then passes for the client's: every client shares the same
+        limits, and the logs name the proxy. Clients can send the header too, but
+        they seldom have a private address, and the warning changes nothing else.
+
+        Args:
+            environ: The WSGI environment, with the client's address applied.
+            unread: The addresses of the header that nobody trusted vouches for.
+        """
+        source = _address(environ.get("REMOTE_ADDR", ""))
+        if source is None or source.is_global or self.trusted(source):
+            return
+        # A proxy may write the client's address twice.
+        if all(_address(hop) == source for hop in unread):
+            return
+        name = str(source)
+        environ[UNLISTED_KEY] = name
+        if name not in self._warned and len(self._warned) < _MAX_WARNED:
+            self._warned.add(name)
+            _log.warning(
+                "X-Forwarded-For from %s is not believed. If it is a reverse proxy, add "
+                "its address to trusted_proxies: until then it passes for the client",
+                name,
+            )
+
+    def _apply(
+        self, environ: WSGIEnvironment, headers: dict[str, str], hops: list[str]
+    ) -> list[str]:
         client = _address(environ.get("REMOTE_ADDR", ""))
-        hops = [h for h in headers.get("HTTP_X_FORWARDED_FOR", "").split(",") if h.strip()]
+        left = list(hops)
         # Each trusted hop vouches for the address before it, from the right.
-        for hop in reversed(hops):
-            if not self.trusted(client):
-                break
-            address = _address(hop)
+        while left and self.trusted(client):
+            address = _address(left[-1])
             if address is None:
                 break
             client = address
+            left.pop()
         if client is not None:
             environ["REMOTE_ADDR"] = str(client)
         # The scheme the nearest proxy saw: the last value it appended.
         proto = headers.get("HTTP_X_FORWARDED_PROTO", "").rpartition(",")[2].strip().lower()
         if proto in {"http", "https"}:
             environ["wsgi.url_scheme"] = proto
+        return left

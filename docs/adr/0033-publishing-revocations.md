@@ -1,6 +1,6 @@
 # ADR 0033: Publishing revocations with CRLs and OCSP
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-16)
 - Date: 2026-12-15
 
 ## Context
@@ -61,4 +61,4 @@ threat model announced nonce support for OCSP.
   its signer.
 - Whoever can write to the database can still hide a revocation made there, as ADR
   0026 says of other records: the audit chain shows it.
-- Delta and partitioned CRLs are not needed at this size.
+- Delta and partitioned CRLs are not needed at this size, for now.

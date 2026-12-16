@@ -1,7 +1,6 @@
 # ADR 0034: The mail server, from the file or from the web pages
 
-- Status: Proposed (Max asked for both ways on 2026-12-16, and decided that the
-  password stays in a file)
+- Status: Accepted (decided by Max on 2026-12-16)
 - Date: 2026-12-16
 - Amends: "Server, sender and password stay in the configuration file" in
   [ADR 0031](0031-mail-and-self-registration.md)

@@ -1,7 +1,7 @@
 # ADR 0031: Outgoing e-mail, verified addresses and self-registration
 
-- Status: Proposed (the rules on who opens self-registration were agreed with Max
-  on 2026-12-15); where the mail server is set amended by
+- Status: Accepted (decided by Max on 2026-12-16, with the rules on client addresses
+  below); where the mail server is set amended by
   [ADR 0034](0034-mail-server-from-the-web-pages.md)
 - Date: 2026-12-15
 - Amends: "No self-registration" in [ADR 0027](0027-accounts-sign-in-and-roles.md)
@@ -45,6 +45,12 @@ exist, and an organisation may want them to create their own accounts.
   server refused for now.
 - Limits: three messages an hour per address, not counting those that could not be
   sent, and ten requests an hour per network address.
+- **Limits count real clients, never the reverse proxy.** A client's address is read in
+  `X-Forwarded-For` through the proxies of `trusted_proxies` only, since anyone can send
+  that header; an IPv6 client counts for its /64 network. The access log gives the
+  client, the peer that really connected and the header as it came. When a proxy seems
+  to be missing from the setting, the log and the Settings page say so: until it is
+  added, all its users share one limit.
 - A message is refused, not queued, when no job worker runs to send it. A test message
   goes to any address an administrator types, once, and shows the server's answer.
 - The trace of a message, which holds the address, is deleted after two days, when

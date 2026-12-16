@@ -1,7 +1,6 @@
 # ADR 0032: CA certificate profiles and renewal of a CA's certificate
 
-- Status: Proposed (Max asked on 2026-12-15 for web-made profiles for roots and
-  intermediates, and for CAs that can be updated but never removed)
+- Status: Accepted (decided by Max on 2026-12-16)
 - Date: 2026-12-15
 - Amends: the path length of subordinate CAs in
   [ADR 0025](0025-signer-and-ca-ceremonies.md)
