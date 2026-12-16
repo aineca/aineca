@@ -1,0 +1,447 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What people change on their own account page, checked by signing in after."""
+
+from __future__ import annotations
+
+import base64
+import io
+import re
+import time
+from typing import Any
+
+import pytest
+from cryptography.hazmat.primitives.serialization import Encoding
+from flask import Flask
+from flask.testing import FlaskClient
+from sqlalchemy import select
+from werkzeug.test import TestResponse
+
+from aineca import audit
+from aineca.auth import accounts, flows, totp
+from aineca.db import get_session
+from aineca.models.auth import ApiToken, ClientCertificate, TotpSecret, User, WebAuthnCredential
+from tests.conftest import FakeTlsSocket, sign_in
+from tests.pki import make_ca
+from tests.webauthn_soft import SoftAuthenticator
+
+pytestmark = pytest.mark.services
+
+PASSWORD = "correct horse battery staple"
+NEW_PASSWORD = "another horse battery staple"
+ORIGIN = "https://pki.example.org"
+
+
+@pytest.fixture
+def app(db_app: Flask) -> Flask:
+    db_app.config.update(WTF_CSRF_ENABLED=False, PUBLIC_URL=ORIGIN)
+    return db_app
+
+
+@pytest.fixture
+def seed(app: Flask) -> bytes:
+    """The seed of "max", an account with a password and an authenticator app."""
+    sign_in(app, app.test_client(), "max", ("auditor",))
+    seed = totp.new_seed()
+    with app.app_context():
+        user = _user(app)
+        accounts.set_password(user, PASSWORD)
+        sealed = totp.seal(seed, app.config["SECRET_KEY"], user.id)
+        user.totp = TotpSecret(user_id=user.id, secret=sealed, last_step=0)
+        get_session().commit()
+    return seed
+
+
+@pytest.fixture
+def client(app: Flask, seed: bytes) -> FlaskClient:
+    """A browser where "max" has just signed in."""
+    client = app.test_client()
+    sign_in(app, client, "max")
+    return client
+
+
+def _user(app: Flask, username: str = "max") -> User:
+    """The account, in the current application context."""
+    user = accounts.find(get_session(), username)
+    assert user is not None
+    return user
+
+
+def _factors(app: Flask) -> tuple[bool, list[str]]:
+    """Whether "max" has an authenticator app, and the names of their keys."""
+    with app.app_context():
+        user = _user(app)
+        return user.totp is not None, sorted(key.name for key in user.webauthn)
+
+
+def _log(app: Flask) -> list[tuple[str, str, dict[str, Any]]]:
+    with app.app_context():
+        entries = audit.list_entries(get_session(), audit.EntryFilter(), 500)
+        return [(e.action, e.target, e.details) for e in reversed(entries)]
+
+
+def _password_step(app: Flask, password: str = PASSWORD) -> tuple[FlaskClient, TestResponse]:
+    client = app.test_client()
+    return client, client.post("/login", data={"username": "max", "password": password})
+
+
+def _totp_opens(app: Flask, code: str) -> int:
+    """Sign in with the password and this code; the status of the last step."""
+    client, response = _password_step(app)
+    assert response.location == "/login/verify"
+    return client.post("/login/verify/totp", data={"code": code}).status_code
+
+
+def _key_opens(app: Flask, key: SoftAuthenticator) -> int:
+    """Sign in with the password and this key; the status of the first refusal, or 200."""
+    client, _response = _password_step(app)
+    options = client.post("/login/verify/webauthn/options")
+    if options.status_code != 200:
+        return options.status_code
+    return client.post(
+        "/login/verify/webauthn",
+        data=key.get(options.get_data(as_text=True)),
+        content_type="application/json",
+    ).status_code
+
+
+def _add_key(client: FlaskClient, name: str) -> SoftAuthenticator:
+    key = SoftAuthenticator("pki.example.org", ORIGIN)
+    options = client.post("/account/webauthn/options").get_data(as_text=True)
+    added = client.post(
+        "/account/webauthn",
+        query_string={"name": name},
+        data=key.create(options),
+        content_type="application/json",
+    )
+    assert added.get_json() == {"redirect": "/account/?done=webauthn"}
+    return key
+
+
+def _id_of(app: Flask, model: Any) -> int:
+    with app.app_context():
+        return int(get_session().scalars(select(model)).one().id)
+
+
+# Only after a recent sign-in ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/account/email"),
+        ("POST", "/account/password"),
+        ("GET", "/account/totp"),
+        ("POST", "/account/totp"),
+        ("POST", "/account/totp/remove"),
+        ("POST", "/account/webauthn/options"),
+        ("POST", "/account/webauthn"),
+        ("POST", "/account/webauthn/1/remove"),
+        ("POST", "/account/tokens"),
+        ("POST", "/account/certificates"),
+    ],
+)
+def test_sensitive_changes_need_a_recent_sign_in(
+    app: Flask, client: FlaskClient, method: str, path: str
+) -> None:
+    before = _log(app)
+    with client.session_transaction() as cookie:
+        cookie["auth"] = int(time.time()) - flows.FRESH_SECONDS - 1
+    refused = client.open(path, method=method)
+    assert refused.status_code == 403
+    assert "sign in again" in refused.get_data(as_text=True).lower()
+    assert _log(app) == before
+
+
+# Password -----------------------------------------------------------------------------
+
+
+def test_password_change(app: Flask, client: FlaskClient) -> None:
+    data = {"current": PASSWORD, "password": NEW_PASSWORD, "confirm": NEW_PASSWORD}
+    assert client.post("/account/password", data=data).status_code == 303
+    assert _password_step(app)[1].status_code == 401
+    assert _password_step(app, NEW_PASSWORD)[1].location == "/login/verify"
+    assert ("auth.password.change", "user:max", {}) in _log(app)
+    assert "horse" not in str(_log(app))
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"current": "wrong"}, "The current password is wrong."),
+        ({"current": ""}, "The current password is wrong."),
+        ({"confirm": PASSWORD}, "The two passwords differ."),
+        ({"password": "short", "confirm": "short"}, "at least 12 characters"),
+        ({"password": "x" * 2000, "confirm": "x" * 2000}, "too long"),
+    ],
+)
+def test_refused_password_changes(
+    app: Flask, client: FlaskClient, changes: dict[str, str], message: str
+) -> None:
+    other = app.test_client()
+    sign_in(app, other, "max")
+    data = {"current": PASSWORD, "password": NEW_PASSWORD, "confirm": NEW_PASSWORD, **changes}
+    refused = client.post("/account/password", data=data)
+    assert refused.status_code == 400
+    assert message in refused.get_data(as_text=True)
+    # The former password stays, and so do the other sessions.
+    assert _password_step(app)[1].location == "/login/verify"
+    assert other.get("/account/").status_code == 200
+
+
+# Sessions -----------------------------------------------------------------------------
+
+
+def test_sign_out_everywhere_else(app: Flask, client: FlaskClient) -> None:
+    other, stranger = app.test_client(), app.test_client()
+    sign_in(app, other, "max")
+    sign_in(app, stranger, "olga", ("ra",))
+    assert other.get("/account/").status_code == 200
+    assert client.post("/account/sessions/end").status_code == 303
+    assert client.get("/account/").status_code == 200
+    assert other.get("/account/").status_code == 302
+    assert stranger.get("/account/").status_code == 200
+    assert ("auth.sessions.end", "user:max", {}) in _log(app)
+
+
+# Authenticator application ------------------------------------------------------------
+
+
+def _new_seed(client: FlaskClient) -> bytes:
+    page = client.get("/account/totp").get_data(as_text=True)
+    found = re.search(r'<code class="hash">([A-Z2-7 ]+)</code>', page)
+    assert found is not None
+    raw = found[1].replace(" ", "")
+    return base64.b32decode(raw + "=" * (-len(raw) % 8))
+
+
+def test_replace_the_authenticator_app(app: Flask, client: FlaskClient, seed: bytes) -> None:
+    new = _new_seed(client)
+    # Until a code confirms the new one, the former one stays.
+    wrong = client.post("/account/totp", data={"code": "abcdef"})
+    assert wrong.status_code == 400
+    assert "This code is wrong" in wrong.get_data(as_text=True)
+    step = totp.current_step()
+    assert _totp_opens(app, totp.code_at(seed, step)) == 302
+    confirmed = client.post("/account/totp", data={"code": totp.code_at(new, step)})
+    assert confirmed.location == "/account/?done=totp"
+    assert _totp_opens(app, totp.code_at(seed, step + 1)) == 401
+    # The code that confirmed it was used: the next one opens.
+    assert _totp_opens(app, totp.code_at(new, step)) == 401
+    assert _totp_opens(app, totp.code_at(new, step + 1)) == 302
+    added = [d for a, _t, d in _log(app) if a == "auth.factor.add"]
+    assert added == [{"kind": "totp", "replaced": True}]
+
+
+def test_a_seed_confirms_once(client: FlaskClient) -> None:
+    """Without a seed shown before, or with one already used, start again."""
+    code = {"code": "123456"}
+    assert client.post("/account/totp", data=code).location == "/account/totp"
+    new = _new_seed(client)
+    good = {"code": totp.code_at(new, totp.current_step())}
+    assert client.post("/account/totp", data=good).status_code == 303
+    assert client.post("/account/totp", data=good).location == "/account/totp"
+
+
+def test_remove_then_add_the_authenticator_app(
+    app: Flask, client: FlaskClient, seed: bytes
+) -> None:
+    key = _add_key(client, "YubiKey")
+    assert client.post("/account/totp/remove").location == "/account/?done=removed"
+    assert _factors(app) == (False, ["YubiKey"])
+    assert _totp_opens(app, totp.code_at(seed, totp.current_step())) != 302
+    assert _key_opens(app, key) == 200
+    # Nothing left to remove: no error, and nothing recorded.
+    assert client.post("/account/totp/remove").location == "/account/"
+    new = _new_seed(client)
+    client.post("/account/totp", data={"code": totp.code_at(new, totp.current_step())})
+    assert _factors(app) == (True, ["YubiKey"])
+    changes = [(a, d) for a, _t, d in _log(app) if a.startswith("auth.factor.")]
+    assert changes == [
+        ("auth.factor.add", {"kind": "webauthn", "name": "YubiKey"}),
+        ("auth.factor.remove", {"kind": "totp"}),
+        ("auth.factor.add", {"kind": "totp", "replaced": False}),
+    ]
+
+
+@pytest.mark.parametrize("code", ["²²²²²²", "١٢٣٤٥٦", "12345", "1234567", "", "-12345"])
+def test_odd_codes_are_wrong_codes(app: Flask, client: FlaskClient, code: str) -> None:
+    """Digits of other scripts included: no error page when signing in."""
+    assert _totp_opens(app, code) == 401
+    _new_seed(client)
+    assert client.post("/account/totp", data={"code": code}).status_code == 400
+
+
+# Security keys ------------------------------------------------------------------------
+
+
+def test_add_and_remove_a_security_key(app: Flask, client: FlaskClient) -> None:
+    key = _add_key(client, "YubiKey")
+    assert _key_opens(app, key) == 200
+    # The browser is told which keys are there already.
+    options = client.post("/account/webauthn/options").get_json()
+    assert len(options["excludeCredentials"]) == 1
+    removed = client.post(f"/account/webauthn/{_id_of(app, WebAuthnCredential)}/remove")
+    assert removed.location == "/account/?done=removed"
+    assert _factors(app) == (True, [])
+    assert _key_opens(app, key) != 200
+
+
+def test_the_last_key_stays(app: Flask, client: FlaskClient) -> None:
+    _add_key(client, "YubiKey")
+    client.post("/account/totp/remove")
+    refused = client.post(f"/account/webauthn/{_id_of(app, WebAuthnCredential)}/remove")
+    assert refused.status_code == 400
+    assert "only one" in refused.get_data(as_text=True)
+    assert _factors(app) == (False, ["YubiKey"])
+
+
+def test_refused_security_keys(app: Flask, client: FlaskClient) -> None:
+    key = SoftAuthenticator("pki.example.org", ORIGIN)
+
+    def send(answer: str) -> TestResponse:
+        return client.post("/account/webauthn", data=answer, content_type="application/json")
+
+    options = client.post("/account/webauthn/options").get_data(as_text=True)
+    assert send(key.create(options, origin="https://evil.example")).status_code == 400
+    # The challenge was used up by the first try.
+    assert send(key.create(options)).get_json()["error"].startswith("This took too long")
+    client.post("/account/webauthn/options")
+    assert send("not JSON").status_code == 400
+    # A challenge is only good for a few minutes.
+    options = client.post("/account/webauthn/options").get_data(as_text=True)
+    with client.session_transaction() as cookie:
+        cookie["webauthn"] = {
+            **cookie["webauthn"],
+            "at": int(time.time()) - flows.PENDING_SECONDS - 1,
+        }
+    assert send(key.create(options)).status_code == 400
+    app.config["PUBLIC_URL"] = ""
+    assert client.post("/account/webauthn/options").status_code == 400
+    assert _factors(app) == (True, [])
+
+
+def test_a_key_without_a_name_gets_one(app: Flask, client: FlaskClient) -> None:
+    _add_key(client, "  ")
+    _add_key(client, "x" * 300)
+    assert _factors(app)[1] == ["Security key", "x" * 100]
+
+
+# API tokens ---------------------------------------------------------------------------
+
+
+def _token(client: FlaskClient) -> dict[str, str]:
+    page = client.post("/account/tokens", data={"name": "script", "days": "30"})
+    found = re.search(r"aineca_[A-Za-z0-9_-]{40,}", page.get_data(as_text=True))
+    assert found is not None
+    assert found[0] not in client.get("/account/").get_data(as_text=True)
+    return {"Authorization": f"Bearer {found[0]}"}
+
+
+def test_revoke_a_token(app: Flask, client: FlaskClient) -> None:
+    headers = _token(client)
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
+    revoked = client.post(f"/account/tokens/{_id_of(app, ApiToken)}/revoke")
+    assert revoked.location == "/account/?done=revoked"
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 401
+    assert ("auth.token.revoke", "user:max", {"name": "script"}) in _log(app)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"name": " ", "days": "30"},
+        *({"name": "script", "days": days} for days in ("0", "366", "-1", "", "²", "9" * 5000)),
+    ],
+)
+def test_refused_tokens(app: Flask, client: FlaskClient, data: dict[str, str]) -> None:
+    refused = client.post("/account/tokens", data=data)
+    assert refused.status_code == 400
+    assert "a lifetime from 1 to 365 days" in refused.get_data(as_text=True)
+    with app.app_context():
+        assert get_session().scalars(select(ApiToken)).first() is None
+
+
+def test_an_administrator_revokes_a_token(app: Flask, client: FlaskClient) -> None:
+    headers = _token(client)
+    path = f"tokens/{_id_of(app, ApiToken)}/revoke"
+    admin, auditor = app.test_client(), app.test_client()
+    sign_in(app, admin, "root", ("admin",))
+    sign_in(app, auditor, "ada", ("auditor",))
+    assert auditor.post(f"/admin/users/max/{path}").status_code == 403
+    # The token is found under its owner's account only.
+    assert admin.post(f"/admin/users/ada/{path}").status_code == 404
+    assert admin.post(f"/admin/users/nobody/{path}").status_code == 404
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
+    assert admin.post(f"/admin/users/max/{path}").status_code == 303
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 401
+
+
+# Client certificates ------------------------------------------------------------------
+
+
+def _upload(client: FlaskClient, data: bytes) -> TestResponse:
+    return client.post(
+        "/account/certificates",
+        data={"certificate": (io.BytesIO(data), "max.pem")},
+        content_type="multipart/form-data",
+    )
+
+
+def test_remove_a_client_certificate(app: Flask, client: FlaskClient) -> None:
+    app.config["MTLS_BIND"] = "[::]:8443"
+    robot = make_ca("Robot", ca=False)
+    tls = {"gunicorn.socket": FakeTlsSocket(robot.certificate.public_bytes(Encoding.DER))}
+
+    def opens() -> int:
+        return app.test_client().get("/api/v1/me", environ_base=tls).status_code
+
+    assert _upload(client, robot.pem).status_code == 303
+    assert opens() == 200
+    removed = client.post(f"/account/certificates/{_id_of(app, ClientCertificate)}/remove")
+    assert removed.location == "/account/?done=removed"
+    assert opens() == 401
+    assert _log(app)[-1][0] == "auth.certificate.remove"
+
+
+def test_refused_client_certificates(app: Flask, client: FlaskClient) -> None:
+    app.config["MTLS_BIND"] = "[::]:8443"
+    good, old = make_ca("Robot", ca=False), make_ca("Old", ca=False, days=1, age=10)
+    other = app.test_client()
+    sign_in(app, other, "olga", ("ra",))
+    assert _upload(other, good.pem).status_code == 303
+    for data, message in (
+        (b"", "No readable certificate"),
+        (b"nothing", "No readable certificate"),
+        (old.pem, "not valid now"),
+        # Another account has it: the API would not know who calls.
+        (good.pem, "already registered"),
+    ):
+        refused = _upload(client, data)
+        assert refused.status_code == 400
+        assert message in refused.get_data(as_text=True)
+    with app.app_context():
+        assert _user(app).certificates == []
+
+
+# Someone else's -----------------------------------------------------------------------
+
+
+def test_nobody_touches_another_account(app: Flask, client: FlaskClient) -> None:
+    """The numbers in the addresses are guessable: they must not be enough."""
+    app.config["MTLS_BIND"] = "[::]:8443"
+    _add_key(client, "YubiKey")
+    headers = _token(client)
+    _upload(client, make_ca("Robot", ca=False).pem)
+    paths = [
+        f"/account/webauthn/{_id_of(app, WebAuthnCredential)}/remove",
+        f"/account/tokens/{_id_of(app, ApiToken)}/revoke",
+        f"/account/certificates/{_id_of(app, ClientCertificate)}/remove",
+    ]
+    thief = app.test_client()
+    sign_in(app, thief, "mallory", ("admin", "ca", "ra", "auditor"))
+    for path in paths:
+        assert thief.post(path).status_code == 404, path
+    assert _factors(app) == (True, ["YubiKey"])
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
+    with app.app_context():
+        assert len(_user(app).certificates) == 1

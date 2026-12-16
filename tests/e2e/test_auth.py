@@ -21,6 +21,7 @@ from aineca.db import get_session
 from tests.browser import BrowserErrors
 
 PASSWORD = "correct horse battery staple"
+NEW_PASSWORD = "another horse battery staple"
 
 
 def _new_account(app: Flask, roles: tuple[str, ...] = ("ra",)) -> tuple[str, str]:
@@ -45,6 +46,24 @@ def _errors(page: Page) -> BrowserErrors:
     page.on("console", errors.on_console)
     page.on("pageerror", errors.on_page_error)
     return errors
+
+
+def _plug_in_a_key(context: BrowserContext, page: Page) -> None:
+    """Give the page Chromium's virtual security key."""
+    cdp = context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "usb",
+                "hasResidentKey": False,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+            }
+        },
+    )
 
 
 def _choose_password(page: Page) -> None:
@@ -94,20 +113,7 @@ def test_setup_and_sign_in_with_a_security_key(
     username, secret = _new_account(live_app, ("auditor",))
     page = anonymous.new_page()
     errors = _errors(page)
-    cdp = anonymous.new_cdp_session(page)
-    cdp.send("WebAuthn.enable")
-    cdp.send(
-        "WebAuthn.addVirtualAuthenticator",
-        {
-            "options": {
-                "protocol": "ctap2",
-                "transport": "usb",
-                "hasResidentKey": False,
-                "hasUserVerification": True,
-                "isUserVerified": True,
-            }
-        },
-    )
+    _plug_in_a_key(anonymous, page)
     page.goto(f"{origin}/setup/{secret}?lang=en")
     _choose_password(page)
     page.get_by_label("Name of this key, to recognise it later").fill("Virtual key")
@@ -119,6 +125,42 @@ def test_setup_and_sign_in_with_a_security_key(
     page.goto(f"{origin}/login?lang=en")
     page.get_by_label("User name").fill(username)
     page.get_by_label("Password").fill(PASSWORD)
+    page.get_by_role("button", name="Continue", exact=True).click()
+    page.get_by_role("button", name="Use my security key").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("My account")
+    assert not errors.messages, errors.messages
+
+
+def test_change_the_password_and_the_factors(anonymous: BrowserContext, live_app: Flask) -> None:
+    """From the account page: a key instead of the app, and a new password."""
+    origin = live_app.config["PUBLIC_URL"]
+    username, secret = _new_account(live_app, ("auditor",))
+    page = anonymous.new_page()
+    errors = _errors(page)
+    _plug_in_a_key(anonymous, page)
+    page.goto(f"{origin}/setup/{secret}?lang=en")
+    _choose_password(page)
+    shown = page.locator("code.hash").first.inner_text().replace(" ", "")
+    seed = base64.b32decode(shown + "=" * (-len(shown) % 8))
+    page.get_by_label("Six-digit code").fill(totp.code_at(seed, totp.current_step()))
+    page.get_by_label("Six-digit code").press("Enter")
+    expect(page.get_by_role("heading", level=1)).to_have_text("My account")
+
+    page.get_by_label("Name of this key, to recognise it later").fill("Virtual key")
+    page.get_by_role("button", name="Add a security key").click()
+    expect(page.get_by_text("Security key: Virtual key")).to_be_visible()
+    page.get_by_role("button", name="Remove the authenticator application").click()
+    expect(page.get_by_role("link", name="Add an authenticator application")).to_be_visible()
+
+    page.get_by_label("Current password").fill(PASSWORD)
+    page.get_by_label("New password", exact=True).fill(NEW_PASSWORD)
+    page.get_by_label("New password again").fill(NEW_PASSWORD)
+    page.get_by_role("button", name="Change the password").click()
+    page.get_by_role("button", name="Sign out", exact=True).click()
+
+    page.goto(f"{origin}/login?lang=en")
+    page.get_by_label("User name").fill(username)
+    page.get_by_label("Password").fill(NEW_PASSWORD)
     page.get_by_role("button", name="Continue", exact=True).click()
     page.get_by_role("button", name="Use my security key").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("My account")
