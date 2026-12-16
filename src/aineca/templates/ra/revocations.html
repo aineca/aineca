@@ -1,7 +1,7 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 {% extends "base.html" %}
 {% from "audit/_time.html" import utc %}
-{% from "registration/_macros.html" import short %}
+{% from "registration/_macros.html" import short, lookalike %}
 {% block title %}{{ _("Revocation requests") }}{% endblock %}
 {% block content_class %}content--wide{% endblock %}
 {% block content %}
@@ -22,7 +22,7 @@
   <tbody>
     {%- for req in requests %}
     <tr>
-      <td data-label="{{ _('Certificate') }}" class="break"><a href="{{ url_for('ra.show_certificate', number=req.certificate_id) }}">{{ short(req.certificate.request.identity) }}</a></td>
+      <td data-label="{{ _('Certificate') }}" class="break"><a href="{{ url_for('ra.show_certificate', number=req.certificate_id) }}">{{ short(req.certificate.request.identity) }}</a>{{ lookalike(req.certificate.request.identity|lookalikes) }}</td>
       <td data-label="{{ _('Subscriber') }}">{{ req.certificate.owner.username }}</td>
       <td data-label="{{ _('Reason') }}">{{ labels.REVOCATION_LABELS[req.reason] }}</td>
       <td data-label="{{ _('Filed') }}">{{ utc(req.created) }}</td>

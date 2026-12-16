@@ -1,6 +1,7 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 {% extends "base.html" %}
 {% from "audit/_time.html" import utc %}
+{% from "registration/_macros.html" import lookalike %}
 {% block title %}{{ _("Subscribers") }}{% endblock %}
 {% block content_class %}content--wide{% endblock %}
 {% block content %}
@@ -27,7 +28,7 @@
     {%- for user in users %}
     <tr>
       <td data-label="{{ _('User name') }}"><a href="{{ url_for('subscribers.show', username=user.username) }}">{{ user.username }}</a></td>
-      <td data-label="{{ _('Name') }}">{{ user.display_name }}</td>
+      <td data-label="{{ _('Name') }}">{{ user.display_name }}{{ lookalike(user|account_lookalikes) }}</td>
       <td data-label="{{ _('State') }}">{% include "users/_state.html" %}</td>
       <td data-label="{{ _('Last sign-in') }}">{{ utc(user.last_login) if user.last_login else _("never") }}</td>
     </tr>

@@ -1,0 +1,29 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{#- "found" is what aineca.lookalikes found. -#}
+{%- if found %}
+<section class="danger" aria-labelledby="lookalikes-heading">
+  <h2 id="lookalikes-heading">{{ _("Lookalike letters") }}</h2>
+  {%- if officer %}
+  <p>{{ _("Some letters below look like others. The name may pass for someone else's: ask its owner why, before you approve anything.") }}</p>
+  {%- else %}
+  <p>{{ _("Some letters below look like others, so the name is not quite what it seems. Change it if you did not mean it.") }}</p>
+  {%- endif %}
+  <ul>
+    {%- for item in found %}
+    <li>
+      {{- _("%(field)s:", field=item.field|lookalike_field) }} <bdi>{{ item.text }}</bdi>
+      {%- if item.shown %}
+      <br>{{ _("Some programs show it as:") }} <bdi>{{ item.shown }}</bdi>
+      {%- endif %}
+      {%- if item.letters %}
+      <ul>
+        {%- for one in item.letters %}
+        <li>{{ _("“%(letter)s” (%(code)s, %(name)s) looks like “%(other)s”", letter=one.letter, code=one.code, name=one.name, other=one.looks_like) }}</li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}

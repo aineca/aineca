@@ -60,6 +60,18 @@ they control these names: **that is your part**.
 If the profile changed since the request was filed, the page shows what the
 certificate would say now, and you approve that.
 
+### Lookalike letters
+
+Some letters look like others: the Cyrillic "а" and the Latin "a" are drawn alike, so
+"Example Ltd" may be another name than the one you read. AINECA accepts them, since
+they belong to real names, but marks the request **Lookalike letters** and lists each
+one on its page. It also shows how programs may display a domain name that starts with
+`xn--`.
+
+Ask the subscriber why the name is written so. Without a good reason, reject the
+request. The warning does not cover everything: `l` and `1`, or `rn` and `m`, also look
+alike.
+
 ### Several approvals
 
 A profile can ask for the approval of several officers. The page then shows how

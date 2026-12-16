@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, NoReturn
 
 import marshmallow as ma
@@ -11,7 +12,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 
-from aineca import inputs, mail, officers, registration, revocation, signup, subscribers
+from aineca import inputs, lookalikes, mail, officers, registration, revocation, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._api_fields import Line, Prose, computed, lines
@@ -54,6 +55,25 @@ class IdentitySchema(ma.Schema):
     )
 
 
+def _lookalikes(of: Callable[[Any], list[lookalikes.Lookalike]]) -> ma.fields.Function:
+    return computed(
+        "array",
+        lambda found: [
+            {
+                "field": item.field,
+                "text": item.text,
+                "shown": item.shown,
+                "letters": [
+                    {"code": one.code, "name": one.name, "looks_like": one.looks_like}
+                    for one in item.letters
+                ],
+            }
+            for item in of(found)
+        ],
+        "Names with letters that look like others, such as a Cyrillic a; warn whoever reads them",
+    )
+
+
 class RequestSchema(ma.Schema):
     """A certificate request."""
 
@@ -67,6 +87,7 @@ class RequestSchema(ma.Schema):
     )
     status = ma.fields.String(required=True, validate=ma.validate.OneOf(STATUSES))
     identity = ma.fields.Nested(IdentitySchema)
+    lookalikes = _lookalikes(lambda r: lookalikes.in_identity(r.identity))
     key_type = ma.fields.String(required=True)
     public_key_sha256 = computed("string", lambda r: r.public_key_sha256.hex())
     days = ma.fields.Integer(required=True)
@@ -263,6 +284,7 @@ class SubscriberSchema(ma.Schema):
         "Whether the owner proved they read this address",
     )
     active = ma.fields.Boolean(required=True)
+    lookalikes = _lookalikes(lookalikes.in_account)
     manageable = computed("boolean", subscribers.manageable, "False if the account has other roles")
     profiles = computed("array", _shown_profiles, "Only those you are attached to")
 

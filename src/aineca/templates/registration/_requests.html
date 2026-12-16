@@ -1,6 +1,6 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 {%- from "audit/_time.html" import utc -%}
-{%- from "registration/_macros.html" import short, status -%}
+{%- from "registration/_macros.html" import short, status, lookalike -%}
 <table class="data-table">
   <caption class="visually-hidden">{{ _("Requests") }}</caption>
   <thead>
@@ -19,7 +19,7 @@
     {%- for req in requests %}
     <tr>
       <td data-label="{{ _('Request') }}"><a href="{{ url_for('ra.show_request' if officer else 'my.show_request', number=req.id) }}">{{ _("Request %(number)s", number=req.id) }}</a></td>
-      <td data-label="{{ _('For') }}" class="break">{{ short(req.identity) }}</td>
+      <td data-label="{{ _('For') }}" class="break">{{ short(req.identity) }}{{ lookalike(req.identity|lookalikes) }}</td>
       {%- if officer %}
       <td data-label="{{ _('Subscriber') }}">{{ req.requester.username }}</td>
       {%- endif %}

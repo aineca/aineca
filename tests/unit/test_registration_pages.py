@@ -15,8 +15,10 @@ from flask import Flask
 from flask.testing import FlaskClient
 
 from aineca import registration
+from aineca.auth import accounts
 from aineca.blueprints import _certificates
 from aineca.blueprints import _pki_labels as labels
+from aineca.db import get_session
 from aineca.profiles import identity
 from aineca.signer import service
 from tests.conftest import api_headers, sign_in
@@ -189,6 +191,46 @@ def test_choosing_among_profiles(app: Flask, sam: FlaskClient) -> None:
     assert "Profile client" in sam.get("/my/requests/new?profile=client").get_data(as_text=True)
     allow(app, "sam", [])
     assert "You cannot request certificates yet" in sam.get("/my/").get_data(as_text=True)
+
+
+def test_lookalike_letters_are_shown(app: Flask, sam: FlaskClient, rita: FlaskClient) -> None:
+    """A name that passes for another one is accepted, and everyone is told."""
+    name = "xn--pple-43d.example.org"
+    csr = make_csr("www.example.org", ["www.example.org", name])
+    with app.app_context():
+        user = accounts.find(get_session(), "sam")
+        assert user is not None
+        user.display_name = "S@m".replace("@", chr(0x430))
+        get_session().commit()
+    number = file_request(app, "sam", csr)
+    page = sam.get(f"/my/requests/{number}").get_data(as_text=True)
+    assert "CYRILLIC SMALL LETTER A" in page
+    assert f"<bdi>{chr(0x430)}pple.example.org</bdi>" in page
+    assert "Change it if you did not mean it" in page
+    page = rita.get(f"/ra/requests/{number}").get_data(as_text=True)
+    assert page.count("CYRILLIC SMALL LETTER A") == 2  # the request's, and the subscriber's
+    assert "before you approve" in page
+    for address in ("/ra/", "/ra/subscribers/", "/ra/subscribers/sam"):
+        assert "Lookalike letters" in rita.get(address).get_data(as_text=True), address
+    assert "Lookalike letters" in sam.get("/my/").get_data(as_text=True)
+
+    approve(app, number, "rita")
+    run_signer(app)
+    for client, address in ((sam, "/my/certificates/1"), (rita, "/ra/certificates")):
+        assert "Lookalike letters" in client.get(address).get_data(as_text=True)
+
+    headers = _officer_headers(app)
+    answer = app.test_client().get(f"/api/v1/registration/requests/{number}", headers=headers)
+    assert answer.json["lookalikes"] == [
+        {
+            "field": "dns",
+            "text": name,
+            "shown": f"{chr(0x430)}pple.example.org",
+            "letters": [{"code": "U+0430", "name": "CYRILLIC SMALL LETTER A", "looks_like": "a"}],
+        }
+    ]
+    answer = app.test_client().get("/api/v1/subscribers/sam", headers=headers)
+    assert [item["field"] for item in answer.json["lookalikes"]] == ["display_name"]
 
 
 def test_rejecting_and_withdrawing(app: Flask, sam: FlaskClient, rita: FlaskClient) -> None:

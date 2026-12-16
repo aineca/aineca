@@ -70,6 +70,9 @@ Texts holding control characters, or marks that reverse the reading direction, a
 refused with 400. Names also refuse line breaks and invisible characters. Nothing is
 cut or corrected: the message names the field to change.
 
+Letters that look like others, such as a Cyrillic "а", are accepted. Requests and
+subscribers list them in `lookalikes`: show them to whoever decides.
+
 ## Downloading the CAs' certificates
 
 No token is needed. The files of the [Authorities](/authorities/) page have fixed

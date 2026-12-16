@@ -25,6 +25,10 @@ msgid "%(answered)s of %(valid)s valid ones"
 msgstr "%(answered)s sur %(valid)s valides"
 
 #, python-format
+msgid "%(field)s:"
+msgstr "%(field)s :"
+
+#, python-format
 msgid "%(given)s of %(needed)s approvals"
 msgstr "%(given)s approbation(s) sur %(needed)s"
 
@@ -1639,6 +1643,9 @@ msgstr "Durée maximale, en jours"
 msgid "Longest validity, in years"
 msgstr "Durée maximale, en années"
 
+msgid "Lookalike letters"
+msgstr "Caractères homographes"
+
 msgid "Lost factor"
 msgstr "Facteur perdu"
 
@@ -2655,6 +2662,24 @@ msgstr ""
 "Des clés autorisées par ce profil relèvent d'une hiérarchie sans AC "
 "émettrice : aucun certificat ne peut encore être émis pour elles. "
 "Choisissez une AC dans le profil."
+
+msgid ""
+"Some letters below look like others, so the name is not quite what it "
+"seems. Change it if you did not mean it."
+msgstr ""
+"Des lettres ci-dessous ressemblent à d'autres : le nom n'est pas tout à "
+"fait celui qu'il paraît. Changez-le si ce n'est pas voulu."
+
+msgid ""
+"Some letters below look like others. The name may pass for someone "
+"else's: ask its owner why, before you approve anything."
+msgstr ""
+"Des lettres ci-dessous ressemblent à d'autres. Le nom peut passer pour "
+"celui de quelqu'un d'autre : demandez pourquoi à son propriétaire, avant "
+"toute approbation."
+
+msgid "Some programs show it as:"
+msgstr "Certains logiciels l'affichent ainsi :"
 
 msgid ""
 "Someone asked to create an account with this address, but an account has "
@@ -4270,4 +4295,8 @@ msgid_plural "{value!r} is not one of {choices}."
 msgstr[0] "{value!r} n'est pas {choice}."
 msgstr[1] "{value!r} n'est pas l'un de {choices}."
 msgstr[2] "{value!r} n'est pas l'un de {choices}."
+
+#, python-format
+msgid "“%(letter)s” (%(code)s, %(name)s) looks like “%(other)s”"
+msgstr "« %(letter)s » (%(code)s, %(name)s) ressemble à « %(other)s »"
 

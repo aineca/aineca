@@ -62,6 +62,13 @@ SAN_LABELS: Final[dict[str, LazyString]] = {
     "email": _l("E-mail addresses"),
     "uri": _l("URIs"),
 }
+# Where aineca.lookalikes found a letter.
+LOOKALIKE_FIELDS: Final[dict[str, str | LazyString]] = {
+    **SUBJECT_LABELS,
+    **SAN_LABELS,
+    "display_name": _l("Name"),
+    "email": _l("E-mail"),
+}
 RULE_LABELS: Final[dict[str, LazyString]] = {
     "forbidden": _l("Not allowed"),
     "optional": _l("Optional"),

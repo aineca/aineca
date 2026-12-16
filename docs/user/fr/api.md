@@ -75,6 +75,9 @@ de lecture, sont refusés avec une erreur 400. Les noms refusent aussi les retou
 ligne et les caractères invisibles. Rien n'est coupé ni corrigé : le message donne le
 nom du champ à modifier.
 
+Les lettres qui ressemblent à d'autres, comme un « а » cyrillique, sont acceptées. Les
+demandes et les abonnés en donnent la liste dans `lookalikes` : montrez-la à qui décide.
+
 ## Télécharger les certificats des AC
 
 Aucun jeton n'est nécessaire. Les fichiers de la page

@@ -37,6 +37,11 @@ service qui l'utilise. `www.csr` est la demande.
 Seuls la clé, le sujet et les noms alternatifs sont repris de la demande. Le
 profil décide de tout le reste, par exemple de l'usage du certificat.
 
+Si la page de votre demande signale des **Caractères homographes**, un nom contient des
+lettres qui ressemblent à d'autres, souvent après un copier-coller : un « а » cyrillique
+au lieu d'un « a » latin, par exemple. Si ce n'est pas voulu, retirez la demande,
+retapez le nom et faites-en une nouvelle.
+
 ## Suivre une demande
 
 Un opérateur d'AE approuve ou refuse la demande. Sa page montre son état, et le

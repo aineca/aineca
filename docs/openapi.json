@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev13"
+    "version": "0.1.0.dev14"
   },
   "security": [
     {
@@ -452,6 +452,11 @@
           "identity": {
             "$ref": "#/components/schemas/Identity"
           },
+          "lookalikes": {
+            "readOnly": true,
+            "type": "array",
+            "description": "Names with letters that look like others, such as a Cyrillic a; warn whoever reads them"
+          },
           "key_type": {
             "type": "string"
           },
@@ -842,6 +847,11 @@
           "identity": {
             "$ref": "#/components/schemas/Identity"
           },
+          "lookalikes": {
+            "readOnly": true,
+            "type": "array",
+            "description": "Names with letters that look like others, such as a Cyrillic a; warn whoever reads them"
+          },
           "key_type": {
             "type": "string"
           },
@@ -1011,6 +1021,11 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "lookalikes": {
+            "readOnly": true,
+            "type": "array",
+            "description": "Names with letters that look like others, such as a Cyrillic a; warn whoever reads them"
           },
           "manageable": {
             "readOnly": true,
