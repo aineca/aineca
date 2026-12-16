@@ -39,6 +39,10 @@ from aineca.models.auth import User, WebAuthnCredential
 RP_NAME = "AINECA"
 TIMEOUT_MS = 120_000
 
+_TRANSPORTS = tuple(str(t.value) for t in AuthenticatorTransport)
+# What the library raises for an answer that is not one, deep nesting included.
+_MALFORMED = (WebAuthnException, ValueError, KeyError, TypeError, AttributeError, RecursionError)
+
 
 class WebAuthnError(ValueError):
     """Raised when a WebAuthn response does not verify."""
@@ -152,15 +156,15 @@ def verify_registration(rp: RelyingParty, challenge: bytes, response: str) -> Ne
             expected_rp_id=rp.id,
             expected_origin=rp.origin,
         )
-        transports = json.loads(response).get("response", {}).get("transports", [])
-    except (WebAuthnException, ValueError, KeyError, TypeError) as exc:
+        transports = json.loads(response)["response"].get("transports")
+    except _MALFORMED as exc:
         raise WebAuthnError(str(exc)) from exc
     return NewCredential(
         credential_id=verified.credential_id,
         public_key=verified.credential_public_key,
         sign_count=verified.sign_count,
         backed_up=verified.credential_backed_up,
-        transports=[str(t) for t in transports if isinstance(t, str)][:8],
+        transports=[t for t in _TRANSPORTS if isinstance(transports, list) and t in transports],
     )
 
 
@@ -232,7 +236,7 @@ def verify_authentication(
     """
     try:
         raw_id = _raw_id(response)
-    except (ValueError, KeyError, TypeError) as exc:
+    except _MALFORMED as exc:
         raise WebAuthnError("malformed response") from exc
     credential = next((c for c in user.webauthn if c.credential_id == raw_id), None)
     if credential is None:
@@ -246,7 +250,7 @@ def verify_authentication(
             credential_public_key=credential.public_key,
             credential_current_sign_count=credential.sign_count,
         )
-    except (WebAuthnException, ValueError, KeyError, TypeError) as exc:
+    except _MALFORMED as exc:
         raise WebAuthnError(str(exc)) from exc
     credential.sign_count = verified.new_sign_count
     credential.backed_up = verified.credential_backed_up

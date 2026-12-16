@@ -24,7 +24,8 @@ LoadCredentialEncrypted=keystore-secret:/etc/aineca/credentials/%i.cred
 ExecStart=/opt/aineca/venv/bin/aineca-signer serve %i
 KillSignal=SIGTERM
 TimeoutStopSec=120
-Restart=on-failure
+# RQ also stops, without an error, on a job it cannot read or when Valkey is slow.
+Restart=always
 RestartSec=5s
 UMask=0077
 

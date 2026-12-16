@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from typing import Any, Final
 
@@ -27,6 +28,8 @@ from cryptography.hazmat.primitives.asymmetric import ec, mldsa, padding, rsa
 GENESIS: Final = bytes(32)
 ENTRY_PREFIX: Final = b"AINECA audit entry v1\n"
 CHECKPOINT_PREFIX: Final = b"AINECA audit checkpoint v1\n"
+_MAX_DEPTH: Final = 50
+_UNSTORABLE: Final = re.compile("[\0\ud800-\udfff]")
 ENTRY_FIELDS: Final = ("seq", "time", "actor", "action", "outcome", "target", "details", "prev")
 
 
@@ -34,7 +37,7 @@ class AuditFormatError(ValueError):
     """A value cannot be written to the audit chain."""
 
 
-def _check_value(value: Any, where: str) -> None:
+def _check_value(value: Any, where: str, depth: int = 0) -> None:
     """Allow only JSON values that every reader encodes the same way.
 
     Floats are refused: their text form differs between encoders, and with it
@@ -43,21 +46,28 @@ def _check_value(value: Any, where: str) -> None:
     Args:
         value: The value.
         where: Its path, for the error message.
+        depth: How many lists and objects hold it.
 
     Raises:
-        AuditFormatError: If it holds a float or a non-JSON type.
+        AuditFormatError: If it holds a float or a non-JSON type, or too many
+            levels: whoever verifies the chain must be able to read it.
     """
+    if depth > _MAX_DEPTH:
+        raise AuditFormatError("entry: too many levels")
+    if isinstance(value, str) and _UNSTORABLE.search(value):
+        raise AuditFormatError(f"{where}: a character that cannot be stored")
     if value is None or isinstance(value, bool | int | str):
         return
     if isinstance(value, list):
         for index, item in enumerate(value):
-            _check_value(item, f"{where}[{index}]")
+            _check_value(item, f"{where}[{index}]", depth + 1)
         return
     if isinstance(value, dict):
         for key, item in value.items():
             if not isinstance(key, str):
                 raise AuditFormatError(f"{where}: keys must be strings")
-            _check_value(item, f"{where}.{key}")
+            _check_value(key, where, depth)
+            _check_value(item, f"{where}.{key}", depth + 1)
         return
     raise AuditFormatError(f"{where}: {type(value).__name__} is not allowed in the audit chain")
 
