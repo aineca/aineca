@@ -112,7 +112,7 @@ def match(seed: bytes, code: str, last_step: int, now: float | None = None) -> i
         The step that matched, to store as the new last step, or None.
     """
     code = code.replace(" ", "")
-    if len(code) != DIGITS or not code.isdigit():
+    if len(code) != DIGITS or not (code.isascii() and code.isdigit()):
         return None
     step = current_step(now)
     found = None
