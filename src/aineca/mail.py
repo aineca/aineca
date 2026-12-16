@@ -11,9 +11,11 @@ also names the server that may receive it (ADR 0034).
 
 from __future__ import annotations
 
+import errno
 import ipaddress
 import re
 import smtplib
+import socket
 import ssl
 import urllib.parse
 from dataclasses import asdict, dataclass
@@ -23,6 +25,7 @@ from email.utils import formatdate, make_msgid, parseaddr
 from typing import Final
 
 from flask import current_app
+from rq.timeouts import JobTimeoutException
 from sqlalchemy.orm import Session
 
 from aineca import settings
@@ -37,6 +40,7 @@ _LABEL: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 MAX_HOST: Final = 253
 MAX_USERNAME: Final = 200
 MAX_NAME: Final = 100
+MAX_REPLY: Final = 500
 _SENDER: Final = re.compile(r'(?:"?(?P<name>[^"<>\\]*?)"?\s*<(?P<inner>[^<>]+)>|(?P<bare>[^<>]+))')
 
 
@@ -227,8 +231,9 @@ def configure(session: Session, *, actor: str, value: Server | None) -> None:
         key=settings.MAIL_SERVER,
         value=asdict(value) if value else None,
     )
-    # How the last message went says nothing about the new server.
+    # How the last messages went says nothing about the new server.
     settings.put(session, settings.MAIL_STATUS, None)
+    settings.put(session, settings.MAIL_TRIAL, None)
 
 
 def normalise(address: str) -> str | None:
@@ -303,3 +308,55 @@ def send(through: Server | None, to: str, subject: str, body: str) -> None:
         if through.username:
             client.login(through.username, password)
         client.send_message(message)
+
+
+def diagnose(error: Exception) -> tuple[str, str, str]:
+    """Find out why :func:`send` failed.
+
+    Args:
+        error: What it raised.
+
+    Returns:
+        A code that the pages explain, a detail without any address, and the
+        server's own words, which can quote addresses.
+    """
+    code, detail, words = "", type(error).__name__, ""
+    text = str(error)
+    if isinstance(error, MailNotConfiguredError):
+        code = "config"
+    elif isinstance(error, ssl.SSLCertVerificationError):
+        code, detail = "certificate", error.verify_message.rstrip(".")
+    elif isinstance(error, TimeoutError | JobTimeoutException) or "timed out" in text:
+        code = "timeout"
+    elif isinstance(error, ssl.SSLError):
+        code = "tls"
+    elif isinstance(error, socket.gaierror):
+        code = "name"
+    elif isinstance(error, ConnectionRefusedError):
+        code = "refused"
+    elif isinstance(error, smtplib.SMTPException):
+        code, reply = _smtp_failure(error)
+        if reply:
+            detail = str(reply[0])
+            words = f"{reply[0]} {reply[1].decode('utf-8', 'replace')}"[:MAX_REPLY]
+    elif isinstance(error, ConnectionError):
+        code = "closed"
+    elif error.args and error.args[0] in {errno.ENETUNREACH, errno.EHOSTUNREACH}:
+        code = "unreachable"
+    return code, detail, words or detail
+
+
+def _smtp_failure(error: smtplib.SMTPException) -> tuple[str, tuple[int, bytes] | None]:
+    """The code of an SMTP error, and the server's reply if there is one."""
+    if isinstance(error, smtplib.SMTPRecipientsRefused):
+        return "recipient", next(iter(error.recipients.values()), None)
+    if isinstance(error, smtplib.SMTPResponseException):
+        kinds = {smtplib.SMTPAuthenticationError: "login", smtplib.SMTPSenderRefused: "sender"}
+        reply = error.smtp_error
+        raw = reply if isinstance(reply, bytes) else str(reply).encode()
+        return kinds.get(type(error), "reply"), (error.smtp_code, raw)
+    if isinstance(error, smtplib.SMTPServerDisconnected):
+        return "closed", None
+    if isinstance(error, smtplib.SMTPNotSupportedError):
+        return "starttls" if "STARTTLS" in str(error) else "no-login", None
+    return "", None

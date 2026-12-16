@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev9"
+    "version": "0.1.0.dev10"
   },
   "security": [
     {
@@ -1846,6 +1846,10 @@
             "type": "boolean",
             "description": "Whether AINECA can send e-mail"
           },
+          "worker_running": {
+            "type": "boolean",
+            "description": "Whether the job worker, which sends the messages, runs"
+          },
           "self_registration_open": {
             "type": "boolean",
             "description": "Whether someone can register now: needs an open profile too"
@@ -1856,7 +1860,8 @@
           "mail_from_file",
           "mail_ready",
           "self_registration",
-          "self_registration_open"
+          "self_registration_open",
+          "worker_running"
         ],
         "additionalProperties": false
       },

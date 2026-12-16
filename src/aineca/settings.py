@@ -20,11 +20,14 @@ SELF_REGISTRATION: Final = "self_registration"
 MAIL_SERVER: Final = "mail_server"
 # Written by the job worker, not by administrators: how the last message went.
 MAIL_STATUS: Final = "mail_status"
+# The last test message, and what became of it.
+MAIL_TRIAL: Final = "mail_trial"
 
 DEFAULTS: Final[dict[str, Any]] = {
     SELF_REGISTRATION: False,
     MAIL_SERVER: None,
     MAIL_STATUS: None,
+    MAIL_TRIAL: None,
 }
 
 

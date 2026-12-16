@@ -32,6 +32,34 @@ msgid "%(heading)s:"
 msgstr ""
 
 #, python-format
+msgid ""
+"%(host)s asks for no login on port %(port)s: leave the user name empty, "
+"or use another port."
+msgstr ""
+
+#, python-format
+msgid "%(host)s closed the connection on port %(port)s."
+msgstr ""
+
+#, python-format
+msgid ""
+"%(host)s does not answer on port %(port)s. A firewall may block it, or "
+"the encryption chosen is not the one for this port."
+msgstr ""
+
+#, python-format
+msgid ""
+"%(host)s does not offer STARTTLS on port %(port)s. Try TLS from the "
+"start, often on port 465."
+msgstr ""
+
+#, python-format
+msgid ""
+"%(host)s refuses connections on port %(port)s: check the port, and that "
+"the mail server listens on this address."
+msgstr ""
+
+#, python-format
 msgid "%(num)d day"
 msgid_plural "%(num)d days"
 msgstr[0] ""
@@ -184,6 +212,14 @@ msgstr ""
 msgid ""
 "AINECA cannot send e-mail yet, so self-registration stays closed: see "
 "below."
+msgstr ""
+
+msgid "AINECA cannot send e-mail yet: save the server first."
+msgstr ""
+
+msgid ""
+"AINECA cannot send messages now: its job worker is not running. Tell an "
+"administrator."
 msgstr ""
 
 msgid "AINECA does not know the CA that signed this certificate. Import it first."
@@ -422,6 +458,9 @@ msgid "Answer: %(status)s."
 msgstr ""
 
 msgid "Any account."
+msgstr ""
+
+msgid "Any address: it does not need to be confirmed. Save the server first."
 msgstr ""
 
 msgid "Apply every migration:"
@@ -1584,10 +1623,21 @@ msgstr ""
 msgid "Note: %(note)s"
 msgstr ""
 
+msgid "Nothing can be sent: the job worker is not running."
+msgstr ""
+
 msgid "Nothing had changed: no version was added."
 msgstr ""
 
 msgid "Nothing happens?"
+msgstr ""
+
+msgid "Nothing is sent: the job queue (Valkey) is out of reach."
+msgstr ""
+
+msgid ""
+"Nothing is sent: the job worker, which sends the messages, is not "
+"running. On the server:"
 msgstr ""
 
 #, python-format
@@ -2144,7 +2194,7 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
-msgid "Send a test message to my address"
+msgid "Send a test message"
 msgstr ""
 
 msgid "Send me the link"
@@ -2153,10 +2203,17 @@ msgstr ""
 msgid "Send the link"
 msgstr ""
 
+msgid "Send to"
+msgstr ""
+
 msgid "Send to the signer again"
 msgstr ""
 
 msgid "Sender"
+msgstr ""
+
+#, python-format
+msgid "Sending a test message to %(address)s…"
 msgstr ""
 
 msgid "Sent to the signer again."
@@ -2360,9 +2417,6 @@ msgstr ""
 msgid "Test message"
 msgstr ""
 
-msgid "Test message queued. Reload this page in a few seconds to see how it went."
-msgstr ""
-
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr ""
 
@@ -2420,6 +2474,12 @@ msgid ""
 "ceremony record: the file may have been replaced."
 msgstr ""
 
+#, python-format
+msgid ""
+"The certificate of %(host)s is not accepted: %(detail)s. The server's "
+"name must be in it, and this machine must trust the CA that issued it."
+msgstr ""
+
 msgid "The certificate's signature does not verify."
 msgstr ""
 
@@ -2463,6 +2523,12 @@ msgid ""
 "English."
 msgstr ""
 
+#, python-format
+msgid ""
+"The encrypted connection to %(host)s on port %(port)s failed. If the port"
+" expects STARTTLS, choose STARTTLS instead of TLS."
+msgstr ""
+
 msgid "The file holds several certificates. Import them one by one, root first."
 msgstr ""
 
@@ -2488,6 +2554,16 @@ msgid ""
 msgstr ""
 
 msgid "The issuing CA expires before that: ask for a shorter validity."
+msgstr ""
+
+msgid ""
+"The job worker does not have the same configuration as the web pages. "
+"Restart aineca-worker."
+msgstr ""
+
+msgid ""
+"The job worker has not answered. Its log says more: journalctl -u aineca-"
+"worker."
 msgstr ""
 
 msgid ""
@@ -2645,7 +2721,31 @@ msgstr ""
 msgid "The sender must be an address, such as AINECA <pki@example.org>."
 msgstr ""
 
+#, python-format
+msgid ""
+"The server accepted the test message for %(address)s. If it does not "
+"arrive, look at the spam folder, then at the mail server's log."
+msgstr ""
+
 msgid "The server must be a host name or an IP address."
+msgstr ""
+
+#, python-format
+msgid "The server refuses the message. %(detail)s"
+msgstr ""
+
+#, python-format
+msgid "The server refuses the recipient's address. %(detail)s"
+msgstr ""
+
+#, python-format
+msgid "The server refuses the sender's address. %(detail)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"The server refuses the user name or the password. If you have just "
+"changed the password, restart aineca-worker. %(detail)s"
 msgstr ""
 
 msgid "The sign-in took too long. Start again."
@@ -2681,6 +2781,10 @@ msgid "The subscriber asks to revoke it"
 msgstr ""
 
 msgid "The subscriber reads it."
+msgstr ""
+
+#, python-format
+msgid "The test message to %(address)s was not sent."
 msgstr ""
 
 msgid "The two passwords differ."
@@ -2880,6 +2984,14 @@ msgid "This key is below the crypto floor. The profile allows it as an exception
 msgstr ""
 
 msgid "This key was reported as compromised. Make a new one."
+msgstr ""
+
+#, python-format
+msgid "This machine cannot find the server %(host)s: check its name, and the DNS."
+msgstr ""
+
+#, python-format
+msgid "This machine has no route to %(host)s."
 msgstr ""
 
 msgid "This name is not valid."
@@ -3247,9 +3359,6 @@ msgstr ""
 msgid ""
 "Your account cannot request certificates: an administrator can give it "
 "the subscriber role."
-msgstr ""
-
-msgid "Your account has no e-mail address: add one first."
 msgstr ""
 
 msgid "Your address"

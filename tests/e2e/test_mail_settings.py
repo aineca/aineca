@@ -5,22 +5,15 @@ from __future__ import annotations
 
 from flask import Flask
 from playwright.sync_api import Page, expect
-from sqlalchemy import update
 
-from aineca.db import get_session
-from aineca.models.auth import User
 from tests.browser import BrowserErrors
-from tests.smtp import mail_server, run_jobs
+from tests.smtp import mail_server, run_jobs, start_worker
 
 
 def test_set_the_mail_server(
     page: Page, live_app: Flask, live_server: str, browser_errors: BrowserErrors
 ) -> None:
-    with live_app.app_context():
-        session = get_session()
-        query = update(User).where(User.username == "browser")
-        session.execute(query.values(email="browser@example.org"))
-        session.commit()
+    start_worker(live_app)
     with mail_server() as mailbox:
         page.goto(f"{live_server}/admin/settings")
         page.get_by_label("Server").fill("localhost")
@@ -31,11 +24,13 @@ def test_set_the_mail_server(
         mail.get_by_role("button", name="Save").click()
         expect(page.get_by_role("status")).to_have_text("Saved.")
         expect(page.get_by_label("Server")).to_have_value("localhost")
+        page.get_by_label("Send to").fill("browser@example.org")
         page.get_by_role("button", name="Send a test message").click()
-        page.wait_for_url("**done=test")
+        trial = page.locator("#mail-trial")
+        expect(trial).to_contain_text("Sending a test message to browser@example.org")
         run_jobs(live_app)
-        page.goto(f"{live_server}/admin/settings")
-        expect(page.get_by_text("accepted by the server")).to_be_visible()
+        # The page finds out by itself.
+        expect(trial).to_contain_text("The server accepted the test message")
         assert mailbox.last()[0] == "browser@example.org"
         page.get_by_role("button", name="Stop sending e-mail").click()
         page.wait_for_url("**done=saved")

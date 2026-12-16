@@ -92,7 +92,7 @@ Le serveur d'e-mail se règle à l'un de ces deux endroits. Dans les deux cas,
 #### Depuis l'interface web
 
 Renseignez le serveur, le chiffrement, le port et l'expéditeur, puis
-**Enregistrer** et **Envoyer un message d'essai à mon adresse**. **Ne plus envoyer
+**Enregistrer**. Envoyez un message d'essai depuis la même page. **Ne plus envoyer
 d'e-mails** retire le serveur.
 
 Si le serveur demande un nom d'utilisateur et un mot de passe, déposez d'abord le
@@ -143,12 +143,35 @@ ajoutez sa racine à la machine (voir [Portail public](portal)).
 L'absence de chiffrement (`"none"`) n'est acceptée que pour un relais sur cette machine
 (`localhost`), comme Postfix.
 
-[Réglages](/admin/settings) montre le serveur et le résultat du dernier message.
-**Envoyer un message d'essai à mon adresse** vérifie toute la chaîne. Un message
-refusé provisoirement est renvoyé après 1, 5 et 15 minutes. `journalctl -u
-aineca-worker` donne les détails. *MailNotConfiguredError* signifie
-qu'`aineca-worker` n'a pas été redémarré après un changement du fichier de configuration. Chaque
-changement fait depuis la page est inscrit au journal d'audit en `settings.change`.
+#### Quand aucun message n'arrive
+
+**Message d'essai**, dans [Réglages](/admin/settings), écrit à n'importe quelle adresse et
+dit en quelques secondes ce qui s'est passé. Votre compte n'a pas besoin d'adresse pour
+cela. Si la page dit que :
+
+- **le service de tâches ne tourne pas** : c'est le service `aineca-worker` qui envoie
+  les messages, pas l'application web ; le serveur d'e-mail ne voit donc aucune
+  connexion. Lancez `sudo systemctl enable --now aineca-worker` ;
+- **le serveur ne répond pas sur le port…** : un pare-feu bloque la connexion, ou le
+  chiffrement choisi n'est pas celui de ce port. STARTTLS va avec le port 587, TLS avec
+  le port 465 ;
+- **le serveur refuse les connexions** : mauvais port, ou le serveur d'e-mail n'écoute
+  pas sur cette adresse ;
+- **le certificat n'est pas accepté** : le nom du serveur doit figurer dans son
+  certificat, et cette machine doit faire confiance à l'AC qui l'a émis ;
+- **le serveur refuse…** : le serveur d'e-mail a bien été joint, et sa propre réponse
+  suit ;
+- **la configuration n'est pas la même** : `aineca-worker` utilise encore le fichier de
+  configuration tel qu'il était à son démarrage. Lancez
+  `sudo systemctl restart aineca-worker` après chaque changement de ce fichier, ou de
+  celui du mot de passe.
+
+Si le serveur a accepté le message, cherchez dans son propre journal. De ce côté-ci,
+`sudo journalctl -u aineca-worker` donne les détails.
+
+Les autres messages qui échouent sont renvoyés après 1, 5 et 15 minutes. Ils ne comptent
+pas dans la limite de trois messages par heure à une même adresse. Chaque changement fait
+depuis la page est inscrit au journal d'audit en `settings.change`.
 
 ### Auto-enregistrement
 

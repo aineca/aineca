@@ -18,6 +18,7 @@ from aineca.auth.roles import ROLES, permissions_of
 from aineca.blueprints._api_fields import computed
 from aineca.config import SMTP_SECURITY
 from aineca.db import get_session
+from aineca.jobs import worker_state
 from aineca.models.auth import ApiToken, User
 
 blp = ApiBlueprint(
@@ -186,6 +187,10 @@ class SettingsStateSchema(ma.Schema):
     mail_ready = ma.fields.Boolean(
         required=True, metadata={"description": "Whether AINECA can send e-mail"}
     )
+    worker_running = ma.fields.Boolean(
+        required=True,
+        metadata={"description": "Whether the job worker, which sends the messages, runs"},
+    )
     self_registration_open = ma.fields.Boolean(
         required=True,
         metadata={"description": "Whether someone can register now: needs an open profile too"},
@@ -275,6 +280,7 @@ class Settings(MethodView):
             "mail": mail.server(session),
             "mail_from_file": mail.from_file() is not None,
             "mail_ready": mail.ready(session),
+            "worker_running": worker_state() == "running",
             "self_registration_open": signup.is_open(session),
         }
 

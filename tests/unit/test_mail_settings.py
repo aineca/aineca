@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import errno
+import smtplib
 import ssl
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,15 +14,19 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from flask import Flask
 from flask.testing import FlaskClient
-from sqlalchemy import update
+from redis.exceptions import RedisError
+from rq import Queue
+from rq.timeouts import JobTimeoutException
+from werkzeug.test import TestResponse
 
 from aineca import audit, mail, settings
+from aineca.blueprints._mail_labels import explain
 from aineca.config import ConfigError, load_settings
 from aineca.db import get_session
-from aineca.models.auth import User
+from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, get_redis
 from tests.conftest import api_headers, make_app, sign_in
 from tests.pki import make_ca
-from tests.smtp import Mailbox, mail_server, run_jobs
+from tests.smtp import Mailbox, mail_server, run_jobs, start_worker, stop_workers
 
 PAGE = "/admin/settings"
 FORM = {
@@ -49,17 +55,16 @@ def app(db_app: Flask) -> Flask:
 def admin(app: Flask) -> FlaskClient:
     client = app.test_client()
     sign_in(app, client, "root", ("admin",))
-    with app.app_context():
-        session = get_session()
-        session.execute(
-            update(User).where(User.username == "root").values(email="root@example.org")
-        )
-        session.commit()
+    start_worker(app)
     return client
 
 
 def _text(client: FlaskClient) -> str:
     return client.get(PAGE).get_data(as_text=True)
+
+
+def _try(client: FlaskClient, to: str = "root@example.org") -> TestResponse:
+    return client.post("/admin/settings/test-mail", data={"to": to})
 
 
 def _server(app: Flask) -> mail.Server | None:
@@ -122,7 +127,7 @@ def test_set_use_and_remove(app: Flask, admin: FlaskClient, mailbox: Mailbox) ->
     page = _text(admin)
     assert 'value="localhost"' in page
     assert "AINECA &lt;pki@example.org&gt;" in page
-    assert admin.post("/admin/settings/test-mail").status_code == 303
+    assert _try(admin).status_code == 303
     run_jobs(app)
     assert mailbox.last()[0] == "root@example.org"
     assert str(mailbox.messages[0]["From"]) == "AINECA <pki@example.org>"
@@ -137,7 +142,7 @@ def test_set_use_and_remove(app: Flask, admin: FlaskClient, mailbox: Mailbox) ->
 
     assert admin.post("/admin/settings/mail/remove").status_code == 303
     assert _server(app) is None
-    assert admin.post("/admin/settings/test-mail").status_code == 503
+    assert _try(admin).status_code == 503
     with app.app_context():
         entries = audit.list_entries(get_session(), audit.EntryFilter(), 100)
         changes = [e for e in reversed(entries) if e.target == "setting:mail_server"]
@@ -241,7 +246,7 @@ def test_the_password_goes_to_its_server_only(
     refused = admin.post("/admin/settings/mail", data={**form, "host": "127.0.0.1"})
     assert refused.status_code == 400
     assert admin.post("/admin/settings/mail", data={**form, "host": "localhost"}).status_code == 303
-    assert admin.post("/admin/settings/test-mail").status_code == 303
+    assert _try(admin).status_code == 303
     run_jobs(app)
     assert tls_mailbox.logins == [("aineca", "s3same")]
     assert len(tls_mailbox.messages) == 1
@@ -250,10 +255,152 @@ def test_the_password_goes_to_its_server_only(
     # The file now keeps the password for another server: nothing goes out.
     app.config["SMTP_PASSWORD_HOST"] = "smtp.example.org"
     assert "holds no password for localhost" in _text(admin)
-    assert admin.post("/admin/settings/test-mail").status_code == 503
+    assert _try(admin).status_code == 503
     with app.app_context(), pytest.raises(mail.MailNotConfiguredError):
         mail.send(mail.server(get_session()), "a@example.org", "Subject", "Text")
     assert len(tls_mailbox.logins) == 1
+
+
+# Finding out what is wrong -----------------------------------------------------------
+
+
+def _use(app: Flask, **changes: Any) -> None:
+    values = {
+        "host": "localhost",
+        "port": 25,
+        "security": "none",
+        "username": "",
+        "sender": "pki@example.org",
+        **changes,
+    }
+    with app.app_context():
+        session = get_session()
+        mail.configure(session, actor="tests", value=mail.Server(**values))
+        session.commit()
+
+
+def test_a_stopped_worker_is_shown(app: Flask, admin: FlaskClient, mailbox: Mailbox) -> None:
+    _use(app, port=mailbox.port)
+    command = "systemctl enable --now aineca-worker"
+    assert command not in _text(admin)
+    stop_workers(app)
+    assert command in _text(admin)
+    refused = _try(admin)
+    assert refused.status_code == 503
+    assert "the job worker is not running" in refused.get_data(as_text=True)
+    headers = api_headers(app, "root", ("admin",))
+    found = app.test_client().get("/api/v1/settings", headers=headers).json
+    assert found["worker_running"] is False
+
+
+def test_a_valkey_out_of_reach_is_shown(app: Flask, admin: FlaskClient) -> None:
+    def lost() -> bool:
+        raise RedisError
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("aineca.jobs.worker_running", lost)
+        assert "the job queue (Valkey) is out of reach" in _text(admin)
+
+
+def test_the_trial_is_followed_to_its_outcome(
+    app: Flask, admin: FlaskClient, mailbox: Mailbox
+) -> None:
+    _use(app, port=mailbox.port)
+    path = "/admin/settings/test-mail"
+    assert admin.get(path).get_data(as_text=True) == ""
+    assert _try(admin, "nobody").status_code == 400
+    assert _try(admin, "max@example.org").status_code == 303
+    waiting = admin.get(path).get_data(as_text=True)
+    assert "hx-get" in waiting
+    run_jobs(app)
+    done = admin.get(path).get_data(as_text=True)
+    assert "The server accepted the test message for max@example.org" in done
+    assert "hx-get" not in done
+    # A test is tried once, and shows the server's own words.
+    mailbox.recipient_answer = "550 no such user max@example.org"
+    _try(admin, "max@example.org")
+    run_jobs(app)
+    assert "550 no such user max@example.org" in admin.get(path).get_data(as_text=True)
+    with app.app_context():
+        session = get_session()
+        assert settings.get(session, settings.MAIL_STATUS)["detail"] == "550"
+        queue = Queue(DEFAULT_QUEUE, connection=get_redis(), serializer=SERIALIZER)
+        assert len(queue.scheduled_job_registry) == 0
+        # No answer for too long: the page stops waiting.
+        late = {**settings.get(session, settings.MAIL_TRIAL), "outcome": None}
+        settings.put(session, settings.MAIL_TRIAL, {**late, "at": "2026-01-01T00:00:00+00:00"})
+        session.commit()
+    stuck = admin.get(path).get_data(as_text=True)
+    assert "journalctl -u aineca-worker" in stuck
+    assert "hx-get" not in stuck
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"port": 1}, "refuses connections on port 1"),
+        ({"host": "nowhere.invalid", "security": "tls"}, "cannot find the server nowhere.invalid"),
+        ({"security": "starttls"}, "does not offer STARTTLS"),
+        ({"security": "tls"}, "choose STARTTLS instead of TLS"),
+    ],
+)
+def test_the_cause_is_explained(
+    app: Flask, admin: FlaskClient, mailbox: Mailbox, changes: dict[str, Any], message: str
+) -> None:
+    _use(app, **{"port": mailbox.port, **changes})
+    assert _try(admin).status_code == 303
+    run_jobs(app)
+    page = _text(admin)
+    assert page.count(message) == 2  # the test, and the last message
+
+
+def test_a_worker_with_an_older_file_is_told_apart(
+    app: Flask, admin: FlaskClient, mailbox: Mailbox
+) -> None:
+    """The file changed and only the web application was restarted."""
+    new = {"SMTP_HOST": "new.example.org", "MAIL_FROM": "pki@example.org"}
+    for old in ("", "127.0.0.1"):
+        app.config.update(new)
+        assert _try(admin).status_code == 303
+        app.config.update(SMTP_HOST=old, SMTP_PORT=mailbox.port, SMTP_SECURITY="none")
+        run_jobs(app)
+        app.config.update(new, SMTP_PORT=587, SMTP_SECURITY="starttls")
+        assert "Restart aineca-worker" in _text(admin)
+    assert mailbox.messages == []
+
+
+_REPLY = (535, b"5.7.8 refused for a@example.org")
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (mail.MailNotConfiguredError("x"), "config"),
+        (TimeoutError("timed out"), "timeout"),
+        (smtplib.SMTPServerDisconnected("Connection unexpectedly closed: timed out"), "timeout"),
+        (smtplib.SMTPServerDisconnected("Connection unexpectedly closed"), "closed"),
+        (ConnectionResetError(), "closed"),
+        (JobTimeoutException("Task exceeded maximum timeout value"), "timeout"),
+        (OSError(errno.EHOSTUNREACH, "No route to host"), "unreachable"),
+        (smtplib.SMTPAuthenticationError(*_REPLY), "login"),
+        (smtplib.SMTPSenderRefused(*_REPLY, "a@example.org"), "sender"),
+        (smtplib.SMTPRecipientsRefused({"a@example.org": _REPLY}), "recipient"),
+        (smtplib.SMTPDataError(*_REPLY), "reply"),
+        (smtplib.SMTPNotSupportedError("SMTP AUTH extension not supported"), "no-login"),
+        (OSError("odd a@example.org"), ""),
+    ],
+)
+def test_errors_are_named_without_addresses(error: Exception, expected: str) -> None:
+    code, detail, _words = mail.diagnose(error)
+    assert code == expected
+    assert "@" not in detail
+    with make_app().test_request_context():
+        assert explain({"ok": False, "code": code, "detail": detail, "host": "h", "port": 1})
+
+
+def test_what_an_earlier_version_recorded_is_shown() -> None:
+    with make_app().test_request_context():
+        assert explain({"ok": False, "error": "gaierror"}) == "not sent: gaierror"
 
 
 # The API -----------------------------------------------------------------------------

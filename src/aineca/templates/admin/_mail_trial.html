@@ -1,0 +1,14 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- set waiting = not trial.outcome and not trial.late -%}
+<div id="mail-trial" class="{{ 'report report--error' if trial.late or (trial.outcome and not trial.outcome.ok) else 'report' }}"
+  {%- if waiting %} hx-get="{{ url_for('admin.settings_mail_trial') }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <p role="status">
+  {%- if waiting %}{{ _("Sending a test message to %(address)s…", address=trial.to) }}
+  {%- elif trial.late %}{{ _("The job worker has not answered. Its log says more: journalctl -u aineca-worker.") }}
+  {%- elif trial.outcome.ok %}{{ _("The server accepted the test message for %(address)s. If it does not arrive, look at the spam folder, then at the mail server's log.", address=trial.to) }}
+  {%- else %}{{ _("The test message to %(address)s was not sent.", address=trial.to) }} {{ explain(trial.outcome) }}
+  {%- endif %}</p>
+  {%- if waiting %}
+  <noscript><p><a href="{{ url_for('admin.settings_page') }}#mail-trial">{{ _("Refresh") }}</a></p></noscript>
+  {%- endif %}
+</div>

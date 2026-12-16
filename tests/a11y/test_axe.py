@@ -28,7 +28,7 @@ from tests.registration import (
     make_csr,
     run_signer,
 )
-from tests.smtp import mail_server, run_jobs
+from tests.smtp import mail_server, run_jobs, start_worker, stop_workers
 
 AXE = Path(__file__).parent / "vendor" / "axe.min.js"
 WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]
@@ -308,6 +308,19 @@ def test_mail_settings(themed_page: Page, live_app: Flask, live_server: str, lan
             configure(dataclasses.replace(server, username=username))
             themed_page.goto(f"{live_server}/admin/settings?lang={lang}")
             _check(themed_page)
+        # A stopped worker, then each state of a test message.
+        stop_workers(live_app)
+        configure(dataclasses.replace(server, host="127.0.0.1", port=1))
+        themed_page.goto(f"{live_server}/admin/settings?lang={lang}")
+        _check(themed_page)
+        start_worker(live_app)
+        themed_page.fill("#to", "someone@example.org")
+        themed_page.locator("form[action='/admin/settings/test-mail'] button").click()
+        themed_page.locator("#mail-trial").wait_for()
+        _check(themed_page)
+        run_jobs(live_app)
+        themed_page.locator("#mail-trial.report--error").wait_for()
+        _check(themed_page)
     finally:
         configure(None)
 

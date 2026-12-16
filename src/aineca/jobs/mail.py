@@ -8,12 +8,13 @@ and makes the link itself, so that neither goes through the queue.
 from __future__ import annotations
 
 import logging
-import smtplib
-from typing import Final
+from dataclasses import asdict
+from typing import Any, Final
 
 from flask import current_app, url_for
 from flask.ctx import RequestContext
 from flask_babel import gettext as _
+from rq.timeouts import JobTimeoutException
 from sqlalchemy.orm import Session
 
 from aineca import mail, settings, signup
@@ -28,36 +29,70 @@ log = logging.getLogger(__name__)
 _SUBJECT_PREFIX: Final = "[AINECA] "
 
 
-def _describe(error: OSError) -> str:
-    """Name a failure without the addresses that SMTP errors quote."""
-    code = getattr(error, "smtp_code", None)
-    if code is None and isinstance(error, smtplib.SMTPRecipientsRefused):
-        code = next(iter(error.recipients.values()), (None,))[0]
-    return f"{type(error).__name__}{f' {code}' if code else ''}"
+class MessageNotSentError(RuntimeError):
+    """Raised so that the queue tries again; it quotes no address."""
 
 
-def _send(session: Session, to: str, subject: str, paragraphs: list[str]) -> None:
-    """Send a message and remember how it went, for the settings page."""
+def outcome(
+    server: mail.Server | None, error: Exception | None, *, words: bool = False
+) -> dict[str, Any]:
+    """Describe how a message went, for the settings page.
+
+    Args:
+        server: The server used.
+        error: What :func:`aineca.mail.send` raised, or None.
+        words: Whether to keep the server's own words, which can quote the
+            recipient's address.
+
+    Returns:
+        What to store; :mod:`aineca.blueprints._mail_labels` explains it.
+    """
+    found: dict[str, Any] = {"at": chain.now().isoformat(), "ok": error is None}
+    if error is not None:
+        code, detail, reply = mail.diagnose(error)
+        found |= {
+            "code": code,
+            "detail": reply if words else detail,
+            "host": server.host if server else "",
+            "port": server.port if server else 0,
+        }
+    return found
+
+
+def _send(session: Session, to: str, subject: str, paragraphs: list[str]) -> Exception | None:
+    """Send a message and remember how it went, for the settings page.
+
+    Returns:
+        Why it was not sent, or None.
+    """
     paragraphs.append(
         _("AINECA sent this message from %(url)s.", url=current_app.config["PUBLIC_URL"])
     )
-    failure: OSError | None = None
+    failure: Exception | None = None
     server = mail.server(session)
     session.commit()  # no transaction stays open while the server answers
     try:
         mail.send(server, to, _SUBJECT_PREFIX + subject, "\n\n".join(paragraphs) + "\n")
-    except OSError as exc:
+    except (OSError, JobTimeoutException) as exc:
         failure = exc
-    error = _describe(failure) if failure else ""
-    settings.put(
-        session,
-        settings.MAIL_STATUS,
-        {"at": chain.now().isoformat(), "ok": not error, "error": error},
-    )
+    found = outcome(server, failure)
+    settings.put(session, settings.MAIL_STATUS, found)
     session.commit()
-    if failure:
-        # Raised again without the original, whose text can quote the address.
-        raise RuntimeError(f"message not sent: {error}") from None
+    if failure is not None:
+        log.warning(
+            "message not sent through %s:%s: %s %s",
+            found["host"],
+            found["port"],
+            type(failure).__name__,
+            found["detail"],
+        )
+    return failure
+
+
+def _retry_if(failure: Exception | None) -> None:
+    if failure is not None:
+        # Not the original, whose text can quote the address.
+        raise MessageNotSentError(f"message not sent: {type(failure).__name__}") from None
 
 
 def _link(endpoint: str, secret: str) -> str:
@@ -82,7 +117,10 @@ def deliver(number: int) -> None:
             )
             # Before sending: a link that arrives must work.
             session.commit()
-            _send(session, row.email, subject, paragraphs)
+            failure = _send(session, row.email, subject, paragraphs)
+        row.failed = failure is not None
+        session.commit()
+        _retry_if(failure)
 
 
 def _language(language: str) -> RequestContext:
@@ -151,7 +189,7 @@ def notice(number: int) -> None:
         if row is None or user is None or former is None:
             return
         with _language(row.language):
-            _send(
+            failure = _send(
                 session,
                 former,
                 _("Your e-mail address was changed"),
@@ -167,24 +205,34 @@ def notice(number: int) -> None:
                     ),
                 ],
             )
+        _retry_if(failure)
 
 
-def trial(number: int, language: str) -> None:
-    """Send a test message to an administrator.
+def trial(identifier: str) -> None:
+    """Send a test message, once: an administrator waits for the answer.
 
     Args:
-        number: The account's id.
-        language: The language of the message.
+        identifier: Which one; only the last asked for is sent.
     """
     with Session(get_engine(), expire_on_commit=False) as session:
-        user = session.get(User, number)
-        address = mail.normalise(user.email) if user is not None else None
-        if address is None:
+        asked = settings.get(session, settings.MAIL_TRIAL)
+        if asked is None or asked["id"] != identifier:
             return
-        with _language(language):
-            _send(
-                session,
-                address,
-                _("Test message"),
-                [_("If you can read this, AINECA can send e-mail.")],
-            )
+        server = mail.server(session)
+        failure: Exception | None
+        if server is None or asdict(server) != asked["server"]:
+            failure = mail.MailNotConfiguredError("not the server that the web pages show")
+        else:
+            with _language(asked["language"]):
+                failure = _send(
+                    session,
+                    asked["to"],
+                    _("Test message"),
+                    [_("If you can read this, AINECA can send e-mail.")],
+                )
+        # The administrator typed the address: the server's words can quote it.
+        found = outcome(server, failure, words=True)
+        # Another server or another test may have been chosen meanwhile.
+        if settings.get(session, settings.MAIL_TRIAL) == asked:
+            settings.put(session, settings.MAIL_TRIAL, {**asked, "outcome": found})
+            session.commit()

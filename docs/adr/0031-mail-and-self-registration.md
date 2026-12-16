@@ -43,8 +43,10 @@ exist, and an organisation may want them to create their own accounts.
 
 - The job worker now also runs RQ's scheduler, to send again a message that the
   server refused for now.
-- Limits: three messages an hour per address, ten requests an hour per network
-  address.
+- Limits: three messages an hour per address, not counting those that could not be
+  sent, and ten requests an hour per network address.
+- A message is refused, not queued, when no job worker runs to send it. A test message
+  goes to any address an administrator types, once, and shows the server's answer.
 - The trace of a message, which holds the address, is deleted after two days, when
   the next message is asked for.
 - Whoever reads a mailbox can register, whatever its domain: an officer must check
