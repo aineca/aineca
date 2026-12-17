@@ -362,6 +362,8 @@ def test_serve_refuses_an_open_valkey(
 
     monkeypatch.setenv("AINECA_SECRET_KEY", "s")
     monkeypatch.setattr(Redis, "ping", lambda self: True)
+    # An open Valkey without depending on one running here.
+    monkeypatch.setattr(Redis, "set", lambda self, *_a, **_k: True)
     monkeypatch.setattr(signer_main, "SignerWorker", lambda *_a, **_k: pytest.fail("started"))
     status, _, err = run("serve", "ca")
     assert status == 1
