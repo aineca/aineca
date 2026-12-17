@@ -384,7 +384,12 @@ jobs:
             if runuser -u aineca-signer -- psql -Xqd aineca -c "$statement"; then exit 1; fi
           done
           aineca-manage user create first --role auditor | grep -q '/setup/'
-          runuser -u aineca -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -qx 1
+          # The web tier still appends, and the owner's trigger moves the head
+          # (with no syslog here, a second entry says the copy failed).
+          runuser -u aineca -- psql -XAtd aineca -c "SELECT count(*) FROM audit_entries
+            WHERE action = 'user.create'" | grep -qx 1
+          runuser -u aineca -- psql -XAtd aineca -c "SELECT seq = (SELECT max(seq)
+            FROM audit_entries) FROM audit_head" | grep -qx t
       - name: Hand over the tables of an installation the web tier owned
         run: |
           runuser -u postgres -- psql -Xqd aineca -c 'REASSIGN OWNED BY "aineca-owner" TO aineca'
