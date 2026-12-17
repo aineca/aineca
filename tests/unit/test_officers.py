@@ -12,7 +12,6 @@ from flask.testing import FlaskClient
 from sqlalchemy import text
 
 from aineca import audit, mail, officers, registration, signup, subscribers
-from aineca.audit import chain
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.models.ra import CertificateRequest
