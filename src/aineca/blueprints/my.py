@@ -188,11 +188,13 @@ def show(number: int) -> str:
 
 
 def _certificate_page(number: int, error: str = "") -> str:
+    certificate = _certificate(number)
     return render_template(
         "my/certificate.html",
-        certificate=_certificate(number),
+        certificate=certificate,
         error=error,
         reasons=registration.REVOCATION_REASONS,
+        unattended=registration.decided_by_nobody(get_session(), certificate),
     )
 
 

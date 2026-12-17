@@ -137,6 +137,11 @@ REQUEST_PROBLEM_LABELS: Final[dict[str, LazyString]] = {
         "administrator to attach some."
     ),
     "too-long": _l("This text is too long."),
+    "ca-revoked": _l("The profile's CA is revoked: it issues nothing any more."),
+    "ca-expired": _l("The profile's CA has expired: it issues nothing any more."),
+    "no-signer": _l(
+        "No signer serves the key of this profile's CA. Ask an administrator to start it."
+    ),
     "private-key": _l(
         "This holds a private key: it was not kept. Send the certificate request only. "
         "If this key left your machine, make a new one."

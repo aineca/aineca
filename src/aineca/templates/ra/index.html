@@ -24,6 +24,7 @@
   <div class="field">
     <label for="status">{{ _("State") }}</label>
     <select id="status" name="status">
+      <option value="open"{% if status == "open" %} selected{% endif %}>{{ _("to decide on (%(num)d)", num=open_count) }}</option>
       {%- for value, label in labels.STATUS_LABELS.items() %}
       <option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>
       {%- endfor %}
@@ -41,6 +42,8 @@
 {%- endif %}
 {%- elif status == "pending" %}
 <p>{{ _("No request is waiting for approval.") }}</p>
+{%- elif status == "open" %}
+<p>{{ _("No request is waiting for a decision.") }}</p>
 {%- else %}
 <p>{{ _("No request.") }}</p>
 {%- endif %}

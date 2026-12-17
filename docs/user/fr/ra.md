@@ -57,7 +57,9 @@ le retire pas aux comptes qui l'ont déjà.
 
 ## Traiter une demande
 
-[Demandes](/ra/) affiche d'abord celles qui attendent une approbation. La page
+[Demandes](/ra/) affiche d'abord celles dont il faut décider, avec leur nombre :
+celles qui attendent une approbation, et celles que le service de signature a
+refusées, que tout le monde approuve de nouveau une fois la cause corrigée. La page
 d'une demande montre ce que dira le certificat, qui le demande, et les autres
 demandes faites avec la même clé.
 

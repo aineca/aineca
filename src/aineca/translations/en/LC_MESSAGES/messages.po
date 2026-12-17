@@ -626,6 +626,9 @@ msgstr ""
 msgid "CA certificates"
 msgstr ""
 
+msgid "CA expired"
+msgstr ""
+
 msgid "CA imported. Compare its fingerprint with the ceremony record."
 msgstr ""
 
@@ -633,6 +636,9 @@ msgid "CA profiles"
 msgstr ""
 
 msgid "CA removed from AINECA. Its key and its certificate still exist."
+msgstr ""
+
+msgid "CA revoked"
 msgstr ""
 
 msgid "CA revoked. It issues nothing any more."
@@ -1620,6 +1626,17 @@ msgid ""
 msgstr ""
 
 msgid ""
+"No active registration officer is attached to the profile of this "
+"certificate: attach one, so that the subscriber's revocation request is "
+"decided on."
+msgid_plural ""
+"No active registration officer is attached to the profiles of these "
+"certificates: attach one, so that the subscribers' revocation requests "
+"are decided on."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid ""
 "No audit key is configured, so the chain is not signed: see the "
 "administration help page."
 msgstr ""
@@ -1662,6 +1679,15 @@ msgstr ""
 msgid "No readable certificate was given."
 msgstr ""
 
+msgid ""
+"No registration officer can decide on it at the moment: the CA "
+"administrators are shown your request, to attach one. If the key leaked, "
+"stop using the certificate now."
+msgstr ""
+
+msgid "No request is waiting for a decision."
+msgstr ""
+
 msgid "No request is waiting for approval."
 msgstr ""
 
@@ -1677,6 +1703,11 @@ msgstr ""
 msgid ""
 "No signer serves the key of this CA: make its CRL in a ceremony, before "
 "the last one expires, then import it here."
+msgstr ""
+
+msgid ""
+"No signer serves the key of this profile's CA. Ask an administrator to "
+"start it."
 msgstr ""
 
 msgid ""
@@ -2196,6 +2227,9 @@ msgid "Revocation refused: the certificate stays valid."
 msgstr ""
 
 msgid "Revocation requests"
+msgstr ""
+
+msgid "Revocation requests nobody can decide on"
 msgstr ""
 
 msgid "Revoke"
@@ -2871,6 +2905,9 @@ msgstr ""
 msgid "The profile requires this."
 msgstr ""
 
+msgid "The profile's CA has expired: it issues nothing any more."
+msgstr ""
+
 msgid "The profile's CA is revoked: it issues nothing any more."
 msgstr ""
 
@@ -2880,8 +2917,9 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The registration authority has to look at this request again. You have "
-"nothing to do."
+"The registration authority has to look at this request again: it is among"
+" those its officers are to decide on. You have nothing to do unless they "
+"ask you."
 msgstr ""
 
 msgid ""
@@ -3741,6 +3779,10 @@ msgid "below the crypto floor"
 msgstr ""
 
 #, python-format
+msgid "certificate %(serial)s"
+msgstr ""
+
+#, python-format
 msgid "certificate of %(name)s"
 msgstr ""
 
@@ -3822,6 +3864,9 @@ msgid "no"
 msgstr ""
 
 msgid "no issuing CA"
+msgstr ""
+
+msgid "no signer"
 msgstr ""
 
 msgid "none"
@@ -3935,6 +3980,13 @@ msgid "the subordinate's PEM request"
 msgstr ""
 
 msgid "this CA never had a CRL"
+msgstr ""
+
+#, python-format
+msgid "to decide on (%(num)d)"
+msgstr ""
+
+msgid "too few officers"
 msgstr ""
 
 #, python-format

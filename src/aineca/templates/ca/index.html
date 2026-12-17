@@ -8,6 +8,17 @@
 {%- if request.args.get("done") == "removed" %}
 <p class="status-message" role="status">{{ _("CA removed from AINECA. Its key and its certificate still exist.") }}</p>
 {%- endif %}
+{%- if unattended %}
+<section class="notice" aria-labelledby="unattended-heading">
+  <h2 id="unattended-heading">{{ _("Revocation requests nobody can decide on") }}</h2>
+  <p>{{ ngettext("No active registration officer is attached to the profile of this certificate: attach one, so that the subscriber's revocation request is decided on.", "No active registration officer is attached to the profiles of these certificates: attach one, so that the subscribers' revocation requests are decided on.", unattended|length) }}</p>
+  <ul>
+    {%- for asked in unattended %}
+    <li><a href="{{ url_for('profiles.show', name=asked.certificate.request.profile.name) }}">{{ _("Profile %(name)s", name=asked.certificate.request.profile.name) }}</a>, {{ _("certificate %(serial)s", serial=asked.certificate.serial) }}, {{ revocation_labels[asked.reason] }}</li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
 <p class="lead">{{ _("CAs are created in a key ceremony, on the command line, under a CA profile. Import their certificates here, the root first, so that certificate profiles can issue from them.") }}</p>
 <p class="actions"><a class="button" href="{{ url_for('ca.import_ca') }}">{{ _("Import a CA certificate") }}</a> <a href="{{ url_for('help.show', page='ca') }}">{{ _("How to run a key ceremony") }}</a></p>
 {%- for label, authorities in groups %}

@@ -93,7 +93,9 @@ choose *The key leaked, or may have leaked*: a registration officer then revokes
 the certificate. Make a new key for the next one: AINECA refuses the old one.
 
 You can also ask for a revocation when you no longer use a certificate. If the
-officer refuses, the page says why. A revocation is for good.
+officer refuses, the page says why. A revocation is for good. If no officer can
+decide at the moment, the page says so, and the CA administrators are shown your
+request.
 
 ## Checking a certificate
 

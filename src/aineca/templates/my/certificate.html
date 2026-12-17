@@ -17,6 +17,9 @@
   <h2 id="ask-heading">{{ _("Ask for a revocation") }}</h2>
   {%- if last and last.status == "pending" %}
   <p>{{ _("You asked on %(time)s: a registration officer will decide. Until then the certificate stays valid.", time=utc(last.created)) }}</p>
+  {%- if unattended %}
+  <div class="notice"><p>{{ _("No registration officer can decide on it at the moment: the CA administrators are shown your request, to attach one. If the key leaked, stop using the certificate now.") }}</p></div>
+  {%- endif %}
   {%- else %}
   {%- if last and last.status == "refused" %}
   <p>{{ _("Your last request was refused on %(time)s.", time=utc(last.decided_at)) }} <span class="reason">{{ _("Reason: %(reason)s", reason=last.decision_reason) }}</span></p>

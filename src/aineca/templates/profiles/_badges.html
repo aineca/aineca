@@ -1,4 +1,12 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
-{%- if not profile.active %}<span class="badge">{{ _("disabled") }}</span>{% endif %}
-{%- if spec.legacy_key_types %} <span class="badge badge--danger">{{ _("below the crypto floor") }}</span>{% endif %}
-{%- if spec.missing_authorities %} <span class="badge">{{ _("no issuing CA") }}</span>{% endif -%}
+{#- Why the profile cannot issue now: registration.unready(), one badge each. -#}
+{%- set badges = {
+  "disabled": ("badge", _("disabled")),
+  "legacy-keys": ("badge badge--danger", _("below the crypto floor")),
+  "no-authority": ("badge", _("no issuing CA")),
+  "ca-revoked": ("badge badge--danger", _("CA revoked")),
+  "ca-expired": ("badge", _("CA expired")),
+  "no-signer": ("badge", _("no signer")),
+  "no-officers": ("badge", _("too few officers")),
+} %}
+{%- for code in unready %} <span class="{{ badges[code][0] }}">{{ badges[code][1] }}</span>{% endfor -%}

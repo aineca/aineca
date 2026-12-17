@@ -12,7 +12,7 @@
   {%- elif req.certificate %}
   <p><a class="button" href="{{ url_for('ra.show_certificate' if officer else 'my.show', number=req.certificate.id) }}">{{ _("See the certificate") }}</a></p>
   {%- elif req.status == "failed" and not officer %}
-  <p>{{ _("The registration authority has to look at this request again. You have nothing to do.") }}</p>
+  <p>{{ _("The registration authority has to look at this request again: it is among those its officers are to decide on. You have nothing to do unless they ask you.") }}</p>
   {%- elif req.status == "failed" %}
   <p class="reason">{{ _("The signer's answer: %(reason)s", reason=req.failure) }}</p>
   {%- endif %}
