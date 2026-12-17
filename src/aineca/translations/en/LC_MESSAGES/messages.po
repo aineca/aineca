@@ -134,6 +134,15 @@ msgstr ""
 msgid "A P-384 root key:"
 msgstr ""
 
+msgid ""
+"A certificate request this account approved or filed goes back for "
+"approval, by every officer again:"
+msgid_plural ""
+"Certificate requests this account approved or filed go back for approval,"
+" by every officer again:"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "A chain holds the CA's certificate and all those above it, root included."
 msgstr ""
 
@@ -3518,6 +3527,20 @@ msgstr ""
 msgid ""
 "You cannot request certificates yet: ask the registration authority for a"
 " certificate profile."
+msgstr ""
+
+#, python-format
+msgid ""
+"You created or reset this account less than %(days)d days ago: your "
+"approval counts as the subscriber's own, so another registration officer "
+"must approve it."
+msgstr ""
+
+#, python-format
+msgid ""
+"You created or reset this account less than %(days)d days ago: your "
+"approval counts as the subscriber's own. The profile lets you approve it,"
+" and the audit log will say so."
 msgstr ""
 
 msgid "You have no certificate yet."

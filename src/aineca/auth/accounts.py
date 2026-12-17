@@ -21,8 +21,8 @@ from sqlalchemy.orm import Session
 from aineca import audit, inputs, mail
 from aineca.audit import chain
 from aineca.auth import locks, passwords
-from aineca.auth.roles import ADMIN, ROLES
-from aineca.models.auth import User, UserRole, WebSession, describe
+from aineca.auth.roles import ADMIN, RA, ROLES
+from aineca.models.auth import AccountOpening, User, UserRole, WebSession, describe
 
 USERNAME: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 SETUP_HOURS: Final = 72
@@ -181,6 +181,7 @@ def create(
     roles: Iterable[str],
     display_name: str = "",
     email: str = "",
+    opened_by: User | None = None,
 ) -> tuple[User, str]:
     """Create an account, to be set up by its owner through a one-time link.
 
@@ -191,6 +192,7 @@ def create(
         roles: Its roles.
         display_name: The name shown.
         email: An e-mail address, which nobody has checked.
+        opened_by: The account of who creates it, if any: it gets the link.
 
     Returns:
         The account and its setup link secret.
@@ -222,6 +224,7 @@ def create(
         if _constraint(exc) != USERNAME_TAKEN:
             raise
         raise AccountError("exists", "this user name is taken") from None
+    _opened(session, user, opened_by)
     audit.record(
         session, actor=actor, action="user.create", target=target(user), details=describe(user)
     )
@@ -244,6 +247,8 @@ def update(
     The last active administrator cannot lose the role or be disabled, and
     nobody can disable their own account or remove their own administrator
     role, so that AINECA always keeps someone able to manage accounts.
+    Requests the account can no longer stand for, as officer or subscriber,
+    go back for approval (:func:`aineca.registration.start_over`).
 
     Args:
         session: The database session.
@@ -256,12 +261,14 @@ def update(
         email: The new e-mail address, or None.
 
     Returns:
-        The fields that changed, before and after.
+        The fields that changed, before and after, and under
+        ``requests_sent_back`` the numbers of the requests sent back.
 
     Raises:
         AccountError: If the change is refused.
     """
     before = describe(user)
+    was = (user.active, RA in user.role_names)
     if roles is not None:
         chosen = _check_roles(roles)
         losing_admin = ADMIN in user.role_names and ADMIN not in chosen
@@ -288,11 +295,17 @@ def update(
         user.email_verified = None
     session.flush()
     after = describe(user)
-    changes = {
+    changes: dict[str, Any] = {
         name: {"before": before[name], "after": after[name]}
         for name in after
         if before[name] != after[name]
     }
+    if (was[0] and not user.active) or (was[1] and RA not in user.role_names):
+        from aineca import registration  # noqa: PLC0415  (it builds on accounts)
+
+        sent_back = registration.start_over(session, user, actor=actor)
+        if sent_back:
+            changes["requests_sent_back"] = sent_back
     if changes:
         audit.record(
             session, actor=actor, action="user.update", target=target(user), details=changes
@@ -328,7 +341,13 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
     )
 
 
-def reset(session: Session, user: User, *, actor: str) -> str:
+def _opened(session: Session, user: User, opened_by: User | None) -> None:
+    """Note who got an account's setup link (:mod:`aineca.openings`)."""
+    if opened_by is not None:
+        session.add(AccountOpening(user_id=user.id, opened_by_id=opened_by.id))
+
+
+def reset(session: Session, user: User, *, actor: str, opened_by: User | None = None) -> str:
     """Remove every credential of an account and issue a setup link.
 
     For a lost security key or phone, or a credential that may have leaked:
@@ -339,6 +358,7 @@ def reset(session: Session, user: User, *, actor: str) -> str:
         session: The database session.
         user: The account.
         actor: Who resets it.
+        opened_by: The account of who resets it, if any: it gets the link.
 
     Returns:
         The new setup link secret.
@@ -357,6 +377,7 @@ def reset(session: Session, user: User, *, actor: str) -> str:
     end_sessions(session, user)
     locks.forget_account(session, user.username)
     secret = new_setup_secret(user)
+    _opened(session, user, opened_by)
     session.flush()
     audit.record(
         session, actor=actor, action="user.reset", target=target(user), details={"removed": removed}

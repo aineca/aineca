@@ -52,7 +52,9 @@ e-mail et ses rôles, ou décocher **Le compte peut se connecter** pour le
 désactiver. La désactivation met fin à ses sessions et arrête ses jetons
 d'API. Pour éviter qu'AINECA ne se retrouve sans administrateur, vous ne
 pouvez ni retirer votre propre rôle d'administrateur ni désactiver votre
-propre compte, et le dernier administrateur actif le reste.
+propre compte, et le dernier administrateur actif le reste. Désactiver un
+opérateur ou un abonné, ou retirer le rôle d'opérateur, renvoie en approbation
+les demandes de certificat concernées ; la page les énumère.
 
 **Réinitialiser et créer un lien de configuration** sert quand une clé de
 sécurité ou un téléphone est perdu, ou qu'un moyen d'authentification a pu

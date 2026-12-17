@@ -12,7 +12,7 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
@@ -20,7 +20,7 @@ from flask import current_app
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aineca import audit, revocation
+from aineca import audit, openings, revocation
 from aineca.audit.chain import (
     checkpoint_statement,
     entry_hash,
@@ -32,6 +32,7 @@ from aineca.cryptofloor import hierarchy
 from aineca.db import get_engine
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError, default_mechanism
 from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditHead
+from aineca.models.auth import User, UserRole
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
 from aineca.models.ra import Certificate, CertificateRequest, RequestApproval, RequestOfficer
 from aineca.profiles import ProfileError, parse
@@ -321,6 +322,11 @@ def key_of(store: KeyStore, authority: CertificateAuthority) -> KeyHandle:
     raise IssuanceError(f"key store {store.name} does not hold the key of CA {authority.name}")
 
 
+# The registration officer's role, as aineca.auth.roles names it: the signer
+# does not import the web application's sign-in code.
+OFFICER_ROLE: Final = "ra"
+
+
 def _approvers(session: Session, request: CertificateRequest) -> set[int]:
     return set(
         session.scalars(
@@ -337,15 +343,31 @@ def _check_approvals(session: Session, request: CertificateRequest, *, self_appr
     Raises:
         IssuanceError: If there are not enough, or one does not count.
     """
-    approvals = select(RequestApproval.officer_id).where(
+    approvals = select(RequestApproval.officer_id, RequestApproval.created).where(
         RequestApproval.request_id == request.id, RequestApproval.round == request.round
     )
     allowed = select(RequestOfficer.user_id).where(RequestOfficer.request_id == request.id)
-    given = set(session.scalars(approvals))
-    if request.requester_id in {*given, request.decided_by_id} and (
+    when = dict(session.execute(approvals).all())
+    given = set(when)
+    owner = request.requester_id
+    # Who opened the requester's account lately approves as the requester.
+    opened = {o for o, at in when.items() if o in openings.openers(session, owner, at)}
+    if ({owner, *opened} & {*given, request.decided_by_id}) and (
         request.approvals_required > 1 or not self_approval
     ):
         raise IssuanceError("the requester approved their own request")
+    active = set(session.scalars(select(User.id).where(User.id.in_({owner, *given}), User.active)))
+    if owner not in active:
+        raise IssuanceError("the requester's account is disabled")
+    officers_now = set(
+        session.scalars(
+            select(UserRole.user_id).where(
+                UserRole.user_id.in_(given), UserRole.role == OFFICER_ROLE
+            )
+        )
+    )
+    if not given <= active & officers_now:
+        raise IssuanceError("an officer who approved is disabled or no longer an officer")
     if not given <= set(session.scalars(allowed)):
         raise IssuanceError("someone who could not decide on the request approved it")
     if len(given) < max(request.approvals_required, 1):

@@ -45,7 +45,8 @@ retapez le nom et faites-en une nouvelle.
 ## Suivre une demande
 
 Un opérateur d'AE approuve ou refuse la demande. Sa page montre son état, et le
-motif en cas de refus. Vous pouvez la retirer tant qu'elle n'est pas approuvée.
+motif en cas de refus. Vous pouvez la retirer tant que son certificat n'est pas
+signé, même une fois approuvée.
 
 Une fois le certificat émis, téléchargez-le :
 

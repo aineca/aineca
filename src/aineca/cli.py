@@ -326,6 +326,14 @@ def _grant_signer(engine: Engine, role: str) -> None:
         # What its CRLs list of the CAs below.
         if connection.scalar(text("SELECT to_regclass('public.earlier_ca_certificates')")):
             statements.append(f"GRANT SELECT ON earlier_ca_certificates TO {quoted}")
+        # Whether the requester and the officers still stand for a request,
+        # and nothing else of their accounts.
+        statements += [
+            f"GRANT SELECT (id, active) ON users TO {quoted}",
+            f"GRANT SELECT ON user_roles TO {quoted}",
+        ]
+        if connection.scalar(text("SELECT to_regclass('public.account_openings')")):
+            statements.append(f"GRANT SELECT ON account_openings TO {quoted}")
         _run_grants(connection, statements)
 
 

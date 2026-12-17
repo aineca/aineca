@@ -130,6 +130,21 @@ class UserRole(Base):
     role: Mapped[str] = mapped_column(Text, primary_key=True)
 
 
+class AccountOpening(Base):
+    """Someone created or reset an account for its owner, and got its setup link.
+
+    For a while after, their approval of the owner's requests counts as the
+    owner's own (:mod:`aineca.openings`).
+    """
+
+    __tablename__ = "account_openings"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    opened_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    at: Mapped[datetime.datetime] = _now_column()
+
+
 class WebAuthnCredential(Base):
     """A security key or passkey."""
 

@@ -25,8 +25,9 @@ from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aineca import audit, authorities, officers, subscribers
+from aineca import audit, authorities, officers, openings, subscribers
 from aineca.audit.chain import now
+from aineca.auth.roles import RA
 from aineca.cryptofloor import hierarchy
 from aineca.jobs import get_queue
 from aineca.models.auth import User
@@ -56,6 +57,10 @@ REVOCATION_REASONS: Final = (
 )
 # A request still to be decided. One the signer refused can be approved again.
 DECIDABLE: Final = frozenset({"pending", "failed"})
+# A request its subscriber may still withdraw: until the signer signs it.
+CANCELLABLE: Final = DECIDABLE | {"approved"}
+# A request whose approvals an account change can spoil.
+WAITING: Final = frozenset({"pending", "approved"})
 
 
 class RegistrationError(ValueError):
@@ -278,6 +283,24 @@ def decides(session: Session, request: CertificateRequest, officer: User) -> boo
     return session.get(RequestOfficer, (request.id, officer.id)) is not None
 
 
+def opened_by(session: Session, request: CertificateRequest, officer: User) -> bool:
+    """Whether an officer opened the requester's account lately.
+
+    Who created or reset the account got its setup link: for
+    :data:`aineca.openings.OPENED_FOR`, their approval counts as the
+    requester's own.
+
+    Args:
+        session: The database session.
+        request: The request.
+        officer: The officer.
+
+    Returns:
+        True if they did.
+    """
+    return officer.id in openings.openers(session, request.requester_id, now())
+
+
 def _require_decider(session: Session, request: CertificateRequest, officer: User) -> None:
     if not decides(session, request, officer):
         raise RegistrationError(
@@ -308,6 +331,25 @@ def served_by(session: Session, authority: CertificateAuthority) -> str:
         .order_by(SignerKey.registered.desc())
     )
     return session.scalars(query.limit(1)).first() or ""
+
+
+def _own(
+    session: Session, request: CertificateRequest, officer: User, spec: ProfileSpec
+) -> tuple[bool, bool]:
+    """Whether an approval is the requester's own, and whether through :func:`opened_by`.
+
+    Raises:
+        RegistrationError: If the profile does not let it count.
+    """
+    opened = opened_by(session, request, officer)
+    own = officer.id == request.requester_id or opened
+    if own and (request.approvals_required > 1 or not spec.self_approval):
+        if officer.id != request.requester_id:
+            raise RegistrationError(
+                "opened-account", "you opened this account lately: another officer must approve"
+            )
+        raise RegistrationError("self-approval", "you cannot approve your own request")
+    return own, opened
 
 
 def approve(
@@ -361,9 +403,7 @@ def approve(
     if not request.requester.active or profile.id not in granted:
         raise RegistrationError("not-allowed", "the subscriber may no longer use this profile")
     found = assess(session, request)
-    own = officer.id == request.requester_id
-    if own and (request.approvals_required > 1 or not found.spec.self_approval):
-        raise RegistrationError("self-approval", "you cannot approve your own request")
+    own, opened = _own(session, request, officer, found.spec)
     if found.problems or found.identity is None or found.authority is None:
         raise ProfileError(found.problems)
     if found.authority.distrusted:
@@ -401,6 +441,7 @@ def approve(
             "version": version,
             "authority": found.authority.name,
             "self_approved": own,
+            "opened_account": opened,
             "approval": given,
             "approvals_required": request.approvals_required,
             # What the signer looks for before it counts this approval (ADR 0041).
@@ -466,7 +507,7 @@ def reject(
 
 
 def cancel(session: Session, request: CertificateRequest, *, actor: str) -> None:
-    """Withdraw a request before it is approved.
+    """Withdraw a request before the signer signs it.
 
     Args:
         session: The database session; the caller commits.
@@ -474,12 +515,81 @@ def cancel(session: Session, request: CertificateRequest, *, actor: str) -> None
         actor: Who withdraws it.
 
     Raises:
-        RegistrationError: If it was decided already.
+        RegistrationError: If it was rejected, signed or withdrawn already.
     """
-    _lock(session, request, DECIDABLE)
+    _lock(session, request, CANCELLABLE)
     request.status = "cancelled"
     session.flush()
     audit.record(session, actor=actor, action="request.cancel", target=target(request))
+
+
+def start_over(session: Session, user: User, *, actor: str) -> list[int]:
+    """Send back for approval the requests an account can no longer stand for.
+
+    An officer disabled or no longer an officer: the requests waiting with
+    their approval in the current round. A subscriber disabled: their
+    approved requests. Everyone approves these again, in a new round, as
+    after a refusal of the signer, which checks the same before it signs.
+
+    Args:
+        session: The database session; the caller commits.
+        user: The account, as changed.
+        actor: Who changed it, for the audit log.
+
+    Returns:
+        The numbers of the requests sent back, for whoever changed the account.
+    """
+    found: set[int] = set()
+    if not user.active or RA not in user.role_names:
+        found |= set(
+            session.scalars(
+                select(CertificateRequest.id)
+                .join(
+                    RequestApproval,
+                    (RequestApproval.request_id == CertificateRequest.id)
+                    & (RequestApproval.round == CertificateRequest.round),
+                )
+                .where(
+                    RequestApproval.officer_id == user.id,
+                    CertificateRequest.status.in_(WAITING),
+                )
+            )
+        )
+    if not user.active:
+        found |= set(
+            session.scalars(
+                select(CertificateRequest.id).where(
+                    CertificateRequest.requester_id == user.id,
+                    CertificateRequest.status == "approved",
+                )
+            )
+        )
+    sent_back = []
+    for number in sorted(found):
+        request = session.get(CertificateRequest, number)
+        if request is None:
+            continue
+        session.refresh(request, with_for_update=True)
+        if request.status not in WAITING:
+            continue  # signed or withdrawn meanwhile
+        request.round += 1
+        request.status = "pending"
+        request.profile_version_id = None
+        request.decided_by_id = None
+        request.decided_at = None
+        request.decision_reason = ""
+        request.self_approved = False
+        session.flush()
+        session.expire(request, ["approvals", "decided_by", "profile_version"])
+        audit.record(
+            session,
+            actor=actor,
+            action="request.start-over",
+            target=target(request),
+            details={"account": user.username, "round": request.round},
+        )
+        sent_back.append(number)
+    return sent_back
 
 
 def revoke(session: Session, certificate: Certificate, *, actor: str, reason: str) -> None:

@@ -79,6 +79,7 @@ def create() -> str | tuple[str, int]:
             roles=roles,
             display_name=display_name,
             email=email,
+            opened_by=current_user(),
         )
     except accounts.AccountError as exc:
         get_session().rollback()
@@ -108,18 +109,19 @@ def show(username: str) -> str:
 
 @bp.post("/<username>")
 @require("users.manage")
-def update(username: str) -> Response | tuple[str, int]:
+def update(username: str) -> Response | str | tuple[str, int]:
     """Change an account's roles, state and names.
 
     Args:
         username: The user name.
 
     Returns:
-        A redirect to the account's page, or the page with an error.
+        A redirect to the account's page, the page with the requests sent
+        back for approval, or the page with an error.
     """
     user = _load(username)
     try:
-        accounts.update(
+        changes = accounts.update(
             get_session(),
             user,
             actor=current_actor(),
@@ -140,6 +142,16 @@ def update(username: str) -> Response | tuple[str, int]:
             **_roles_context(),
         ), 400
     get_session().commit()
+    sent_back = changes.get("requests_sent_back")
+    if sent_back:
+        # Shown once, to whoever made the change; the audit log keeps them.
+        return render_template(
+            "users/show.html",
+            user=user,
+            role_labels=ROLE_LABELS,
+            sent_back=sent_back,
+            **_roles_context(),
+        )
     return redirect(url_for("users.show", username=user.username, done="saved"), code=303)
 
 
@@ -155,7 +167,7 @@ def reset(username: str) -> str:
         The page with the setup link.
     """
     user = _load(username)
-    secret = accounts.reset(get_session(), user, actor=current_actor())
+    secret = accounts.reset(get_session(), user, actor=current_actor(), opened_by=current_user())
     get_session().commit()
     signup.tell_reset(get_session(), user, language=str(get_locale()))
     return render_template(

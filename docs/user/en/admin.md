@@ -47,7 +47,9 @@ On an account's page you can change its name, e-mail address and roles, or
 clear **The account may sign in** to disable it. Disabling ends its sessions
 and stops its API tokens. To protect AINECA from a lock-out, you cannot remove
 your own administrator role or disable your own account, and the last active
-administrator stays one.
+administrator stays one. Disabling an officer or a subscriber, or taking away
+the officer role, sends the certificate requests concerned back for approval;
+the page lists them.
 
 **Reset and make a setup link** is for a lost security key or phone, or a
 credential that may have leaked. It removes the password, second factors, API

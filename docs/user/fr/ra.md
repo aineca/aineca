@@ -109,6 +109,17 @@ Ce n'est possible que si une seule approbation suffit. Un administrateur d'AC en
 décide dans le profil, où un cadre jaune l'avertit. Le journal d'audit indique
 alors que le demandeur a approuvé lui-même la demande.
 
+Il en va de même pour un compte que vous avez créé ou réinitialisé il y a moins
+de 14 jours : vous en avez remis le lien de configuration, votre approbation
+compte donc comme celle de l'abonné. La page de la demande le signale, et un
+autre opérateur l'approuve.
+
+Une approbation ne compte que tant que le compte de son opérateur est actif et
+a le rôle d'opérateur, et tant que le compte de l'abonné est actif. Quand un
+administrateur désactive l'un d'eux, ou retire le rôle d'opérateur, les demandes
+concernées reviennent en approbation, auprès de tous les opérateurs. Le service
+de signature vérifie la même chose avant de signer.
+
 ## Quand le certificat n'arrive pas
 
 - **Aucun service de signature ne détient la clé de l'AC de ce profil** : le

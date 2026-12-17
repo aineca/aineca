@@ -262,3 +262,4 @@ Trust boundaries:
 | 2026-12-17 | Registration officers see and reset only the subscribers of their profiles; a reset subscriber is told. |
 | 2026-12-17 | The last administrator kept under concurrent changes; a name taken meanwhile answered as taken. |
 | 2026-12-17 | One CA per key, earlier CA certificates revoked with it, whole path checked at import and update. |
+| 2026-12-17 | An approval counts only from an active officer, for an active subscriber, and not from who opened the account in the last 14 days; a request can be withdrawn until signed. |
