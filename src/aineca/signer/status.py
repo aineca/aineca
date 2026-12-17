@@ -70,23 +70,31 @@ def make_crl(
     """
     if issuer.public_key() != _spki(store, key):
         raise CertificateError("the issuer certificate does not match the issuer key")
-    builder = (
-        x509.CertificateRevocationListBuilder()
-        .issuer_name(issuer.subject)
-        .last_update(this_update)
-        .next_update(next_update)
-        .add_extension(_authority_key_identifier(issuer), critical=False)
-        .add_extension(x509.CRLNumber(number), critical=False)
-    )
+    # The constructor below does not check the dates as the setters would.
+    if next_update <= this_update:
+        raise CertificateError("a CRL's next update comes after its own date")
+    revoked = []
     for entry in listed:
-        revoked = (
+        one = (
             x509.RevokedCertificateBuilder().serial_number(entry.serial).revocation_date(entry.date)
         )
         # No reason is better left out than called unspecified (RFC 5280, 5.3.1).
         if entry.reason != "unspecified":
             reason = x509.CRLReason(REASONS[entry.reason])
-            revoked = revoked.add_extension(reason, critical=False)
-        builder = builder.add_revoked_certificate(revoked.build())
+            one = one.add_extension(reason, critical=False)
+        revoked.append(one.build())
+    identifier = _authority_key_identifier(issuer)
+    # The whole list at once: adding entries one by one copies it each time.
+    builder = x509.CertificateRevocationListBuilder(
+        issuer_name=issuer.subject,
+        last_update=this_update,
+        next_update=next_update,
+        extensions=[
+            x509.Extension(identifier.oid, False, identifier),
+            x509.Extension(x509.CRLNumber.oid, False, x509.CRLNumber(number)),
+        ],
+        revoked_certificates=revoked,
+    )
     scheme = _SCHEMES[key.algorithm]
     layout = builder.sign(
         _throwaway(key.algorithm),

@@ -529,7 +529,4 @@ def plan(store: KeyStore) -> int:
             cause,
         )
         return 0
-    finally:
-        # Each job runs in a forked process, which must open its own connection.
-        get_engine().dispose()
     return sum(revocation.ask(store.name, job, authority_id) for job, authority_id in due)

@@ -82,7 +82,7 @@ Trust boundaries:
 | T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**, and a view acts only on POST, never on HEAD **[P1]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
 | R | User denies having approved a request | Audit hash chain with signed checkpoints **[P1]** |
 | I | Sensitive pages cached; referrer leaks; server banners | `Cache-Control: no-store` on HTML **[P0]**; `Referrer-Policy: same-origin` **[P0]**; `server_tokens off` in the Nginx sample **[P0]** |
-| D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies **[P0]**; gunicorn request-line and header limits **[P0]**; lock per account and client address with growing delays, counted in one statement even for attempts at the same time, the same answer while locked, second factors and API tokens counted too, and a per-address limit on failed sign-ins (ADR 0027, ADR 0038) **[P1]** |
+| D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies, 17 MiB for importing a CRL only **[P0]**; gunicorn request-line and header limits **[P0]**; lock per account and client address with growing delays, counted in one statement even for attempts at the same time, the same answer while locked, second factors and API tokens counted too, and a per-address limit on failed sign-ins (ADR 0027, ADR 0038) **[P1]** |
 | E | Spoofed `X-Forwarded-For` or `-Proto` to bypass IP rules or HTTPS checks; spoofed `Host` to divert setup links or WebAuthn | Forwarded headers believed only from the addresses in `trusted_proxies` (default none), the client address walked back through trusted hops only, host and port headers dropped; gunicorn believes none **[P1]**; setup links and the WebAuthn RP ID and origin from `public_url` only **[P1]**; gunicorn binds to loopback **[P0]** |
 
 ### Web tier: portal, RA, CA admin, admin, API, protocols
@@ -163,7 +163,7 @@ Trust boundaries:
 | T | Answer altered on the way, as it travels over plain HTTP | CRLs, certificates and OCSP responses are signed; nothing else is served under `/pki/` **[P1]** |
 | I | Revealing which certificates are queried | OCSP requests are not logged, by the application or in the proxy samples **[P1]** |
 | D | OCSP flood takes revocation offline | Pre-signed responses, cacheable for an hour **[P1]**; VA scales on its own behind the proxy **[P5]** |
-| D | A signer stops, and CRLs or responses expire | Renewal well before the end (CRL: 1 day out of 7; OCSP: 12 hours out of 24), shown on the CA's page **[P1]** |
+| D | A signer stops, and CRLs or responses expire | Renewal well before the end (CRL: 1 day out of 7; OCSP: 12 hours out of 24), shown on the CA's page **[P1]**; a CRL is built in time that grows with its length, tested with 70,000 entries **[P1]** |
 
 ### Offline root (TB6)
 
@@ -262,4 +262,6 @@ Trust boundaries:
 | 2026-12-17 | Registration officers see and reset only the subscribers of their profiles; a reset subscriber is told. |
 | 2026-12-17 | The last administrator kept under concurrent changes; a name taken meanwhile answered as taken. |
 | 2026-12-17 | One CA per key, earlier CA certificates revoked with it, whole path checked at import and update. |
+| 2026-12-17 | Large CRLs built and imported in bounded time and size. |
+| 2026-12-17 | The signer runs its jobs in its own process, each in a context of its own, with the key store it opened; a job stuck past its time limit restarts the signer. |
 | 2026-12-17 | An approval counts only from an active officer, for an active subscriber, and not from who opened the account in the last 14 days; a request can be withdrawn until signed. |

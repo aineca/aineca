@@ -28,15 +28,18 @@ import logging
 import os
 import pwd
 import sys
+import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
+from flask import Flask, current_app
 from redis.exceptions import RedisError
-from rq import Worker
+from rq import Queue, SimpleWorker
+from rq.job import Job
 from sqlalchemy import create_engine
 from sqlalchemy import text as sql_text
 from sqlalchemy.exc import SQLAlchemyError
@@ -74,6 +77,37 @@ from aineca.signer.stores import (
 )
 
 log = logging.getLogger("aineca.signer")
+# A job still running this long after its own time limit is stuck where the
+# limit cannot stop it, such as in a key store that no longer answers: the
+# signer then ends, with this status, and systemd starts it again.
+STUCK_AFTER: Final = 60
+EXIT_STUCK: Final = 70
+
+
+@contextmanager
+def _backstop(seconds: float, what: str) -> Iterator[None]:
+    """End the process if what runs inside takes longer than some seconds.
+
+    Args:
+        seconds: How long it may take.
+        what: What runs, for the log.
+
+    Yields:
+        Nothing; the timer stops when the block ends.
+    """
+
+    def give_up() -> None:
+        log.critical("%s still runs after %d s: the signer stops", what, seconds)
+        logging.shutdown()
+        os._exit(EXIT_STUCK)
+
+    timer = threading.Timer(seconds, give_up)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
 
 
 class SignerJob(GuardedJob):
@@ -510,21 +544,42 @@ def warn_about_roles(settings: Mapping[str, Any], signer_url: str) -> list[str]:
     return found
 
 
-class SignerWorker(Worker):
+class SignerWorker(SimpleWorker):
     """A worker that lists its keys and publishes, at once and every ten minutes.
 
     Both may fail at first: after an upgrade, the signer starts before
     ``aineca-manage db upgrade`` has run.
+
+    Jobs run in this process, one after the other, with the key store it
+    opened: no process per job, which a PKCS#11 module would not follow
+    either. Each job has its own application context, hence its own
+    database session, closed when it ends.
     """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Make the worker, for the application of the current context."""
+        super().__init__(*args, **kwargs)
+        self.app: Flask = current_app._get_current_object()  # type: ignore[attr-defined]
+
+    def execute_job(self, job: Job, queue: Queue) -> None:
+        """Run one job, in an application context of its own.
+
+        A job stuck past its time limit ends the signer (:func:`_backstop`),
+        as RQ ended the job's process when it made one.
+        """
+        limit = job.timeout or queue.DEFAULT_TIMEOUT
+        with _backstop(limit + STUCK_AFTER, f"job {job.id}"), self.app.app_context():
+            super().execute_job(job, queue)
 
     def run_maintenance_tasks(self) -> None:
         """List the keys and queue what is due, besides RQ's own maintenance."""
         from aineca.signer import publication, service  # noqa: PLC0415
 
         super().run_maintenance_tasks()  # type: ignore[no-untyped-call]
-        store = service.current_store()
-        if service.register_keys(store):
-            publication.plan(store)
+        with self.app.app_context():
+            store = service.current_store()
+            if service.register_keys(store):
+                publication.plan(store)
 
 
 def _serve(args: argparse.Namespace) -> None:
