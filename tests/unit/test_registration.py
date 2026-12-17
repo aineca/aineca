@@ -18,7 +18,7 @@ from sqlalchemy.exc import ProgrammingError
 from aineca import audit, registration, subscribers
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
-from aineca.models.ra import Certificate, CertificateRequest, SignerKey
+from aineca.models.ra import Certificate, CertificateRequest, RequestApproval, SignerKey
 from aineca.profiles import ProfileError
 from aineca.profiles import store as profile_store
 from aineca.signer import jobs, service
@@ -198,6 +198,56 @@ def test_the_signer_refuses_a_profile_disabled_meanwhile(app: Flask) -> None:
     approve(app, number, "rita")
     _sql(app, "UPDATE profiles SET active = false")
     _signer_refuses(app, number, "disabled")
+
+
+def _forge_approval(app: Flask, number: int, officer: str) -> None:
+    """What the web tier's database role can do without an officer (H4)."""
+    with app.app_context():
+        session = get_session()
+        request = session.get(CertificateRequest, number)
+        user = accounts.find(session, officer)
+        assert request is not None
+        assert user is not None
+        session.add(RequestApproval(request_id=number, round=request.round, officer_id=user.id))
+        session.commit()
+
+
+def test_the_signer_refuses_an_approval_the_audit_chain_lacks(app: Flask) -> None:
+    """H4: an approval row written straight into the database is not counted."""
+    model = file_request(app, "sam", CSR)
+    approve(app, model, "rita")
+    number = file_request(app, "sam", CSR)
+    # Request "number" made to look like "model", approved, without any decision.
+    _sql(
+        app,
+        "UPDATE certificate_requests r SET status = 'approved', identity = m.identity, "
+        "key_type = m.key_type, profile_version_id = m.profile_version_id, "
+        "authority_id = m.authority_id, decided_by_id = m.decided_by_id "
+        "FROM certificate_requests m WHERE m.id = :model AND r.id = :id",
+        model=model,
+        id=number,
+    )
+    _forge_approval(app, number, "rita")
+    _signer_refuses(app, number, "without their entry in the audit chain")
+
+
+def test_the_entry_must_be_of_this_round_and_officer(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    _sql(app, "UPDATE certificate_requests SET round = round + 1 WHERE id = :id", id=number)
+    _sql(app, "UPDATE request_approvals SET round = round + 1 WHERE request_id = :id", id=number)
+    _signer_refuses(app, number, "without their entry in the audit chain")
+
+
+def test_the_signer_checks_the_chain_up_to_the_approval(app: Flask) -> None:
+    """An entry after the last checkpoint counts only if the links up to it hold."""
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(text("ALTER TABLE audit_entries DISABLE TRIGGER USER"))
+        connection.execute(text("UPDATE audit_entries SET actor = 'forger' WHERE seq = 1"))
+        connection.execute(text("ALTER TABLE audit_entries ENABLE TRIGGER USER"))
+    _signer_refuses(app, number, "the audit chain does not verify: entry 1 was changed")
 
 
 def test_the_signer_ignores_requests_nobody_approved(app: Flask) -> None:

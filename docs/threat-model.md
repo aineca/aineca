@@ -119,7 +119,7 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**; approvals signed by the officer **[later]** |
+| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**, counting an approval only with its entry in the audit chain, checked up to it (ADR 0041) **[P1]**; approvals signed by the officer **[P2]** |
 | T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; signer allow-list **[P0]** |
 | R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
@@ -194,9 +194,10 @@ Trust boundaries:
   in the profile prevents it.
 - **Officers detached from a profile** still decide on the requests filed before
   that. To stop someone at once, disable the account or remove its RA role.
-- **The web tier's database role** can forge approvals: officers do not sign
-  them, so the signer cannot tell. The audit chain and the profile's limits
-  bound the damage.
+- **The web tier's database role** can forge an approval only by also writing
+  its entry in the audit chain, where it stays: officers do not sign them yet
+  (phase 2), so the signer cannot tell a forged entry from a true one. The
+  profile's limits bound the damage.
 - **`trusted_proxies` too wide** (a whole network where clients also live)
   lets those clients choose their address in the audit log and dodge the
   per-address limit. List the proxies themselves.
@@ -239,3 +240,4 @@ Trust boundaries:
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
+| 2026-12-17 | The signer counts an approval only with its audit entry (ADR 0041). |

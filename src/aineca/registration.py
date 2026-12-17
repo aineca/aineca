@@ -403,6 +403,9 @@ def approve(
             "self_approved": own,
             "approval": given,
             "approvals_required": request.approvals_required,
+            # What the signer looks for before it counts this approval (ADR 0041).
+            "round": request.round,
+            "officer_id": officer.id,
         },
     )
 

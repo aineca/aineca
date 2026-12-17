@@ -104,6 +104,11 @@ requester approved the request.
   certificate is never issued twice.
 - **refused by the signer**: the page shows why. Once this is solved, you can
   approve the request again.
+- **approval(s) without their entry in the audit chain**: the signer counts an
+  approval only if the audit log holds the officer's decision. A request
+  approved before AINECA was updated, or an approval written into the database
+  by other means, is refused this way: approve it again. An administrator
+  checks the audit log, since an approval nobody gave is a sign of intrusion.
 - **A subscriber cannot file a request**, because too few officers can approve
   it: a CA administrator attaches more officers to the profile.
 

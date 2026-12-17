@@ -36,12 +36,16 @@ class CheckpointError(RuntimeError):
     """The chain cannot be signed: the message says why."""
 
 
-def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: AuditHead) -> None:
-    """Recompute the entries the new checkpoint will cover.
+def _check_chain_between(session: Session, last: AuditCheckpoint | None, end: int) -> bytes:
+    """Recompute the entries after a checkpoint (or the start), up to ``end``.
 
-    The signer signs only a chain it has checked itself, from the previous
-    checkpoint (or the start) to the head: whoever writes to the database or
-    the queue cannot get it to sign a rewritten chain.
+    Args:
+        session: The database session.
+        last: The checkpoint the entries follow, or None for the start.
+        end: The last entry to check.
+
+    Returns:
+        The hash of entry ``end``.
 
     Raises:
         CheckpointError: If an entry is missing, changed or out of order.
@@ -55,7 +59,7 @@ def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: Aud
     expected = start + 1
     for entry in session.execute(
         select(AuditEntry)
-        .where(AuditEntry.seq > start, AuditEntry.seq <= head.seq)
+        .where(AuditEntry.seq > start, AuditEntry.seq <= end)
         .order_by(AuditEntry.seq)
     ).scalars():
         if entry.seq != expected:
@@ -64,7 +68,22 @@ def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: Aud
             raise CheckpointError(f"entry {entry.seq} was changed")
         prev = entry.hash
         expected += 1
-    if expected - 1 != head.seq or prev != head.hash:
+    if expected - 1 != end:
+        raise CheckpointError(f"entry {expected} is missing")
+    return prev
+
+
+def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: AuditHead) -> None:
+    """Recompute the entries the new checkpoint will cover.
+
+    The signer signs only a chain it has checked itself, from the previous
+    checkpoint (or the start) to the head: whoever writes to the database or
+    the queue cannot get it to sign a rewritten chain.
+
+    Raises:
+        CheckpointError: If an entry is missing, changed or out of order.
+    """
+    if _check_chain_between(session, last, head.seq) != head.hash:
         raise CheckpointError("the chain's head does not match its last entry")
 
 
@@ -188,6 +207,52 @@ def _check_approvals(session: Session, request: CertificateRequest, *, self_appr
         raise IssuanceError("someone who could not decide on the request approved it")
     if len(given) < max(request.approvals_required, 1):
         raise IssuanceError(f"{len(given)} of {request.approvals_required} approvals")
+    _check_approvals_recorded(session, request, given)
+
+
+# The audit entry each approval must have (ADR 0041).
+APPROVAL_ACTION = "request.approve"
+
+
+def _check_approvals_recorded(
+    session: Session, request: CertificateRequest, officers: set[int]
+) -> None:
+    """Count an approval only if the audit chain holds its entry (H4).
+
+    The entry is ``request.approve``, done, for this request and this round,
+    naming the officer's account. Entries after the last signed checkpoint
+    count once their links are checked; earlier ones are under its signature.
+
+    Raises:
+        IssuanceError: If an approval has no such entry, or the chain up to it
+            does not verify.
+    """
+    recorded: dict[int, int] = {}
+    for seq, details in session.execute(
+        select(AuditEntry.seq, AuditEntry.details).where(
+            AuditEntry.action == APPROVAL_ACTION,
+            AuditEntry.outcome == "done",
+            AuditEntry.target == f"request:{request.id}",
+        )
+    ):
+        if not isinstance(details, dict):
+            continue
+        officer, round_ = details.get("officer_id"), details.get("round")
+        if type(officer) is int and type(round_) is int and round_ == request.round:
+            recorded.setdefault(officer, seq)
+    missing = officers - recorded.keys()
+    if missing:
+        raise IssuanceError(f"{len(missing)} approval(s) without their entry in the audit chain")
+    last = session.execute(
+        select(AuditCheckpoint).order_by(AuditCheckpoint.seq.desc()).limit(1)
+    ).scalar_one_or_none()
+    newest = max(recorded[officer] for officer in officers)
+    if last is not None and newest <= last.seq:
+        return
+    try:
+        _check_chain_between(session, last, newest)
+    except CheckpointError as exc:
+        raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
 
 
 def _issue(
