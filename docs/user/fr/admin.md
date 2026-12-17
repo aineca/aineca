@@ -197,6 +197,55 @@ existants restent.
 Le journal d'audit inscrit `settings.change`, `profile.self-registration.allow`
 et `withdraw`, et `user.email.confirm`.
 
+## La file des tâches (Valkey)
+
+Les pages web déposent des tâches dans Valkey ; `aineca-worker` envoie les
+e-mails et chaque `aineca-signer` signe. Qui peut écrire dans Valkey pourrait
+leur faire exécuter autre chose. Les services n'exécutent donc que leurs propres
+tâches, et **ils refusent de démarrer tant que Valkey exécute des commandes pour
+n'importe qui sans mot de passe** : le journal dit alors `Valkey runs commands
+for anyone`.
+
+Sur la même machine, le plus simple est le socket de Valkey, réservé à son
+groupe. Dans `/etc/valkey/valkey.conf` :
+
+```text
+port 0
+tls-port 0
+unixsocket /run/valkey/valkey-server.sock
+unixsocketperm 770
+```
+
+`port 0` et `tls-port 0` comptent : un socket réservé à un groupe ne sert à rien
+si un port réseau laisse entrer n'importe qui. AINECA le vérifie avec
+`CONFIG GET` : si vous renommez ou interdisez cette commande, donnez plutôt un
+mot de passe à Valkey. Ne mettez pas d'ACL (`setfacl`) sur le socket : AINECA ne
+lit que ses droits. Le paquet met `aineca` et `aineca-signer` dans le
+groupe `valkey`, et son `redis_url` est ce socket. Si Valkey a été installé
+après AINECA :
+
+```sh
+sudo adduser aineca valkey
+sudo adduser aineca-signer valkey
+sudo systemctl restart valkey-server aineca-web aineca-mtls aineca-worker 'aineca-signer@*'
+```
+
+Avec Valkey sur une autre machine, ou sur un port, donnez-lui un mot de passe
+(`requirepass`), et mettez l'adresse avec ce mot de passe dans un fichier que
+seuls root et le groupe `aineca` peuvent lire :
+
+```sh
+echo 'redis://:<mot de passe>@valkey.example.org:6379/0' | sudo tee /etc/aineca/redis_url
+sudo chown root:aineca /etc/aineca/redis_url
+sudo chmod 640 /etc/aineca/redis_url
+```
+
+Puis, dans `/etc/aineca/aineca.toml`, remplacez la ligne `redis_url` par
+`redis_url_file = "/etc/aineca/redis_url"`. À travers un réseau, utilisez aussi
+TLS (`rediss://`). Un compte des ACL de Valkey
+(`redis://aineca:<mot de passe>@…`) doit aussi avoir un mot de passe : AINECA
+refuse un compte qui en accepte n'importe lequel (`nopass`).
+
 ## Mandataire inverse, adresse publique et certificats clients
 
 ### Adresse publique
@@ -463,7 +512,8 @@ ajouter des certificats. Il ne peut ni lire les comptes, ni approuver une
 demande. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
 et `aineca-manage db upgrade` renouvelle ses droits. Pour une base sur une
 autre machine, créez-y un rôle, lancez
-`sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url`.
+`sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url_file`
+(voir « Rôles de la base de données » plus bas).
 
 **Signer un point de contrôle maintenant**, sur la page du journal d'audit, en
 demande un tout de suite, par exemple avant une inspection.
@@ -599,14 +649,69 @@ gestionnaire :
 Testez-les avec `/var/ossec/bin/wazuh-logtest`, puis redémarrez le
 gestionnaire.
 
+## Rôles de la base de données
+
+AINECA utilise trois rôles PostgreSQL, pour que les pages web ne puissent pas
+réécrire la chaîne d'audit, même si quelqu'un en prend le contrôle :
+
+| Rôle | Qui l'utilise | Ce qu'il peut faire |
+| --- | --- | --- |
+| `aineca-owner` | `aineca-manage db` | Possède les tables, passe les migrations, donne les droits |
+| `aineca` | les pages web, `aineca-worker`, `aineca-manage audit` et `user` | Lit et écrit les tables d'AINECA, mais ne fait qu'ajouter à la chaîne d'audit |
+| `aineca-signer` | `aineca-signer` | Ajoute des entrées d'audit et des points de contrôle, émet, publie |
+
+Seul le propriétaire d'une table peut désactiver ce qui refuse de modifier une
+entrée d'audit : le rôle du web ne possède donc rien. La tête de la chaîne
+n'avance que lorsqu'une entrée qui la suit est ajoutée : aucun rôle ne peut la
+placer ailleurs.
+
+Avec PostgreSQL sur la même machine, le paquet crée `aineca-owner` (un
+utilisateur système et son rôle, sans mot de passe) et `aineca-signer`. Sur une
+installation faite quand le rôle du web possédait les tables, il les transmet à
+`aineca-owner` lors de la mise à jour, puis redonne ses droits à `aineca`.
+
+Pour une base sur une autre machine, créez-y les trois rôles, faites
+d'`aineca-owner` le propriétaire de la base, et donnez l'adresse de chacun, avec
+son mot de passe, dans un fichier nommé dans `/etc/aineca/aineca.toml` :
+`owner_database_url_file` et `signer_database_url_file`. Seul le processus qui
+utilise un identifiant lit son fichier : les pages web ne les détiennent donc
+jamais. Rendez chaque fichier lisible par son seul utilisateur, par exemple
+`sudo install -o root -g aineca-owner -m 0640 owner-url /etc/aineca/owner-url`,
+et de même avec `aineca-signer` pour le service de signature. Pour transmettre
+les tables d'une installation plus ancienne, donnez la sortie de
+`aineca-manage db handover` à `psql` en superutilisateur, dans la base
+d'AINECA, puis lancez `aineca-manage db upgrade`.
+
+`aineca-manage db upgrade` et les commandes `grant-*` refusent d'agir tant que
+le rôle du web possède encore les tables, la base ou le schéma `public`, ou peut
+y créer des objets : il pourrait alors défaire ce qui protège la chaîne d'audit.
+
+### La note du dernier point de contrôle
+
+Le service de signature qui signe les points de contrôle d'audit note le dernier
+dans `/var/lib/aineca-signer/audit-checkpoint-<magasin>.json`, hors de la base.
+Il refuse de signer quand le dernier point de contrôle de la base n'est pas
+celui-là : quelqu'un qui a supprimé des points de contrôle pour réécrire la
+chaîne est arrêté là. Sauvegardez ce fichier avec le magasin de clés du service
+de signature. Après avoir restauré la base depuis une sauvegarde antérieure au
+dernier point de contrôle, le service de signature refuse, à juste titre : une
+fois vérifié avec `aineca-manage audit verify` que la chaîne restaurée est
+intacte, supprimez ce fichier, et il repart du dernier point de contrôle de la
+base.
+
+Quand des rôles sont partagés, AINECA fonctionne encore, mais
+`aineca-manage db upgrade` et le service de signature le disent à chaque
+démarrage : la protection de la chaîne d'audit repose alors sur les seuls points
+de contrôle signés et la copie syslog.
+
 ## Ligne de commande
 
-`aineca-manage` exécute les commandes côté serveur sous l'utilisateur `aineca` :
-`db` pour le schéma de la base de données, `audit` pour la chaîne d'audit, et
-`user` pour les comptes quand aucun administrateur ne peut se connecter.
-Lancez-le en root (`sudo aineca-manage ...`) ou en `aineca` : depuis un autre
-compte, il s'arrête en le disant, puisque la base de données n'accepte que
-`aineca`.
+`aineca-manage` exécute les commandes côté serveur : `db` pour le schéma de la
+base de données, sous l'utilisateur `aineca-owner`, puis `audit` pour la chaîne
+d'audit et `user` pour les comptes quand aucun administrateur ne peut se
+connecter, sous l'utilisateur `aineca`. Lancez-le en root
+(`sudo aineca-manage ...`) ou sous cet utilisateur : depuis un autre compte, il
+s'arrête en le disant, puisque la base de données n'accepte qu'eux.
 `aineca-manage --help` les liste, et chaque commande a un `--help` avec ses
 options et des exemples réels, par exemple `aineca-manage user create --help`.
 L'aide est en français quand la locale est française (`LANG=fr_FR.UTF-8`, ou

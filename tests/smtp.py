@@ -20,6 +20,7 @@ from flask import Flask
 from rq import SimpleWorker, Worker
 
 from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, get_queue, get_redis
+from aineca.jobs.worker import build
 
 
 @dataclass
@@ -134,6 +135,5 @@ def stop_workers(app: Flask) -> None:
 def run_jobs(app: Flask) -> None:
     """Run the queued jobs here, as aineca-worker does."""
     with app.app_context():
-        SimpleWorker([DEFAULT_QUEUE], connection=get_redis(), serializer=SERIALIZER).work(
-            burst=True
-        )
+        # With the allow-list of aineca-worker, so that a job it would refuse fails here.
+        build(get_redis(), SimpleWorker).work(burst=True)
