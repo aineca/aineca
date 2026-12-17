@@ -136,7 +136,8 @@ def _grant_signer(engine: Engine, role: str) -> None:
                 ]
         for statement in statements:
             # GRANT takes no bound parameters: the role is quoted by the dialect
-            # and comes from the configuration file; the rest is fixed text.
+            # and is the signer's role name, checked against ROLE_NAME; the rest
+            # is fixed text.
             connection.execute(text(statement))  # nosemgrep: avoid-sqlalchemy-text
 
 

@@ -157,11 +157,22 @@ jobs:
       - name: bandit
         run: bandit -c pyproject.toml -r src migrations scripts
       # Rules from the semgrep registry. An exception is a nosemgrep comment on
-      # the line, with its reason; never a rule or a path left out here.
+      # the line, with its reason; the paths left out are in .semgrepignore,
+      # each with its reason. A Python file semgrep cannot read fails the step:
+      # it would be skipped without a word. (Jinja templates are read as HTML
+      # and some cannot be: those errors are expected.)
       - name: semgrep (python, flask, owasp-top-ten)
         run: |
           /opt/semgrep/bin/semgrep scan --error --metrics=off --disable-version-check \
-            --config p/python --config p/flask --config p/owasp-top-ten .
+            --config p/python --config p/flask --config p/owasp-top-ten \
+            --json-output=/tmp/semgrep.json .
+          python3 - <<'PY'
+          import json
+          errors = json.load(open("/tmp/semgrep.json"))["errors"]
+          unread = sorted({e.get("path", "?") for e in errors if not str(e.get("path", "")).endswith(".html")})
+          if unread:
+              raise SystemExit(f"semgrep could not read: {', '.join(unread)}")
+          PY
       - name: Install gitleaks
         env:
           VERSION: 8.30.1
@@ -180,10 +191,13 @@ jobs:
               out.write(program)
           PY
           chmod 0755 /usr/local/bin/gitleaks
-      # Exceptions live in .gitleaks.toml, each with its reason.
+      # Exceptions live in .gitleaks.toml, each with its reason: no inline
+      # allow comment, no .gitleaksignore, which gitleaks would obey silently.
       - name: gitleaks (whole history)
         run: |
           git config --global --add safe.directory "$PWD"
+          if git grep -n -e "gitleaks"":allow"; then exit 1; fi
+          test ! -e .gitleaksignore
           gitleaks git --no-banner --redact --exit-code 1 -c .gitleaks.toml .
       - name: pip-audit (runtime)
         run: pip-audit --disable-pip --require-hashes --strict -r requirements/runtime.txt
@@ -195,8 +209,8 @@ jobs:
         run: |
           # mcp: the MCP server and client transports, OAuth and bearer
           # checks. CI never runs "semgrep mcp", only "semgrep scan".
-          # wcmatch: slow matching of hostile file names; the names here are
-          # the repository's own, reviewed with every change.
+          # wcmatch: slow matching of hostile file names. A pull request could
+          # only slow its own CI run down; nothing reaches a release.
           pip-audit --disable-pip --require-hashes --strict -r requirements/semgrep.txt \
             --ignore-vuln CVE-2026-59951 --ignore-vuln CVE-2026-116685 \
             --ignore-vuln CVE-2026-116684 --ignore-vuln CVE-2026-116686 \

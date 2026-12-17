@@ -32,3 +32,7 @@
   the development requirements need, so it has its own lock file
   (`requirements/semgrep.txt`) and its own environment in CI. gitleaks is a Go
   program, downloaded like zlint and pinned by its SHA-256.
+- semgrep's rule sets come from its registry at each run, unpinned: a rule can
+  change or disappear between two runs, so a run cannot be replayed exactly.
+  Their licence does not allow keeping a copy here. Tests and the vendored
+  htmx are left out of semgrep (`.semgrepignore`, with the reasons).
