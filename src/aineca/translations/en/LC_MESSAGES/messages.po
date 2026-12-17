@@ -3027,6 +3027,9 @@ msgid ""
 "travelled: import only the certificate, and consider replacing the key."
 msgstr ""
 
+msgid "This file is larger than 16 MiB, the most AINECA takes for a CRL."
+msgstr ""
+
 msgid ""
 "This holds a private key: it was not kept. Send the certificate request "
 "only. If this key left your machine, make a new one."

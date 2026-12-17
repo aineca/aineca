@@ -3466,6 +3466,9 @@ msgstr ""
 "Ce fichier contient une clé privée. Rien n'a été conservé, mais la clé a "
 "circulé : n'importez que le certificat, et envisagez de remplacer la clé."
 
+msgid "This file is larger than 16 MiB, the most AINECA takes for a CRL."
+msgstr "Ce fichier dépasse 16 Mio, le plus qu'AINECA accepte pour une CRL."
+
 msgid ""
 "This holds a private key: it was not kept. Send the certificate request "
 "only. If this key left your machine, make a new one."

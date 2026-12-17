@@ -270,6 +270,9 @@ def import_crl(name: str) -> str | tuple[str, int] | BaseResponse:
     data = inputs.upload("crl", revocation.MAX_CRL)
     if not data:
         return render_template("ca/crl.html", ca=ca, error=_("Choose a CRL file.")), 400
+    if len(data) > revocation.MAX_CRL:
+        error = _("This file is larger than 16 MiB, the most AINECA takes for a CRL.")
+        return render_template("ca/crl.html", ca=ca, error=error), 400
     session = get_session()
     try:
         revocation.import_crl(session, ca, actor=current_actor(), data=data)

@@ -149,12 +149,12 @@ def check_form_origin() -> None:
         raise CSRFError(ORIGIN_WRONG)
 
 
-# Requests larger than MAX_CONTENT_LENGTH, by endpoint: CRLs made in a
+# Requests larger than MAX_CONTENT_LENGTH, by endpoint and method: CRLs made in a
 # ceremony, up to revocation.MAX_CRL, with room for the rest of the form. The
 # sample proxy configurations allow the same on these paths.
 LARGER_REQUESTS: Final = {
-    "ca.import_crl": 17 * 1024 * 1024,
-    "authorities-api.AuthorityCRL": 17 * 1024 * 1024,
+    ("ca.import_crl", "POST"): 17 * 1024 * 1024,
+    ("authorities-api.AuthorityCRL", "PUT"): 17 * 1024 * 1024,
 }
 
 
@@ -168,7 +168,9 @@ class SizedRequest(Request):
     @property
     def max_content_length(self) -> int | None:
         """The most bytes this request may carry."""
-        larger = LARGER_REQUESTS.get(self.endpoint or "")
+        if self._max_content_length is not None:
+            return self._max_content_length
+        larger = LARGER_REQUESTS.get((self.endpoint or "", self.method))
         return larger if larger is not None else super().max_content_length
 
     @max_content_length.setter

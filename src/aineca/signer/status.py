@@ -70,6 +70,9 @@ def make_crl(
     """
     if issuer.public_key() != _spki(store, key):
         raise CertificateError("the issuer certificate does not match the issuer key")
+    # The constructor below does not check the dates as the setters would.
+    if next_update <= this_update:
+        raise CertificateError("a CRL's next update comes after its own date")
     revoked = []
     for entry in listed:
         one = (
