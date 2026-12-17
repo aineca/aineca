@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Paths semgrep leaves out, each with its reason. This file replaces semgrep's
+# own list, so it names everything.
+
+# Not shipped; tests build hostile inputs, keys and SQL on purpose.
+tests/
+# htmx, vendored as released (src/aineca/static/vendor/vendor.json pins it).
+src/aineca/static/vendor/
+# Local environments and build output, never committed.
+.venv/
+packaging/out/

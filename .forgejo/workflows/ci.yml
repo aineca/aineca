@@ -3,8 +3,10 @@
 # label; every job runs in a Debian 13 container (Python 3.13, as deployed).
 name: CI
 
+# Pull requests, and main once merged; a branch push alone runs nothing.
 on:
   push:
+    branches: [main]
   pull_request:
 
 env:
@@ -78,11 +80,14 @@ jobs:
           POSTGRES_USER: aineca
           POSTGRES_PASSWORD: aineca
           POSTGRES_DB: aineca
+      # A password, as on a real server: the workers refuse an open Valkey.
       valkey:
         image: valkey/valkey:8
+        env:
+          VALKEY_EXTRA_FLAGS: --requirepass ci-only-valkey-password
     env:
       TEST_DATABASE_URL: postgresql+psycopg://aineca:aineca@postgres:5432/aineca
-      TEST_REDIS_URL: redis://valkey:6379/0
+      TEST_REDIS_URL: redis://:ci-only-valkey-password@valkey:6379/0
       TEST_REQUIRE_SERVICES: "1"
     steps:
       - name: Install system packages
@@ -131,7 +136,7 @@ jobs:
             htmlcov/
 
   security:
-    name: 4. Security (bandit, pip-audit)
+    name: 4. Security (bandit, semgrep, gitleaks, pip-audit)
     runs-on: docker
     container:
       image: debian:trixie
@@ -141,17 +146,78 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
       - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Create the virtual environment
+        with:
+          # gitleaks reads the whole history, not only the last commit.
+          fetch-depth: 0
+      - name: Create the virtual environments
         run: |
           python3 -m venv /opt/venv
           /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
           echo /opt/venv/bin >> "$GITHUB_PATH"
+          # semgrep pins older tools than dev's: it gets its own environment.
+          python3 -m venv /opt/semgrep
+          /opt/semgrep/bin/pip install --quiet --require-hashes -r requirements/semgrep.txt
       - name: bandit
-        run: bandit -c pyproject.toml -r src
+        run: bandit -c pyproject.toml -r src migrations scripts
+      # Rules from the semgrep registry. An exception is a nosemgrep comment on
+      # the line, with its reason; the paths left out are in .semgrepignore,
+      # each with its reason. A Python file semgrep cannot read fails the step:
+      # it would be skipped without a word. (Jinja templates are read as HTML
+      # and some cannot be: those errors are expected.)
+      - name: semgrep (python, flask, owasp-top-ten)
+        run: |
+          /opt/semgrep/bin/semgrep scan --error --metrics=off --disable-version-check \
+            --config p/python --config p/flask --config p/owasp-top-ten \
+            --json-output=/tmp/semgrep.json .
+          python3 - <<'PY'
+          import json
+          errors = json.load(open("/tmp/semgrep.json"))["errors"]
+          unread = sorted({e.get("path", "?") for e in errors if not str(e.get("path", "")).endswith(".html")})
+          if unread:
+              raise SystemExit(f"semgrep could not read: {', '.join(unread)}")
+          PY
+      - name: Install gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          python3 - <<'PY'
+          import hashlib, io, os, tarfile, urllib.request
+          version = os.environ["VERSION"]
+          url = (f"https://github.com/gitleaks/gitleaks/releases/download/v{version}/"
+                 f"gitleaks_{version}_linux_x64.tar.gz")
+          data = urllib.request.urlopen(url, timeout=60).read()
+          assert hashlib.sha256(data).hexdigest() == os.environ["SHA256"], "wrong gitleaks"
+          with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+              program = archive.extractfile("gitleaks").read()
+          with open("/usr/local/bin/gitleaks", "wb") as out:
+              out.write(program)
+          PY
+          chmod 0755 /usr/local/bin/gitleaks
+      # Exceptions live in .gitleaks.toml, each with its reason: no inline
+      # allow comment, no .gitleaksignore, which gitleaks would obey silently.
+      - name: gitleaks (whole history)
+        run: |
+          git config --global --add safe.directory "$PWD"
+          if git grep -n -e "gitleaks"":allow"; then exit 1; fi
+          test ! -e .gitleaksignore
+          gitleaks git --no-banner --redact --exit-code 1 -c .gitleaks.toml .
       - name: pip-audit (runtime)
         run: pip-audit --disable-pip --require-hashes --strict -r requirements/runtime.txt
       - name: pip-audit (development)
         run: pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
+      # semgrep 1.189 pins mcp 1.29.0 and wcmatch 8.5; each advisory left out is
+      # named, with why it cannot reach the scan. Remove them when semgrep moves.
+      - name: pip-audit (semgrep)
+        run: |
+          # mcp: the MCP server and client transports, OAuth and bearer
+          # checks. CI never runs "semgrep mcp", only "semgrep scan".
+          # wcmatch: slow matching of hostile file names. A pull request could
+          # only slow its own CI run down; nothing reaches a release.
+          pip-audit --disable-pip --require-hashes --strict -r requirements/semgrep.txt \
+            --ignore-vuln CVE-2026-59951 --ignore-vuln CVE-2026-116685 \
+            --ignore-vuln CVE-2026-116684 --ignore-vuln CVE-2026-116686 \
+            --ignore-vuln CVE-2026-115563 --ignore-vuln CVE-2026-132276
 
   i18n:
     name: 5. Translations
@@ -186,11 +252,14 @@ jobs:
           POSTGRES_USER: aineca
           POSTGRES_PASSWORD: aineca
           POSTGRES_DB: aineca
+      # A password, as on a real server: the workers refuse an open Valkey.
       valkey:
         image: valkey/valkey:8
+        env:
+          VALKEY_EXTRA_FLAGS: --requirepass ci-only-valkey-password
     env:
       TEST_DATABASE_URL: postgresql+psycopg://aineca:aineca@postgres:5432/aineca
-      TEST_REDIS_URL: redis://valkey:6379/0
+      TEST_REDIS_URL: redis://:ci-only-valkey-password@valkey:6379/0
       TEST_REQUIRE_SERVICES: "1"
     steps:
       - name: Install system packages
@@ -262,9 +331,6 @@ jobs:
     runs-on: docker
     container:
       image: debian:trixie
-    services:
-      valkey:
-        image: valkey/valkey:8
     steps:
       - name: Install Node for the artifact action
         run: |
@@ -276,12 +342,21 @@ jobs:
           path: dist
       # PostgreSQL on the same machine with peer authentication, as installed
       # by the README: each service must connect as its own system user.
-      - name: Install PostgreSQL as documented
+      # Valkey on its socket only, for its group, as the packaged file says.
+      - name: Install PostgreSQL and Valkey as documented
         run: |
-          apt-get install -y -qq --no-install-recommends postgresql
+          apt-get install -y -qq --no-install-recommends postgresql valkey-server
           service postgresql start
           runuser -u postgres -- createuser aineca
           runuser -u postgres -- createdb -O aineca aineca
+          install -d -o valkey -g valkey -m 2775 /run/valkey
+          runuser -u valkey -- valkey-server /etc/valkey/valkey.conf --daemonize yes \
+            --supervised no --port 0 --unixsocket /run/valkey/valkey-server.sock \
+            --unixsocketperm 770
+          for attempt in $(seq 1 30); do
+            test -S /run/valkey/valkey-server.sock && break
+            sleep 1
+          done
       - name: Install the package with Nginx
         run: |
           apt-get install -y -qq --no-install-recommends ./dist/aineca_*.deb nginx curl openssl
@@ -291,7 +366,9 @@ jobs:
             | grep -qx 't|t|f|f|f'
       - name: Configure for the CI services
         run: |
-          sed -i 's|^redis_url = .*|redis_url = "redis://valkey:6379/0"|' /etc/aineca/aineca.toml
+          # The package put both services in Valkey's group.
+          id -nG aineca | grep -qw valkey
+          id -nG aineca-signer | grep -qw valkey
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
           aineca-manage db current | grep -q '(head)'
@@ -300,7 +377,7 @@ jobs:
           runuser -u postgres -- psql -Xq -d aineca -v ON_ERROR_STOP=1 \
             -c 'DROP OWNED BY "aineca-signer"' -c 'DROP ROLE "aineca-signer"'
           apt-get install -y -qq --reinstall ./dist/aineca_*.deb
-          grep -q '^redis_url = "redis://valkey' /etc/aineca/aineca.toml
+          grep -q '^redis_url = "unix:///run/valkey/valkey-server.sock' /etc/aineca/aineca.toml
           runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -qx 0
       - name: Say at installation when PostgreSQL keeps the signer out
         run: |
@@ -314,6 +391,27 @@ jobs:
           grep 'PostgreSQL refuses the signer: .*Peer authentication failed.*pg_ident.conf' /tmp/install.log
           cp -p /tmp/hba "$hba" && cp -p /tmp/ident "$ident"
           service postgresql reload
+      - name: Refuse a Valkey that anyone may use
+        run: |
+          runuser -u valkey -- valkey-server --port 6390 --daemonize yes --save '' \
+            --pidfile /tmp/open-valkey.pid --logfile /tmp/open-valkey.log
+          for attempt in $(seq 1 30); do
+            valkey-cli -p 6390 ping && break
+            sleep 1
+          done
+          if runuser -u aineca -- env AINECA_REDIS_URL=redis://127.0.0.1:6390/0 \
+              /opt/aineca/venv/bin/aineca-worker > /tmp/open.log 2>&1; then exit 1; fi
+          cat /tmp/open.log
+          grep -q 'Valkey runs commands for anyone' /tmp/open.log
+          # The package says it at installation too, and how to close Valkey.
+          cp -p /etc/aineca/aineca.toml /tmp/aineca.toml
+          sed -i 's|^redis_url = .*|redis_url = "redis://127.0.0.1:6390/0"|' /etc/aineca/aineca.toml
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/open-install.log 2>&1
+          grep -q 'Valkey runs commands for anyone without a password.*tls-port 0' /tmp/open-install.log
+          cp -p /tmp/aineca.toml /etc/aineca/aineca.toml
+          kill "$(cat /tmp/open-valkey.pid)"
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/closed-install.log 2>&1
+          if grep -q 'Valkey' /tmp/closed-install.log; then cat /tmp/closed-install.log; exit 1; fi
       - name: Start gunicorn and the worker as the aineca user
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics

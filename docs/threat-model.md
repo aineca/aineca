@@ -119,8 +119,8 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**, counting an approval only with its entry in the audit chain, checked up to it (ADR 0041) **[P1]**; approvals signed by the officer **[P2]** |
-| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; signer allow-list **[P0]** |
+| S | A process with Valkey access enqueues forged jobs | Services refuse to start on a Valkey open without a password **[P1]**; TLS across a network (help); every worker accepts only its allow-listed functions, with no callback, webhook, dependency or repetition **[P1]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**, counting an approval only with its entry in the audit chain, checked up to it (ADR 0041) **[P1]**; approvals signed by the officer **[later]** |
+| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; allow-list on every worker, checked before anything is imported **[P1]** |
 | R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
 | D | Queue flooding; Valkey restart loses jobs | Demo job page off by default **[P0]**; job TTLs **[P0]**; state mirrored to PostgreSQL **[P1]** |
@@ -167,10 +167,10 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
+| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root, postponed (ADR 0039) |
 | T | CA profile altered on the way to the ceremony | The command needs the file's SHA-256, written apart in the ceremony record, and checks the content against the same rules as the web pages (ADR 0032) **[P1]** |
 | T | Another CA put in place of a known one | An update needs the same public key, name and key identifier, and a valid signature; the audit log keeps the former certificate (ADR 0032) **[P1]** |
-| T | Bundle altered on the medium | Signatures over the whole bundle **[P1]** |
+| T | Bundle altered on the medium | SHA-256 of the request and of the certificate, written in the ceremony record and required at the other end (ADR 0039) **[P1]**; signatures over the whole bundle later |
 | R | Ceremony without record | Ceremony steps and fingerprints appended, chained and synced to the key event log (ADR 0025, 0026) **[P1]**; imported into the online audit chain after a check of the whole file, the refusal itself recorded **[P1]** |
 | I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
 | E | Malware via removable media | Minimal instance, no network, plain-file bundle format parsed strictly **[P1]** |
@@ -210,15 +210,17 @@ Trust boundaries:
   OCSP, a week with a CRL, and never for programs that check neither.
 - **The TOTP seed key** derives from `secret_key`: whoever holds both the
   database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
-- **The per-address limit** fails open when Valkey is down; the per-account
-  lockout, in PostgreSQL, still applies.
+- **The per-address limit** fails open when Valkey is down; the lock per
+  account and client address, in PostgreSQL, still applies (ADR 0038).
 - **The signer** opens its key store and runs the key ceremonies (ADR 0025).
   Its job allow-list holds the audit checkpoint, the issuance of an approved
   request, and the publication of CRLs and OCSP responses. A job names a request
   or a CA by its number, nothing more.
-- **Valkey protection** is left to the deployment. Debian's default binds it to
-  loopback, which suits the all-in-one shape; split deployments need ACLs and
-  TLS before phase 1 goes live.
+- **Valkey protection.** The web services, the worker and the signer refuse to
+  start while Valkey runs commands for anyone without a password: a reserved
+  socket with no network port, or a password, is required. Split deployments
+  also need TLS. Whoever is in Valkey's group, or holds its password, can still
+  queue the workers' own jobs.
 - **The security contact** security@aineca.org depends on the domain becoming
   active.
 

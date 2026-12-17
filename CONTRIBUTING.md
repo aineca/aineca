@@ -71,6 +71,12 @@ as final.
   characters (for example "Add health endpoint to the API") and a body explaining
   why when it is not obvious.
 - Commit messages, trailers, tags and release notes do not credit AI tools.
+- Describe the merge request with the sections of
+  [docs/pull_request_template.md](docs/pull_request_template.md), which Forgejo
+  fills in: what and why, Security (the checklist in CLAUDE.md, point by point),
+  Deviations from the roadmap or the ADRs, and the independent review.
+  Forgejo reads a single template: keep this one, and add none under
+  `.forgejo/` or `.github/`.
 - Give each merge request its own version with `python scripts/version.py bump`,
   so that apt sees it as an upgrade. CI fails when the version is not newer than
   `main`'s: if another request was merged first, merge `main` and bump again.
@@ -78,8 +84,13 @@ as final.
   `flask --app aineca openapi write --format=json docs/openapi.json`. CI fails if
   it is out of date.
 - Every merge request must pass the full pipeline: lint, types, tests with
-  coverage, bandit, pip-audit, translations, accessibility, package build and the
-  Debian install test.
+  coverage, bandit, semgrep, gitleaks, pip-audit, translations, accessibility,
+  package build and the Debian install test.
+- The security scanners block the merge. A finding that is not a flaw gets an
+  exception on its own line, with the reason in a comment: `# nosec B…` for
+  bandit, `# nosemgrep: rule` for semgrep, an exact pattern in `.gitleaks.toml`
+  for gitleaks, `--ignore-vuln` in the CI file for pip-audit. Never turn a rule
+  off for a whole file, folder or project.
 
 ## Licence
 

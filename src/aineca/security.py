@@ -138,7 +138,8 @@ def check_form_origin() -> None:
     if public:
         expected = _origin(public)
     elif request.is_secure:
-        expected = _origin(f"https://{request.host}")
+        # Only compared with Origin, never used as an address to go to.
+        expected = _origin(f"https://{request.host}")  # nosemgrep: tainted-url-host
     else:
         return
     sent = request.headers.get("Origin") or request.referrer
