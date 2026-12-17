@@ -5,13 +5,15 @@ from __future__ import annotations
 
 import datetime
 import os
+import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import ec, mldsa, rsa
-from flask import Flask
+from flask import Flask, g
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
@@ -164,6 +166,15 @@ def test_a_request_queued_twice_is_issued_once(app: Flask) -> None:
     assert len(_audit(app, "certificate.issue")) == 1
 
 
+def _signer_worker() -> signer_main.SignerWorker:
+    return signer_main.SignerWorker(
+        [queue_name(STORE)],
+        connection=get_redis(),
+        serializer=SERIALIZER,
+        job_class=signer_main.SignerJob,
+    )
+
+
 def test_the_signer_signs_in_its_own_process_one_context_per_job(
     app: Flask, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -173,24 +184,53 @@ def test_the_signer_signs_in_its_own_process_one_context_per_job(
         assert approve(app, number, "rita")
     _sql(app, "UPDATE certificate_requests SET days = 5000 WHERE id = :id", id=numbers[0])
     closed: list[object] = []
-    app.teardown_appcontext(closed.append)
+    app.teardown_appcontext(lambda _exc: closed.append(g._get_current_object()))
 
     def no_fork() -> int:
         raise AssertionError("the signer made a process for a job")
 
     monkeypatch.setattr(os, "fork", no_fork)
+    monkeypatch.setattr(signer_main.SignerWorker, "_install_signal_handlers", lambda _self: None)
+    limits: list[float] = []
+    backstop = signer_main._backstop
+
+    def watched(seconds: float, what: str) -> Any:
+        limits.append(seconds)
+        return backstop(seconds, what)
+
+    monkeypatch.setattr(signer_main, "_backstop", watched)
     with app.app_context():
-        signer_main.SignerWorker(
-            [queue_name(STORE)],
-            connection=get_redis(),
-            serializer=SERIALIZER,
-            job_class=signer_main.SignerJob,
-        ).work(burst=True)
+        outer = g._get_current_object()
+        _signer_worker().work(burst=True)
+        # Each job, and the maintenance, in a context of its own.
+        assert len(closed) >= len(numbers) + 1
+        assert len({id(each) for each in closed}) == len(closed)
+        assert outer not in closed
+    # Issuance, then publication, each with its own limit and the margin.
+    assert limits.count(300 + signer_main.STUCK_AFTER) == len(numbers)
+    assert set(limits) <= {300 + signer_main.STUCK_AFTER, 600 + signer_main.STUCK_AFTER}
     assert _request(app, numbers[0]).status == "failed"
     for number in numbers[1:]:
         assert certificate_of(app, number)
-    # Each job closed its own context, and the worker's maintenance its own.
-    assert len(closed) >= len(numbers) + 1
+
+
+def test_a_stuck_job_ends_the_signer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Past its limit and the margin, the process ends; systemd starts it again."""
+    ended = threading.Event()
+    status: list[int] = []
+
+    def end(code: int) -> None:
+        status.append(code)
+        ended.set()
+
+    monkeypatch.setattr(os, "_exit", end)
+    with signer_main._backstop(0.05, "job stuck"):
+        assert ended.wait(5)
+    assert status == [signer_main.EXIT_STUCK]
+    with signer_main._backstop(0.2, "job quick"):
+        pass
+    time.sleep(0.4)
+    assert status == [signer_main.EXIT_STUCK]
 
 
 def _signer_refuses(app: Flask, number: int, why: str) -> None:

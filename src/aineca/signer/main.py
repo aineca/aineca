@@ -28,10 +28,11 @@ import logging
 import os
 import pwd
 import sys
+import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
@@ -76,6 +77,37 @@ from aineca.signer.stores import (
 )
 
 log = logging.getLogger("aineca.signer")
+# A job still running this long after its own time limit is stuck where the
+# limit cannot stop it, such as in a key store that no longer answers: the
+# signer then ends, with this status, and systemd starts it again.
+STUCK_AFTER: Final = 60
+EXIT_STUCK: Final = 70
+
+
+@contextmanager
+def _backstop(seconds: float, what: str) -> Iterator[None]:
+    """End the process if what runs inside takes longer than some seconds.
+
+    Args:
+        seconds: How long it may take.
+        what: What runs, for the log.
+
+    Yields:
+        Nothing; the timer stops when the block ends.
+    """
+
+    def give_up() -> None:
+        log.critical("%s still runs after %d s: the signer stops", what, seconds)
+        logging.shutdown()
+        os._exit(EXIT_STUCK)
+
+    timer = threading.Timer(seconds, give_up)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
 
 
 class SignerJob(GuardedJob):
@@ -530,8 +562,13 @@ class SignerWorker(SimpleWorker):
         self.app: Flask = current_app._get_current_object()  # type: ignore[attr-defined]
 
     def execute_job(self, job: Job, queue: Queue) -> None:
-        """Run one job, in an application context of its own."""
-        with self.app.app_context():
+        """Run one job, in an application context of its own.
+
+        A job stuck past its time limit ends the signer (:func:`_backstop`),
+        as RQ ended the job's process when it made one.
+        """
+        limit = job.timeout or queue.DEFAULT_TIMEOUT
+        with _backstop(limit + STUCK_AFTER, f"job {job.id}"), self.app.app_context():
             super().execute_job(job, queue)
 
     def run_maintenance_tasks(self) -> None:
