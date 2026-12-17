@@ -348,7 +348,8 @@ jobs:
           apt-get install -y -qq --no-install-recommends postgresql valkey-server
           service postgresql start
           runuser -u postgres -- createuser aineca
-          runuser -u postgres -- createdb -O aineca aineca
+          runuser -u postgres -- createuser aineca-owner
+          runuser -u postgres -- createdb -O aineca-owner aineca
           install -d -o valkey -g valkey -m 2775 /run/valkey
           runuser -u valkey -- valkey-server /etc/valkey/valkey.conf --daemonize yes \
             --supervised no --port 0 --unixsocket /run/valkey/valkey-server.sock \
@@ -372,20 +373,51 @@ jobs:
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
           aineca-manage db current | grep -q '(head)'
+      - name: Keep the audit chain out of the web tier's reach
+        run: |
+          # The tables' owner is neither the web tier nor the signer (ADR 0042).
+          runuser -u postgres -- psql -XAtd aineca -c "SELECT DISTINCT pg_get_userbyid(relowner)
+            FROM pg_class WHERE relnamespace = 'public'::regnamespace" | grep -qx aineca-owner
+          for statement in 'ALTER TABLE audit_entries DISABLE TRIGGER USER' \
+              'DELETE FROM audit_checkpoints' 'UPDATE audit_head SET seq = 0'; do
+            if runuser -u aineca -- psql -Xqd aineca -c "$statement"; then exit 1; fi
+            if runuser -u aineca-signer -- psql -Xqd aineca -c "$statement"; then exit 1; fi
+          done
+          aineca-manage user create first --role auditor | grep -q '/setup/'
+          # The web tier still appends, and the owner's trigger moves the head
+          # (with no syslog here, a second entry says the copy failed).
+          runuser -u aineca -- psql -XAtd aineca -c "SELECT count(*) FROM audit_entries
+            WHERE action = 'user.create'" | grep -qx 1
+          runuser -u aineca -- psql -XAtd aineca -c "SELECT seq = (SELECT max(seq)
+            FROM audit_entries) FROM audit_head" | grep -qx t
+      - name: Hand over the tables of an installation the web tier owned
+        run: |
+          runuser -u postgres -- psql -Xqd aineca -c 'REASSIGN OWNED BY "aineca-owner" TO aineca'
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/handover.log 2>&1
+          grep -q 'the tables now belong to the aineca-owner role' /tmp/handover.log
+          runuser -u postgres -- psql -XAtd aineca -c "SELECT DISTINCT pg_get_userbyid(relowner)
+            FROM pg_class WHERE relnamespace = 'public'::regnamespace" | grep -qx aineca-owner
+          runuser -u postgres -- psql -XAtc "SELECT pg_get_userbyid(datdba) FROM pg_database
+            WHERE datname = 'aineca'" | grep -qx aineca-owner
+          aineca-manage db upgrade
+          aineca-manage user list | grep -q '^first	auditor	'
+          if runuser -u aineca -- psql -Xqd aineca \
+              -c 'ALTER TABLE audit_entries DISABLE TRIGGER USER'; then exit 1; fi
       - name: Upgrade an installation made before the signer had its role
         run: |
           runuser -u postgres -- psql -Xq -d aineca -v ON_ERROR_STOP=1 \
             -c 'DROP OWNED BY "aineca-signer"' -c 'DROP ROLE "aineca-signer"'
           apt-get install -y -qq --reinstall ./dist/aineca_*.deb
           grep -q '^redis_url = "unix:///run/valkey/valkey-server.sock' /etc/aineca/aineca.toml
-          runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -qx 0
+          runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -Eqx '[0-9]+'
       - name: Say at installation when PostgreSQL keeps the signer out
         run: |
           hba=$(runuser -u postgres -- psql -XAtc 'SHOW hba_file')
           ident=$(runuser -u postgres -- psql -XAtc 'SHOW ident_file')
           cp -p "$hba" /tmp/hba && cp -p "$ident" /tmp/ident
           sed -i '1i local aineca all peer map=aineca' "$hba"
-          echo 'aineca aineca aineca' >> "$ident"
+          # The map lets the web tier and the tables' owner in, not the signer.
+          printf 'aineca aineca aineca\naineca aineca-owner aineca-owner\n' >> "$ident"
           service postgresql reload
           apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/install.log 2>&1
           grep 'PostgreSQL refuses the signer: .*Peer authentication failed.*pg_ident.conf' /tmp/install.log

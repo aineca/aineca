@@ -143,9 +143,10 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Another local user connects as AINECA | Peer authentication over the local socket in the Debian sample config **[P0]** |
-| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries, read approved requests, add certificates and set a request's state **[P1]**; issued certificates cannot be changed or deleted, only revoked once **[P1]**; least-privilege role for the web tier **[P1]** |
+| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries, read approved requests, add certificates and set a request's state **[P1]**; issued certificates cannot be changed or deleted, only revoked once **[P1]**; the web tier's role owns no table and only appends to the audit chain, whose head moves only with its entries (ADR 0042) **[P1]** |
 | R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server **[P1]**; offline verifier **[P2]** |
 | S | Chain rewritten and re-signed with a forged key stored in the database | Verification lists the fingerprints of the keys that signed checkpoints, to compare with the ceremony record (ADR 0026) **[P1]**; offline verifier with a pinned key **[P2]** |
+| T | Chain rewritten and re-signed with the real key by whoever owns the database | The signer keeps its last checkpoint outside the database and refuses to sign behind it; each checkpoint is also an audit entry, copied to syslog (ADR 0042) **[P1]** |
 | I | Personal data in backups and dumps | Pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |
 | D | Connection exhaustion | Connection pooling with pre-ping **[P0]** |
 | E | SQL injection | SQLAlchemy bound parameters only **[P0]**; bandit **[P0]** |
@@ -196,8 +197,13 @@ Trust boundaries:
   that. To stop someone at once, disable the account or remove its RA role.
 - **The web tier's database role** can forge an approval only by also writing
   its entry in the audit chain, where it stays: officers do not sign them yet
-  (phase 2), so the signer cannot tell a forged entry from a true one. The
-  profile's limits bound the damage.
+  (phase 2), so the signer cannot tell a forged entry from a true one. It
+  cannot erase what the audit chain holds (ADR 0042), and the profile's limits
+  bound the damage.
+- **Whoever owns the database** (a PostgreSQL superuser, root) can still rewrite
+  the chain before the signer's last checkpoint; verification shows it, and the
+  syslog copy elsewhere keeps the checkpoints. Roles shared by configuration
+  lose this protection, which the signer says at each start.
 - **`trusted_proxies` too wide** (a whole network where clients also live)
   lets those clients choose their address in the audit log and dodge the
   per-address limit. List the proxies themselves.
@@ -242,4 +248,5 @@ Trust boundaries:
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
+| 2026-12-17 | Three database roles, head moved by the owner only, signer's checkpoints kept outside the database (ADR 0042). |
 | 2026-12-17 | The signer counts an approval only with its audit entry (ADR 0041). |

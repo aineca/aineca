@@ -88,10 +88,11 @@ mandataire inverse pour Apache, Nginx et HAProxy se trouvent dans
 [deploy/](deploy/).
 
 ```sh
-# PostgreSQL d'abord : le paquet crée le rôle de base du service de signature
+# PostgreSQL d'abord : le paquet crée les rôles du propriétaire et du signer
 apt install postgresql valkey-server nginx
 sudo -u postgres createuser aineca
-sudo -u postgres createdb -O aineca aineca
+sudo -u postgres createuser aineca-owner
+sudo -u postgres createdb -O aineca-owner aineca
 apt install ./aineca_<version>_amd64.deb
 aineca-manage db upgrade
 systemctl enable --now aineca-web aineca-worker

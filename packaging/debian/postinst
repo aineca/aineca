@@ -17,6 +17,16 @@ create_users() {
             --shell /usr/sbin/nologin --gecos "AINECA signer" aineca-signer
     fi
     adduser --quiet aineca-signer aineca >/dev/null
+    # The tables' owner (ADR 0042): "aineca-manage db" runs as this user, so
+    # that the web tier owns nothing. It reads the configuration through the
+    # aineca group.
+    # Its home is not the web tier's: libpq reads certificates and service
+    # files there.
+    if ! getent passwd aineca-owner >/dev/null; then
+        adduser --quiet --system --group --home /nonexistent --no-create-home \
+            --shell /usr/sbin/nologin --gecos "AINECA tables' owner" aineca-owner
+    fi
+    adduser --quiet aineca-owner aineca >/dev/null
     # Valkey's socket is for its group: AINECA's services join it, and no
     # other group (a Redis on the same machine is not theirs). Installed after
     # AINECA, Valkey needs: adduser aineca valkey; adduser aineca-signer valkey
@@ -128,11 +138,72 @@ warn_stopped_worker() {
     fi
 }
 
+# The tables' owner (ADR 0042), when PostgreSQL is on this machine: its role,
+# then the tables of an installation made when the web tier owned them, then
+# the web tier's rights on them. A remote database is its administrator's.
+setup_owner_role() {
+    if ! names=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
+from sqlalchemy import make_url
+from aineca.config import load_settings, owner_database_url, owner_role, web_role
+settings = load_settings(require_secret_key=False)
+owner = owner_role(settings, peer_only=True)
+if owner:
+    print(web_role(settings), owner, make_url(owner_database_url(settings)).database)
+' 2>/dev/null); then
+        return 0
+    fi
+    set -- $names
+    [ $# -eq 3 ] || return 0
+    web=$1 owner=$2 db=$3
+    for name in "$web" "$owner" "$db"; do
+        case "$name" in
+            ''|*[!a-z0-9_-]*)
+                say "le nom « $name » ne se prête pas à la préparation automatique des rôles ; voir « Rôles de la base de données » dans l'aide d'administration" \
+                    "the name \"$name\" is not one the roles can be prepared for automatically; see 'Database roles' in the administration help"
+                return 0 ;;
+        esac
+    done
+    if ! known=$(cd / && runuser -u postgres -- psql -XAtqc \
+            "SELECT count(*) FROM pg_roles WHERE rolname = '$owner'" 2>/dev/null); then
+        return 0
+    fi
+    if [ "$known" = 0 ]; then
+        (cd / && runuser -u postgres -- createuser --no-superuser --no-createdb --no-createrole "$owner") || return 0
+    fi
+    # No database yet: it is created with "createdb -O $owner" (README).
+    if ! held=$(cd / && runuser -u postgres -- psql -XAtq -d "$db" -v web="$web" <<'SQL' 2>/dev/null
+SELECT EXISTS (SELECT 1 FROM pg_class WHERE relnamespace = 'public'::regnamespace
+               AND pg_get_userbyid(relowner) = :'web')
+    OR (SELECT pg_get_userbyid(datdba) FROM pg_database
+        WHERE datname = current_database()) = :'web';
+SQL
+    ); then
+        return 0
+    fi
+    if [ "$held" = t ]; then
+        # The SQL first, checked: an empty one would "succeed" in psql.
+        if ! handover=$(cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db handover 2>/dev/null) \
+                || [ -z "$handover" ] \
+                || ! printf '%s\n' "$handover" \
+                    | (cd / && runuser -u postgres -- psql -Xq -v ON_ERROR_STOP=1 -d "$db") >/dev/null 2>&1; then
+            say "les tables appartiennent encore au rôle $web. Lancez : sudo aineca-manage db handover | sudo -u postgres psql -X -d $db && sudo aineca-manage db upgrade" \
+                "the tables still belong to the $web role. Run: sudo aineca-manage db handover | sudo -u postgres psql -X -d $db && sudo aineca-manage db upgrade"
+            return 0
+        fi
+        say "les tables appartiennent maintenant au rôle $owner ; le service web n'en a plus que l'usage. Lancez maintenant : sudo aineca-manage db upgrade" \
+            "the tables now belong to the $owner role; the web tier only uses them. Now run: sudo aineca-manage db upgrade"
+    fi
+    if ! (cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db grant-web "$web") >/dev/null 2>&1; then
+        say "les droits du rôle $web seront donnés par : sudo aineca-manage db upgrade" \
+            "the rights of the $web role will be given by: sudo aineca-manage db upgrade"
+    fi
+}
+
 # The signer's own PostgreSQL role. With peer authentication, aineca-signer
 # cannot connect as aineca. Only when the configuration uses the local socket:
 # a remote database is its administrator's. No password, no attribute; its
 # rights on the tables come from "aineca-manage db grant-signer", here for an
-# existing database and in "db upgrade" for a new one.
+# existing database and in "db upgrade" for a new one, as the tables' owner.
 setup_signer_role() {
     if ! role=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
 from aineca.config import load_settings, signer_role
@@ -154,7 +225,7 @@ print(signer_role(load_settings(require_secret_key=False), peer_only=True) or ""
     if [ "$known" = 0 ]; then
         (cd / && runuser -u postgres -- createuser --no-superuser --no-createdb --no-createrole "$role") || return 0
     fi
-    if ! (cd / && runuser -u aineca -- "$VENV/bin/aineca-manage" db grant-signer "$role") >/dev/null 2>&1; then
+    if ! (cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db grant-signer "$role") >/dev/null 2>&1; then
         say "les droits du rôle $role seront donnés par : sudo aineca-manage db upgrade" \
             "the rights of the $role role will be given by: sudo aineca-manage db upgrade"
         return 0
@@ -181,6 +252,7 @@ case "$1" in
         create_users
         prepare_files
         build_venv
+        setup_owner_role
         setup_signer_role
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
