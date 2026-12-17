@@ -38,12 +38,14 @@ to approve their own request.
 - **Self-approval is an exception that two people open.** An officer never
   approves their own request, unless both of these hold:
   - the administrators allow it on the Settings page; it is off by default;
-  - the profile allows it, set by a CA administrator and shown in yellow, and
-    the profile needs a single approval.
+  - the profile's request settings allow it, and the profile needs a single
+    approval. Like the opening to self-registration, this setting is kept
+    outside the profile's versions: the officers attached to the profile
+    change it, it is shown in yellow and every change is audited.
   The administrators' switch wins over the profile. The signer checks both
-  again before it signs, whatever the web tier says. The roadmap gave this
-  setting to the registration authority, outside the versioned profile; it
-  stays in the profile, set by a CA administrator, as phase 1 built it.
+  again before it signs, whatever the web tier says. This is the decision of
+  15 December; phase 1 had built the setting inside the versioned profile, set
+  by a CA administrator.
 - **An account an officer opened is not theirs to approve.** An officer who
   created a subscriber, or reset it, in the last 30 days counts as its
   requester: approving that subscriber's request alone is self-approval, under
@@ -69,6 +71,9 @@ to approve their own request.
   an officer attached to both, or by an administrator.
 - An installation that wants self-approval must turn on the administrators'
   switch first: profiles that already allow it stop doing so until then.
+- The setting leaves the profile's versions: an upgrade carries the value of
+  each profile's current version over to its request settings, and older
+  versions keep it as history only.
 - The signer reads the administrators' switch, so the switch is stored where
   the signer may read it.
 - Per-CA rights, a key custodian role and approvals signed by the officer
