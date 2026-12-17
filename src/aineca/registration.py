@@ -22,8 +22,9 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
 from redis.exceptions import RedisError
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from aineca import audit, authorities, officers, openings, subscribers
 from aineca.audit.chain import now
@@ -298,7 +299,9 @@ def opened_by(session: Session, request: CertificateRequest, officer: User) -> b
     Returns:
         True if they did.
     """
-    return officer.id in openings.openers(session, request.requester_id, now())
+    # The database's clock, as for the openings and the signer's check.
+    at = session.scalars(select(func.now())).one()
+    return officer.id in openings.openers(session, request.requester_id, at)
 
 
 def _require_decider(session: Session, request: CertificateRequest, officer: User) -> None:
@@ -382,6 +385,9 @@ def approve(
     reason = _check_text(reason)
     _lock(session, request, DECIDABLE)
     _require_decider(session, request, officer)
+    session.refresh(officer)
+    if not officer.active or RA not in officer.role_names:
+        raise RegistrationError("not-officer", "your account may no longer approve")
     if request.status == "failed":
         # The signer refused it: everyone approves again.
         request.round += 1
@@ -528,8 +534,8 @@ def start_over(session: Session, user: User, *, actor: str) -> list[int]:
 
     An officer disabled or no longer an officer: the requests waiting with
     their approval in the current round. A subscriber disabled: their
-    approved requests. Everyone approves these again, in a new round, as
-    after a refusal of the signer, which checks the same before it signs.
+    requests waiting. Everyone approves these again, in a new round, as after
+    a refusal of the signer, which checks the same before it signs.
 
     Args:
         session: The database session; the caller commits.
@@ -539,39 +545,30 @@ def start_over(session: Session, user: User, *, actor: str) -> list[int]:
     Returns:
         The numbers of the requests sent back, for whoever changed the account.
     """
-    found: set[int] = set()
+    approved_by = (
+        select(RequestApproval.request_id)
+        .where(RequestApproval.officer_id == user.id)
+        .where(RequestApproval.round == CertificateRequest.round)
+        .where(RequestApproval.request_id == CertificateRequest.id)
+        .exists()
+    )
+    concerned: list[ColumnElement[bool]] = []
     if not user.active or RA not in user.role_names:
-        found |= set(
-            session.scalars(
-                select(CertificateRequest.id)
-                .join(
-                    RequestApproval,
-                    (RequestApproval.request_id == CertificateRequest.id)
-                    & (RequestApproval.round == CertificateRequest.round),
-                )
-                .where(
-                    RequestApproval.officer_id == user.id,
-                    CertificateRequest.status.in_(WAITING),
-                )
-            )
-        )
+        concerned.append(approved_by)
     if not user.active:
-        found |= set(
-            session.scalars(
-                select(CertificateRequest.id).where(
-                    CertificateRequest.requester_id == user.id,
-                    CertificateRequest.status == "approved",
-                )
-            )
-        )
-    sent_back = []
-    for number in sorted(found):
-        request = session.get(CertificateRequest, number)
-        if request is None:
-            continue
-        session.refresh(request, with_for_update=True)
-        if request.status not in WAITING:
-            continue  # signed or withdrawn meanwhile
+        concerned.append(CertificateRequest.requester_id == user.id)
+    if not concerned:
+        return []
+    # All locked at once, in one order, before the audit head is: the
+    # signer and the officers lock a request first, then the head.
+    found = session.scalars(
+        select(CertificateRequest)
+        .where(CertificateRequest.status.in_(WAITING), or_(*concerned))
+        .order_by(CertificateRequest.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    for request in found:
         request.round += 1
         request.status = "pending"
         request.profile_version_id = None
@@ -579,7 +576,8 @@ def start_over(session: Session, user: User, *, actor: str) -> list[int]:
         request.decided_at = None
         request.decision_reason = ""
         request.self_approved = False
-        session.flush()
+    session.flush()
+    for request in found:
         session.expire(request, ["approvals", "decided_by", "profile_version"])
         audit.record(
             session,
@@ -588,8 +586,7 @@ def start_over(session: Session, user: User, *, actor: str) -> list[int]:
             target=target(request),
             details={"account": user.username, "round": request.round},
         )
-        sent_back.append(number)
-    return sent_back
+    return [request.id for request in found]
 
 
 def revoke(session: Session, certificate: Certificate, *, actor: str, reason: str) -> None:

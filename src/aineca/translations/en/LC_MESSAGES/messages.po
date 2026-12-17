@@ -3571,6 +3571,11 @@ msgid ""
 "the subscriber role."
 msgstr ""
 
+msgid ""
+"Your account is disabled, or no longer a registration officer's: you "
+"cannot approve."
+msgstr ""
+
 msgid "Your account was reset"
 msgstr ""
 

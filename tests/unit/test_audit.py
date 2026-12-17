@@ -761,6 +761,13 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
             ),
             {"role": signer_role},
         ).all()
+        read = session.execute(
+            text(
+                "SELECT column_name FROM information_schema.column_privileges "
+                "WHERE grantee = :role AND privilege_type = 'SELECT' AND table_name = 'users'"
+            ),
+            {"role": signer_role},
+        ).all()
     assert {tuple(row) for row in tables} == {
         ("audit_entries", "SELECT"),
         ("audit_entries", "INSERT"),
@@ -780,6 +787,8 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("signer_keys", "DELETE"),
         ("crls", "SELECT"),
         ("earlier_ca_certificates", "SELECT"),
+        ("user_roles", "SELECT"),
+        ("account_openings", "SELECT"),
         ("crls", "INSERT"),
         ("crls", "DELETE"),
         ("ocsp_responders", "SELECT"),
@@ -796,6 +805,8 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("certificate_requests", "failure"),
         *(("ocsp_responses", column.name) for column in OCSPResponse.__table__.columns),
     }
+    # Of the accounts, whether they are active, and nothing else.
+    assert {row[0] for row in read} == {"id", "active"}
     with audit_app.app_context(), Session(get_engine()) as session:
         lock = text("SELECT has_function_privilege(:role, 'aineca_audit_lock_head()', 'EXECUTE')")
         assert session.execute(lock, {"role": signer_role}).scalar_one() is True

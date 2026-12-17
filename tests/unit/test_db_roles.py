@@ -103,6 +103,8 @@ def test_the_web_tier_only_appends_to_the_audit_chain(
         "DROP TABLE users",
         "UPDATE alembic_version SET version_num = '0001'",
         "CREATE TABLE intruder (id int)",
+        "UPDATE account_openings SET at = now() - interval '1 year'",
+        "DELETE FROM account_openings",
     )
 
 

@@ -96,6 +96,9 @@ def message(error: registration.RegistrationError) -> str:
             "counts as the subscriber's own, so another registration officer must approve it.",
             days=openings.OPENED_FOR.days,
         ),
+        "not-officer": _(
+            "Your account is disabled, or no longer a registration officer's: you cannot approve."
+        ),
         "not-attached": _(
             "You were not attached to this profile when the request was filed: the officers "
             "who were must decide."

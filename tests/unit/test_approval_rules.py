@@ -217,6 +217,24 @@ def test_a_pending_approval_of_a_disabled_officer_goes_too(app: Flask) -> None:
     assert _request(app, number).round == 2
 
 
+def test_a_disabled_subscriber_partial_approvals_go_too(app: Flask) -> None:
+    _sql(app, "UPDATE profiles SET approvals = 2")
+    number = file_request(app, "sam", CSR)
+    _sql(app, "UPDATE certificate_requests SET approvals_required = 2")
+    assert not approve(app, number, "rita")
+    assert _change(app, "sam", active=False)["requests_sent_back"] == [number]
+    _change(app, "sam", active=True)
+    # Re-enabled, the request needs both approvals again.
+    assert not approve(app, number, "oscar")
+    assert _request(app, number).status == "pending"
+
+
+def test_a_disabled_officer_cannot_approve_meanwhile(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    _sql(app, "UPDATE users SET active = false WHERE username = 'rita'")
+    assert _refused(app, number, "rita") == "not-officer"
+
+
 def test_other_changes_send_nothing_back(app: Flask) -> None:
     number = file_request(app, "sam", CSR)
     assert approve(app, number, "rita")

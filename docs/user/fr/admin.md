@@ -65,7 +65,10 @@ nouveau lien de configuration.
 Les mêmes actions existent en ligne de commande : `aineca-manage user list`,
 `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`) et
 `reset`. Chaque modification, d'où qu'elle vienne, est inscrite au journal
-d'audit avec ses valeurs avant et après.
+d'audit avec ses valeurs avant et après. Sur les pages et par l'API, qui crée ou
+réinitialise un compte ne peut pas approuver seul ses demandes de certificat
+pendant 14 jours ; la ligne de commande ne nomme personne, remettez donc
+vous-même à leurs titulaires les liens de configuration qu'elle affiche.
 
 ### Sessions et limites de connexion
 

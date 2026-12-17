@@ -59,7 +59,10 @@ link.
 The same actions are available on the command line: `aineca-manage user
 list`, `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`)
 and `reset`. Every change, from wherever it comes, is recorded in the audit
-log with its values before and after.
+log with its values before and after. On the pages and through the API, whoever
+creates or resets an account may not approve its certificate requests alone for
+14 days; the command line names nobody, so give the setup links it prints to
+their owners yourself.
 
 ### Sessions and sign-in limits
 
