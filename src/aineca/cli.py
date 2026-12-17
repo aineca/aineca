@@ -323,6 +323,9 @@ def _grant_signer(engine: Engine, role: str) -> None:
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON ocsp_responses TO {quoted}",
                 f"GRANT USAGE ON SEQUENCE crls_id_seq, ocsp_responders_id_seq TO {quoted}",
             ]
+        # What its CRLs list of the CAs below.
+        if connection.scalar(text("SELECT to_regclass('public.earlier_ca_certificates')")):
+            statements.append(f"GRANT SELECT ON earlier_ca_certificates TO {quoted}")
         _run_grants(connection, statements)
 
 

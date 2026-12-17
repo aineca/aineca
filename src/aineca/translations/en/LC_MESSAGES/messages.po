@@ -101,6 +101,12 @@ msgstr[1] ""
 msgid "%(prog)s: error: %(message)s\n"
 msgstr ""
 
+msgid "A CA above this one has expired."
+msgstr ""
+
+msgid "A CA above this one is revoked."
+msgstr ""
+
 msgid "A CA above this one is revoked: it issues nothing any more."
 msgstr ""
 
@@ -460,6 +466,11 @@ msgid ""
 "An offline root machine records its key ceremonies in a key event log. "
 "Bring the file here to add its entries to the audit chain. Importing the "
 "same log again adds only its new lines."
+msgstr ""
+
+msgid ""
+"Another CA already has this key. A new certificate for the same key "
+"updates that CA: open its page."
 msgstr ""
 
 msgid "Answer"
@@ -2536,7 +2547,9 @@ msgstr ""
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr ""
 
-msgid "The CA that signed this certificate may not certify other CAs."
+msgid ""
+"The CA that signed this certificate, or a CA above it, may not certify "
+"this many levels of CAs."
 msgstr ""
 
 msgid "The CA's key leaked, or may have leaked"
@@ -2965,6 +2978,9 @@ msgid ""
 "larger, or ML-DSA, signed with SHA-256 or stronger."
 msgstr ""
 
+msgid "This CA may not sign CRLs, which AINECA makes for every CA."
+msgstr ""
+
 msgid "This CA's name holds control or invisible characters."
 msgstr ""
 
@@ -2986,6 +3002,11 @@ msgstr ""
 msgid ""
 "This CRL leaves out a certificate that is revoked already. Make it again "
 "from the last one (--previous)."
+msgstr ""
+
+msgid ""
+"This CRL revokes a CA but leaves out other certificates of its key. List "
+"them all (repeat --revoke)."
 msgstr ""
 
 msgid "This CRL suspends a certificate: AINECA only knows revocations for good."
@@ -3022,6 +3043,11 @@ msgid ""
 msgstr ""
 
 msgid "This certificate does not allow the CAs that are below this one."
+msgstr ""
+
+msgid ""
+"This certificate has a critical extension that AINECA does not know: "
+"clients would refuse it."
 msgstr ""
 
 msgid "This certificate has already been imported."

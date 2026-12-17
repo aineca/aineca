@@ -478,6 +478,13 @@ def _issue(
         raise IssuanceError("the profile does not issue from this CA")
     if authority.distrusted:
         raise IssuanceError("the CA is revoked")
+    # Its key is what signs: revoked under any name, it signs no more.
+    same_key = select(CertificateAuthority.id).where(
+        CertificateAuthority.public_key_sha256 == authority.public_key_sha256,
+        CertificateAuthority.revocation_reason.in_(revocation.KEY_REASONS),
+    )
+    if session.scalars(same_key.limit(1)).first() is not None:
+        raise IssuanceError("the CA's key is revoked")
     if not 1 <= request.days <= spec.max_days:
         raise IssuanceError(f"the profile allows 1 to {spec.max_days} days")
     # Last, so that the checks above say what is wrong with the request itself.

@@ -37,6 +37,8 @@ def make_ca(
     digest: Any = None,
     age: int = 2,
     identifier: bytes = b"",
+    crl_sign: bool = True,
+    extra: tuple[tuple[x509.ExtensionType, bool], ...] = (),
 ) -> TestCA:
     """Make a root, or a CA signed by ``issuer``."""
     key = key or ec.generate_private_key(ec.SECP384R1())
@@ -62,7 +64,7 @@ def make_ca(
                 data_encipherment=False,
                 key_agreement=False,
                 key_cert_sign=ca,
-                crl_sign=ca,
+                crl_sign=ca and crl_sign,
                 encipher_only=False,
                 decipher_only=False,
             ),
@@ -75,6 +77,8 @@ def make_ca(
             critical=False,
         )
     )
+    for value, critical in extra:
+        builder = builder.add_extension(value, critical=critical)
     if isinstance(signer, mldsa.MLDSA65PrivateKey | mldsa.MLDSA87PrivateKey):
         return TestCA(builder.sign(signer, None), key)
     return TestCA(builder.sign(signer, digest or hashes.SHA384()), key)

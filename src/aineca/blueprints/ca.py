@@ -44,7 +44,21 @@ def _message(error: authorities.AuthorityError) -> str:
         "expired": _("This certificate has expired."),
         "signature": _("The certificate's signature does not verify."),
         "issuer": _("AINECA does not know the CA that signed this certificate. Import it first."),
-        "path-length": _("The CA that signed this certificate may not certify other CAs."),
+        "path-length": _(
+            "The CA that signed this certificate, or a CA above it, may not certify this many "
+            "levels of CAs."
+        ),
+        "crl-sign": _("This CA may not sign CRLs, which AINECA makes for every CA."),
+        "critical": _(
+            "This certificate has a critical extension that AINECA does not know: clients "
+            "would refuse it."
+        ),
+        "issuer-revoked": _("A CA above this one is revoked."),
+        "issuer-expired": _("A CA above this one has expired."),
+        "known-key": _(
+            "Another CA already has this key. A new certificate for the same key updates that "
+            "CA: open its page."
+        ),
         "hierarchy": _("A CA never certifies a key of the other hierarchy."),
         "other-key": _(
             "This certificate is for another key. A CA with a new key is another CA: import it "
@@ -80,6 +94,10 @@ def _refusal(error: revocation.RevocationError) -> str:
         "missing": _(
             "This CRL leaves out a certificate that is revoked already. Make it again from the "
             "last one (--previous)."
+        ),
+        "same-key": _(
+            "This CRL revokes a CA but leaves out other certificates of its key. List them all "
+            "(repeat --revoke)."
         ),
         "hold": _("This CRL suspends a certificate: AINECA only knows revocations for good."),
         "served": _("A signer serves the key of this CA, and makes its CRLs."),
@@ -301,6 +319,6 @@ def revoke(name: str) -> BaseResponse | tuple[str, int]:
         session.rollback()
         return _page(_load(name), _refusal(exc)), 409
     session.commit()
-    if ca.parent is not None:
-        revocation.announce(session, ca.parent)
+    for issuer in revocation.issuers(session, ca):
+        revocation.announce(session, issuer)
     return redirect(url_for("ca.show", name=name, done="revoked"), code=303)

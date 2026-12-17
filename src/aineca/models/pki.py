@@ -46,7 +46,8 @@ class CertificateAuthority(Base):
     certificate: Mapped[bytes] = mapped_column(LargeBinary)  # DER
     fingerprint: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)  # SHA-256
     # SHA-256 of the SubjectPublicKeyInfo: what the signer finds the key by.
-    public_key_sha256: Mapped[bytes] = mapped_column(LargeBinary(32))
+    # One CA per key: its certificates come and go, the key stays.
+    public_key_sha256: Mapped[bytes] = mapped_column(LargeBinary(32), index=True)
     subject: Mapped[str] = mapped_column(Text)
     serial: Mapped[str] = mapped_column(Text)  # hexadecimal
     algorithm: Mapped[str] = mapped_column(Text)
@@ -88,6 +89,32 @@ class CertificateAuthority(Base):
                 return True
             ca = ca.parent
         return False
+
+
+class EarlierCACertificate(Base):
+    """A certificate a CA had before an update, for the same key.
+
+    It stays valid until it expires: revoking the CA lists it too, in the
+    CRL of the CA that issued it.
+    """
+
+    __tablename__ = "earlier_ca_certificates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    authority_id: Mapped[int] = mapped_column(
+        ForeignKey("certificate_authorities.id", ondelete="CASCADE"), index=True
+    )
+    # None for a root's own certificate.
+    issuer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("certificate_authorities.id"), index=True
+    )
+    certificate: Mapped[bytes] = mapped_column(LargeBinary)  # DER
+    fingerprint: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)  # SHA-256
+    serial: Mapped[str] = mapped_column(Text)  # hexadecimal
+    not_after: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    replaced: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class ProfileVersion(Base):
