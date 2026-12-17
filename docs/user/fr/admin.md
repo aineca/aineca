@@ -593,14 +593,48 @@ gestionnaire :
 Testez-les avec `/var/ossec/bin/wazuh-logtest`, puis redémarrez le
 gestionnaire.
 
+## Rôles de la base de données
+
+AINECA utilise trois rôles PostgreSQL, pour que les pages web ne puissent pas
+réécrire la chaîne d'audit, même si quelqu'un en prend le contrôle :
+
+| Rôle | Qui l'utilise | Ce qu'il peut faire |
+| --- | --- | --- |
+| `aineca-owner` | `aineca-manage db` | Possède les tables, passe les migrations, donne les droits |
+| `aineca` | les pages web, `aineca-worker`, `aineca-manage audit` et `user` | Lit et écrit les tables d'AINECA, mais ne fait qu'ajouter à la chaîne d'audit |
+| `aineca-signer` | `aineca-signer` | Ajoute des entrées d'audit et des points de contrôle, émet, publie |
+
+Seul le propriétaire d'une table peut désactiver ce qui refuse de modifier une
+entrée d'audit : le rôle du web ne possède donc rien. La tête de la chaîne
+n'avance que lorsqu'une entrée qui la suit est ajoutée : aucun rôle ne peut la
+placer ailleurs.
+
+Avec PostgreSQL sur la même machine, le paquet crée `aineca-owner` (un
+utilisateur système et son rôle, sans mot de passe) et `aineca-signer`. Sur une
+installation faite quand le rôle du web possédait les tables, il les transmet à
+`aineca-owner` lors de la mise à jour, puis redonne ses droits à `aineca`.
+
+Pour une base sur une autre machine, créez-y les trois rôles, faites
+d'`aineca-owner` le propriétaire de la base, et réglez `owner_database_url` et
+`signer_database_url` dans `/etc/aineca/aineca.toml`, chacun avec son mot de
+passe dans un fichier (`owner_database_url_file`). Pour transmettre les tables
+d'une installation plus ancienne, donnez la sortie de
+`aineca-manage db handover` à `psql` en superutilisateur, dans la base
+d'AINECA, puis lancez `aineca-manage db upgrade`.
+
+Quand des rôles sont partagés, AINECA fonctionne encore, mais
+`aineca-manage db upgrade` et le service de signature le disent à chaque
+démarrage : la protection de la chaîne d'audit repose alors sur les seuls points
+de contrôle signés et la copie syslog.
+
 ## Ligne de commande
 
-`aineca-manage` exécute les commandes côté serveur sous l'utilisateur `aineca` :
-`db` pour le schéma de la base de données, `audit` pour la chaîne d'audit, et
-`user` pour les comptes quand aucun administrateur ne peut se connecter.
-Lancez-le en root (`sudo aineca-manage ...`) ou en `aineca` : depuis un autre
-compte, il s'arrête en le disant, puisque la base de données n'accepte que
-`aineca`.
+`aineca-manage` exécute les commandes côté serveur : `db` pour le schéma de la
+base de données, sous l'utilisateur `aineca-owner`, puis `audit` pour la chaîne
+d'audit et `user` pour les comptes quand aucun administrateur ne peut se
+connecter, sous l'utilisateur `aineca`. Lancez-le en root
+(`sudo aineca-manage ...`) ou sous cet utilisateur : depuis un autre compte, il
+s'arrête en le disant, puisque la base de données n'accepte qu'eux.
 `aineca-manage --help` les liste, et chaque commande a un `--help` avec ses
 options et des exemples réels, par exemple `aineca-manage user create --help`.
 L'aide est en français quand la locale est française (`LANG=fr_FR.UTF-8`, ou

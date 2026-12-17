@@ -281,7 +281,8 @@ jobs:
           apt-get install -y -qq --no-install-recommends postgresql
           service postgresql start
           runuser -u postgres -- createuser aineca
-          runuser -u postgres -- createdb -O aineca aineca
+          runuser -u postgres -- createuser aineca-owner
+          runuser -u postgres -- createdb -O aineca-owner aineca
       - name: Install the package with Nginx
         run: |
           apt-get install -y -qq --no-install-recommends ./dist/aineca_*.deb nginx curl openssl
@@ -295,13 +296,38 @@ jobs:
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
           aineca-manage db current | grep -q '(head)'
+      - name: Keep the audit chain out of the web tier's reach
+        run: |
+          # The tables' owner is neither the web tier nor the signer (ADR 0042).
+          runuser -u postgres -- psql -XAtd aineca -c "SELECT DISTINCT pg_get_userbyid(relowner)
+            FROM pg_class WHERE relnamespace = 'public'::regnamespace" | grep -qx aineca-owner
+          for statement in 'ALTER TABLE audit_entries DISABLE TRIGGER USER' \
+              'DELETE FROM audit_checkpoints' 'UPDATE audit_head SET seq = 0'; do
+            if runuser -u aineca -- psql -Xqd aineca -c "$statement"; then exit 1; fi
+            if runuser -u aineca-signer -- psql -Xqd aineca -c "$statement"; then exit 1; fi
+          done
+          aineca-manage user create first --role auditor | grep -q '/setup/'
+          runuser -u aineca -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -qx 1
+      - name: Hand over the tables of an installation the web tier owned
+        run: |
+          runuser -u postgres -- psql -Xqd aineca -c 'REASSIGN OWNED BY "aineca-owner" TO aineca'
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/handover.log 2>&1
+          grep -q 'the tables now belong to the aineca-owner role' /tmp/handover.log
+          runuser -u postgres -- psql -XAtd aineca -c "SELECT DISTINCT pg_get_userbyid(relowner)
+            FROM pg_class WHERE relnamespace = 'public'::regnamespace" | grep -qx aineca-owner
+          runuser -u postgres -- psql -XAtc "SELECT pg_get_userbyid(datdba) FROM pg_database
+            WHERE datname = 'aineca'" | grep -qx aineca-owner
+          aineca-manage db upgrade
+          aineca-manage user list | grep -q '^first	auditor	'
+          if runuser -u aineca -- psql -Xqd aineca \
+              -c 'ALTER TABLE audit_entries DISABLE TRIGGER USER'; then exit 1; fi
       - name: Upgrade an installation made before the signer had its role
         run: |
           runuser -u postgres -- psql -Xq -d aineca -v ON_ERROR_STOP=1 \
             -c 'DROP OWNED BY "aineca-signer"' -c 'DROP ROLE "aineca-signer"'
           apt-get install -y -qq --reinstall ./dist/aineca_*.deb
           grep -q '^redis_url = "redis://valkey' /etc/aineca/aineca.toml
-          runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -qx 0
+          runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -Eqx '[0-9]+'
       - name: Say at installation when PostgreSQL keeps the signer out
         run: |
           hba=$(runuser -u postgres -- psql -XAtc 'SHOW hba_file')

@@ -1,19 +1,22 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Run AINECA's management commands as the aineca user.
+# Run AINECA's management commands: "db" ones as aineca-owner, which owns the
+# tables (ADR 0042), every other one as the aineca user.
 # Examples: aineca-manage db upgrade
 #           aineca-manage user create max --role admin
 #           aineca-manage --help
 set -eu
+user=aineca
+[ "${1:-}" = db ] && user=aineca-owner
 if [ "$(id -u)" -eq 0 ]; then
-    exec runuser -u aineca -- "$0" "$@"
+    exec runuser -u "$user" -- "$0" "$@"
 fi
-if [ "$(id -un)" != aineca ]; then
+if [ "$(id -un)" != "$user" ]; then
     # Shell completion runs this as whoever types: offer nothing, quietly.
     [ "${1:-}" = __complete ] && exit 0
     case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
-        fr*) echo "aineca-manage : à lancer en root ou en utilisateur aineca, par exemple : sudo aineca-manage $*" >&2 ;;
-        *) echo "aineca-manage: run it as root or as the aineca user, for example: sudo aineca-manage $*" >&2 ;;
+        fr*) echo "aineca-manage : à lancer en root ou en utilisateur $user, par exemple : sudo aineca-manage $*" >&2 ;;
+        *) echo "aineca-manage: run it as root or as the $user user, for example: sudo aineca-manage $*" >&2 ;;
     esac
     exit 1
 fi

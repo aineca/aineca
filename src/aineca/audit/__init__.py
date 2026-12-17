@@ -16,7 +16,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from aineca.audit import syslog
@@ -114,11 +114,13 @@ def record(
         raise AuditFormatError("an audit entry needs an actor and an action")
     if outcome not in OUTCOMES:
         raise AuditFormatError(f"unknown outcome {outcome!r}")
-    head = session.execute(
-        select(AuditHead).where(AuditHead.id == 1).with_for_update()
-    ).scalar_one()
+    # The head is locked until the transaction ends, and only the tables' owner
+    # moves it: a trigger does so when the entry is added (ADR 0042).
+    head_seq, head_hash = session.execute(
+        text("SELECT seq, hash FROM aineca_audit_lock_head()")
+    ).one()
     entry = AuditEntry(
-        seq=head.seq + 1,
+        seq=head_seq + 1,
         time=now(),
         # One line each in every log, whatever was typed.
         actor=visible(actor),
@@ -126,13 +128,16 @@ def record(
         outcome=outcome,
         target=visible(target),
         details=dict(details or {}),
-        prev_hash=head.hash,
+        prev_hash=bytes(head_hash),
         imported_from=imported_from,
     )
     entry.hash = entry_hash(entry_fields(entry))
     session.add(entry)
-    head.seq, head.hash = entry.seq, entry.hash
     session.flush()
+    # The trigger moved the head: a copy read earlier in this session is stale.
+    for instance in list(session.identity_map.values()):
+        if isinstance(instance, AuditHead):
+            session.expire(instance)
     syslog.queue(session, {**entry_fields(entry), "hash": entry.hash.hex()})
     return entry
 

@@ -9,17 +9,18 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Callable
 
 import click
 from alembic import command
 from alembic.config import Config
 from flask import current_app
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
 
 from aineca.auth.roles import ROLES
 from aineca.clitext import N_, CompletedArgument, LocalizedGroup
-from aineca.config import signer_role
-from aineca.db import get_engine, get_session
+from aineca.config import owner_database_url, owner_role, shared_roles, signer_role, web_role
+from aineca.db import get_session
 from aineca.inputs import visible
 from aineca.paths import data_dir
 
@@ -40,8 +41,26 @@ def alembic_config() -> Config:
     config = Config(stdout=sys.stdout)
     config.set_main_option("script_location", str(data_dir("migrations")))
     # ConfigParser interpolation: a literal % must be doubled.
-    config.set_main_option("sqlalchemy.url", current_app.config["DATABASE_URL"].replace("%", "%%"))
+    url = owner_database_url(current_app.config)
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     return config
+
+
+def owner_engine() -> Engine:
+    """Connect as the tables' owner, who alone gives rights on them.
+
+    Returns:
+        A new engine; the caller disposes of it.
+    """
+    return create_engine(owner_database_url(current_app.config), pool_pre_ping=True)
+
+
+def _role_exists(engine: Engine, role: str) -> bool:
+    with engine.connect() as connection:
+        found = connection.execute(
+            text("SELECT 1 FROM pg_roles WHERE rolname = :role"), {"role": role}
+        ).scalar()
+    return bool(found)
 
 
 @db_cli.command(
@@ -55,22 +74,83 @@ def alembic_config() -> Config:
 @click.argument("revision", default="head", metavar=N_("REVISION"))
 def upgrade(revision: str) -> None:
     """Upgrade the database schema to REVISION (default: head)."""
-    command.upgrade(alembic_config(), revision)
-    role = signer_role(current_app.config)
-    if revision != "head" or role is None:
-        return
-    engine = get_engine()
+    engine = owner_engine()
+    try:
+        _check_owner(engine)
+        command.upgrade(alembic_config(), revision)
+        if revision == "head":
+            _renew_rights(engine)
+    finally:
+        engine.dispose()
+
+
+def _check_owner(engine: Engine) -> None:
+    """Refuse to migrate tables that belong to another role.
+
+    Args:
+        engine: The database, as the role that runs the migrations.
+
+    Raises:
+        click.ClickException: If another role owns the tables, or the
+            database, so that the migrations could not create anything.
+    """
     with engine.connect() as connection:
-        known = connection.execute(
-            text("SELECT 1 FROM pg_roles WHERE rolname = :role"), {"role": role}
-        ).scalar()
-    if known:
-        _grant_signer(engine, role)
-    else:
+        me, superuser, may_create, database = connection.execute(
+            text(
+                "SELECT current_user, rolsuper, has_schema_privilege('public', 'CREATE'), "
+                "current_database() FROM pg_roles WHERE rolname = current_user"
+            )
+        ).one()
+        # From the catalogue: a role that may not use the schema still reads it.
+        holder = connection.scalar(
+            text(
+                "SELECT pg_get_userbyid(relowner) FROM pg_class "
+                "WHERE relnamespace = 'public'::regnamespace AND relname = 'alembic_version'"
+            )
+        )
+        if holder is None and not may_create:
+            holder = connection.scalar(
+                text(
+                    "SELECT pg_get_userbyid(datdba) FROM pg_database "
+                    "WHERE datname = current_database()"
+                )
+            )
+    if superuser or holder in (None, me):
+        return
+    raise click.ClickException(
+        f"the tables belong to the role {holder}, not to {me}, which runs the migrations. "
+        f"Hand them over first, as root:\n"
+        f"  aineca-manage db handover | sudo -u postgres psql -X -d {database}\n"
+        "(see 'Database roles' in the administration help)"
+    )
+
+
+def _renew_rights(engine: Engine) -> None:
+    """Give the web tier and the signer their rights again, and say what is wrong.
+
+    Args:
+        engine: The database, as the tables' owner.
+    """
+    config = current_app.config
+    for role, grant, command_name in (
+        (owner_role(config) and web_role(config), _grant_web, "grant-web"),
+        (signer_role(config), _grant_signer, "grant-signer"),
+    ):
+        if not role:
+            continue
+        if _role_exists(engine, role):
+            grant(engine, role)
+        else:
+            click.echo(
+                f"the database role {role} does not exist yet; create it with\n"
+                f"  sudo -u postgres createuser {role}\n"
+                f"  sudo aineca-manage db {command_name} {role}",
+                err=True,
+            )
+    for what in shared_roles(config):
         click.echo(
-            f"the signer's database role {role} does not exist yet; create it with\n"
-            f"  sudo -u postgres createuser {role}\n"
-            f"  sudo aineca-manage db grant-signer {role}",
+            f"the {what} uses the web tier's database role, which ADR 0042 forbids: "
+            f"set {what}_database_url (see 'Database roles' in the administration help)",
             err=True,
         )
 
@@ -88,12 +168,58 @@ def current() -> None:
 ROLE_NAME = re.compile(r"[a-z_][a-z0-9_-]{0,62}")
 
 
+LOCK_FUNCTION = "aineca_audit_lock_head()"
+
+
+def _grant_lock(connection: Connection, quoted: str) -> None:
+    """Let a role lock the head of the audit chain, once the function exists.
+
+    Args:
+        connection: The database, as the owner of the tables.
+        quoted: The role, quoted.
+    """
+    if connection.scalar(text(f"SELECT to_regprocedure('{LOCK_FUNCTION}')")) is None:
+        return
+    connection.execute(text(f"REVOKE ALL ON FUNCTION {LOCK_FUNCTION} FROM {quoted}"))
+    connection.execute(text(f"GRANT EXECUTE ON FUNCTION {LOCK_FUNCTION} TO {quoted}"))
+
+
+def _grant_web(engine: Engine, role: str) -> None:
+    """Give the web tier's role its rights, now that it no longer owns the tables.
+
+    It reads and writes AINECA's tables, but only appends to the audit chain:
+    it cannot change or delete an entry, write a checkpoint or move the head
+    itself (ADR 0042). It never truncates a table, nor touches the schema.
+
+    Args:
+        engine: The database, as the owner of the tables.
+        role: The web tier's role.
+    """
+    quoted = engine.dialect.identifier_preparer.quote(role)
+    with engine.begin() as connection:
+        for statement in (
+            f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {quoted}",
+            f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {quoted}",
+            f"GRANT USAGE ON SCHEMA public TO {quoted}",
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {quoted}",
+            f"REVOKE INSERT, UPDATE, DELETE ON audit_head, audit_checkpoints FROM {quoted}",
+            f"REVOKE UPDATE, DELETE ON audit_entries FROM {quoted}",
+            f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {quoted}",
+        ):
+            connection.execute(text(statement))
+        if connection.scalar(text("SELECT to_regclass('public.alembic_version')")) is not None:
+            connection.execute(
+                text(f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {quoted}")
+            )
+        _grant_lock(connection, quoted)
+
+
 def _grant_signer(engine: Engine, role: str) -> None:
     """Give the signer's role the rights it needs, and take any other away.
 
     It appends entries and checkpoints. It reads them because it recomputes
-    the chain before signing it, and moves the head, which is what links an
-    entry to the one before.
+    the chain before signing it. It locks the head through a function of the
+    owner's; a trigger of the owner's moves it.
 
     To issue, it reads the request, its approvals, profile and CA, adds the
     certificate and says how the request ended. It also lists the keys it
@@ -111,10 +237,11 @@ def _grant_signer(engine: Engine, role: str) -> None:
             f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {quoted}",
             f"GRANT USAGE ON SCHEMA public TO {quoted}",
             f"GRANT SELECT, INSERT ON audit_entries, audit_checkpoints TO {quoted}",
-            f"GRANT SELECT, UPDATE (seq, hash) ON audit_head TO {quoted}",
+            f"GRANT SELECT ON audit_head TO {quoted}",
             f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
         ):
             connection.execute(text(statement))
+        _grant_lock(connection, quoted)
         if connection.scalar(text("SELECT to_regclass('public.certificate_requests')")) is None:
             return
         for statement in (
@@ -156,13 +283,112 @@ def _grant_signer(engine: Engine, role: str) -> None:
 def grant_signer(role: str) -> None:
     """Let the signer's database ROLE append to the audit chain.
 
-    Run it as the owner of the tables (the web tier's role), once the role
-    exists. Any other right the role had on AINECA's tables is taken away.
+    It connects as the owner of the tables, once the role exists. Any other
+    right the role had on AINECA's tables is taken away.
     """
+    _grant_as_owner(_grant_signer, role)
+    click.echo(f"{role} may now append to the audit chain")
+
+
+@db_cli.command(
+    "grant-web",
+    help=N_(
+        "Give the web tier's database ROLE its rights: read and write AINECA's tables, "
+        "but only append to the audit chain. The package and 'db upgrade' do it for a "
+        "local PostgreSQL; otherwise, run it once the role exists."
+    ),
+    examples=[(N_("Allow the aineca role:"), "aineca-manage db grant-web aineca")],
+)
+@click.argument("role", metavar=N_("ROLE"))
+def grant_web(role: str) -> None:
+    """Give the web tier's database ROLE its rights, as the owner of the tables."""
+    _grant_as_owner(_grant_web, role)
+    click.echo(f"{role} may now use AINECA's tables and append to the audit chain")
+
+
+def _grant_as_owner(grant: Callable[[Engine, str], None], role: str) -> None:
     if not ROLE_NAME.fullmatch(role):
         raise click.BadParameter("a role name has lower-case letters, digits, - and _")
-    _grant_signer(get_engine(), role)
-    click.echo(f"{role} may now append to the audit chain")
+    engine = owner_engine()
+    try:
+        grant(engine, role)
+    finally:
+        engine.dispose()
+
+
+HANDOVER = """\
+-- Hands AINECA's tables from {web} to {owner} (ADR 0042). Run it once, as a
+-- PostgreSQL superuser, in AINECA's database; then: aineca-manage db upgrade
+BEGIN;
+SELECT set_config('aineca.web', {web_literal}, true),
+       set_config('aineca.owner', {owner_literal}, true);
+DO $$
+DECLARE
+    web text := current_setting('aineca.web');
+    owner text := current_setting('aineca.owner');
+    item record;
+BEGIN
+    IF (SELECT pg_get_userbyid(datdba) FROM pg_database
+        WHERE datname = current_database()) = web THEN
+        EXECUTE format('ALTER DATABASE %I OWNER TO %I', current_database(), owner);
+    END IF;
+    IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = 'public') = web THEN
+        EXECUTE format('ALTER SCHEMA public OWNER TO %I', owner);
+    END IF;
+    -- Tables first: their indexes and their own sequences follow them.
+    FOR item IN SELECT c.oid::regclass AS name FROM pg_class c
+            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+            AND pg_get_userbyid(c.relowner) = web LOOP
+        EXECUTE format('ALTER TABLE %s OWNER TO %I', item.name, owner);
+    END LOOP;
+    FOR item IN SELECT c.oid::regclass AS name FROM pg_class c
+            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S'
+            AND pg_get_userbyid(c.relowner) = web LOOP
+        EXECUTE format('ALTER SEQUENCE %s OWNER TO %I', item.name, owner);
+    END LOOP;
+    FOR item IN SELECT p.oid::regprocedure AS name FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace
+            AND pg_get_userbyid(p.proowner) = web LOOP
+        EXECUTE format('ALTER FUNCTION %s OWNER TO %I', item.name, owner);
+    END LOOP;
+    FOR item IN SELECT t.oid::regtype AS name FROM pg_type t
+            WHERE t.typnamespace = 'public'::regnamespace AND t.typtype IN ('e', 'd')
+            AND pg_get_userbyid(t.typowner) = web LOOP
+        EXECUTE format('ALTER TYPE %s OWNER TO %I', item.name, owner);
+    END LOOP;
+END
+$$;
+COMMIT;
+"""
+
+
+@db_cli.command(
+    "handover",
+    help=N_(
+        "Print the SQL that hands AINECA's tables from the web tier's role to the owner's "
+        "role, for an installation made when the web tier owned them. Give it to psql as a "
+        "PostgreSQL superuser, in AINECA's database (aineca-manage db handover | sudo -u "
+        "postgres psql -X -d aineca), then run 'aineca-manage db upgrade'. The package does "
+        "it for a local PostgreSQL."
+    ),
+    examples=[(N_("Print the SQL for this installation:"), "aineca-manage db handover")],
+)
+def handover() -> None:
+    """Print the SQL that hands the tables over to their owner (ADR 0042)."""
+    config = current_app.config
+    web, owner = web_role(config), owner_role(config)
+    if not web or not owner:
+        raise click.ClickException(
+            "the web tier and the owner use the same database role: set owner_database_url "
+            "(see 'Database roles' in the administration help)"
+        )
+    for role in (web, owner):
+        if not ROLE_NAME.fullmatch(role):
+            raise click.ClickException(f"{visible(role)} is not a role name AINECA uses")
+    click.echo(
+        HANDOVER.format(web=web, owner=owner, web_literal=f"'{web}'", owner_literal=f"'{owner}'"),
+        nl=False,
+    )
 
 
 audit_cli = LocalizedGroup(

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import itertools
+import json
 import socket
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,7 +26,7 @@ from aineca.db import get_engine, get_session
 from aineca.jobs import SERIALIZER
 from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
-from aineca.models.audit import AuditCheckpoint
+from aineca.models.audit import AuditCheckpoint, AuditEntry
 from aineca.models.status import OCSPResponse
 from aineca.signer import jobs, service
 from aineca.signer.audit import AuditUnavailableError, DatabaseAudit, JsonLinesAudit
@@ -162,15 +163,19 @@ def test_signer_signs_checkpoints(
     app, store = signer
     _configure(app, store, algorithm)
     _add(app, 3)
+    head = _head_hash(app)
     with app.app_context():
-        assert jobs.sign_audit_checkpoint() == {"seq": 3, "hash": _head_hash(app)}
-        assert jobs.sign_audit_checkpoint() is None  # nothing new
+        assert jobs.sign_audit_checkpoint() == {"seq": 3, "hash": head}
+        # Its own note on the checkpoint (entry 4) is nothing new to sign.
+        assert jobs.sign_audit_checkpoint() is None
+    note = _last_entry(app)
+    assert (note.seq, note.action, note.details["seq"]) == (4, "audit.checkpoint", 3)
     _add(app, 2)
     with app.app_context():
-        assert jobs.sign_audit_checkpoint()["seq"] == 5  # type: ignore[index]
+        assert jobs.sign_audit_checkpoint()["seq"] == 6  # type: ignore[index]
     report = _verify(app)
     assert report.ok
-    assert (report.checkpoints, report.signed_up_to) == (2, 5)
+    assert (report.checkpoints, report.signed_up_to) == (2, 6)
     assert len(report.key_fingerprints) == 1
     with app.app_context():
         checkpoint = get_session().get(AuditCheckpoint, 1)
@@ -181,6 +186,11 @@ def test_signer_signs_checkpoints(
 def _head_hash(app: Flask) -> str:
     with app.app_context():
         return audit.list_entries(get_session(), audit.EntryFilter(), 1)[0].hash.hex()
+
+
+def _last_entry(app: Flask) -> AuditEntry:
+    with app.app_context():
+        return audit.list_entries(get_session(), audit.EntryFilter(), 1)[0]
 
 
 def test_signer_refuses_to_sign_a_changed_chain(signer: tuple[Flask, SoftwareKeyStore]) -> None:
@@ -225,23 +235,80 @@ def test_rewritten_and_resigned_chain_shows_another_key(
     assert len(_verify(app).key_fingerprints) == 2
 
 
+def test_signer_refuses_checkpoints_that_went_back(
+    signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C1: whoever owns the database removes checkpoints and rewrites the chain;
+    the signer, which wrote down its last checkpoint elsewhere, signs nothing."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    for _ in range(2):
+        _add(app, 1)
+        with app.app_context():
+            jobs.sign_audit_checkpoint()
+    state = json.loads((tmp_path / f"audit-checkpoint-{store.name}.json").read_text())
+    assert state["seq"] == 3
+    _sql(
+        app,
+        "DELETE FROM audit_checkpoints",
+        "UPDATE audit_entries SET actor = 'forger' WHERE seq = 1",
+    )
+    _add(app, 1)
+    with (
+        app.app_context(),
+        pytest.raises(jobs.CheckpointError, match="up to entry 3, is no longer the latest"),
+    ):
+        jobs.sign_audit_checkpoint()
+    with app.app_context():
+        last = audit.list_entries(get_session(), audit.EntryFilter(action="audit.checkpoint"), 1)
+        assert last[0].outcome == "refused"
+
+
+def test_signer_goes_on_after_stopping_before_writing_down(
+    signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stopped after the commit, before its note: the next checkpoint is its own."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    state_file = tmp_path / f"audit-checkpoint-{store.name}.json"
+    _add(app, 1)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    first = state_file.read_bytes()
+    _add(app, 1)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    state_file.write_bytes(first)
+    _add(app, 1)
+    with app.app_context():
+        assert jobs.sign_audit_checkpoint() is not None
+    state_file.write_text("{}")
+    _add(app, 1)
+    with app.app_context(), pytest.raises(jobs.CheckpointError, match="cannot be read"):
+        jobs.sign_audit_checkpoint()
+
+
 def test_forged_or_removed_checkpoints_are_detected(signer: tuple[Flask, SoftwareKeyStore]) -> None:
     app, store = signer
     _configure(app, store, KeyAlgorithm.EC_P384)
+    # Each round adds an entry, signs it, and the signer's note follows: the
+    # checkpoints cover entries 1, 3 and 5.
     for _ in range(3):
         _add(app, 1)
         with app.app_context():
             jobs.sign_audit_checkpoint()
-    _sql(app, "UPDATE audit_checkpoints SET signature = signature || '\\x00'::bytea WHERE seq = 2")
+    _sql(app, "UPDATE audit_checkpoints SET signature = signature || '\\x00'::bytea WHERE seq = 3")
     problems = _verify(app).problems
     assert [(p.kind, p.seq, p.message) for p in problems] == [
-        ("checkpoint", 2, "the checkpoint's signature is not valid")
+        ("checkpoint", 3, "the checkpoint's signature is not valid")
     ]
-    assert _verify(app).signed_up_to == 3
-    _sql(app, "DELETE FROM audit_checkpoints WHERE seq = 2")
+    assert _verify(app).signed_up_to == 5
+    _sql(app, "DELETE FROM audit_checkpoints WHERE seq = 3")
     problems = _verify(app).problems
     assert [(p.seq, p.message) for p in problems] == [
-        (3, "the checkpoint does not follow the previous one")
+        (5, "the checkpoint does not follow the previous one")
     ]
 
 
@@ -544,13 +611,16 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("ocsp_responses", "UPDATE"),
         ("ocsp_responses", "DELETE"),
     }
+    # It never moves the head of the chain itself (B18): it locks it through
+    # the owner's function, and the owner's trigger moves it.
     assert {tuple(row) for row in columns} == {
-        ("audit_head", "seq"),
-        ("audit_head", "hash"),
         ("certificate_requests", "status"),
         ("certificate_requests", "failure"),
         *(("ocsp_responses", column.name) for column in OCSPResponse.__table__.columns),
     }
+    with audit_app.app_context(), Session(get_engine()) as session:
+        lock = text("SELECT has_function_privilege(:role, 'aineca_audit_lock_head()', 'EXECUTE')")
+        assert session.execute(lock, {"role": signer_role}).scalar_one() is True
     assert runner.invoke(args=["db", "grant-signer", "x; DROP"]).exit_code != 0
 
 
@@ -568,7 +638,8 @@ def test_these_rights_are_enough_for_the_signer(
     )
     with as_signer.app_context():
         DatabaseAudit(get_engine(), "aineca-signer").write("signer.start")
-        assert jobs.sign_audit_checkpoint() == {"seq": 1, "hash": _head_hash(app)}
+        head = _head_hash(app)
+        assert jobs.sign_audit_checkpoint() == {"seq": 1, "hash": head}
         for statement in ("SELECT * FROM users", "DELETE FROM audit_entries"):
             with (
                 pytest.raises(ProgrammingError, match="permission denied"),

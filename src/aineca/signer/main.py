@@ -28,7 +28,7 @@ import logging
 import os
 import pwd
 import sys
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
@@ -38,11 +38,19 @@ from cryptography.hazmat.primitives import serialization
 from rq import Worker
 from rq.job import Job
 from sqlalchemy import create_engine
+from sqlalchemy import text as sql_text
+from sqlalchemy.exc import SQLAlchemyError
 
 from aineca import clitext, readx509
 from aineca.audit import syslog
 from aineca.clitext import N_, _
-from aineca.config import ConfigError, load_settings, signer_database_url
+from aineca.config import (
+    ConfigError,
+    load_settings,
+    shared_roles,
+    signer_database_url,
+    web_role,
+)
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.inputs import is_line, visible
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
@@ -480,6 +488,46 @@ def _years(args: argparse.Namespace, profile: ca_profiles.ProfileFile | None, us
 # Subcommands ----------------------------------------------------------------
 
 
+def warn_about_roles(settings: Mapping[str, Any], signer_url: str) -> list[str]:
+    """Log what weakens the separation of the database roles (ADR 0042).
+
+    Args:
+        settings: The application settings.
+        signer_url: The signer's database URL.
+
+    Returns:
+        The warnings, as logged.
+    """
+    found = [
+        f"the {what} uses the web tier's database role, which ADR 0042 forbids: "
+        f"set {what}_database_url"
+        for what in shared_roles(settings)
+    ]
+    web = web_role(settings)
+    if signer_url and web:
+        engine = create_engine(signer_url, pool_pre_ping=True)
+        try:
+            with engine.connect() as connection:
+                owner = connection.scalar(
+                    sql_text(
+                        "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE "
+                        "relnamespace = 'public'::regnamespace AND relname = 'audit_entries'"
+                    )
+                )
+        except SQLAlchemyError:
+            owner = None
+        finally:
+            engine.dispose()
+        if owner == web and "owner" not in shared_roles(settings):
+            found.append(
+                f"the web tier's role {web} owns the audit chain: hand the tables over "
+                "(aineca-manage db handover)"
+            )
+    for warning in found:
+        log.warning("%s", warning)
+    return found
+
+
 class SignerWorker(Worker):
     """A worker that lists its keys and publishes, at once and every ten minutes.
 
@@ -521,6 +569,7 @@ def _serve(args: argparse.Namespace) -> None:
         raise CommandError(f"key store {config.name}: {exc}") from exc
     signer_url = signer_database_url(ctx.settings)
     app = create_app({"DATABASE_URL": signer_url} if signer_url else None)
+    warn_about_roles(ctx.settings, signer_url)
     try:
         service.attach(store)
         keys = store.list_keys()

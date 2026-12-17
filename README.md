@@ -76,10 +76,11 @@ the web server come from Debian. Sample reverse-proxy configurations for Apache,
 Nginx and HAProxy are in [deploy/](deploy/).
 
 ```sh
-# PostgreSQL first: the package creates the signer's database role
+# PostgreSQL first: the package creates the owner's and the signer's roles
 apt install postgresql valkey-server nginx
 sudo -u postgres createuser aineca
-sudo -u postgres createdb -O aineca aineca
+sudo -u postgres createuser aineca-owner
+sudo -u postgres createdb -O aineca-owner aineca
 apt install ./aineca_<version>_amd64.deb
 aineca-manage db upgrade
 systemctl enable --now aineca-web aineca-worker

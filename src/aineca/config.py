@@ -69,6 +69,10 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # The signer's own database login. Empty: DATABASE_URL, as the aineca-signer
     # role when PostgreSQL is on the local socket (see signer_database_url).
     "SIGNER_DATABASE_URL": "",
+    # The login that owns the tables and runs "aineca-manage db upgrade" (ADR
+    # 0042). Empty: DATABASE_URL, as the aineca-owner role when PostgreSQL is on
+    # the local socket (see owner_database_url).
+    "OWNER_DATABASE_URL": "",
     # The address users reach AINECA at, such as https://pki.example.org. It
     # binds WebAuthn security keys and builds the links in setup messages;
     # WebAuthn is off until it is set.
@@ -111,13 +115,22 @@ DEFAULTS: Final[Mapping[str, Any]] = {
 }
 
 SECRET_KEYS: Final = frozenset(
-    {"SECRET_KEY", "DATABASE_URL", "REDIS_URL", "SIGNER_DATABASE_URL", "SMTP_PASSWORD"}
+    {
+        "SECRET_KEY",
+        "DATABASE_URL",
+        "REDIS_URL",
+        "SIGNER_DATABASE_URL",
+        "OWNER_DATABASE_URL",
+        "SMTP_PASSWORD",
+    }
 )
 SMTP_SECURITY: Final = ("starttls", "tls", "none")
 LOCAL_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # The signer's system user, and its PostgreSQL role.
 SIGNER_ROLE: Final = "aineca-signer"
+# The system user that runs migrations, and the role that owns the tables.
+OWNER_ROLE: Final = "aineca-owner"
 
 # Settings of earlier versions, with what replaces them.
 RETIRED: Final[Mapping[str, str]] = {
@@ -376,6 +389,85 @@ def signer_database_url(settings: Mapping[str, Any]) -> str:
     return url.render_as_string(hide_password=False)
 
 
+def owner_database_url(settings: Mapping[str, Any]) -> str:
+    """The database URL of the tables' owner, for migrations and rights.
+
+    The web tier must not own the tables, or it could turn off what keeps
+    the audit chain append-only (ADR 0042). With peer authentication, unless
+    ``OWNER_DATABASE_URL`` says otherwise, the owner is ``aineca-owner``, the
+    system user and the role the Debian package creates.
+
+    Args:
+        settings: The application settings.
+
+    Returns:
+        The URL, or an empty string when no database is configured.
+    """
+    if settings["OWNER_DATABASE_URL"]:
+        return str(settings["OWNER_DATABASE_URL"])
+    if not settings["DATABASE_URL"]:
+        return ""
+    url = make_url(settings["DATABASE_URL"])
+    if _uses_peer(url):
+        url = url.set(username=OWNER_ROLE)
+    return url.render_as_string(hide_password=False)
+
+
+def web_role(settings: Mapping[str, Any]) -> str | None:
+    """The web tier's database role.
+
+    Args:
+        settings: The application settings.
+
+    Returns:
+        The role named in ``DATABASE_URL``, or None when it names none.
+    """
+    if not settings["DATABASE_URL"]:
+        return None
+    return make_url(settings["DATABASE_URL"]).username or None
+
+
+def owner_role(settings: Mapping[str, Any], *, peer_only: bool = False) -> str | None:
+    """The tables' owner, when it is not the web tier's role.
+
+    Args:
+        settings: The application settings.
+        peer_only: Only a role that signs in by peer authentication, which the
+            Debian package can create on this machine.
+
+    Returns:
+        The role, or None when the web tier's role owns the tables.
+    """
+    raw = owner_database_url(settings)
+    if not raw:
+        return None
+    url = make_url(raw)
+    if url.username == (web_role(settings) or url.username):
+        return None
+    if peer_only and not _uses_peer(url):
+        return None
+    return url.username
+
+
+def shared_roles(settings: Mapping[str, Any]) -> list[str]:
+    """What shares the web tier's database role, when nothing should.
+
+    Args:
+        settings: The application settings.
+
+    Returns:
+        ``owner``, ``signer``, both or none.
+    """
+    if not settings["DATABASE_URL"]:
+        return []
+    shared = []
+    if owner_role(settings) is None:
+        shared.append("owner")
+    if signer_role(settings) is None:
+        shared.append("signer")
+    return shared
+
+
 def signer_role(settings: Mapping[str, Any], *, peer_only: bool = False) -> str | None:
     """The signer's database role, when it has one of its own.
 
@@ -391,7 +483,7 @@ def signer_role(settings: Mapping[str, Any], *, peer_only: bool = False) -> str 
     if not raw:
         return None
     url = make_url(raw)
-    if url.username == make_url(settings["DATABASE_URL"] or raw).username:
+    if url.username == (web_role(settings) or url.username):
         return None
     if peer_only and not _uses_peer(url):
         return None

@@ -52,6 +52,7 @@ Statuses:
 | [0034](0034-mail-server-from-the-web-pages.md) | The mail server, from the file or from the web pages | Accepted |
 | [0035](0035-input-validation.md) | One place validates what comes from outside | Proposed |
 | [0036](0036-lookalike-letters.md) | Lookalike letters are shown, not refused | Proposed |
+| [0042](0042-database-roles.md) | Three database roles, and a signer that remembers its checkpoints | Proposed |
 
 ## Runtime dependencies
 

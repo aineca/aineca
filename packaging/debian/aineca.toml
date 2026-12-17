@@ -86,6 +86,13 @@ demo_mode = false
 # and give its address:
 # signer_database_url = "postgresql+psycopg://aineca-signer@/aineca"
 
+# The tables belong to a third role, which "aineca-manage db" uses, so that the
+# web tier owns nothing (ADR 0042). With database_url on the local socket, it is
+# aineca-owner, which the package creates. For a PostgreSQL on another machine,
+# make that role the database's owner and give its address, with its password
+# in a file named by owner_database_url_file:
+# owner_database_url = "postgresql+psycopg://aineca-owner@/aineca"
+
 # The key that signs audit checkpoints, in a store of the online signer (see
 # the administration help page), then:
 #   systemctl enable --now aineca-audit-checkpoint.timer
