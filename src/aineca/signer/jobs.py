@@ -45,6 +45,53 @@ class CheckpointError(RuntimeError):
     """The chain cannot be signed: the message says why."""
 
 
+def _check_chain_between(
+    session: Session,
+    last: AuditCheckpoint | None,
+    end: int,
+    since: tuple[int, bytes] | None = None,
+) -> bytes:
+    """Recompute the entries after a checkpoint (or the start), up to ``end``.
+
+    Args:
+        session: The database session.
+        last: The checkpoint the entries follow, or None for the start.
+        end: The last entry to check.
+        since: An entry this signer checked already, and its hash: when it is
+            after the checkpoint, the check starts there.
+
+    Returns:
+        The hash of entry ``end``.
+
+    Raises:
+        CheckpointError: If an entry is missing, changed or out of order.
+    """
+    start, prev = (last.seq, last.entry_hash) if last else (0, bytes(32))
+    what = "its checkpoint"
+    if since is not None and start < since[0] <= end:
+        (start, prev), what = since, "what this signer checked"
+    if start:
+        anchor = session.get(AuditEntry, start)
+        if anchor is None or anchor.hash != prev:
+            raise CheckpointError(f"entry {start} no longer matches {what}")
+    expected = start + 1
+    for entry in session.execute(
+        select(AuditEntry)
+        .where(AuditEntry.seq > start, AuditEntry.seq <= end)
+        .order_by(AuditEntry.seq)
+        .execution_options(yield_per=1000)
+    ).scalars():
+        if entry.seq != expected:
+            raise CheckpointError(f"entry {expected} is missing")
+        if entry.prev_hash != prev or entry_hash(audit.entry_fields(entry)) != entry.hash:
+            raise CheckpointError(f"entry {entry.seq} was changed")
+        prev = entry.hash
+        expected += 1
+    if expected - 1 != end:
+        raise CheckpointError(f"entry {expected} is missing")
+    return prev
+
+
 def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: AuditHead) -> None:
     """Recompute the entries the new checkpoint will cover.
 
@@ -55,25 +102,7 @@ def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: Aud
     Raises:
         CheckpointError: If an entry is missing, changed or out of order.
     """
-    start = last.seq if last else 0
-    prev = last.entry_hash if last else bytes(32)
-    if last is not None:
-        anchor = session.get(AuditEntry, last.seq)
-        if anchor is None or anchor.hash != last.entry_hash:
-            raise CheckpointError(f"entry {last.seq} no longer matches its checkpoint")
-    expected = start + 1
-    for entry in session.execute(
-        select(AuditEntry)
-        .where(AuditEntry.seq > start, AuditEntry.seq <= head.seq)
-        .order_by(AuditEntry.seq)
-    ).scalars():
-        if entry.seq != expected:
-            raise CheckpointError(f"entry {expected} is missing")
-        if entry.prev_hash != prev or entry_hash(audit.entry_fields(entry)) != entry.hash:
-            raise CheckpointError(f"entry {entry.seq} was changed")
-        prev = entry.hash
-        expected += 1
-    if expected - 1 != head.seq or prev != head.hash:
+    if _check_chain_between(session, last, head.seq) != head.hash:
         raise CheckpointError("the chain's head does not match its last entry")
 
 
@@ -292,6 +321,16 @@ def key_of(store: KeyStore, authority: CertificateAuthority) -> KeyHandle:
     raise IssuanceError(f"key store {store.name} does not hold the key of CA {authority.name}")
 
 
+def _approvers(session: Session, request: CertificateRequest) -> set[int]:
+    return set(
+        session.scalars(
+            select(RequestApproval.officer_id).where(
+                RequestApproval.request_id == request.id, RequestApproval.round == request.round
+            )
+        )
+    )
+
+
 def _check_approvals(session: Session, request: CertificateRequest, *, self_approval: bool) -> None:
     """Count the approvals again, one per officer who could give one.
 
@@ -311,6 +350,89 @@ def _check_approvals(session: Session, request: CertificateRequest, *, self_appr
         raise IssuanceError("someone who could not decide on the request approved it")
     if len(given) < max(request.approvals_required, 1):
         raise IssuanceError(f"{len(given)} of {request.approvals_required} approvals")
+    if request.decided_by_id not in given:
+        raise IssuanceError("the decision names an officer who did not approve")
+
+
+# The audit entry each approval must have (ADR 0041).
+APPROVAL_ACTION = "request.approve"
+# The last entry this process found the chain sound up to, and its hash: each
+# issuance then checks only what was added since.
+_checked: list[tuple[int, bytes]] = []
+
+
+def _entries_of(session: Session, request: CertificateRequest, action: str) -> list[Any]:
+    return list(
+        session.execute(
+            select(AuditEntry.seq, AuditEntry.outcome, AuditEntry.details)
+            .where(AuditEntry.action == action, AuditEntry.target == f"request:{request.id}")
+            .order_by(AuditEntry.seq)
+        )
+    )
+
+
+def _check_approvals_recorded(
+    session: Session, request: CertificateRequest, officers: set[int]
+) -> None:
+    """Count an approval only if the audit chain holds its entry.
+
+    The entry is ``request.approve``, done, for this request and this round,
+    naming the officer's account and the hash of what was approved, after the
+    signer's last answer on the request; its own hash is recomputed. The
+    entries up to it are checked from the last checkpoint, or from what this
+    signer checked already. Entries before these are taken as the checkpoint
+    rows say: only the tables' owner may write them (ADR 0042).
+
+    Raises:
+        IssuanceError: If an approval has no such entry, the number of
+            approvals differs from the one the request was filed with, or the
+            chain up to it does not verify.
+    """
+    created = _entries_of(session, request, "request.create")
+    filed = created[0].details.get("approvals_required") if created else None
+    if type(filed) is int and filed != request.approvals_required:
+        raise IssuanceError("the number of approvals is not the one the request was filed with")
+    answered = [seq for seq, _o, _d in _entries_of(session, request, "certificate.issue")]
+    after = max(answered, default=0)
+    decision = request.decision_sha256()
+    recorded: dict[int, int] = {}
+    for seq, outcome, details in _entries_of(session, request, APPROVAL_ACTION):
+        if seq <= after or outcome != "done" or not isinstance(details, dict):
+            continue
+        officer, round_ = details.get("officer_id"), details.get("round")
+        if (
+            type(officer) is int
+            and type(round_) is int
+            and round_ == request.round
+            and details.get("decision_sha256") == decision
+        ):
+            recorded.setdefault(officer, seq)
+    missing = officers - recorded.keys()
+    if missing:
+        raise IssuanceError(f"{len(missing)} approval(s) without their entry in the audit chain")
+    for officer in officers:  # each one's own hash, wherever it is
+        entry = session.get(AuditEntry, recorded[officer])
+        if entry is None or entry_hash(audit.entry_fields(entry)) != entry.hash:
+            raise IssuanceError(f"the audit chain does not verify: entry {recorded[officer]}")
+    last = session.execute(
+        select(AuditCheckpoint).order_by(AuditCheckpoint.seq.desc()).limit(1)
+    ).scalar_one_or_none()
+    newest = max(recorded[officer] for officer in officers)
+    if last is not None and newest <= last.seq:
+        return
+    since = _checked[-1] if _checked else None
+    if since is not None:
+        anchor = session.get(AuditEntry, since[0])
+        if anchor is None or anchor.hash != since[1]:
+            since = None  # another database, or a changed one: start again
+        elif newest <= since[0]:
+            return
+    try:
+        found = _check_chain_between(session, last, newest, since)
+    except CheckpointError as exc:
+        _checked.clear()
+        raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
+    _checked[:] = [(newest, found)]
 
 
 def _issue(
@@ -356,6 +478,10 @@ def _issue(
         raise IssuanceError("the profile does not issue from this CA")
     if authority.distrusted:
         raise IssuanceError("the CA is revoked")
+    if not 1 <= request.days <= spec.max_days:
+        raise IssuanceError(f"the profile allows 1 to {spec.max_days} days")
+    # Last, so that the checks above say what is wrong with the request itself.
+    _check_approvals_recorded(session, request, _approvers(session, request))
     certificate = certificates.issue(
         store,
         key_of(store, authority),

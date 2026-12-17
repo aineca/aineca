@@ -119,7 +119,7 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | A process with Valkey access enqueues forged jobs | Services refuse to start on a Valkey open without a password **[P1]**; TLS across a network (help); every worker accepts only its allow-listed functions, with no callback, webhook, dependency or repetition **[P1]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**; approvals signed by the officer **[later]** |
+| S | A process with Valkey access enqueues forged jobs | Services refuse to start on a Valkey open without a password **[P1]**; TLS across a network (help); every worker accepts only its allow-listed functions, with no callback, webhook, dependency or repetition **[P1]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**, counting an approval only with its entry in the audit chain, checked up to it (ADR 0041) **[P1]**; approvals signed by the officer **[later]** |
 | T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; allow-list on every worker, checked before anything is imported **[P1]** |
 | R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
@@ -195,9 +195,11 @@ Trust boundaries:
   in the profile prevents it.
 - **Officers detached from a profile** still decide on the requests filed before
   that. To stop someone at once, disable the account or remove its RA role.
-- **The web tier's database role** can forge approvals: officers do not sign
-  them, so the signer cannot tell. It cannot erase what the audit chain holds
-  (ADR 0042), and the profile's limits bound the damage.
+- **The web tier's database role** can forge an approval only by also writing
+  its entry in the audit chain, where it stays: officers do not sign them yet
+  (phase 2), so the signer cannot tell a forged entry from a true one. It
+  cannot erase what the audit chain holds (ADR 0042), and the profile's limits
+  bound the damage.
 - **Whoever owns the database** (a PostgreSQL superuser, root) can still rewrite
   the chain before the signer's last checkpoint; verification shows it, and the
   syslog copy elsewhere keeps the checkpoints. Roles shared by configuration
@@ -247,3 +249,4 @@ Trust boundaries:
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
 | 2026-12-17 | Three database roles, head moved by the owner only, signer's checkpoints kept outside the database (ADR 0042). |
+| 2026-12-17 | The signer counts an approval only with its audit entry (ADR 0041). |
