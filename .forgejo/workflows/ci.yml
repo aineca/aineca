@@ -80,11 +80,14 @@ jobs:
           POSTGRES_USER: aineca
           POSTGRES_PASSWORD: aineca
           POSTGRES_DB: aineca
+      # A password, as on a real server: the workers refuse an open Valkey.
       valkey:
         image: valkey/valkey:8
+        env:
+          VALKEY_EXTRA_FLAGS: --requirepass ci-only-valkey-password
     env:
       TEST_DATABASE_URL: postgresql+psycopg://aineca:aineca@postgres:5432/aineca
-      TEST_REDIS_URL: redis://valkey:6379/0
+      TEST_REDIS_URL: redis://:ci-only-valkey-password@valkey:6379/0
       TEST_REQUIRE_SERVICES: "1"
     steps:
       - name: Install system packages
@@ -249,11 +252,14 @@ jobs:
           POSTGRES_USER: aineca
           POSTGRES_PASSWORD: aineca
           POSTGRES_DB: aineca
+      # A password, as on a real server: the workers refuse an open Valkey.
       valkey:
         image: valkey/valkey:8
+        env:
+          VALKEY_EXTRA_FLAGS: --requirepass ci-only-valkey-password
     env:
       TEST_DATABASE_URL: postgresql+psycopg://aineca:aineca@postgres:5432/aineca
-      TEST_REDIS_URL: redis://valkey:6379/0
+      TEST_REDIS_URL: redis://:ci-only-valkey-password@valkey:6379/0
       TEST_REQUIRE_SERVICES: "1"
     steps:
       - name: Install system packages
@@ -325,9 +331,6 @@ jobs:
     runs-on: docker
     container:
       image: debian:trixie
-    services:
-      valkey:
-        image: valkey/valkey:8
     steps:
       - name: Install Node for the artifact action
         run: |
@@ -339,12 +342,21 @@ jobs:
           path: dist
       # PostgreSQL on the same machine with peer authentication, as installed
       # by the README: each service must connect as its own system user.
-      - name: Install PostgreSQL as documented
+      # Valkey on its socket only, for its group, as the packaged file says.
+      - name: Install PostgreSQL and Valkey as documented
         run: |
-          apt-get install -y -qq --no-install-recommends postgresql
+          apt-get install -y -qq --no-install-recommends postgresql valkey-server
           service postgresql start
           runuser -u postgres -- createuser aineca
           runuser -u postgres -- createdb -O aineca aineca
+          install -d -o valkey -g valkey -m 2775 /run/valkey
+          runuser -u valkey -- valkey-server /etc/valkey/valkey.conf --daemonize yes \
+            --supervised no --port 0 --unixsocket /run/valkey/valkey-server.sock \
+            --unixsocketperm 770
+          for attempt in $(seq 1 30); do
+            test -S /run/valkey/valkey-server.sock && break
+            sleep 1
+          done
       - name: Install the package with Nginx
         run: |
           apt-get install -y -qq --no-install-recommends ./dist/aineca_*.deb nginx curl openssl
@@ -354,7 +366,9 @@ jobs:
             | grep -qx 't|t|f|f|f'
       - name: Configure for the CI services
         run: |
-          sed -i 's|^redis_url = .*|redis_url = "redis://valkey:6379/0"|' /etc/aineca/aineca.toml
+          # The package put both services in Valkey's group.
+          id -nG aineca | grep -qw valkey
+          id -nG aineca-signer | grep -qw valkey
           test "$(stat -c '%a %U:%G' /etc/aineca/secret_key)" = "640 root:aineca"
           aineca-manage db upgrade
           aineca-manage db current | grep -q '(head)'
@@ -363,7 +377,7 @@ jobs:
           runuser -u postgres -- psql -Xq -d aineca -v ON_ERROR_STOP=1 \
             -c 'DROP OWNED BY "aineca-signer"' -c 'DROP ROLE "aineca-signer"'
           apt-get install -y -qq --reinstall ./dist/aineca_*.deb
-          grep -q '^redis_url = "redis://valkey' /etc/aineca/aineca.toml
+          grep -q '^redis_url = "unix:///run/valkey/valkey-server.sock' /etc/aineca/aineca.toml
           runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -qx 0
       - name: Say at installation when PostgreSQL keeps the signer out
         run: |
@@ -377,6 +391,27 @@ jobs:
           grep 'PostgreSQL refuses the signer: .*Peer authentication failed.*pg_ident.conf' /tmp/install.log
           cp -p /tmp/hba "$hba" && cp -p /tmp/ident "$ident"
           service postgresql reload
+      - name: Refuse a Valkey that anyone may use
+        run: |
+          runuser -u valkey -- valkey-server --port 6390 --daemonize yes --save '' \
+            --pidfile /tmp/open-valkey.pid --logfile /tmp/open-valkey.log
+          for attempt in $(seq 1 30); do
+            valkey-cli -p 6390 ping && break
+            sleep 1
+          done
+          if runuser -u aineca -- env AINECA_REDIS_URL=redis://127.0.0.1:6390/0 \
+              /opt/aineca/venv/bin/aineca-worker > /tmp/open.log 2>&1; then exit 1; fi
+          cat /tmp/open.log
+          grep -q 'Valkey runs commands for anyone' /tmp/open.log
+          # The package says it at installation too, and how to close Valkey.
+          cp -p /etc/aineca/aineca.toml /tmp/aineca.toml
+          sed -i 's|^redis_url = .*|redis_url = "redis://127.0.0.1:6390/0"|' /etc/aineca/aineca.toml
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/open-install.log 2>&1
+          grep -q 'Valkey runs commands for anyone without a password.*tls-port 0' /tmp/open-install.log
+          cp -p /tmp/aineca.toml /etc/aineca/aineca.toml
+          kill "$(cat /tmp/open-valkey.pid)"
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/closed-install.log 2>&1
+          if grep -q 'Valkey' /tmp/closed-install.log; then cat /tmp/closed-install.log; exit 1; fi
       - name: Start gunicorn and the worker as the aineca user
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics
