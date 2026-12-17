@@ -35,8 +35,8 @@ from typing import Any
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
+from redis.exceptions import RedisError
 from rq import Worker
-from rq.job import Job
 from sqlalchemy import create_engine
 from sqlalchemy import text as sql_text
 from sqlalchemy.exc import SQLAlchemyError
@@ -53,6 +53,7 @@ from aineca.config import (
 )
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.inputs import is_line, visible
+from aineca.jobs.guard import GuardedJob, ValkeyOpenError, check_closed
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
@@ -75,29 +76,10 @@ from aineca.signer.stores import (
 log = logging.getLogger("aineca.signer")
 
 
-class SignerJob(Job):
-    """A job that runs only if its function is on the signer's allow-list."""
+class SignerJob(GuardedJob):
+    """A signer job: one of the functions on the signer's allow-list only."""
 
-    def perform(self) -> Any:
-        """Run the job's function, after checking it is allowed.
-
-        The check reads the function's dotted name from the job data and runs
-        before anything is imported.
-
-        Returns:
-            The function's return value.
-
-        Raises:
-            PermissionError: If the function is not on the allow-list.
-        """
-        if self.func_name not in ALLOWED_FUNCTIONS:
-            log.error(
-                "refusing job %s: %s is not a signer function",
-                self.id,
-                visible(str(self.func_name)),
-            )
-            raise PermissionError(f"{self.func_name} is not a signer function")
-        return super().perform()
+    allowed = ALLOWED_FUNCTIONS
 
 
 def _say(text: str, *, error: bool = False) -> None:
@@ -561,6 +543,15 @@ def _serve(args: argparse.Namespace) -> None:
         )
     target = f"keystore:{config.name}"
     try:
+        check_closed(ctx.settings["REDIS_URL"])
+    except ValkeyOpenError as exc:
+        ctx.audit.write(
+            "signer.start", target=target, outcome="refused", details={"error": "valkey open"}
+        )
+        raise CommandError(str(exc)) from exc
+    except RedisError as exc:
+        raise CommandError(f"Valkey is out of reach: {exc}") from exc
+    try:
         store.open(secret)
     except KeyStoreError as exc:
         ctx.audit.write(
@@ -587,6 +578,8 @@ def _serve(args: argparse.Namespace) -> None:
                 connection=get_redis(),
                 job_class=SignerJob,
                 serializer=SERIALIZER,
+                # The description comes from Valkey: never copied into the log as it is.
+                log_job_description=False,
             )
             worker.work(with_scheduler=False)
     finally:

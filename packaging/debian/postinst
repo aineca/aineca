@@ -27,6 +27,13 @@ create_users() {
             --shell /usr/sbin/nologin --gecos "AINECA tables' owner" aineca-owner
     fi
     adduser --quiet aineca-owner aineca >/dev/null
+    # Valkey's socket is for its group: AINECA's services join it, and no
+    # other group (a Redis on the same machine is not theirs). Installed after
+    # AINECA, Valkey needs: adduser aineca valkey; adduser aineca-signer valkey
+    if getent group valkey >/dev/null; then
+        adduser --quiet aineca valkey >/dev/null
+        adduser --quiet aineca-signer valkey >/dev/null
+    fi
 }
 
 prepare_files() {
@@ -91,6 +98,34 @@ say() {
         fr*) printf 'AINECA : %s\n' "$1" >&2 ;;
         *) printf 'AINECA: %s\n' "$2" >&2 ;;
     esac
+}
+
+# The services refuse to start while Valkey lets anyone in: say so
+# here, with what to change, rather than leave only a stopped service.
+warn_open_valkey() {
+    if ! problem=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
+import sys
+from aineca.config import load_settings
+from aineca.jobs.guard import ValkeyOpenError, check_closed
+from redis.exceptions import RedisError
+try:
+    check_closed(load_settings(require_secret_key=False)["REDIS_URL"])
+except ValkeyOpenError:
+    print("open")
+    sys.exit(1)
+except RedisError:
+    print("unreachable")
+    sys.exit(1)
+except Exception:
+    sys.exit(0)
+' 2>/dev/null); then
+        case "$problem" in
+            open) say "Valkey exécute des commandes pour n'importe qui sans mot de passe : aineca-web, aineca-worker et les aineca-signer refusent de démarrer. Dans /etc/valkey/valkey.conf : port 0, tls-port 0, unixsocket /run/valkey/valkey-server.sock, unixsocketperm 770 ; ou donnez un mot de passe à Valkey (requirepass, redis_url_file). Voir la page d'aide « Administration », La file des tâches." \
+                      "Valkey runs commands for anyone without a password: aineca-web, aineca-worker and the aineca-signer services refuse to start. In /etc/valkey/valkey.conf: port 0, tls-port 0, unixsocket /run/valkey/valkey-server.sock, unixsocketperm 770; or give Valkey a password (requirepass, redis_url_file). See the Administration help page, The job queue." ;;
+            *) say "Valkey ne répond pas à l'adresse redis_url de /etc/aineca/aineca.toml (par défaut, le socket /run/valkey/valkey-server.sock). Dans /etc/valkey/valkey.conf : port 0, tls-port 0, unixsocket /run/valkey/valkey-server.sock, unixsocketperm 770, puis : sudo systemctl restart valkey-server aineca-web aineca-mtls aineca-worker 'aineca-signer@*'" \
+                   "Valkey does not answer at the redis_url of /etc/aineca/aineca.toml (by default, the socket /run/valkey/valkey-server.sock). In /etc/valkey/valkey.conf: port 0, tls-port 0, unixsocket /run/valkey/valkey-server.sock, unixsocketperm 770, then: sudo systemctl restart valkey-server aineca-web aineca-mtls aineca-worker 'aineca-signer@*'" ;;
+        esac
+    fi
 }
 
 # Without its job worker the web application looks fine, but sends no e-mail.
@@ -225,6 +260,7 @@ case "$1" in
                 'aineca-signer@*.service' >/dev/null || true
         fi
         warn_retired_settings
+        warn_open_valkey
         warn_stopped_worker
         ;;
     abort-upgrade|abort-remove|abort-deconfigure)

@@ -119,8 +119,8 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**; approvals signed by the officer **[later]** |
-| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; signer allow-list **[P0]** |
+| S | A process with Valkey access enqueues forged jobs | Services refuse to start on a Valkey open without a password **[P1]**; TLS across a network (help); every worker accepts only its allow-listed functions, with no callback, webhook, dependency or repetition **[P1]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**; approvals signed by the officer **[later]** |
+| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; allow-list on every worker, checked before anything is imported **[P1]** |
 | R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
 | D | Queue flooding; Valkey restart loses jobs | Demo job page off by default **[P0]**; job TTLs **[P0]**; state mirrored to PostgreSQL **[P1]** |
@@ -220,9 +220,11 @@ Trust boundaries:
   Its job allow-list holds the audit checkpoint, the issuance of an approved
   request, and the publication of CRLs and OCSP responses. A job names a request
   or a CA by its number, nothing more.
-- **Valkey protection** is left to the deployment. Debian's default binds it to
-  loopback, which suits the all-in-one shape; split deployments need ACLs and
-  TLS before phase 1 goes live.
+- **Valkey protection.** The web services, the worker and the signer refuse to
+  start while Valkey runs commands for anyone without a password: a reserved
+  socket with no network port, or a password, is required. Split deployments
+  also need TLS. Whoever is in Valkey's group, or holds its password, can still
+  queue the workers' own jobs.
 - **The security contact** security@aineca.org depends on the domain becoming
   active.
 

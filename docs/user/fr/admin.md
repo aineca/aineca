@@ -197,6 +197,55 @@ existants restent.
 Le journal d'audit inscrit `settings.change`, `profile.self-registration.allow`
 et `withdraw`, et `user.email.confirm`.
 
+## La file des tâches (Valkey)
+
+Les pages web déposent des tâches dans Valkey ; `aineca-worker` envoie les
+e-mails et chaque `aineca-signer` signe. Qui peut écrire dans Valkey pourrait
+leur faire exécuter autre chose. Les services n'exécutent donc que leurs propres
+tâches, et **ils refusent de démarrer tant que Valkey exécute des commandes pour
+n'importe qui sans mot de passe** : le journal dit alors `Valkey runs commands
+for anyone`.
+
+Sur la même machine, le plus simple est le socket de Valkey, réservé à son
+groupe. Dans `/etc/valkey/valkey.conf` :
+
+```text
+port 0
+tls-port 0
+unixsocket /run/valkey/valkey-server.sock
+unixsocketperm 770
+```
+
+`port 0` et `tls-port 0` comptent : un socket réservé à un groupe ne sert à rien
+si un port réseau laisse entrer n'importe qui. AINECA le vérifie avec
+`CONFIG GET` : si vous renommez ou interdisez cette commande, donnez plutôt un
+mot de passe à Valkey. Ne mettez pas d'ACL (`setfacl`) sur le socket : AINECA ne
+lit que ses droits. Le paquet met `aineca` et `aineca-signer` dans le
+groupe `valkey`, et son `redis_url` est ce socket. Si Valkey a été installé
+après AINECA :
+
+```sh
+sudo adduser aineca valkey
+sudo adduser aineca-signer valkey
+sudo systemctl restart valkey-server aineca-web aineca-mtls aineca-worker 'aineca-signer@*'
+```
+
+Avec Valkey sur une autre machine, ou sur un port, donnez-lui un mot de passe
+(`requirepass`), et mettez l'adresse avec ce mot de passe dans un fichier que
+seuls root et le groupe `aineca` peuvent lire :
+
+```sh
+echo 'redis://:<mot de passe>@valkey.example.org:6379/0' | sudo tee /etc/aineca/redis_url
+sudo chown root:aineca /etc/aineca/redis_url
+sudo chmod 640 /etc/aineca/redis_url
+```
+
+Puis, dans `/etc/aineca/aineca.toml`, remplacez la ligne `redis_url` par
+`redis_url_file = "/etc/aineca/redis_url"`. À travers un réseau, utilisez aussi
+TLS (`rediss://`). Un compte des ACL de Valkey
+(`redis://aineca:<mot de passe>@…`) doit aussi avoir un mot de passe : AINECA
+refuse un compte qui en accepte n'importe lequel (`nopass`).
+
 ## Mandataire inverse, adresse publique et certificats clients
 
 ### Adresse publique
