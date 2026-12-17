@@ -52,6 +52,45 @@ and decision maker is Max. Ask Max before changing any decision listed under
 - **Secrets.** Only from files or the environment (`AINECA_<KEY>_FILE`,
   `<key>_file` in the TOML), never in the repository or in logs.
 
+## Security checklist
+
+Check each point on every change, and answer it in the pull request's
+Security section (`docs/pull_request_template.md`).
+
+- **Authorisation on the server, on every route.** A role check, and a check
+  that the object is within the account's reach (its own, its profiles), in the
+  view or service, never only in the template. A test calls the route with the
+  roles that must be refused.
+- **SQL parameterised only.** SQLAlchemy expressions or `text()` with bound
+  parameters. An identifier that cannot be bound is quoted by the dialect and
+  never comes from a request.
+- **No outside input in a shell command.** `subprocess` with a list of
+  arguments, never `shell=True`, never `os.system`.
+- **CSRF on every form.** State changes only on POST, PUT, PATCH or DELETE,
+  behind the CSRF token and the origin check (`aineca.security`). GET and HEAD
+  change nothing.
+- **Templates escape.** Autoescape stays on; `Markup` and `|safe` only on text
+  that `aineca.markdown` cleaned or that the code built, with a comment saying
+  which.
+- **No secret or key in a log or an error message**: passwords, tokens, links
+  with a secret, passphrases, private keys, `secret_key`.
+- **Secrets compared in constant time**: `hmac.compare_digest`, or a lookup by
+  hash.
+- **Audit before the sensitive action.** The audit entry is written in the same
+  transaction as the change, or before the job is queued; never after, never
+  left out.
+- **No new dependency without a reason**: a line in its ADR, `pyproject.toml`
+  and the lock files (`scripts/lock.sh`).
+- **Input validation.** Every input from outside (form, API, command line,
+  TOML, CSR, imported file) goes through `src/aineca/inputs.py` (read in the
+  views through `aineca.blueprints._inputs`); never validation of its own in a
+  route or a service. When a validator is missing, add it to `inputs.py` with
+  its tests in `tests/unit/test_inputs.py`: valid cases, size limits, malformed
+  and hostile input.
+- **Scanners block the merge** (bandit, semgrep, gitleaks, pip-audit). An
+  exception goes on the line concerned with its reason, never for a whole
+  rule, file or folder.
+
 ## Layout
 
 ```text
@@ -131,3 +170,13 @@ invent new `AINECA_*` variables without adding the setting.
   something pass; raise it with Max instead.
 - Ask before system-level changes on the development machine (packages,
   services, users).
+- Pull request descriptions follow `docs/pull_request_template.md`: a Security
+  section that answers the checklist above point by point (OK, N/A or why) and
+  names the attack surfaces touched, and a Deviations section for any gap with
+  the roadmap or an ADR. A fix for a security finding names only its id, never
+  how to exploit it.
+- Before asking Max to merge, have the diff reviewed for security and logic by
+  a separate session that did not write it, given the diff, the roadmap and the
+  ADRs only. Add its findings, and what was done about each, to the pull
+  request.
+- Every pull request bumps the version (`python scripts/version.py bump`).

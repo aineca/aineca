@@ -71,6 +71,10 @@ as final.
   characters (for example "Add health endpoint to the API") and a body explaining
   why when it is not obvious.
 - Commit messages, trailers, tags and release notes do not credit AI tools.
+- Describe the merge request with the sections of
+  [docs/pull_request_template.md](docs/pull_request_template.md), which Forgejo
+  fills in: what and why, Security (the checklist in CLAUDE.md, point by point),
+  Deviations from the roadmap or the ADRs, and the independent review.
 - Give each merge request its own version with `python scripts/version.py bump`,
   so that apt sees it as an upgrade. CI fails when the version is not newer than
   `main`'s: if another request was merged first, merge `main` and bump again.
