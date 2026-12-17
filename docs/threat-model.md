@@ -79,7 +79,7 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Phishing site imitating the portal; stolen session cookie | TLS with HSTS **[P0]**; `__Host-` session cookie, `Secure`, `HttpOnly`, `SameSite=Lax` **[P0]**; WebAuthn passkeys, phishing-resistant **[P1]** |
-| T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
+| T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**, and a view acts only on POST, never on HEAD **[P1]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
 | R | User denies having approved a request | Audit hash chain with signed checkpoints **[P1]** |
 | I | Sensitive pages cached; referrer leaks; server banners | `Cache-Control: no-store` on HTML **[P0]**; `Referrer-Policy: same-origin` **[P0]**; `server_tokens off` in the Nginx sample **[P0]** |
 | D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies **[P0]**; gunicorn request-line and header limits **[P0]**; account lockout with growing delays and a per-address limit on failed sign-ins (ADR 0027) **[P1]** |
@@ -251,3 +251,4 @@ Trust boundaries:
 | 2026-12-17 | Three database roles, head moved by the owner only, signer's checkpoints kept outside the database (ADR 0042). |
 | 2026-12-17 | The signer counts an approval only with its audit entry (ADR 0041). |
 | 2026-12-17 | Audit chain verified in one snapshot; syslog copies bounded in time. |
+| 2026-12-17 | HEAD requests answered as GET, never as POST. |
