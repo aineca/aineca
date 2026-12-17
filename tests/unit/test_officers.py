@@ -183,7 +183,7 @@ def test_an_officer_resets_only_subscribers_of_their_profiles(
     with app.app_context():
         sam = accounts.find(get_session(), "sam")
         assert sam is not None
-        sam.email, sam.email_verified = "sam@example.org", chain.now()
+        accounts.confirm_email(get_session(), sam, actor="sam", email="sam@example.org")
         get_session().commit()
         sam_id = sam.id
     # sam has "web" and "other": eve, of "other" only, sees sam but changes nothing.
@@ -458,7 +458,7 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "DROP TABLE request_approvals, request_officers, profile_officers, officers_everywhere",
         "ALTER TABLE certificate_requests DROP COLUMN approvals_required, DROP COLUMN round",
         "ALTER TABLE profiles DROP COLUMN approvals, DROP COLUMN self_registration",
-        "ALTER TABLE users DROP COLUMN email_verified",
+        "ALTER TABLE users DROP COLUMN email_verified, DROP COLUMN confirmed_email",
         "DROP TABLE crls, ocsp_responders, ocsp_responses, revocation_requests",
         "ALTER TABLE certificate_authorities DROP COLUMN revoked_at, DROP COLUMN revocation_reason",
         "DROP TABLE settings, email_confirmations, ca_profile_versions, ca_profiles",
@@ -476,28 +476,27 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
     assert certificate_of(app, pending)
 
 
-def _subscriber_in_use(app: Flask, name: str, email: str = "") -> None:
+def _subscriber_in_use(app: Flask, name: str) -> None:
     sign_in(app, app.test_client(), name, ("subscriber",))
     with app.app_context():
         user = accounts.find(get_session(), name)
         assert user is not None
         accounts.set_password(user, "a long enough password")
-        if email:
-            user.email, user.email_verified = email, chain.now()
         get_session().commit()
 
 
-def test_an_officer_gives_no_first_profile_to_an_account_in_use(app: Flask) -> None:
+def test_an_officer_reaches_no_subscriber_without_a_profile(app: Flask) -> None:
+    """Only an officer attached to every profile, or an administrator, does."""
     _subscriber_in_use(app, "pat")
     eve = _client(app, "eve", "ra")
-    assert eve.post("/ra/subscribers/pat/reset").status_code == 403
-    assert eve.post("/ra/subscribers/pat/profiles", data={"profiles": "other"}).status_code == 403
-    assert eve.post("/ra/subscribers/pat/reset").status_code == 403
-    page = eve.get("/ra/subscribers/pat").get_data(as_text=True)
-    assert "This account has no profile yet" in page
+    assert eve.get("/ra/subscribers/pat").status_code == 404
+    assert eve.post("/ra/subscribers/pat/reset").status_code == 404
+    assert eve.post("/ra/subscribers/pat/profiles", data={"profiles": "other"}).status_code == 404
     api, headers = app.test_client(), api_headers(app, "eve")
+    listed = api.get("/api/v1/subscribers", headers=headers).get_json()
+    assert "pat" not in [user["username"] for user in listed]
     both = {"profiles": ["other"], "active": False}
-    assert api.patch("/api/v1/subscribers/pat", json=both, headers=headers).status_code == 403
+    assert api.patch("/api/v1/subscribers/pat", json=both, headers=headers).status_code == 404
     with app.app_context():
         pat = accounts.find(get_session(), "pat")
         assert pat is not None
@@ -505,11 +504,8 @@ def test_an_officer_gives_no_first_profile_to_an_account_in_use(app: Flask) -> N
         assert subscribers.profiles_of(get_session(), pat) == []
 
 
-def test_an_officer_leaves_a_confirmed_address_alone(app: Flask) -> None:
-    _subscriber_in_use(app, "pat", "pat@example.org")
-    allow(app, "pat", ["other"])
+def test_an_officer_gives_new_subscribers_one_of_their_profiles(app: Flask) -> None:
     eve = _client(app, "eve", "ra")
-    changed = {"display_name": "Pat", "email": "eve@example.org", "active": "1"}
-    assert eve.post("/ra/subscribers/pat", data=changed).status_code == 403
-    same = {"display_name": "Pat", "email": "pat@example.org", "active": "1"}
-    assert eve.post("/ra/subscribers/pat", data=same).status_code == 303
+    page = eve.post("/ra/subscribers/new", data={"username": "newbie", "display_name": "N"})
+    assert page.status_code == 400
+    assert "Choose at least one of your profiles." in page.get_data(as_text=True)

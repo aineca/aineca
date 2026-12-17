@@ -209,7 +209,7 @@ def notice(number: int) -> None:
 
 
 def reset_notice(user_id: int, language: str) -> None:
-    """Tell a subscriber that a registration officer reset their account.
+    """Tell the owner of an account, at the last address they confirmed, of a reset.
 
     Args:
         user_id: The subscriber's account.
@@ -217,8 +217,9 @@ def reset_notice(user_id: int, language: str) -> None:
     """
     with Session(get_engine(), expire_on_commit=False) as session:
         user = session.get(User, user_id)
-        address = mail.normalise(user.email) if user is not None else None
-        if user is None or address is None or user.email_verified is None:
+        confirmed = user.confirmed_email if user is not None else None
+        address = mail.normalise(confirmed) if confirmed else None
+        if user is None or address is None:
             return
         with _language(language):
             failure = _send(
@@ -227,8 +228,9 @@ def reset_notice(user_id: int, language: str) -> None:
                 _("Your account was reset"),
                 [
                     _(
-                        "A registration officer removed the password and second factors of "
-                        "the account %(name)s, and gave a setup link to whoever asked for it.",
+                        "An administrator or a registration officer removed the password and "
+                        "second factors of the account %(name)s, and gave a setup link to "
+                        "whoever asked for it.",
                         name=user.username,
                     ),
                     _(

@@ -411,17 +411,18 @@ def change_address(session: Session, confirmation: EmailConfirmation, user: User
 
 
 def tell_reset(session: Session, user: User, *, language: str) -> None:
-    """Tell a subscriber, at their checked address, that an officer reset them.
+    """Tell the owner of an account, at the last address they confirmed, of a reset.
 
-    Nothing is sent when AINECA sends no e-mail or the address was never
-    checked; the reset stands either way.
+    That address is kept even if someone else typed another one since.
+    Nothing is sent when AINECA sends no e-mail or no address was ever
+    confirmed; the reset stands either way.
 
     Args:
         session: The database session, after the reset was committed.
         user: The subscriber.
         language: The language of the message.
     """
-    if not user.email or user.email_verified is None or not mail.ready(session):
+    if not user.confirmed_email or not mail.ready(session):
         return
     try:
         _queue(RESET_JOB, user.id, language)

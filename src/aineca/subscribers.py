@@ -49,7 +49,6 @@ def _visible(officer: Officer) -> ColumnElement[bool]:
     mine = select(ProfileOfficer.profile_id).where(ProfileOfficer.user_id == officer.id)
     return or_(
         everywhere.exists(),
-        ~_theirs(User.id).exists(),
         _theirs(User.id).where(SubscriberProfile.profile_id.in_(mine)).exists(),
     )
 
@@ -78,7 +77,8 @@ def may_see(session: Session, officer: Officer, user: User) -> bool:
         user: The subscriber.
 
     Returns:
-        True if the subscriber has one of the officer's profiles, or none.
+        True if the subscriber has one of the officer's profiles, or the
+        officer is attached to every profile.
     """
     query = select(User.id).where(User.id == user.id, _visible(officer))
     return session.scalar(query) is not None
@@ -108,16 +108,10 @@ def _require_in_charge(session: Session, officer: Officer, user: User) -> None:
     session.refresh(user, with_for_update=True)
     _require_manageable(user)
     if not in_charge(session, officer, user):
-        if not _profile_ids(session, user):
-            raise NotManageableError("this account has no profile yet: an administrator manages it")
         raise NotManageableError(
             "this account has profiles that are not yours: an administrator, or an officer "
             "of all its profiles, manages it"
         )
-
-
-def _profile_ids(session: Session, user: User) -> set[int]:
-    return set(session.scalars(_theirs(user.id)))
 
 
 def manageable(user: User) -> bool:
@@ -206,7 +200,8 @@ def create(
         display_name: The name shown.
         email: An e-mail address, for information only.
         profiles: The names of the profiles it may use.
-        officer: Who creates it: only their own profiles are accepted.
+        officer: Who creates it: only their own profiles are accepted, and
+            at least one, so that the account stays within their reach.
 
     Returns:
         The account and its setup link secret.
@@ -214,6 +209,7 @@ def create(
     Raises:
         AccountError: If the user name or a profile is refused.
     """
+    profiles = list(profiles)
     user, secret = accounts.create(
         session,
         actor=actor,
@@ -222,6 +218,8 @@ def create(
         display_name=display_name,
         email=email,
     )
+    if officer is not None and not profiles:
+        raise accounts.AccountError("no-profile", "choose at least one of your profiles")
     set_profiles(session, user, actor=actor, names=profiles, officer=officer)
     return user, secret
 
@@ -236,9 +234,6 @@ def update(
 ) -> None:
     """Change a subscriber's name, e-mail address or state.
 
-    An address its owner confirmed is theirs to change: otherwise a reset
-    after the change would warn nobody.
-
     Args:
         session: The database session; the caller commits.
         user: The subscriber.
@@ -248,17 +243,9 @@ def update(
 
     Raises:
         NotManageableError: If the account has another role, or a profile
-            that is not the officer's, or if a confirmed address would change.
+            that is not the officer's.
     """
     _require_in_charge(session, acting_user, user)
-    email = changes.get("email")
-    if (
-        email is not None
-        and email.strip() != user.email
-        and user.email_verified is not None
-        and acting_user is not None
-    ):
-        raise NotManageableError("its owner confirmed this address: only they change it")
     unknown = set(changes) - {"display_name", "email", "active"}
     if unknown:
         raise TypeError(f"not a registration officer's to change: {', '.join(sorted(unknown))}")
@@ -299,9 +286,7 @@ def set_profiles(
     """Choose the profiles a subscriber may ask certificates under.
 
     An officer only chooses among the profiles they are attached to; the
-    subscriber keeps the others. An account in use that has no profile gets
-    its first one from an administrator: the officer who gave it would be in
-    charge of it at once, and could reset it.
+    subscriber keeps the others.
 
     Args:
         session: The database session; the caller commits.
@@ -312,16 +297,9 @@ def set_profiles(
 
     Raises:
         AccountError: If a profile does not exist, or is not the officer's.
-        NotManageableError: If an officer would give a first profile to an
-            account in use.
     """
     session.refresh(user, with_for_update=True)
     granted = profiles_of(session, user)
-    in_use = user.password_hash != accounts.NO_PASSWORD or user.last_login is not None
-    if officer is not None and not granted and in_use and set(names):
-        raise NotManageableError(
-            "this account is in use and has no profile: an administrator gives it its first one"
-        )
     if officer is not None:
         mine = {p.name for p in officers.profiles_of(session, officer)}
         names = set(names)

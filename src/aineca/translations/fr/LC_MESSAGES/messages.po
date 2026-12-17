@@ -197,14 +197,6 @@ msgstr ""
 "aux protocoles d'inscription, sur l'adresse mTLS d'AINECA. Il ne sert pas"
 " à se connecter à ces pages."
 
-#, python-format
-msgid ""
-"A registration officer removed the password and second factors of the "
-"account %(name)s, and gave a setup link to whoever asked for it."
-msgstr ""
-"Un opérateur d'AE a retiré le mot de passe et les seconds facteurs du "
-"compte %(name)s, et a remis un lien de configuration à qui l'a demandé."
-
 msgid "A request has 100 alternative names at most."
 msgstr "Une demande contient 100 noms alternatifs au maximum."
 
@@ -518,6 +510,16 @@ msgid ""
 msgstr ""
 "Un administrateur n'a pas autorisé l'auto-enregistrement : votre choix "
 "ci-dessous reste sans effet d'ici là."
+
+#, python-format
+msgid ""
+"An administrator or a registration officer removed the password and "
+"second factors of the account %(name)s, and gave a setup link to whoever "
+"asked for it."
+msgstr ""
+"Un administrateur ou un opérateur d'enregistrement a retiré le mot de "
+"passe et les seconds facteurs du compte %(name)s, et a donné un lien de "
+"configuration à qui l'a demandé."
 
 msgid "An e-mail address."
 msgstr "Une adresse électronique."
@@ -914,6 +916,9 @@ msgstr "Choisissez un motif."
 
 msgid "Choose a request file, or paste the request."
 msgstr "Choisissez un fichier de demande, ou collez la demande."
+
+msgid "Choose at least one of your profiles."
+msgstr "Choisissez au moins un de vos profils."
 
 msgid "Choose at least one purpose."
 msgstr "Choisissez au moins un usage."
@@ -3388,14 +3393,6 @@ msgstr ""
 
 msgid "This CRL's number is too large for AINECA, or negative."
 msgstr "Le numéro de cette CRL est négatif, ou trop grand pour AINECA."
-
-msgid ""
-"This account has no profile yet: only an administrator can change or "
-"reset it, or give it its first profile once it is in use."
-msgstr ""
-"Ce compte n'a encore aucun profil : seul un administrateur peut le "
-"modifier ou le réinitialiser, ou lui donner son premier profil une fois "
-"qu'il sert."
 
 msgid ""
 "This account has other roles: only an administrator can change or reset "

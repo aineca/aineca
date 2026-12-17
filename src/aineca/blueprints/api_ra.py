@@ -693,7 +693,7 @@ def _subscriber(username: str) -> User:
 
 def _account_error(error: accounts.AccountError) -> NoReturn:
     get_session().rollback()
-    message = str(error) if error.code == "profile" else ERRORS[error.code]
+    message = str(error) if error.code in {"profile", "no-profile"} else ERRORS[error.code]
     abort(409 if error.code in {"exists", "self"} else 422, message=message)
     raise AssertionError  # abort() raised
 

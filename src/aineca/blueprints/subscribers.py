@@ -29,6 +29,7 @@ def _message(error: accounts.AccountError) -> str:
         "display-name": _("This name is too long, or holds control or invisible characters."),
         "email": _("This is not an e-mail address AINECA can write to."),
         "profile": _("This profile does not exist, or you are not attached to it."),
+        "no-profile": _("Choose at least one of your profiles."),
         "self": _("You cannot disable your own account."),
     }
     return str(messages[error.code])
@@ -130,13 +131,6 @@ def _refusal(user: User) -> str:
     """Why the officer may not change or reset this subscriber."""
     if not subscribers.manageable(user):
         return str(_("This account has other roles: only an administrator can change or reset it."))
-    if not subscribers.profiles_of(get_session(), user):
-        return str(
-            _(
-                "This account has no profile yet: only an administrator can change or reset it, "
-                "or give it its first profile once it is in use."
-            )
-        )
     return str(
         _(
             "This account has profiles that are not yours: an administrator, or an officer of "

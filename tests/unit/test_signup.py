@@ -17,7 +17,6 @@ from rq import Queue
 from sqlalchemy import select, update
 
 from aineca import audit, mail, settings, signup
-from aineca.audit import chain
 from aineca.auth import accounts
 from aineca.config import ConfigError, load_settings
 from aineca.db import get_session
@@ -462,10 +461,8 @@ def test_an_address_typed_by_an_officer_is_not_confirmed(app: Flask) -> None:
     olga.post("/ra/subscribers/sam", data=form)
     headers = api_headers(app, "olga", ("ra",))
     assert olga.get("/api/v1/subscribers/sam", headers=headers).json["email_verified"] is True
-    # A confirmed address is its owner's to change.
-    changed = olga.post("/ra/subscribers/sam", data={**form, "email": "other@example.org"})
-    assert changed.status_code == 403
-    assert olga.get("/api/v1/subscribers/sam", headers=headers).json["email_verified"] is True
+    olga.post("/ra/subscribers/sam", data={**form, "email": "other@example.org"})
+    assert olga.get("/api/v1/subscribers/sam", headers=headers).json["email_verified"] is False
 
 
 # Settings ----------------------------------------------------------------------------
@@ -540,24 +537,43 @@ def test_signed_in_people_do_not_register(app: Flask) -> None:
     assert client.get("/register/").location == "/"
 
 
-@pytest.mark.parametrize("confirmed", [True, False])
-def test_a_subscriber_reset_by_an_officer_is_told(
-    app: Flask, mailbox: Mailbox, confirmed: bool
+@pytest.mark.parametrize("who", ["officer", "administrator"])
+def test_a_reset_is_told_at_the_last_confirmed_address(
+    app: Flask, mailbox: Mailbox, who: str
 ) -> None:
+    """Even after someone else typed another address."""
     sign_in(app, app.test_client(), "pat", ("subscriber",))
     with app.app_context():
-        pat = accounts.find(get_session(), "pat")
+        session = get_session()
+        pat = accounts.find(session, "pat")
         assert pat is not None
-        pat.email = "pat@example.org"
-        pat.email_verified = chain.now() if confirmed else None
-        get_session().commit()
-    before = len(mailbox.messages)
+        accounts.confirm_email(session, pat, actor="pat", email="pat@example.org")
+        session.commit()
     olga = _client(app, "olga", "ra")
-    assert olga.post("/ra/subscribers/pat/reset").status_code == 200
+    form = {"display_name": "Pat", "email": "typed@example.org", "active": "1"}
+    assert olga.post("/ra/subscribers/pat", data=form).status_code == 303
+    before = len(mailbox.messages)
+    if who == "officer":
+        assert olga.post("/ra/subscribers/pat/reset").status_code == 200
+    else:
+        ada = _client(app, "ada", "admin")
+        assert ada.post("/admin/users/pat/reset").status_code == 200
     run_jobs(app)
-    if not confirmed:
-        assert len(mailbox.messages) == before
-        return
+    assert len(mailbox.messages) == before + 1
     to, subject, text = mailbox.last()
     assert (to, subject.endswith("Your account was reset")) == ("pat@example.org", True)
     assert "pat" in text
+
+
+def test_a_reset_is_not_told_to_an_address_never_confirmed(app: Flask, mailbox: Mailbox) -> None:
+    sign_in(app, app.test_client(), "pat", ("subscriber",))
+    with app.app_context():
+        session = get_session()
+        pat = accounts.find(session, "pat")
+        assert pat is not None
+        pat.email = "typed@example.org"
+        session.commit()
+    before = len(mailbox.messages)
+    assert _client(app, "olga", "ra").post("/ra/subscribers/pat/reset").status_code == 200
+    run_jobs(app)
+    assert len(mailbox.messages) == before

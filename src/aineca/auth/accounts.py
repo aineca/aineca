@@ -279,6 +279,7 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
     before = describe(user)
     user.email = email
     user.email_verified = chain.now()
+    user.confirmed_email = email
     session.flush()
     after = describe(user)
     audit.record(

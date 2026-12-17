@@ -158,12 +158,6 @@ msgid ""
 " these pages."
 msgstr ""
 
-#, python-format
-msgid ""
-"A registration officer removed the password and second factors of the "
-"account %(name)s, and gave a setup link to whoever asked for it."
-msgstr ""
-
 msgid "A request has 100 alternative names at most."
 msgstr ""
 
@@ -430,6 +424,13 @@ msgstr ""
 msgid ""
 "An administrator has not allowed self-registration: your choice below has"
 " no effect until they do."
+msgstr ""
+
+#, python-format
+msgid ""
+"An administrator or a registration officer removed the password and "
+"second factors of the account %(name)s, and gave a setup link to whoever "
+"asked for it."
 msgstr ""
 
 msgid "An e-mail address."
@@ -785,6 +786,9 @@ msgid "Choose a reason."
 msgstr ""
 
 msgid "Choose a request file, or paste the request."
+msgstr ""
+
+msgid "Choose at least one of your profiles."
 msgstr ""
 
 msgid "Choose at least one purpose."
@@ -2957,11 +2961,6 @@ msgid "This CRL suspends a certificate: AINECA only knows revocations for good."
 msgstr ""
 
 msgid "This CRL's number is too large for AINECA, or negative."
-msgstr ""
-
-msgid ""
-"This account has no profile yet: only an administrator can change or "
-"reset it, or give it its first profile once it is in use."
 msgstr ""
 
 msgid ""
