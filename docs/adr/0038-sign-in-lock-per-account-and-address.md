@@ -32,7 +32,16 @@ either, and the answer told whether the password was right.
   again, under the pair's lock. The second factor must come from the address
   the password came from. Wrong second-factor answers for one account from
   several addresses are recorded as such in the audit log
-  (`auth.login.spread`), which the administrators read.
+  (`auth.login.spread`, once per account and quarter of an hour), which the
+  administrators read. After ten wrong second-factor answers for one account
+  from anywhere, its second factor is locked like a pair (1 minute up to an
+  hour): only someone who has the password can cause this lock.
+- **Attempts are taken one by one.** Each attempt holds its pair's row
+  until it is counted, so attempts sent at the same moment cannot all pass
+  before the count. A WebAuthn challenge is also kept on the server and taken
+  once.
+- **A running lock is not made longer.** Attempts while locked are counted
+  and get the answer of a wrong password, but only the next lock is longer.
 - **Locks expire.** A pair's count is forgotten after 24 hours without a
   failure, once its lock has run out.
 - **Other secrets count too.** A wrong API token, and a wrong current password
@@ -45,9 +54,12 @@ either, and the answer told whether the password was right.
 - Locking someone out now needs their address, or their network for IPv6.
 - Someone trying passwords from many addresses is slowed down address by
   address only. The second factor, required for every account, still stands
-  between them and the account: each address gets three tries at it per
-  correct password, and every failure is in the audit chain.
-- Whether to add a delay shared by all the addresses of one account, without
-  locking it, is left open.
+  between them and the account: ten wrong answers from anywhere lock it for
+  a while, and every failure is in the audit chain.
+- Whether to add a delay shared by all the addresses of one account for the
+  password too, without locking it, is left open.
+- The second factor must come from the address the password came from: a
+  client whose address changes between the two (several proxy exits, IPv4
+  then IPv6) is asked to sign in again.
 - The lock is kept per pair in the database, not in Valkey, so that it holds
   when Valkey is down. Locks on whole accounts are dropped by the upgrade.
