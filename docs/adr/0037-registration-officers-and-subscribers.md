@@ -28,26 +28,38 @@ to approve their own request.
   the requests and revocations of their profiles, in the pages and in the API.
 - **Several approvals per profile.** A CA administrator sets how many officers
   must approve a request under a profile: one by default, never more than the
-  officers attached. An officer approves a request once. A request keeps the
-  officers and the number in force when it was filed; later changes, which are
-  audited, do not touch it.
+  officers attached. An officer approves a request once, and never their own,
+  so a request filed by one of its officers may need more officers than the
+  profile has: the page says so when it is filed. A request keeps the officers
+  and the number in force when it was filed; later changes, which are audited,
+  do not touch it. An officer on that list decides, and their approval counts
+  when the signer signs, only while their account is active and still holds the
+  officer role.
 - **Self-approval is an exception that two people open.** An officer never
   approves their own request, unless both of these hold:
   - the administrators allow it on the Settings page; it is off by default;
   - the profile allows it, set by a CA administrator and shown in yellow, and
     the profile needs a single approval.
   The administrators' switch wins over the profile. The signer checks both
-  again before it signs, whatever the web tier says.
+  again before it signs, whatever the web tier says. The roadmap gave this
+  setting to the registration authority, outside the versioned profile; it
+  stays in the profile, set by a CA administrator, as phase 1 built it.
+- **An account an officer opened is not theirs to approve.** An officer who
+  created a subscriber, or reset it, in the last 30 days counts as its
+  requester: approving that subscriber's request alone is self-approval, under
+  the rule above.
 - **An officer manages subscribers within their profiles only.** An officer
   creates, changes, disables and resets accounts whose only role is
   subscriber, and among those only the ones whose every profile is also one of
-  the officer's (an officer attached to every profile reaches them all). They
-  see the same subscribers in lists and searches. They give or take away only
-  the profiles they are attached to. Every other account, and a subscriber
-  with a profile outside the officer's, is left to an administrator.
+  the officer's (an officer attached to every profile reaches them all). A
+  subscriber with no profile is reached only by officers attached to every
+  profile; an officer who creates a subscriber gives it at least one of their
+  profiles. They see the same subscribers in lists and searches. They give or
+  take away only the profiles they are attached to. Every other account, and a
+  subscriber with a profile outside the officer's, is left to an administrator.
 - **A reset is told to its owner.** When an officer or an administrator resets
-  a subscriber, the subscriber's confirmed address gets a message saying so,
-  without the link.
+  a subscriber, the last address the subscriber confirmed gets a message saying
+  so, without the link, even if the address was changed since.
 - **Self-registration** follows ADR 0031: the administrators' switch, then
   the officers' choice of open profiles; it only gives the right to ask.
 

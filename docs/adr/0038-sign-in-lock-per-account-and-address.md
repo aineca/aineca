@@ -21,11 +21,18 @@ either, and the answer told whether the password was right.
   proxies of `trusted_proxies` only, and an IPv6 client counts for its /64
   network.
 - **A locked pair still counts, and tells nothing.** An attempt on a locked
-  pair is counted and recorded, and gets the same answer whether the password
-  is right or wrong.
+  pair is counted and recorded, and gets exactly the answer of a wrong
+  password, whether the password is right or wrong. Unknown and disabled names
+  are counted and locked the same way, so a lock shows no account.
 - **The second factor counts too.** A wrong code or WebAuthn answer is a
   failure of the same pair, and the counting holds when attempts arrive at the
   same time.
+- **The second factor is also counted per account.** A sign-in waiting for
+  its second factor ends after three wrong answers: the password must be given
+  again, under the pair's lock. Wrong second-factor answers for one account
+  from several addresses are recorded, and shown to the administrators.
+- **Locks expire.** A pair's lock and its count are forgotten after its last
+  lock has run out, or after 24 hours without a failure.
 - The limit per address (HTTP 429 after 30 failures in 15 minutes) stays.
 
 ## Consequences
@@ -33,6 +40,9 @@ either, and the answer told whether the password was right.
 - Locking someone out now needs their address, or their network for IPv6.
 - Someone trying passwords from many addresses is slowed down address by
   address only. The second factor, required for every account, still stands
-  between them and the account, and every failure is in the audit chain.
+  between them and the account: each address gets three tries at it per
+  correct password, and every failure is in the audit chain.
+- Whether to add a delay shared by all the addresses of one account, without
+  locking it, is left open.
 - The lock is kept per pair in the database, not in Valkey, so that it holds
   when Valkey is down. Locks on whole accounts are dropped by the upgrade.

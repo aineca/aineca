@@ -14,10 +14,15 @@ therefore be counted, and leave no trace in the audit chain.
 ## Decision
 
 - **An approval counts only with its audit entry.** Before signing, the
-  signer finds, for each approval it counts, the `request.approve` entry of
-  the same request by the same officer, in a part of the chain that verifies
-  up to the last signed checkpoint. An approval without one is not counted,
-  the request fails with a reason, and the refusal is recorded.
+  signer finds, for each approval it counts, the `request.approve` entry with
+  outcome `done` for the same request and the same round of decisions, whose
+  details name the officer's account by its id. The chain must verify from the
+  last signed checkpoint to that entry: entries written since the checkpoint
+  count once the signer has checked their links. An approval without such an
+  entry is not counted, the request fails with a reason, and the refusal is
+  recorded.
+- The `request.approve` entry therefore carries the round of decisions and the
+  officer's account id.
 - **Approvals signed by the officer come in phase 2.** The officer's
   authenticator will sign the decision itself, so that the signer can check it
   without trusting the web tier or the database. The roadmap gets this item.

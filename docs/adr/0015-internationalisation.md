@@ -17,11 +17,12 @@ language; translation completeness checked in CI.
   one is missing from a catalogue or untranslated in French; it runs in CI and
   as a pre-commit hook.
 - The language comes from `?lang=`, then a cookie, then `Accept-Language`.
-- Dates and times are written in ISO 8601, `2026-12-17` and
-  `2026-12-17 09:30:00 UTC`, in English and in French alike (Max, 2026-12-17).
-  They are always in UTC, and read the same way in every language: no
-  day-month order to guess, and the same text in pages, logs and the audit
-  chain.
+- Dates and times are shown as `2026-12-17` and `2026-12-17 09:30:00 UTC`
+  (RFC 3339 with a space, and the zone named), in English and in French alike
+  (Max, 2026-12-17). They are always in UTC, and read the same way in every
+  language: no day-month order to guess. The audit chain keeps its own form,
+  `2026-12-17T09:30:00.123456Z`, which is part of what its hashes cover. This
+  replaces the roadmap's "locale-aware dates".
 - User documentation is written in both languages under `docs/user/en` and
   `docs/user/fr`.
 - Max reviews all French text.

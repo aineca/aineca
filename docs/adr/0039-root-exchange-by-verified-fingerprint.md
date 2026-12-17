@@ -19,8 +19,9 @@ that people compare.
   create-request` prints the request's SHA-256, which the operators write in
   the ceremony record. At the root, `sign-subordinate` needs that value
   (`--request-sha256`) and refuses a request with another one. The
-  certificate's SHA-256 is printed when it is signed, and the CA's page shows
-  it once imported, to compare with the record.
+  certificate's SHA-256 is printed when it is signed. Importing a CA
+  certificate signed by an offline root needs that value, typed in from the
+  ceremony record, and refuses a file with another one.
 - **The comparison is written down** in the ceremony record, by the
   operators and witnesses who read the values.
 - **Signed batches are postponed** to a later phase. They will carry requests,
@@ -32,5 +33,7 @@ that people compare.
 - The safety of the exchange rests on a value written down and carried
   apart from the files. The help for ceremonies says so, and shows where each
   value appears.
-- The phase 1 exit criteria no longer include signed batches; the roadmap is
-  updated.
+- The phase 1 exit criteria no longer include signed batches; the roadmap and
+  the threat model are updated.
+- The import form, where the fingerprint was optional, now asks for it when
+  the CA's issuer is not held by this instance.
