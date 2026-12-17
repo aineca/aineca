@@ -1017,7 +1017,7 @@ def test_a_right_token_works_from_a_blocked_address(app: Flask, ready: bytes) ->
     with app.app_context():
         user = accounts.find(get_session(), "max")
         assert user is not None
-        _token, secret = tokens.create(get_session(), user, "script", 1)
+        _token, secret = tokens.create(get_session(), user, "script", 1, user.role_names)
         get_session().commit()
     with app.test_request_context(environ_base=HERE):
         get_redis().set(f"aineca:auth:failed:{flows.client_key()}", flows.ADDRESS_LIMIT)
