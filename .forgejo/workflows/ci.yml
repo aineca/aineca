@@ -416,7 +416,8 @@ jobs:
           ident=$(runuser -u postgres -- psql -XAtc 'SHOW ident_file')
           cp -p "$hba" /tmp/hba && cp -p "$ident" /tmp/ident
           sed -i '1i local aineca all peer map=aineca' "$hba"
-          echo 'aineca aineca aineca' >> "$ident"
+          # The map lets the web tier and the tables' owner in, not the signer.
+          printf 'aineca aineca aineca\naineca aineca-owner aineca-owner\n' >> "$ident"
           service postgresql reload
           apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/install.log 2>&1
           grep 'PostgreSQL refuses the signer: .*Peer authentication failed.*pg_ident.conf' /tmp/install.log
