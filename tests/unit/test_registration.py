@@ -449,7 +449,7 @@ def test_officers_manage_pure_subscribers_only(app: Flask) -> None:
         mixed = subscribers.find(session, "mixed")
         assert mixed is not None
         for attempt in (
-            lambda: subscribers.reset(session, mixed, actor="rita"),
+            lambda: subscribers.reset(session, mixed, actor="rita", officer=None),
             lambda: subscribers.update(
                 session, mixed, actor="rita", acting_user=None, active=False
             ),

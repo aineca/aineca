@@ -41,6 +41,7 @@ ADDRESS_LIMIT: Final = 3
 KEPT_DAYS: Final = 2
 DELIVER_JOB: Final = "aineca.jobs.mail.deliver"
 NOTICE_JOB: Final = "aineca.jobs.mail.notice"
+RESET_JOB: Final = "aineca.jobs.mail.reset_notice"
 TRIAL_JOB: Final = "aineca.jobs.mail.trial"
 # A server may ask to come back later (greylisting).
 _RETRY_AFTER: Final = [60, 300, 900]
@@ -403,6 +404,25 @@ def change_address(session: Session, confirmation: EmailConfirmation, user: User
         except SignupError:
             # The change stands; _queue() logged why nobody was told.
             return
+
+
+def tell_reset(session: Session, user: User, *, language: str) -> None:
+    """Tell a subscriber, at their checked address, that an officer reset them.
+
+    Nothing is sent when AINECA sends no e-mail or the address was never
+    checked; the reset stands either way.
+
+    Args:
+        session: The database session, after the reset was committed.
+        user: The subscriber.
+        language: The language of the message.
+    """
+    if not user.email or user.email_verified is None or not mail.ready(session):
+        return
+    try:
+        _queue(RESET_JOB, user.id, language)
+    except SignupError:
+        return  # _queue() logged why nobody was told
 
 
 def send_trial(session: Session, *, email: str, language: str) -> None:

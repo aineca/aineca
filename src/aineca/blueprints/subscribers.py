@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask_babel import get_locale
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response
 
@@ -34,7 +35,7 @@ def _message(error: accounts.AccountError) -> str:
 
 
 def _load(username: str) -> User:
-    user = subscribers.find(get_session(), username)
+    user = subscribers.find(get_session(), username, _officer())
     if user is None:
         abort(404)
     return user
@@ -66,7 +67,7 @@ def _index(error: str = "") -> str:
     session = get_session()
     return render_template(
         "subscribers/index.html",
-        users=subscribers.list_all(session),
+        users=subscribers.list_all(session, _officer()),
         choices=_choices(),
         allowed=mail.ready(session) and settings.get(session, settings.SELF_REGISTRATION),
         error=error,
@@ -131,7 +132,7 @@ def _page(username: str, error: str = "") -> str:
         "subscribers/show.html",
         user=user,
         error=error,
-        manageable=subscribers.manageable(user),
+        manageable=subscribers.in_charge(get_session(), _officer(), user),
         chosen=[p.name for p in subscribers.profiles_of(get_session(), user)],
         choices=_choices(),
     )
@@ -217,11 +218,12 @@ def reset(username: str) -> str:
     session = get_session()
     user = _load(username)
     try:
-        secret = subscribers.reset(session, user, actor=current_actor())
+        secret = subscribers.reset(session, user, actor=current_actor(), officer=_officer())
     except subscribers.NotManageableError:
         session.rollback()
         abort(403)
     session.commit()
+    signup.tell_reset(session, user, language=str(get_locale()))
     return render_template(
         "subscribers/setup_link.html", user=user, link=flows.setup_link(secret), created=False
     )

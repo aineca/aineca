@@ -158,6 +158,12 @@ msgid ""
 " these pages."
 msgstr ""
 
+#, python-format
+msgid ""
+"A registration officer removed the password and second factors of the "
+"account %(name)s, and gave a setup link to whoever asked for it."
+msgstr ""
+
 msgid "A request has 100 alternative names at most."
 msgstr ""
 
@@ -1271,6 +1277,11 @@ msgid "If you did not ask for this, ignore this message: nothing changes."
 msgstr ""
 
 msgid "If you did not ask for this, ignore this message: nothing happens."
+msgstr ""
+
+msgid ""
+"If you did not ask for this, tell your organisation's administrators at "
+"once: someone else may be taking your account."
 msgstr ""
 
 msgid ""
@@ -3463,6 +3474,9 @@ msgstr ""
 msgid ""
 "Your account cannot request certificates: an administrator can give it "
 "the subscriber role."
+msgstr ""
+
+msgid "Your account was reset"
 msgstr ""
 
 msgid "Your address"

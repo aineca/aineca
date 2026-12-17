@@ -197,6 +197,15 @@ msgstr ""
 "aux protocoles d'inscription, sur l'adresse mTLS d'AINECA. Il ne sert pas"
 " à se connecter à ces pages."
 
+#, python-format
+msgid ""
+"A registration officer removed the password and second factors of the "
+"account %(name)s, and gave a setup link to whoever asked for it."
+msgstr ""
+"Un opérateur d'AE a retiré le mot de passe et les seconds "
+"facteurs du compte %(name)s, et a remis un lien de configuration à qui "
+"l'a demandé."
+
 msgid "A request has 100 alternative names at most."
 msgstr "Une demande contient 100 noms alternatifs au maximum."
 
@@ -1449,6 +1458,14 @@ msgid "If you did not ask for this, ignore this message: nothing happens."
 msgstr ""
 "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : il "
 "ne se passera rien."
+
+msgid ""
+"If you did not ask for this, tell your organisation's administrators at "
+"once: someone else may be taking your account."
+msgstr ""
+"Si vous ne l'avez pas demandé, prévenez tout de suite les administrateurs"
+" de votre organisation : quelqu'un d'autre est peut-être en train de "
+"prendre votre compte."
 
 msgid ""
 "If you did not make this change, tell your organisation's administrators "
@@ -3981,6 +3998,9 @@ msgid ""
 msgstr ""
 "Votre compte ne peut pas demander de certificat : un administrateur peut "
 "lui donner le rôle d'abonné."
+
+msgid "Your account was reset"
+msgstr "Votre compte a été réinitialisé"
 
 msgid "Your address"
 msgstr "Votre adresse"

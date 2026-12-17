@@ -9,6 +9,7 @@ from typing import Any, NoReturn
 import marshmallow as ma
 from flask import abort as http_abort
 from flask.views import MethodView
+from flask_babel import get_locale
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 
@@ -285,7 +286,11 @@ class SubscriberSchema(ma.Schema):
     )
     active = ma.fields.Boolean(required=True)
     lookalikes = _lookalikes(lookalikes.in_account)
-    manageable = computed("boolean", subscribers.manageable, "False if the account has other roles")
+    manageable = computed(
+        "boolean",
+        lambda user: subscribers.in_charge(get_session(), _caller(), user),
+        "False if the account has other roles, or profiles that are not yours",
+    )
     profiles = computed("array", _shown_profiles, "Only those you are attached to")
 
 
@@ -671,7 +676,7 @@ class SelfRegistration(MethodView):
 
 
 def _subscriber(username: str) -> User:
-    user = subscribers.find(get_session(), username)
+    user = subscribers.find(get_session(), username, _caller())
     if user is None:
         abort(404, message="no such subscriber")
     return user  # type: ignore[return-value]
@@ -691,7 +696,7 @@ class Subscribers(MethodView):
     @people.response(200, SubscriberSchema(many=True))  # type: ignore[untyped-decorator]
     def get(self) -> list[User]:
         """List the subscribers."""
-        return subscribers.list_all(get_session())
+        return subscribers.list_all(get_session(), _caller())
 
     @people.arguments(NewSubscriberSchema)  # type: ignore[untyped-decorator]
     @people.response(201, SubscriberSetupSchema)  # type: ignore[untyped-decorator]
@@ -752,9 +757,10 @@ class SubscriberReset(MethodView):
         session = get_session()
         user = _subscriber(username)
         try:
-            secret = subscribers.reset(session, user, actor=current_actor())
+            secret = subscribers.reset(session, user, actor=current_actor(), officer=_caller())
         except subscribers.NotManageableError as exc:
             session.rollback()
             abort(403, message=str(exc))
         session.commit()
+        signup.tell_reset(session, user, language=str(get_locale()))
         return {"subscriber": user, "setup_link": flows.setup_link(secret)}

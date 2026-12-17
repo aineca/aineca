@@ -11,7 +11,8 @@ from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import text
 
-from aineca import audit, officers, registration, subscribers
+from aineca import audit, mail, officers, registration, signup, subscribers
+from aineca.audit import chain
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.models.ra import CertificateRequest
@@ -167,8 +168,50 @@ def test_officers_grant_their_own_profiles_only(app: Flask) -> None:
     client = app.test_client()
     body = {"username": "new", "profiles": ["web"]}
     assert client.post("/api/v1/subscribers", json=body, headers=headers).status_code == 422
-    shown = client.get("/api/v1/subscribers/sam", headers=headers).get_json()
-    assert shown["profiles"] == []
+    # None of eve's profiles is left to sam: eve no longer sees sam.
+    assert client.get("/api/v1/subscribers/sam", headers=headers).status_code == 404
+    shown = client.get("/api/v1/subscribers/sam", headers=api_headers(app, "ana")).get_json()
+    assert shown["profiles"] == ["web"]
+
+
+def test_an_officer_resets_only_subscribers_of_their_profiles(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[tuple[str, tuple[object, ...]]] = []
+    monkeypatch.setattr(signup, "_queue", lambda job, *args, **_k: told.append((job, args)))
+    monkeypatch.setattr(mail, "ready", lambda _session: True)
+    with app.app_context():
+        sam = accounts.find(get_session(), "sam")
+        assert sam is not None
+        sam.email, sam.email_verified = "sam@example.org", chain.now()
+        get_session().commit()
+        sam_id = sam.id
+    # sam has "web" and "other": eve, of "other" only, sees sam but changes nothing.
+    eve = _client(app, "eve", "ra")
+    assert eve.get("/ra/subscribers/sam").status_code == 200
+    assert "/ra/subscribers/sam/reset" not in eve.get("/ra/subscribers/sam").get_data(as_text=True)
+    assert eve.post("/ra/subscribers/sam/reset").status_code == 403
+    assert eve.post("/ra/subscribers/sam", data={"display_name": "x"}).status_code == 403
+    api = app.test_client()
+    eve_api = api_headers(app, "eve")
+    assert api.post("/api/v1/subscribers/sam/reset", headers=eve_api).status_code == 403
+    assert (
+        api.patch("/api/v1/subscribers/sam", json={"active": False}, headers=eve_api).status_code
+        == 403
+    )
+    assert api.get("/api/v1/subscribers/sam", headers=eve_api).get_json()["manageable"] is False
+    # An officer of no profile sees subscribers with none only.
+    zoe = _client(app, "zoe", "ra")
+    assert zoe.get("/ra/subscribers/sam").status_code == 404
+    assert "sam" not in [
+        u["username"]
+        for u in api.get("/api/v1/subscribers", headers=api_headers(app, "zoe")).get_json()
+    ]
+    # Once sam has "other" only, eve is in charge, and sam is told.
+    allow(app, "sam", ["other"])
+    assert eve.post("/ra/subscribers/sam/reset").status_code == 200
+    assert told == [(signup.RESET_JOB, (sam_id, "en"))]
+    assert not told[1:]
 
 
 def test_an_officer_without_a_profile(app: Flask) -> None:
