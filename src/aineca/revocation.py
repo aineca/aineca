@@ -63,7 +63,7 @@ CA_REASONS: Final = (
 )
 HASHES: Final[dict[str, hashes.HashAlgorithm]] = {
     # Most clients name the CA with SHA-1 (RFC 5019). It proves nothing there.
-    "sha1": hashes.SHA1(),  # noqa: S303  # nosec B303
+    "sha1": hashes.SHA1(),  # noqa: S303  # nosec B303  # nosemgrep: insecure-hash-algorithm-sha1
     "sha256": hashes.SHA256(),
 }
 

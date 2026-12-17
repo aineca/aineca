@@ -3,8 +3,10 @@
 # label; every job runs in a Debian 13 container (Python 3.13, as deployed).
 name: CI
 
+# Pull requests, and main once merged; a branch push alone runs nothing.
 on:
   push:
+    branches: [main]
   pull_request:
 
 env:
@@ -131,7 +133,7 @@ jobs:
             htmlcov/
 
   security:
-    name: 4. Security (bandit, pip-audit)
+    name: 4. Security (bandit, semgrep, gitleaks, pip-audit)
     runs-on: docker
     container:
       image: debian:trixie
@@ -141,17 +143,78 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv
       - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Create the virtual environment
+        with:
+          # gitleaks reads the whole history, not only the last commit.
+          fetch-depth: 0
+      - name: Create the virtual environments
         run: |
           python3 -m venv /opt/venv
           /opt/venv/bin/pip install --quiet --require-hashes -r requirements/dev.txt
           echo /opt/venv/bin >> "$GITHUB_PATH"
+          # semgrep pins older tools than dev's: it gets its own environment.
+          python3 -m venv /opt/semgrep
+          /opt/semgrep/bin/pip install --quiet --require-hashes -r requirements/semgrep.txt
       - name: bandit
-        run: bandit -c pyproject.toml -r src
+        run: bandit -c pyproject.toml -r src migrations scripts
+      # Rules from the semgrep registry. An exception is a nosemgrep comment on
+      # the line, with its reason; the paths left out are in .semgrepignore,
+      # each with its reason. A Python file semgrep cannot read fails the step:
+      # it would be skipped without a word. (Jinja templates are read as HTML
+      # and some cannot be: those errors are expected.)
+      - name: semgrep (python, flask, owasp-top-ten)
+        run: |
+          /opt/semgrep/bin/semgrep scan --error --metrics=off --disable-version-check \
+            --config p/python --config p/flask --config p/owasp-top-ten \
+            --json-output=/tmp/semgrep.json .
+          python3 - <<'PY'
+          import json
+          errors = json.load(open("/tmp/semgrep.json"))["errors"]
+          unread = sorted({e.get("path", "?") for e in errors if not str(e.get("path", "")).endswith(".html")})
+          if unread:
+              raise SystemExit(f"semgrep could not read: {', '.join(unread)}")
+          PY
+      - name: Install gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          python3 - <<'PY'
+          import hashlib, io, os, tarfile, urllib.request
+          version = os.environ["VERSION"]
+          url = (f"https://github.com/gitleaks/gitleaks/releases/download/v{version}/"
+                 f"gitleaks_{version}_linux_x64.tar.gz")
+          data = urllib.request.urlopen(url, timeout=60).read()
+          assert hashlib.sha256(data).hexdigest() == os.environ["SHA256"], "wrong gitleaks"
+          with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+              program = archive.extractfile("gitleaks").read()
+          with open("/usr/local/bin/gitleaks", "wb") as out:
+              out.write(program)
+          PY
+          chmod 0755 /usr/local/bin/gitleaks
+      # Exceptions live in .gitleaks.toml, each with its reason: no inline
+      # allow comment, no .gitleaksignore, which gitleaks would obey silently.
+      - name: gitleaks (whole history)
+        run: |
+          git config --global --add safe.directory "$PWD"
+          if git grep -n -e "gitleaks"":allow"; then exit 1; fi
+          test ! -e .gitleaksignore
+          gitleaks git --no-banner --redact --exit-code 1 -c .gitleaks.toml .
       - name: pip-audit (runtime)
         run: pip-audit --disable-pip --require-hashes --strict -r requirements/runtime.txt
       - name: pip-audit (development)
         run: pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
+      # semgrep 1.189 pins mcp 1.29.0 and wcmatch 8.5; each advisory left out is
+      # named, with why it cannot reach the scan. Remove them when semgrep moves.
+      - name: pip-audit (semgrep)
+        run: |
+          # mcp: the MCP server and client transports, OAuth and bearer
+          # checks. CI never runs "semgrep mcp", only "semgrep scan".
+          # wcmatch: slow matching of hostile file names. A pull request could
+          # only slow its own CI run down; nothing reaches a release.
+          pip-audit --disable-pip --require-hashes --strict -r requirements/semgrep.txt \
+            --ignore-vuln CVE-2026-59951 --ignore-vuln CVE-2026-116685 \
+            --ignore-vuln CVE-2026-116684 --ignore-vuln CVE-2026-116686 \
+            --ignore-vuln CVE-2026-115563 --ignore-vuln CVE-2026-132276
 
   i18n:
     name: 5. Translations
