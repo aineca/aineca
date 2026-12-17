@@ -119,8 +119,8 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**; approvals signed by the officer **[later]** |
-| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; signer allow-list **[P0]** |
+| S | A process with Valkey access enqueues forged jobs | Services refuse to start on a Valkey open without a password **[P1]**; TLS across a network (help); every worker accepts only its allow-listed functions, with no callback, webhook, dependency or repetition **[P1]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**, counting an approval only with its entry in the audit chain, checked up to it (ADR 0041) **[P1]**; approvals signed by the officer **[later]** |
+| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; allow-list on every worker, checked before anything is imported **[P1]** |
 | R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
 | D | Queue flooding; Valkey restart loses jobs | Demo job page off by default **[P0]**; job TTLs **[P0]**; state mirrored to PostgreSQL **[P1]** |
@@ -143,9 +143,10 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Another local user connects as AINECA | Peer authentication over the local socket in the Debian sample config **[P0]** |
-| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries, read approved requests, add certificates and set a request's state **[P1]**; issued certificates cannot be changed or deleted, only revoked once **[P1]**; least-privilege role for the web tier **[P1]** |
+| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries, read approved requests, add certificates and set a request's state **[P1]**; issued certificates cannot be changed or deleted, only revoked once **[P1]**; the web tier's role owns no table and only appends to the audit chain, whose head moves only with its entries (ADR 0042) **[P1]** |
 | R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server **[P1]**; offline verifier **[P2]** |
 | S | Chain rewritten and re-signed with a forged key stored in the database | Verification lists the fingerprints of the keys that signed checkpoints, to compare with the ceremony record (ADR 0026) **[P1]**; offline verifier with a pinned key **[P2]** |
+| T | Chain rewritten and re-signed with the real key by whoever owns the database | The signer keeps its last checkpoint outside the database and refuses to sign behind it; each checkpoint is also an audit entry, copied to syslog (ADR 0042) **[P1]** |
 | I | Personal data in backups and dumps | Pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |
 | D | Connection exhaustion | Connection pooling with pre-ping **[P0]** |
 | E | SQL injection | SQLAlchemy bound parameters only **[P0]**; bandit **[P0]** |
@@ -167,10 +168,10 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
+| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root, postponed (ADR 0039) |
 | T | CA profile altered on the way to the ceremony | The command needs the file's SHA-256, written apart in the ceremony record, and checks the content against the same rules as the web pages (ADR 0032) **[P1]** |
 | T | Another CA put in place of a known one | An update needs the same public key, name and key identifier, and a valid signature; the audit log keeps the former certificate (ADR 0032) **[P1]** |
-| T | Bundle altered on the medium | Signatures over the whole bundle **[P1]** |
+| T | Bundle altered on the medium | SHA-256 of the request and of the certificate, written in the ceremony record and required at the other end (ADR 0039) **[P1]**; signatures over the whole bundle later |
 | R | Ceremony without record | Ceremony steps and fingerprints appended, chained and synced to the key event log (ADR 0025, 0026) **[P1]**; imported into the online audit chain after a check of the whole file, the refusal itself recorded **[P1]** |
 | I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
 | E | Malware via removable media | Minimal instance, no network, plain-file bundle format parsed strictly **[P1]** |
@@ -194,9 +195,15 @@ Trust boundaries:
   in the profile prevents it.
 - **Officers detached from a profile** still decide on the requests filed before
   that. To stop someone at once, disable the account or remove its RA role.
-- **The web tier's database role** can forge approvals: officers do not sign
-  them, so the signer cannot tell. The audit chain and the profile's limits
+- **The web tier's database role** can forge an approval only by also writing
+  its entry in the audit chain, where it stays: officers do not sign them yet
+  (phase 2), so the signer cannot tell a forged entry from a true one. It
+  cannot erase what the audit chain holds (ADR 0042), and the profile's limits
   bound the damage.
+- **Whoever owns the database** (a PostgreSQL superuser, root) can still rewrite
+  the chain before the signer's last checkpoint; verification shows it, and the
+  syslog copy elsewhere keeps the checkpoints. Roles shared by configuration
+  lose this protection, which the signer says at each start.
 - **`trusted_proxies` too wide** (a whole network where clients also live)
   lets those clients choose their address in the audit log and dodge the
   per-address limit. List the proxies themselves.
@@ -209,15 +216,17 @@ Trust boundaries:
   OCSP, a week with a CRL, and never for programs that check neither.
 - **The TOTP seed key** derives from `secret_key`: whoever holds both the
   database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
-- **The per-address limit** fails open when Valkey is down; the per-account
-  lockout, in PostgreSQL, still applies.
+- **The per-address limit** fails open when Valkey is down; the lock per
+  account and client address, in PostgreSQL, still applies (ADR 0038).
 - **The signer** opens its key store and runs the key ceremonies (ADR 0025).
   Its job allow-list holds the audit checkpoint, the issuance of an approved
   request, and the publication of CRLs and OCSP responses. A job names a request
   or a CA by its number, nothing more.
-- **Valkey protection** is left to the deployment. Debian's default binds it to
-  loopback, which suits the all-in-one shape; split deployments need ACLs and
-  TLS before phase 1 goes live.
+- **Valkey protection.** The web services, the worker and the signer refuse to
+  start while Valkey runs commands for anyone without a password: a reserved
+  socket with no network port, or a password, is required. Split deployments
+  also need TLS. Whoever is in Valkey's group, or holds its password, can still
+  queue the workers' own jobs.
 - **The security contact** security@aineca.org depends on the domain becoming
   active.
 
@@ -239,4 +248,6 @@ Trust boundaries:
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
+| 2026-12-17 | Three database roles, head moved by the owner only, signer's checkpoints kept outside the database (ADR 0042). |
+| 2026-12-17 | The signer counts an approval only with its audit entry (ADR 0041). |
 | 2026-12-17 | HEAD requests answered as GET, never as POST. |

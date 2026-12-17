@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
+
+# Runs git with fixed arguments, never with outside input.
+import subprocess  # nosec B404
 import sys
 import tomllib
 from pathlib import Path
@@ -66,8 +68,9 @@ def check(base: str) -> int:
         if found != [new]:
             sys.stderr.write(f"{name} has version {found}, pyproject.toml has {new}\n")
             return 1
-    shown = subprocess.run(
-        ["git", "show", f"{base}:pyproject.toml"],
+    # git from PATH on purpose; base is a revision given by the developer or CI.
+    shown = subprocess.run(  # noqa: S603  # nosec B603 B607
+        ["git", "show", f"{base}:pyproject.toml"],  # noqa: S607
         cwd=ROOT,
         capture_output=True,
         text=True,
