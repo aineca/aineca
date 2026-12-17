@@ -106,38 +106,38 @@ def _grant_signer(engine: Engine, role: str) -> None:
     """
     quoted = engine.dialect.identifier_preparer.quote(role)
     with engine.begin() as connection:
-        for statement in (
+        statements = [
             f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {quoted}",
             f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {quoted}",
             f"GRANT USAGE ON SCHEMA public TO {quoted}",
             f"GRANT SELECT, INSERT ON audit_entries, audit_checkpoints TO {quoted}",
             f"GRANT SELECT, UPDATE (seq, hash) ON audit_head TO {quoted}",
             f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
-        ):
-            connection.execute(text(statement))
-        if connection.scalar(text("SELECT to_regclass('public.certificate_requests')")) is None:
-            return
-        for statement in (
-            "GRANT SELECT ON certificate_authorities, profiles, profile_versions, "
-            f"certificate_requests TO {quoted}",
-            f"GRANT UPDATE (status, failure) ON certificate_requests TO {quoted}",
-            f"GRANT SELECT, INSERT ON certificates TO {quoted}",
-            f"GRANT USAGE ON SEQUENCE certificates_id_seq TO {quoted}",
-            f"GRANT SELECT, INSERT, DELETE ON signer_keys TO {quoted}",
-        ):
-            connection.execute(text(statement))
-        if connection.scalar(text("SELECT to_regclass('public.request_approvals')")) is not None:
-            connection.execute(
-                text(f"GRANT SELECT ON request_approvals, request_officers TO {quoted}")
-            )
-        if connection.scalar(text("SELECT to_regclass('public.crls')")) is not None:
-            for statement in (
-                f"GRANT SELECT, INSERT, DELETE ON crls TO {quoted}",
-                f"GRANT SELECT, INSERT ON ocsp_responders TO {quoted}",
-                f"GRANT SELECT, INSERT, UPDATE, DELETE ON ocsp_responses TO {quoted}",
-                f"GRANT USAGE ON SEQUENCE crls_id_seq, ocsp_responders_id_seq TO {quoted}",
-            ):
-                connection.execute(text(statement))
+        ]
+        if connection.scalar(text("SELECT to_regclass('public.certificate_requests')")):
+            statements += [
+                "GRANT SELECT ON certificate_authorities, profiles, profile_versions, "
+                f"certificate_requests TO {quoted}",
+                f"GRANT UPDATE (status, failure) ON certificate_requests TO {quoted}",
+                f"GRANT SELECT, INSERT ON certificates TO {quoted}",
+                f"GRANT USAGE ON SEQUENCE certificates_id_seq TO {quoted}",
+                f"GRANT SELECT, INSERT, DELETE ON signer_keys TO {quoted}",
+            ]
+            if connection.scalar(text("SELECT to_regclass('public.request_approvals')")):
+                statements.append(
+                    f"GRANT SELECT ON request_approvals, request_officers TO {quoted}"
+                )
+            if connection.scalar(text("SELECT to_regclass('public.crls')")):
+                statements += [
+                    f"GRANT SELECT, INSERT, DELETE ON crls TO {quoted}",
+                    f"GRANT SELECT, INSERT ON ocsp_responders TO {quoted}",
+                    f"GRANT SELECT, INSERT, UPDATE, DELETE ON ocsp_responses TO {quoted}",
+                    f"GRANT USAGE ON SEQUENCE crls_id_seq, ocsp_responders_id_seq TO {quoted}",
+                ]
+        for statement in statements:
+            # GRANT takes no bound parameters: the role is quoted by the dialect
+            # and comes from the configuration file; the rest is fixed text.
+            connection.execute(text(statement))  # nosemgrep: avoid-sqlalchemy-text
 
 
 @db_cli.command(

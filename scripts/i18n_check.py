@@ -9,7 +9,8 @@ the en catalogue lists them all.
 
 from __future__ import annotations
 
-import subprocess
+# Runs Babel with fixed arguments, never with outside input.
+import subprocess  # nosec B404
 import sys
 import tempfile
 from pathlib import Path
@@ -29,7 +30,8 @@ def extract() -> Catalog:
     """
     with tempfile.TemporaryDirectory() as tmp:
         pot = Path(tmp) / "messages.pot"
-        subprocess.run(
+        # This interpreter, with fixed arguments.
+        subprocess.run(  # noqa: S603  # nosec B603
             [
                 sys.executable, "-m", "babel.messages.frontend", "-q", "extract",
                 "-F", str(ROOT / "babel.cfg"), "-k", "_l", "-k", "lazy_gettext",

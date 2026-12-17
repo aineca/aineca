@@ -78,8 +78,13 @@ as final.
   `flask --app aineca openapi write --format=json docs/openapi.json`. CI fails if
   it is out of date.
 - Every merge request must pass the full pipeline: lint, types, tests with
-  coverage, bandit, pip-audit, translations, accessibility, package build and the
-  Debian install test.
+  coverage, bandit, semgrep, gitleaks, pip-audit, translations, accessibility,
+  package build and the Debian install test.
+- The security scanners block the merge. A finding that is not a flaw gets an
+  exception on its own line, with the reason in a comment: `# nosec B…` for
+  bandit, `# nosemgrep: rule` for semgrep, an exact pattern in `.gitleaks.toml`
+  for gitleaks, `--ignore-vuln` in the CI file for pip-audit. Never turn a rule
+  off for a whole file, folder or project.
 
 ## Licence
 

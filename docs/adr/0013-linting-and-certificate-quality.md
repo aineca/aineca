@@ -6,7 +6,8 @@
 ## Decision
 
 - Code: ruff (lint and format, docstring rules on), mypy strict on `src/`,
-  bandit, pip-audit.
+  bandit, pip-audit, semgrep (registry rules python, flask and owasp-top-ten)
+  and gitleaks on the whole history.
 - Certificates: zlint and pkilint run on every test certificate issued in CI,
   with pkilint's ETSI checks for eIDAS profiles.
 
@@ -25,3 +26,9 @@
 - pkilint is a development dependency, pinned like the others. zlint is a Go
   program without a package: CI downloads a release pinned by its SHA-256, and
   the tests read its path from `TEST_ZLINT`.
+- The security scanners block the merge. Their exceptions are written one by
+  one where the finding is, with the reason; none is turned off globally.
+- semgrep is a development tool only. It pins older versions of tools that
+  the development requirements need, so it has its own lock file
+  (`requirements/semgrep.txt`) and its own environment in CI. gitleaks is a Go
+  program, downloaded like zlint and pinned by its SHA-256.

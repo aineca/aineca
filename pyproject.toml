@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aineca"
-version = "0.1.0.dev15"
+version = "0.1.0.dev16"
 description = "AINECA (Ancre Is Not EjbCA): a web PKI"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -60,6 +60,11 @@ dev = [
   "ruff>=0.8",
 ]
 
+[dependency-groups]
+# Locked apart, in requirements/semgrep.txt: semgrep pins older versions of
+# tools that dev needs (pip-audit, cyclonedx-bom, lxml, rich).
+semgrep = ["semgrep>=1.189"]
+
 [project.scripts]
 aineca-worker = "aineca.jobs.worker:main"
 aineca-signer = "aineca.signer.main:main"
@@ -105,7 +110,7 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "D", "PLR2004", "PLC0415", "S603", "S607"]
 "migrations/**" = ["D", "ERA"]
-"scripts/**" = ["T20", "S603", "S607"]
+"scripts/**" = ["T20"]
 # The signer command line prints ceremony records for the operator.
 "src/aineca/signer/main.py" = ["T201"]
 
@@ -124,7 +129,8 @@ module = ["flask_smorest.*", "flask_wtf.*", "flask_babel.*", "asn1crypto.*", "gu
 ignore_missing_imports = true
 
 [tool.bandit]
-exclude_dirs = ["tests", "migrations"]
+# Run on src, migrations and scripts. Tests are not shipped and assert by design.
+exclude_dirs = ["tests"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"
