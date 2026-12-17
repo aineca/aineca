@@ -339,8 +339,10 @@ def test_names_of_keys(app: Flask, client: FlaskClient) -> None:
 # API tokens ---------------------------------------------------------------------------
 
 
-def _token(client: FlaskClient) -> dict[str, str]:
-    page = client.post("/account/tokens", data={"name": "script", "days": "30"})
+def _token(client: FlaskClient, roles: tuple[str, ...] = ("auditor",)) -> dict[str, str]:
+    page = client.post(
+        "/account/tokens", data={"name": "script", "days": "30", "roles": list(roles)}
+    )
     found = re.search(r"aineca_[A-Za-z0-9_-]{40,}", page.get_data(as_text=True))
     assert found is not None
     assert found[0] not in client.get("/account/").get_data(as_text=True)
@@ -359,8 +361,11 @@ def test_revoke_a_token(app: Flask, client: FlaskClient) -> None:
 @pytest.mark.parametrize(
     "data",
     [
-        {"name": " ", "days": "30"},
-        *({"name": "script", "days": days} for days in ("0", "366", "-1", "", "²", "9" * 5000)),
+        {"name": " ", "days": "30", "roles": "admin"},
+        *(
+            {"name": "script", "days": days, "roles": "admin"}
+            for days in ("0", "366", "-1", "", "²", "9" * 5000)
+        ),
     ],
 )
 def test_refused_tokens(app: Flask, client: FlaskClient, data: dict[str, str]) -> None:
@@ -455,3 +460,59 @@ def test_nobody_touches_another_account(app: Flask, client: FlaskClient) -> None
     assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
     with app.app_context():
         assert len(_user(app).certificates) == 1
+
+
+def test_signing_out_ends_the_session_on_the_server(app: Flask, client: FlaskClient) -> None:
+    name = app.config["SESSION_COOKIE_NAME"]
+    cookie = client.get_cookie(name)
+    assert cookie is not None
+    copy = app.test_client()
+    copy.set_cookie(name, cookie.value)
+    assert copy.get("/account/").status_code == 200
+    assert client.post("/logout").status_code == 303
+    assert copy.get("/account/").status_code == 302
+
+
+def test_sign_out_everywhere_else_may_revoke_the_tokens(app: Flask, client: FlaskClient) -> None:
+    kept = _token(client)
+    assert client.post("/account/sessions/end").status_code == 303
+    assert app.test_client().get("/api/v1/me", headers=kept).status_code == 200
+    data = {"revoke_tokens": "1"}
+    assert client.post("/account/sessions/end", data=data).status_code == 303
+    assert app.test_client().get("/api/v1/me", headers=kept).status_code == 401
+    assert ("auth.token.revoke", "user:max", {"names": ["script"]}) in _log(app)
+
+
+def test_a_new_password_may_revoke_the_tokens(app: Flask, client: FlaskClient) -> None:
+    headers = _token(client)
+    data = {"current": PASSWORD, "password": NEW_PASSWORD, "confirm": NEW_PASSWORD}
+    assert client.post("/account/password", data={**data, "revoke_tokens": "1"}).status_code == 303
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 401
+
+
+def test_a_token_acts_with_the_roles_chosen(app: Flask) -> None:
+    owner = app.test_client()
+    sign_in(app, owner, "ana", ("admin", "auditor"))
+    full, narrow = _token(owner, ("admin", "auditor")), _token(owner, ("auditor",))
+    api = app.test_client()
+    assert "users.manage" in api.get("/api/v1/me", headers=full).get_json()["permissions"]
+    permissions = api.get("/api/v1/me", headers=narrow).get_json()["permissions"]
+    assert "users.manage" not in permissions
+    assert "users.read" in permissions
+    assert api.get("/api/v1/settings", headers=full).status_code == 200
+    assert api.get("/api/v1/settings", headers=narrow).status_code == 403
+    listed = api.get("/api/v1/me/tokens", headers=narrow).get_json()
+    assert sorted(token["roles"] for token in listed) == [["admin", "auditor"], ["auditor"]]
+
+
+@pytest.mark.parametrize("roles", [(), ("subscriber",), ("admin", "nobody")])
+def test_a_token_takes_some_of_its_owners_roles(
+    app: Flask, client: FlaskClient, roles: tuple[str, ...]
+) -> None:
+    refused = client.post(
+        "/account/tokens", data={"name": "script", "days": "30", "roles": list(roles)}
+    )
+    assert refused.status_code == 400
+    assert "Choose at least one of your roles" in refused.get_data(as_text=True)
+    with app.app_context():
+        assert get_session().scalars(select(ApiToken)).first() is None

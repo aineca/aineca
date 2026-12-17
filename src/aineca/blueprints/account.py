@@ -34,6 +34,7 @@ from aineca.auth import (
     accounts,
     current_user,
     end_session,
+    end_sessions_of,
     flows,
     mtls,
     passwords,
@@ -96,6 +97,8 @@ def _page(**context: Any) -> str:
         "account/index.html",
         user=user,
         roles=[(ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
+        role_labels=ROLE_LABELS,
+        token_roles=[(r, ROLE_LABELS[r]) for r in sorted(user.role_names)],
         permissions=sorted(permissions_of(user.role_names)),
         webauthn_ready=wa.relying_party() is not None,
         mail_ready=mail.ready(get_session()),
@@ -208,27 +211,36 @@ def change_password() -> Response | tuple[str, int]:
             "username": _("The password cannot be the user name."),
         }[str(exc)]
         return _page(password_error=message), 400
-    user.session_epoch += 1
+    end_sessions_of(user)
     _record("auth.password.change")
-    via = str(session.get("via", ""))
+    _revoke_tokens_if_asked(user)
+    start_session(user, str(session.get("via", "")))
     get_session().commit()
-    start_session(user, via)
     return redirect(url_for("account.index", done="password"), code=303)
+
+
+def _revoke_tokens_if_asked(user: User) -> None:
+    """Revoke every API token of the account when its box is ticked."""
+    if not inputs.ticked("revoke_tokens") or not user.tokens:
+        return
+    names = sorted(token.name for token in user.tokens)
+    user.tokens = []
+    _record("auth.token.revoke", names=names)
 
 
 @bp.post("/sessions/end")
 def end_other_sessions() -> Response:
-    """End every other session of the account.
+    """End every other session of the account, and its tokens if asked.
 
     Returns:
         A redirect to the account page.
     """
     user = _user()
-    user.session_epoch += 1
+    end_sessions_of(user)
     _record("auth.sessions.end")
-    via = str(session.get("via", ""))
+    _revoke_tokens_if_asked(user)
+    start_session(user, str(session.get("via", "")))
     get_session().commit()
-    start_session(user, via)
     return redirect(url_for("account.index", done="sessions"), code=303)
 
 
@@ -387,6 +399,7 @@ def token_create() -> str | tuple[str, int]:
     user = _user()
     name = inputs.line("name", tokens.MAX_NAME)
     lifetime = inputs.whole("days")
+    roles = frozenset(inputs.several("roles"))
     if not name or not 1 <= lifetime <= tokens.MAX_DAYS:
         return _page(
             token_error=_(
@@ -394,8 +407,15 @@ def token_create() -> str | tuple[str, int]:
                 num=tokens.MAX_DAYS,
             )
         ), 400
-    token, secret = tokens.create(get_session(), user, name, lifetime)
-    _record("auth.token.create", name=name, expires=chain.format_time(token.expires))
+    if not roles or not roles <= user.role_names:
+        return _page(token_error=_("Choose at least one of your roles for the token.")), 400
+    token, secret = tokens.create(get_session(), user, name, lifetime, roles)
+    _record(
+        "auth.token.create",
+        name=name,
+        expires=chain.format_time(token.expires),
+        roles=sorted(roles),
+    )
     get_session().commit()
     return _page(new_token=secret, new_token_name=name)
 

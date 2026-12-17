@@ -23,7 +23,8 @@ L'API ignore la session du navigateur : une page connectée ne peut pas servir
   curl -H "Authorization: Bearer aineca_..." https://pki.example.org/api/v1/me
   ```
 
-  Un jeton agit avec les rôles de son titulaire, jusqu'à son expiration
+  Un jeton agit avec les rôles choisis à sa création, parmi ceux que son
+  titulaire détient encore, jusqu'à son expiration
   (365 jours au plus) ou sa révocation. AINECA n'en garde qu'une empreinte :
   un jeton perdu ne peut pas être réaffiché, créez-en un autre. Le journal
   d'audit nomme le jeton utilisé, par exemple

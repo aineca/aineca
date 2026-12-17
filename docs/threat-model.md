@@ -90,7 +90,7 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | A false root served in place of AINECA's | TLS with HSTS **[P0]**; the page asks to compare the root's fingerprint with one received by other means (ADR 0030) **[P1]** |
-| S | Impersonating an RA officer or CA admin | A second factor (WebAuthn or TOTP) for every account, Argon2id passwords, optional client certificates, one-time setup links stored as hashes, sessions ended by idle and absolute timeouts and by password changes (ADR 0027) **[P1]**; API tokens stored as hashes, limited to 365 days **[P1]**; client certificates for the API and protocols only, read from the TLS connection of the mTLS listener, never from a header **[P1]** |
+| S | Impersonating an RA officer or CA admin | A second factor (WebAuthn or TOTP) for every account, Argon2id passwords, optional client certificates, one-time setup links stored as hashes, sessions kept on the server and ended by signing out, by idle and absolute timeouts and by password changes (ADR 0027) **[P1]**; API tokens stored as hashes, limited to 365 days, acting with the roles chosen among their owner's, revocable with a password change or with the other sessions **[P1]**; client certificates for the API and protocols only, read from the TLS connection of the mTLS listener, never from a header **[P1]** |
 | T | XSS through Markdown, profile fields or uploaded logos | Strict CSP with per-request nonces, no inline script or style **[P0]**; Jinja autoescaping **[P0]**; Markdown with raw HTML disabled and nh3 sanitising **[P0]**; SVG logos served with a sandbox CSP **[P0]** |
 | T | Hostile or malformed input: control characters, huge numbers, oversized or deeply nested bodies | Every request checked before any view, then each field by type, characters, length and range, on the server; unknown JSON fields refused (ADR 0035) **[P1]**; queries always parameterised **[P0]** |
 | S | A name that does not show as it is, in a request, a certificate or a log | Invisible characters and marks that reverse the reading direction refused in names, and again by the signer before it signs (ADR 0035) **[P1]** |
@@ -239,3 +239,4 @@ Trust boundaries:
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
+| 2026-12-17 | Sessions kept on the server, so that signing out ends them; API tokens with chosen roles. |

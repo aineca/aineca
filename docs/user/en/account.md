@@ -42,24 +42,27 @@ minute, then two, four, and up to an hour. Too many failures from the same
 address are also slowed down for a quarter of an hour.
 
 You are signed out after 30 minutes without activity, and after 12 hours in
-any case. **Sign out** at the top right ends the session at once.
+any case. **Sign out** at the top right ends the session at once, on the server too:
+a copy of its cookie no longer opens anything.
 
 ## Your account page
 
 Your name at the top right opens your account page. It shows your roles and
 lets you:
 
-- **change your password**. Your other sessions end;
+- **change your password**. Your other sessions end, and so do your API
+  tokens unless you untick the box;
 - **change your e-mail address**, or confirm the present one. AINECA sends a link to
   the address; open it while signed in, then confirm. Your former address is told
   about the change;
 - **add or remove second factors**: add a second security key as a spare, or
   replace your authenticator application. You cannot remove your last one;
 - **sign out everywhere else**, if you left a session open on another
-  computer;
+  computer; you may revoke your API tokens at the same time;
 - **create API tokens** for scripts (see [REST API](api)). A token is shown
-  once, when it is created: copy it then. It acts with your roles until it
-  expires (at most 365 days) or you revoke it;
+  once, when it is created: copy it then. It acts with the roles you chose for
+  it, among yours, until it expires (at most 365 days) or you revoke it. If
+  you lose a role, your tokens lose it too;
 - **register a client certificate** (a PEM file), if your organisation
   uses them for programs. It authenticates calls to the REST API on
   AINECA's mTLS address, on its own; it does not sign in to these pages.
