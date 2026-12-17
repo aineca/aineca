@@ -28,6 +28,7 @@ DEFAULT_FUNCTIONS: Final = allow_list(
     {
         "aineca.jobs.mail.deliver": (int,),
         "aineca.jobs.mail.notice": (int,),
+        "aineca.jobs.mail.reset_notice": (int, str),
         "aineca.jobs.mail.trial": (str,),
     }
 )

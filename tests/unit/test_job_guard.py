@@ -196,6 +196,7 @@ def test_jobs_queued_by_the_web_tier_are_allowed() -> None:
     for name in (signup.DELIVER_JOB, signup.NOTICE_JOB):
         assert DEFAULT_FUNCTIONS[name] == (int,)
     assert DEFAULT_FUNCTIONS[signup.TRIAL_JOB] == (str,)
+    assert DEFAULT_FUNCTIONS[signup.RESET_JOB] == (int, str)
     demo = f"{demo_progress.__module__}.{demo_progress.__name__}"
     assert demo not in DEFAULT_FUNCTIONS
     assert DEMO_FUNCTIONS[demo] == (int, float)
