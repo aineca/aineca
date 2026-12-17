@@ -89,9 +89,6 @@ def register_keys(store: KeyStore) -> bool:
             cause,
         )
         return False
-    finally:
-        # Each job runs in a forked process, which must open its own connection.
-        get_engine().dispose()
     return True
 
 

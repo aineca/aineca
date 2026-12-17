@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import datetime
+import os
 from collections.abc import Iterator
 from typing import Any
 
@@ -18,12 +19,15 @@ from sqlalchemy.exc import ProgrammingError
 from aineca import audit, registration, subscribers
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
+from aineca.jobs import SERIALIZER, get_redis
 from aineca.models.ra import Certificate, CertificateRequest, RequestApproval, SignerKey
 from aineca.profiles import ProfileError
 from aineca.profiles import store as profile_store
-from aineca.signer import jobs, service
+from aineca.signer import jobs, queue_name, service
+from aineca.signer import main as signer_main
 from tests.conftest import make_app, sign_in
 from tests.registration import (
+    STORE,
     SignerStore,
     add_profile,
     allow,
@@ -158,6 +162,35 @@ def test_a_request_queued_twice_is_issued_once(app: Flask) -> None:
     run_signer(app)
     assert certificate_of(app, number)
     assert len(_audit(app, "certificate.issue")) == 1
+
+
+def test_the_signer_signs_in_its_own_process_one_context_per_job(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No process per job, which PKCS#11 would not follow; a failed job spoils no other."""
+    numbers = [file_request(app, "sam", CSR) for _ in range(3)]
+    for number in numbers:
+        assert approve(app, number, "rita")
+    _sql(app, "UPDATE certificate_requests SET days = 5000 WHERE id = :id", id=numbers[0])
+    closed: list[object] = []
+    app.teardown_appcontext(closed.append)
+
+    def no_fork() -> int:
+        raise AssertionError("the signer made a process for a job")
+
+    monkeypatch.setattr(os, "fork", no_fork)
+    with app.app_context():
+        signer_main.SignerWorker(
+            [queue_name(STORE)],
+            connection=get_redis(),
+            serializer=SERIALIZER,
+            job_class=signer_main.SignerJob,
+        ).work(burst=True)
+    assert _request(app, numbers[0]).status == "failed"
+    for number in numbers[1:]:
+        assert certificate_of(app, number)
+    # Each job closed its own context, and the worker's maintenance its own.
+    assert len(closed) >= len(numbers) + 1
 
 
 def _signer_refuses(app: Flask, number: int, why: str) -> None:
