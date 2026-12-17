@@ -486,6 +486,9 @@ msgstr "Autoriser ou refuser la connexion."
 msgid "Allow self-registration"
 msgstr "Autoriser l'auto-enregistrement"
 
+msgid "Allow the aineca role:"
+msgstr "Autoriser le rôle aineca :"
+
 msgid "Allow the aineca-signer role:"
 msgstr "Autoriser le rôle aineca-signer :"
 
@@ -1347,6 +1350,16 @@ msgstr ""
 msgid "Give the token a name, and a lifetime from 1 to %(num)d days."
 msgstr "Donnez un nom au jeton, et une durée de vie de 1 à %(num)d jours."
 
+msgid ""
+"Give the web tier's database ROLE its rights: read and write AINECA's "
+"tables, but only append to the audit chain. The package and 'db upgrade' "
+"do it for a local PostgreSQL; otherwise, run it once the role exists."
+msgstr ""
+"Donner ses droits au RÔLE de base du service web : lire et écrire les "
+"tables d'AINECA, mais seulement ajouter à la chaîne d'audit. Le paquet et"
+" « db upgrade » le font pour un PostgreSQL local ; sinon, lancez-la une "
+"fois le rôle créé."
+
 #, python-format
 msgid ""
 "Give this link to %(name)s through a channel you trust, such as in person"
@@ -2143,6 +2156,23 @@ msgstr "Entrée précédente"
 
 msgid "Previous hash"
 msgstr "Empreinte précédente"
+
+msgid "Print the SQL for this installation:"
+msgstr "Afficher le SQL pour cette installation :"
+
+msgid ""
+"Print the SQL that hands AINECA's tables from the web tier's role to the "
+"owner's role, for an installation made when the web tier owned them. Give"
+" it to psql as a PostgreSQL superuser, in AINECA's database (aineca-"
+"manage db handover | sudo -u postgres psql -X -d aineca), then run "
+"'aineca-manage db upgrade'. The package does it for a local PostgreSQL."
+msgstr ""
+"Afficher le SQL qui transmet les tables d'AINECA du rôle du service web "
+"au rôle du propriétaire, pour une installation faite quand le service web"
+" les possédait. Donnez-le à psql en superutilisateur PostgreSQL, dans la "
+"base d'AINECA (aineca-manage db handover | sudo -u postgres psql -X -d "
+"aineca), puis lancez « aineca-manage db upgrade ». Le paquet le fait pour"
+" un PostgreSQL local."
 
 msgid "Problems"
 msgstr "Problèmes"

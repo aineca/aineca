@@ -57,6 +57,7 @@ Statuses:
 | [0039](0039-root-exchange-by-verified-fingerprint.md) | In phase 1, the offline root exchange is checked by fingerprint | Proposed |
 | [0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md) | Two CA administrators to revoke a CA or to open a floor exception | Proposed |
 | [0041](0041-approvals-backed-by-the-audit-chain.md) | The signer counts only approvals that the audit chain holds | Proposed |
+| [0042](0042-database-roles.md) | Three database roles, and a signer that remembers its checkpoints | Proposed |
 
 ## Runtime dependencies
 

@@ -478,7 +478,8 @@ with their profile and CA, and add certificates. It cannot read the accounts, no
 approve a request. The package creates this role when
 PostgreSQL runs on the same machine, and `aineca-manage db upgrade` renews
 its rights. For a database on another machine, create a role there, run
-`sudo aineca-manage db grant-signer <role>` and set `signer_database_url`.
+`sudo aineca-manage db grant-signer <role>` and set `signer_database_url_file`
+(see "Database roles" below).
 
 **Sign a checkpoint now** on the audit log page asks for one at once, for
 example before an inspection.
@@ -604,13 +605,64 @@ them in `/var/ossec/etc/rules/aineca.xml` on the manager:
 
 Test them with `/var/ossec/bin/wazuh-logtest`, then restart the manager.
 
+## Database roles
+
+AINECA uses three PostgreSQL roles, so that the web pages cannot rewrite the
+audit chain, even if someone takes control of them:
+
+| Role | Who uses it | What it may do |
+| --- | --- | --- |
+| `aineca-owner` | `aineca-manage db` | Owns the tables, runs the migrations, gives the rights |
+| `aineca` | the web pages, `aineca-worker`, `aineca-manage audit` and `user` | Reads and writes AINECA's tables, but only appends to the audit chain |
+| `aineca-signer` | `aineca-signer` | Appends audit entries and checkpoints, issues, publishes |
+
+Only the owner of a table can turn off what refuses to change an audit entry,
+so the web role owns nothing. The head of the chain moves only when an entry
+that follows it is added: no role can set it anywhere else.
+
+With PostgreSQL on the same machine, the package creates `aineca-owner` (a
+system user and its role, without password) and `aineca-signer`. On an
+installation made when the web role owned the tables, it hands them over to
+`aineca-owner` at the upgrade, then gives `aineca` its rights back.
+
+For a database on another machine, create the three roles there, make
+`aineca-owner` the owner of the database, and give the address of each, with
+its password, in a file named in `/etc/aineca/aineca.toml`:
+`owner_database_url_file` and `signer_database_url_file`. Only the process that
+uses a login reads its file, so the web pages never hold them: make each file
+readable by its user alone, for example
+`sudo install -o root -g aineca-owner -m 0640 owner-url /etc/aineca/owner-url`,
+and the same with `aineca-signer` for the signer. To hand over the tables of an
+older installation, give the output of `aineca-manage db handover` to `psql`
+as a superuser, in AINECA's database, then run `aineca-manage db upgrade`.
+
+`aineca-manage db upgrade` and the `grant-*` commands refuse to work while the
+web role still owns the tables, the database or the schema `public`, or may
+create in it: it could then undo what guards the audit chain.
+
+### The signer's note of its last checkpoint
+
+The signer that signs audit checkpoints writes the last one down in
+`/var/lib/aineca-signer/audit-checkpoint-<store>.json`, outside the database.
+It refuses to sign when the latest checkpoint in the database is not that one:
+someone who removed checkpoints to rewrite the chain is stopped there. Back
+this file up with the signer's key store. After restoring the database from a
+backup older than the last checkpoint, the signer refuses, rightly: once you
+have checked with `aineca-manage audit verify` that the restored chain is
+intact, delete that file, and the signer starts again from the latest
+checkpoint in the database.
+
+When roles are shared, AINECA still works, but `aineca-manage db upgrade` and
+the signer say so each time they start: the protection of the audit chain then
+rests on the signed checkpoints and the syslog copy alone.
+
 ## Command line
 
-`aineca-manage` runs the server-side commands as the `aineca` user: `db` for
-the database schema, `audit` for the audit chain, and `user` for accounts when
-no administrator can sign in. Run it as root (`sudo aineca-manage ...`) or as
-`aineca`: from any other account it stops and says so, since the database
-accepts only `aineca`. `aineca-manage --help` lists them, and every
+`aineca-manage` runs the server-side commands: `db` for the database schema,
+as the `aineca-owner` user, then `audit` for the audit chain and `user` for
+accounts when no administrator can sign in, as the `aineca` user. Run it as
+root (`sudo aineca-manage ...`) or as that user: from any other account it
+stops and says so, since the database accepts only them. `aineca-manage --help` lists them, and every
 command has a `--help` with its options and real examples, such as
 `aineca-manage user create --help`. The help is in French when the locale is
 French (`LANG=fr_FR.UTF-8`, or `LANGUAGE=fr`), and in English otherwise.

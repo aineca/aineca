@@ -69,6 +69,15 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # The signer's own database login. Empty: DATABASE_URL, as the aineca-signer
     # role when PostgreSQL is on the local socket (see signer_database_url).
     "SIGNER_DATABASE_URL": "",
+    # The login that owns the tables and runs "aineca-manage db upgrade" (ADR
+    # 0042). Empty: DATABASE_URL, as the aineca-owner role when PostgreSQL is on
+    # the local socket (see owner_database_url).
+    "OWNER_DATABASE_URL": "",
+    # Files holding the two logins above. Unlike other <key>_file settings, they
+    # are read only by the process that uses the login (the signer, or
+    # "aineca-manage db"), so the web tier needs no access to them.
+    "SIGNER_DATABASE_URL_FILE": "",
+    "OWNER_DATABASE_URL_FILE": "",
     # The address users reach AINECA at, such as https://pki.example.org. It
     # binds WebAuthn security keys and builds the links in setup messages;
     # WebAuthn is off until it is set.
@@ -111,13 +120,26 @@ DEFAULTS: Final[Mapping[str, Any]] = {
 }
 
 SECRET_KEYS: Final = frozenset(
-    {"SECRET_KEY", "DATABASE_URL", "REDIS_URL", "SIGNER_DATABASE_URL", "SMTP_PASSWORD"}
+    {
+        "SECRET_KEY",
+        "DATABASE_URL",
+        "REDIS_URL",
+        "SIGNER_DATABASE_URL",
+        "OWNER_DATABASE_URL",
+        "SMTP_PASSWORD",
+    }
 )
+# Logins read from their file when used, never at start (see DEFAULTS).
+DEFERRED_FILES: Final = frozenset({"SIGNER_DATABASE_URL", "OWNER_DATABASE_URL"})
 SMTP_SECURITY: Final = ("starttls", "tls", "none")
 LOCAL_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # The signer's system user, and its PostgreSQL role.
 SIGNER_ROLE: Final = "aineca-signer"
+# The system user that runs migrations, and the role that owns the tables.
+OWNER_ROLE: Final = "aineca-owner"
+# The web tier's system user: PostgreSQL's user when DATABASE_URL names none.
+WEB_ROLE: Final = "aineca"
 
 # Settings of earlier versions, with what replaces them.
 RETIRED: Final[Mapping[str, str]] = {
@@ -249,7 +271,9 @@ def _from_file(path: Path) -> dict[str, Any]:
     settings: dict[str, Any] = {}
     for name, value in data.items():
         key = name.upper()
-        if key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
+        if key.endswith("_FILE") and key.removesuffix("_FILE") in DEFERRED_FILES:
+            pass  # the file's name; read when used
+        elif key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
             key = key.removesuffix("_FILE")
             if not isinstance(value, str):
                 raise ConfigError(f"{name} in {path} must be a file name")
@@ -282,7 +306,9 @@ def _from_environment(environ: Mapping[str, str]) -> dict[str, Any]:
             continue
         key = name.removeprefix(ENV_PREFIX)
         raw = value
-        if key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
+        if key.endswith("_FILE") and key.removesuffix("_FILE") in DEFERRED_FILES:
+            pass  # the file's name; read when used
+        elif key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
             key = key.removesuffix("_FILE")
             raw = _read_secret_file(name, value)
         elif key in RETIRED:
@@ -352,6 +378,25 @@ def _uses_peer(url: URL) -> bool:
     return url.get_backend_name() == "postgresql" and socket and url.password is None
 
 
+def _login(settings: Mapping[str, Any], key: str) -> str:
+    """A login given in the settings, or read from its file now.
+
+    Args:
+        settings: The application settings.
+        key: ``SIGNER_DATABASE_URL`` or ``OWNER_DATABASE_URL``.
+
+    Returns:
+        The URL, or an empty string when none is set.
+
+    Raises:
+        ConfigError: If its file cannot be read by this process.
+    """
+    if settings[key]:
+        return str(settings[key])
+    path = settings[f"{key}_FILE"]
+    return _read_secret_file(f"{key.lower()}_file", path) if path else ""
+
+
 def signer_database_url(settings: Mapping[str, Any]) -> str:
     """The database URL of the signer.
 
@@ -365,15 +410,108 @@ def signer_database_url(settings: Mapping[str, Any]) -> str:
 
     Returns:
         The URL, or an empty string when no database is configured.
+
+    Raises:
+        ConfigError: If its file cannot be read by this process.
     """
-    if settings["SIGNER_DATABASE_URL"]:
-        return str(settings["SIGNER_DATABASE_URL"])
+    if login := _login(settings, "SIGNER_DATABASE_URL"):
+        return login
     if not settings["DATABASE_URL"]:
         return ""
     url = make_url(settings["DATABASE_URL"])
     if _uses_peer(url):
         url = url.set(username=SIGNER_ROLE)
     return url.render_as_string(hide_password=False)
+
+
+def owner_database_url(settings: Mapping[str, Any]) -> str:
+    """The database URL of the tables' owner, for migrations and rights.
+
+    The web tier must not own the tables, or it could turn off what keeps
+    the audit chain append-only (ADR 0042). With peer authentication, unless
+    ``OWNER_DATABASE_URL`` says otherwise, the owner is ``aineca-owner``, the
+    system user and the role the Debian package creates.
+
+    Args:
+        settings: The application settings.
+
+    Returns:
+        The URL, or an empty string when no database is configured.
+
+    Raises:
+        ConfigError: If its file cannot be read by this process.
+    """
+    if login := _login(settings, "OWNER_DATABASE_URL"):
+        return login
+    if not settings["DATABASE_URL"]:
+        return ""
+    url = make_url(settings["DATABASE_URL"])
+    if _uses_peer(url):
+        url = url.set(username=OWNER_ROLE)
+    return url.render_as_string(hide_password=False)
+
+
+def web_role(settings: Mapping[str, Any]) -> str | None:
+    """The web tier's database role.
+
+    Args:
+        settings: The application settings.
+
+    Returns:
+        The role named in ``DATABASE_URL``; when it names none, PostgreSQL
+        takes the system user's name, ``aineca`` for the web tier. None when
+        no database is configured.
+    """
+    if not settings["DATABASE_URL"]:
+        return None
+    return make_url(settings["DATABASE_URL"]).username or WEB_ROLE
+
+
+def owner_role(settings: Mapping[str, Any], *, peer_only: bool = False) -> str | None:
+    """The tables' owner, when it is not the web tier's role.
+
+    Args:
+        settings: The application settings.
+        peer_only: Only a role that signs in by peer authentication, which the
+            Debian package can create on this machine.
+
+    Returns:
+        The role, or None when the web tier's role owns the tables.
+
+    Raises:
+        ConfigError: If its login's file cannot be read by this process.
+    """
+    raw = owner_database_url(settings)
+    if not raw:
+        return None
+    url = make_url(raw)
+    role = url.username or OWNER_ROLE  # "aineca-manage db" runs as aineca-owner
+    if role == web_role(settings):
+        return None
+    if peer_only and not _uses_peer(url):
+        return None
+    return role
+
+
+def shared_roles(settings: Mapping[str, Any]) -> list[str]:
+    """What shares the web tier's database role, when nothing should.
+
+    Args:
+        settings: The application settings.
+
+    Returns:
+        ``owner``, ``signer``, both or none.
+    """
+    if not settings["DATABASE_URL"]:
+        return []
+    shared = []
+    for what, role in (("owner", owner_role), ("signer", signer_role)):
+        try:
+            if role(settings) is None:
+                shared.append(what)
+        except ConfigError:
+            continue  # its login is in a file this process may not read
+    return shared
 
 
 def signer_role(settings: Mapping[str, Any], *, peer_only: bool = False) -> str | None:
@@ -386,16 +524,20 @@ def signer_role(settings: Mapping[str, Any], *, peer_only: bool = False) -> str 
 
     Returns:
         The role, or None when the signer shares the web tier's role.
+
+    Raises:
+        ConfigError: If its login's file cannot be read by this process.
     """
     raw = signer_database_url(settings)
     if not raw:
         return None
     url = make_url(raw)
-    if url.username == make_url(settings["DATABASE_URL"] or raw).username:
+    role = url.username or SIGNER_ROLE  # the signer runs as aineca-signer
+    if role == web_role(settings):
         return None
     if peer_only and not _uses_peer(url):
         return None
-    return url.username
+    return role
 
 
 def _split(url: str) -> urllib.parse.SplitResult | None:
