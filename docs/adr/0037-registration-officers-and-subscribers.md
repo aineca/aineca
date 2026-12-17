@@ -1,0 +1,64 @@
+# ADR 0037: Registration officers and subscribers
+
+- Status: Proposed (the model Max set on 2026-12-15, written down on 2026-12-17;
+  the reach of an officer over subscribers and the self-approval switch decided
+  on 2026-12-17)
+- Date: 2026-12-17
+- Completes: [ADR 0027](0027-accounts-sign-in-and-roles.md),
+  [ADR 0029](0029-authorities-and-certificate-profiles.md),
+  [ADR 0031](0031-mail-and-self-registration.md)
+
+## Context
+
+Phase 1 built the registration authority (RA) around two roles that ADR 0027
+did not have: the subscriber, who asks for certificates, and the registration
+officer, who decides. The rules were agreed in conversation and in the pull
+requests, but no record holds them. This one does, and settles two points
+left open: which subscribers an officer may manage, and who allows an officer
+to approve their own request.
+
+## Decision
+
+- **A subscriber asks; an officer decides.** A subscriber files requests under
+  the profiles they are given, follows them, downloads their certificates and
+  asks for their revocation. They sign in with a password and a second factor,
+  like every account (ADR 0027).
+- **Officers are attached to profiles.** A CA administrator attaches each
+  officer to some profiles, or to all of them. An officer sees and decides only
+  the requests and revocations of their profiles, in the pages and in the API.
+- **Several approvals per profile.** A CA administrator sets how many officers
+  must approve a request under a profile: one by default, never more than the
+  officers attached. An officer approves a request once. A request keeps the
+  officers and the number in force when it was filed; later changes, which are
+  audited, do not touch it.
+- **Self-approval is an exception that two people open.** An officer never
+  approves their own request, unless both of these hold:
+  - the administrators allow it on the Settings page; it is off by default;
+  - the profile allows it, set by a CA administrator and shown in yellow, and
+    the profile needs a single approval.
+  The administrators' switch wins over the profile. The signer checks both
+  again before it signs, whatever the web tier says.
+- **An officer manages subscribers within their profiles only.** An officer
+  creates, changes, disables and resets accounts whose only role is
+  subscriber, and among those only the ones whose every profile is also one of
+  the officer's (an officer attached to every profile reaches them all). They
+  see the same subscribers in lists and searches. They give or take away only
+  the profiles they are attached to. Every other account, and a subscriber
+  with a profile outside the officer's, is left to an administrator.
+- **A reset is told to its owner.** When an officer or an administrator resets
+  a subscriber, the subscriber's confirmed address gets a message saying so,
+  without the link.
+- **Self-registration** follows ADR 0031: the administrators' switch, then
+  the officers' choice of open profiles; it only gives the right to ask.
+
+## Consequences
+
+- A subscriber who holds profiles of two officers' areas can be reset only by
+  an officer attached to both, or by an administrator.
+- An installation that wants self-approval must turn on the administrators'
+  switch first: profiles that already allow it stop doing so until then.
+- The signer reads the administrators' switch, so the switch is stored where
+  the signer may read it.
+- Per-CA rights, a key custodian role and approvals signed by the officer
+  remain for later phases ([ADR 0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md),
+  [ADR 0041](0041-approvals-backed-by-the-audit-chain.md)).

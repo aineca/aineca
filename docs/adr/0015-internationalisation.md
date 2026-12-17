@@ -6,8 +6,8 @@
 ## Decision
 
 Flask-Babel with gettext catalogues; English source strings; French written by
-a native speaker rather than machine translated; locale-aware dates;
-translation completeness checked in CI.
+a native speaker rather than machine translated; one date format for every
+language; translation completeness checked in CI.
 
 ## Consequences
 
@@ -17,6 +17,11 @@ translation completeness checked in CI.
   one is missing from a catalogue or untranslated in French; it runs in CI and
   as a pre-commit hook.
 - The language comes from `?lang=`, then a cookie, then `Accept-Language`.
+- Dates and times are written in ISO 8601, `2026-12-17` and
+  `2026-12-17 09:30:00 UTC`, in English and in French alike (Max, 2026-12-17).
+  They are always in UTC, and read the same way in every language: no
+  day-month order to guess, and the same text in pages, logs and the audit
+  chain.
 - User documentation is written in both languages under `docs/user/en` and
   `docs/user/fr`.
 - Max reviews all French text.
