@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import secrets
+from collections.abc import Iterable
 from typing import Final
 
 from sqlalchemy import select
@@ -32,7 +33,9 @@ def digest(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-def create(session: Session, user: User, name: str, days: int) -> tuple[ApiToken, str]:
+def create(
+    session: Session, user: User, name: str, days: int, roles: Iterable[str]
+) -> tuple[ApiToken, str]:
     """Create a token for an account.
 
     Args:
@@ -40,12 +43,20 @@ def create(session: Session, user: User, name: str, days: int) -> tuple[ApiToken
         user: The owner.
         name: What the token is for.
         days: How long it lasts, from 1 to :data:`MAX_DAYS`.
+        roles: The roles it acts with, among the owner's.
+
+    Raises:
+        ValueError: If no role is given, or one the owner does not hold.
 
     Returns:
         The stored token and its secret, shown once.
     """
+    chosen = sorted(set(roles))
+    if not chosen or not set(chosen) <= user.role_names:
+        raise ValueError("a token acts with some of its owner's roles, and no other")
     secret = PREFIX + secrets.token_urlsafe(32)
     token = ApiToken(
+        roles=chosen,
         user_id=user.id,
         name=name,
         token_hash=digest(secret),

@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from aineca import audit, inputs, mail, settings, signup
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
-from aineca.auth.roles import ROLES, permissions_of
+from aineca.auth.roles import ROLES
 from aineca.blueprints._api_fields import Line, computed
 from aineca.config import SMTP_SECURITY
 from aineca.db import get_session
@@ -134,6 +134,14 @@ class TokenSchema(ma.Schema):
     created = ma.fields.AwareDateTime(required=True)
     expires = ma.fields.AwareDateTime(required=True)
     last_used = ma.fields.AwareDateTime(allow_none=True)
+    roles = ma.fields.List(
+        ma.fields.String(),
+        required=True,
+        metadata={
+            "description": "The roles chosen when the token was made; it acts only with"
+            " those its owner still holds."
+        },
+    )
 
 
 class MailServerSchema(ma.Schema):
@@ -327,7 +335,8 @@ class Me(MethodView):
         return {
             "user": found.user,
             "via": found.via,
-            "permissions": sorted(permissions_of(found.user.role_names)),
+            # A token may do less than its owner.
+            "permissions": sorted(found.permissions),
         }
 
 

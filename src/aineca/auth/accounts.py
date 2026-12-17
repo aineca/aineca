@@ -14,24 +14,20 @@ import secrets
 from collections.abc import Iterable
 from typing import Any, Final
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from aineca import audit, inputs, mail
 from aineca.audit import chain
-from aineca.auth import passwords
+from aineca.auth import locks, passwords
 from aineca.auth.roles import ADMIN, ROLES
-from aineca.models.auth import User, UserRole, describe
+from aineca.models.auth import User, UserRole, WebSession, describe
 
 USERNAME: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 SETUP_HOURS: Final = 72
 MAX_SECRET_LENGTH: Final = 100
 # An empty hash: no password is set, and none can match.
 NO_PASSWORD: Final = ""
-# Failed sign-ins in a row before the account locks; each further failure
-# doubles the lock, up to an hour.
-FREE_FAILURES: Final = 5
-LONGEST_LOCK_MINUTES: Final = 60
 
 
 class AccountError(ValueError):
@@ -112,6 +108,17 @@ def _active_admins(session: Session) -> int:
     )
 
 
+def end_sessions(session: Session, user: User) -> None:
+    """End every session of an account, on the server too; the caller commits.
+
+    Args:
+        session: The database session.
+        user: The account.
+    """
+    user.session_epoch += 1
+    session.execute(delete(WebSession).where(WebSession.user_id == user.id))
+
+
 def new_setup_secret(user: User) -> str:
     """Give the account a new one-time setup link secret.
 
@@ -182,7 +189,6 @@ def create(
         email=_email(email),
         active=True,
         password_hash=NO_PASSWORD,
-        failed_logins=0,
         session_epoch=0,
         roles=[UserRole(role=role) for role in _check_roles(roles)],
     )
@@ -246,7 +252,7 @@ def update(
             raise AccountError("last-admin", "this is the last active administrator")
         user.active = active
         if not active:
-            user.session_epoch += 1
+            end_sessions(session, user)
     if display_name is not None:
         user.display_name = _display_name(display_name)
     if email is not None and email.strip() != user.email:
@@ -321,9 +327,8 @@ def reset(session: Session, user: User, *, actor: str) -> str:
     user.totp = None
     user.tokens = []
     user.certificates = []
-    user.session_epoch += 1
-    user.failed_logins = 0
-    user.locked_until = None
+    end_sessions(session, user)
+    locks.forget_account(session, user.username)
     secret = new_setup_secret(user)
     session.flush()
     audit.record(
@@ -337,32 +342,12 @@ def has_second_factor(user: User) -> bool:
     return bool(user.webauthn) or user.totp is not None
 
 
-def locked(user: User) -> bool:
-    """Whether the account is locked after failed sign-ins."""
-    return user.locked_until is not None and user.locked_until > chain.now()
-
-
-def failed(user: User) -> None:
-    """Count a failed sign-in and lock the account when there are too many.
-
-    Args:
-        user: The account.
-    """
-    user.failed_logins += 1
-    over = user.failed_logins - FREE_FAILURES
-    if over >= 0:
-        minutes = min(2**over, LONGEST_LOCK_MINUTES)
-        user.locked_until = chain.now() + datetime.timedelta(minutes=minutes)
-
-
 def succeeded(user: User) -> None:
-    """Clear the failure count after a sign-in.
+    """Note a sign-in.
 
     Args:
         user: The account.
     """
-    user.failed_logins = 0
-    user.locked_until = None
     user.last_login = chain.now()
 
 

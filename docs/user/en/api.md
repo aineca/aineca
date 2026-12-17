@@ -21,7 +21,8 @@ ignores the browser's session, so a signed-in page cannot be used to call it.
   curl -H "Authorization: Bearer aineca_..." https://pki.example.org/api/v1/me
   ```
 
-  A token acts with the roles of its owner, until it expires (at most 365
+  A token acts with the roles chosen when it was created, among those its
+  owner still holds, until it expires (at most 365
   days) or is revoked. AINECA keeps only a hash of it: a lost token cannot be
   shown again, create a new one. The audit log names the token used, such as
   `max (API token backup script)`.

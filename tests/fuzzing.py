@@ -15,6 +15,7 @@ import ipaddress
 import json
 import random
 import re
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -646,6 +647,33 @@ def targets(  # noqa: PLR0915
             return json.dumps(document).encode()
         return change_json_bytes(rng, seed)
 
+    def job_data(data: bytes) -> bool:
+        """What a worker reads of a job in Valkey: refused, or exactly right."""
+        from redis import Redis
+        from rq.exceptions import DeserializationError
+
+        from aineca.jobs import SERIALIZER, DemoWorkerJob
+        from aineca.signer.main import SignerJob
+
+        accepted = False
+        for job_class in (DemoWorkerJob, SignerJob):
+            job = job_class(connection=Redis(), serializer=SERIALIZER)
+            job.data = data
+            before = set(sys.modules)
+            try:
+                reason = job.refusal()
+            except DeserializationError:
+                continue
+            assert set(sys.modules) == before, "reading a job imported a module"
+            if reason is None:
+                shape = job_class.allowed[job.func_name]
+                assert len(job.args) == len(shape)
+                assert not job.kwargs
+                assert job.instance is None
+                assert all(type(value) in (int, float, str) for value in job.args)
+                accepted = True
+        return accepted
+
     log_lines = (
         b'{"action":"key.generate","actor":"a","target":"key:root/1","outcome":"done"}\n'
         b'{"event":"x","store":"root","key_id":"1"}\n'
@@ -689,4 +717,10 @@ def targets(  # noqa: PLR0915
             [b"# T\n\n[a](https://b) `c` <b>x</b>\n\n* d\n\n| a |\n|---|\n| b |\n"], prose
         ),
         "texts": Target(["Zoé\r\nd'Aÿ \u202e".encode()], texts),
+        "job-data": Target(
+            [b'["aineca.signer.jobs.issue_certificate", null, [12], {}]',
+             b'["aineca.jobs.mail.trial", null, ["3f2a"], {}]',
+             b'["aineca.jobs.demo.demo_progress", null, [10, 0.5], {}]'],
+            job_data, change_json_bytes,
+        ),
     }  # fmt: skip

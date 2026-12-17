@@ -1,6 +1,7 @@
 # ADR 0016: End-entity keys below the floor
 
-- Status: Accepted (decided by Max on 2026-12-13)
+- Status: Accepted (decided by Max on 2026-12-13); who opens the exception amended
+  by [ADR 0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md)
 - Date: 2026-12-13
 
 ## Context
