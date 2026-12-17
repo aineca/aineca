@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev16"
+    "version": "0.1.0.dev28"
   },
   "security": [
     {
@@ -368,13 +368,21 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "roles": {
+            "type": "array",
+            "description": "The roles chosen when the token was made; it acts only with those its owner still holds.",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "created",
           "expires",
           "id",
-          "name"
+          "name",
+          "roles"
         ],
         "additionalProperties": false
       },
@@ -1030,7 +1038,7 @@
           "manageable": {
             "readOnly": true,
             "type": "boolean",
-            "description": "False if the account has other roles"
+            "description": "False if the account has other roles, no profile, or profiles that are not yours"
           },
           "profiles": {
             "readOnly": true,

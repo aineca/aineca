@@ -13,7 +13,7 @@ from playwright.sync_api import Browser, Page, expect
 
 from tests.browser import BrowserErrors, Registration, two_approvals
 from tests.conftest import api_headers
-from tests.registration import allow, approve, file_request, make_csr, run_signer
+from tests.registration import allow, approve, attach_everywhere, file_request, make_csr, run_signer
 
 
 @pytest.fixture
@@ -104,11 +104,15 @@ def test_a_post_from_the_reference(
 ) -> None:
     """The form sends JSON, and the API answers without a form token."""
     secret = api_headers(live_app, "api-ra", ("ra",))["Authorization"].split()[1]
+    attach_everywhere(live_app, "api-ra")
     page.goto(f"{live_server}/api/?lang=en")
     page.get_by_label("API token").fill(secret)
     call = page.locator("#post-api-v1-subscribers")
     call.locator("summary").click()
-    body = f'{{"username": "try-{live_registration.tag}"}}'
+    body = (
+        f'{{"username": "try-{live_registration.tag}", '
+        f'"profiles": ["{live_registration.profile}"]}}'
+    )
     call.get_by_label("Body (JSON)").fill(body)
     call.get_by_role("button", name="Send").click()
     expect(call.get_by_role("status")).to_contain_text("201")

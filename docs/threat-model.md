@@ -79,10 +79,10 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Phishing site imitating the portal; stolen session cookie | TLS with HSTS **[P0]**; `__Host-` session cookie, `Secure`, `HttpOnly`, `SameSite=Lax` **[P0]**; WebAuthn passkeys, phishing-resistant **[P1]** |
-| T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
+| T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**, and a view acts only on POST, never on HEAD **[P1]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
 | R | User denies having approved a request | Audit hash chain with signed checkpoints **[P1]** |
 | I | Sensitive pages cached; referrer leaks; server banners | `Cache-Control: no-store` on HTML **[P0]**; `Referrer-Policy: same-origin` **[P0]**; `server_tokens off` in the Nginx sample **[P0]** |
-| D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies, 17 MiB for importing a CRL only **[P0]**; gunicorn request-line and header limits **[P0]**; account lockout with growing delays and a per-address limit on failed sign-ins (ADR 0027) **[P1]** |
+| D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies, 17 MiB for importing a CRL only **[P0]**; gunicorn request-line and header limits **[P0]**; lock per account and client address with growing delays, counted in one statement even for attempts at the same time, the same answer while locked, second factors and API tokens counted too, and a per-address limit on failed sign-ins (ADR 0027, ADR 0038) **[P1]** |
 | E | Spoofed `X-Forwarded-For` or `-Proto` to bypass IP rules or HTTPS checks; spoofed `Host` to divert setup links or WebAuthn | Forwarded headers believed only from the addresses in `trusted_proxies` (default none), the client address walked back through trusted hops only, host and port headers dropped; gunicorn believes none **[P1]**; setup links and the WebAuthn RP ID and origin from `public_url` only **[P1]**; gunicorn binds to loopback **[P0]** |
 
 ### Web tier: portal, RA, CA admin, admin, API, protocols
@@ -90,7 +90,7 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | A false root served in place of AINECA's | TLS with HSTS **[P0]**; the page asks to compare the root's fingerprint with one received by other means (ADR 0030) **[P1]** |
-| S | Impersonating an RA officer or CA admin | A second factor (WebAuthn or TOTP) for every account, Argon2id passwords, optional client certificates, one-time setup links stored as hashes, sessions ended by idle and absolute timeouts and by password changes (ADR 0027) **[P1]**; API tokens stored as hashes, limited to 365 days **[P1]**; client certificates for the API and protocols only, read from the TLS connection of the mTLS listener, never from a header **[P1]** |
+| S | Impersonating an RA officer or CA admin | A second factor (WebAuthn or TOTP) for every account, Argon2id passwords, optional client certificates, one-time setup links stored as hashes, sessions kept on the server and ended by signing out, by idle and absolute timeouts and by password changes (ADR 0027, ADR 0043) **[P1]**; API tokens stored as hashes, limited to 365 days, acting with the roles chosen among their owner's, revocable with a password change or with the other sessions **[P1]**; client certificates for the API and protocols only, read from the TLS connection of the mTLS listener, never from a header **[P1]** |
 | T | XSS through Markdown, profile fields or uploaded logos | Strict CSP with per-request nonces, no inline script or style **[P0]**; Jinja autoescaping **[P0]**; Markdown with raw HTML disabled and nh3 sanitising **[P0]**; SVG logos served with a sandbox CSP **[P0]** |
 | T | Hostile or malformed input: control characters, huge numbers, oversized or deeply nested bodies | Every request checked before any view, then each field by type, characters, length and range, on the server; unknown JSON fields refused (ADR 0035) **[P1]**; queries always parameterised **[P0]** |
 | S | A name that does not show as it is, in a request, a certificate or a log | Invisible characters and marks that reverse the reading direction refused in names, and again by the signer before it signs (ADR 0035) **[P1]** |
@@ -100,7 +100,7 @@ Trust boundaries:
 | R | Forging log lines with line breaks or terminal codes | Control and invisible characters written as `\uXXXX` in the audit chain and syslog; refused inputs logged without their value (ADR 0035) **[P1]** |
 | I | Configuration secrets or keys exposed by the web process | Web tier never loads key store code (unit test) **[P0]**; secrets only from files or environment, masked by `describe()` **[P0]**; `/metrics` restricted at the proxy **[P0]**; HSTS, CSP and other headers on errors too **[P0]**; of the CAs, only certificates are public, never end-entity certificates (ADR 0030) **[P1]** |
 | D | Slow signing blocks web workers | Signing always queued, web workers only enqueue **[P0 design]** |
-| E | Officer escalates to CA admin; RA approves its own request | Deny-by-default access with one role-to-permission table, pinned by a test that every private route refuses anonymous requests **[P1]**; account changes audited with their before and after values; no one removes their own admin role **[P1]**; officers only reach the requests of the profiles a CA administrator attached them to, filtered on the server for the pages and the API **[P1]**; a profile can ask for several approvals, each from a different officer **[P1]**; approving one's own request refused, unless the profile allows it and asks for one approval only **[P1]**; the signer counts the approvals again **[P1]**; officers change subscribers' accounts only **[P1]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
+| E | Officer escalates to CA admin; RA approves its own request | Deny-by-default access with one role-to-permission table, pinned by a test that every private route refuses anonymous requests **[P1]**; account changes audited with their before and after values; no one removes their own admin role, and the last active administrator stays, even when two are removed at the same moment **[P1]**; officers only reach the requests of the profiles a CA administrator attached them to, filtered on the server for the pages and the API **[P1]**; a profile can ask for several approvals, each from a different officer **[P1]**; approving one's own request refused, unless the profile allows it and asks for one approval only **[P1]**; the signer counts the approvals again **[P1]**; officers change, disable or reset only the subscribers whose every profile is theirs, see only those of their profiles (those without any are left to administrators and officers of every profile), and a reset by an officer or an administrator is told at the last address the owner confirmed **[P1]**; systemd hardening of the units (no new privileges, read-only system, no capabilities) **[P0]** |
 
 ### Outgoing e-mail and self-registration (TB8)
 
@@ -119,8 +119,8 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | A process with Valkey access enqueues forged jobs | Valkey local only or behind ACL and TLS (deployment guide); signer accepts only allow-listed functions **[P0]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**; approvals signed by the officer **[later]** |
-| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; signer allow-list **[P0]** |
+| S | A process with Valkey access enqueues forged jobs | Services refuse to start on a Valkey open without a password **[P1]**; TLS across a network (help); every worker accepts only its allow-listed functions, with no callback, webhook, dependency or repetition **[P1]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**, counting an approval only with its entry in the audit chain, checked up to it (ADR 0041) **[P1]**; approvals signed by the officer **[later]** |
+| T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; allow-list on every worker, checked before anything is imported **[P1]** |
 | R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
 | D | Queue flooding; Valkey restart loses jobs | Demo job page off by default **[P0]**; job TTLs **[P0]**; state mirrored to PostgreSQL **[P1]** |
@@ -143,9 +143,10 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Another local user connects as AINECA | Peer authentication over the local socket in the Debian sample config **[P0]** |
-| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries, read approved requests, add certificates and set a request's state **[P1]**; issued certificates cannot be changed or deleted, only revoked once **[P1]**; least-privilege role for the web tier **[P1]** |
-| R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server **[P1]**; offline verifier **[P2]** |
+| T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries, read approved requests, add certificates and set a request's state **[P1]**; issued certificates cannot be changed or deleted, only revoked once **[P1]**; the web tier's role owns no table and only appends to the audit chain, whose head moves only with its entries (ADR 0042) **[P1]** |
+| R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server, never holding AINECA up: given up at once on a local socket, after two seconds over the network **[P1]**; offline verifier **[P2]** |
 | S | Chain rewritten and re-signed with a forged key stored in the database | Verification lists the fingerprints of the keys that signed checkpoints, to compare with the ceremony record (ADR 0026) **[P1]**; offline verifier with a pinned key **[P2]** |
+| T | Chain rewritten and re-signed with the real key by whoever owns the database | The signer keeps its last checkpoint outside the database and refuses to sign behind it; each checkpoint is also an audit entry, copied to syslog (ADR 0042) **[P1]** |
 | I | Personal data in backups and dumps | Pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |
 | D | Connection exhaustion | Connection pooling with pre-ping **[P0]** |
 | E | SQL injection | SQLAlchemy bound parameters only **[P0]**; bandit **[P0]** |
@@ -158,6 +159,7 @@ Trust boundaries:
 | S | Someone with write access to the database has their own OCSP key certified | The CAs' signers certify only the keys they find themselves in the OCSP key store on their machine (ADR 0033) **[P1]** |
 | T | Replay of an old "good" response | Responses valid for 24 hours; no nonce, since they are signed in advance (ADR 0033) **[P1]** |
 | T | An older or forged CRL imported for an offline root | Signature, issuer and dates checked, number always higher, and no known revocation left out (ADR 0033) **[P1]** |
+| E | A revoked CA still trusted through another certificate for its key | One CA per key: a known key is refused at import, a new certificate updates its CA, and the certificates it replaced are kept and listed in the CRLs with the CA when it is revoked **[P1]**; a CA is imported or updated only if the whole path above it holds (not revoked, not expired, levels allowed, same hierarchy) **[P1]** |
 | T | Answer altered on the way, as it travels over plain HTTP | CRLs, certificates and OCSP responses are signed; nothing else is served under `/pki/` **[P1]** |
 | I | Revealing which certificates are queried | OCSP requests are not logged, by the application or in the proxy samples **[P1]** |
 | D | OCSP flood takes revocation offline | Pre-signed responses, cacheable for an hour **[P1]**; VA scales on its own behind the proxy **[P5]** |
@@ -167,10 +169,10 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
+| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root, postponed (ADR 0039) |
 | T | CA profile altered on the way to the ceremony | The command needs the file's SHA-256, written apart in the ceremony record, and checks the content against the same rules as the web pages (ADR 0032) **[P1]** |
 | T | Another CA put in place of a known one | An update needs the same public key, name and key identifier, and a valid signature; the audit log keeps the former certificate (ADR 0032) **[P1]** |
-| T | Bundle altered on the medium | Signatures over the whole bundle **[P1]** |
+| T | Bundle altered on the medium | SHA-256 of the request and of the certificate, written in the ceremony record and required at the other end (ADR 0039) **[P1]**; signatures over the whole bundle later |
 | R | Ceremony without record | Ceremony steps and fingerprints appended, chained and synced to the key event log (ADR 0025, 0026) **[P1]**; imported into the online audit chain after a check of the whole file, the refusal itself recorded **[P1]** |
 | I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
 | E | Malware via removable media | Minimal instance, no network, plain-file bundle format parsed strictly **[P1]** |
@@ -194,9 +196,15 @@ Trust boundaries:
   in the profile prevents it.
 - **Officers detached from a profile** still decide on the requests filed before
   that. To stop someone at once, disable the account or remove its RA role.
-- **The web tier's database role** can forge approvals: officers do not sign
-  them, so the signer cannot tell. The audit chain and the profile's limits
+- **The web tier's database role** can forge an approval only by also writing
+  its entry in the audit chain, where it stays: officers do not sign them yet
+  (phase 2), so the signer cannot tell a forged entry from a true one. It
+  cannot erase what the audit chain holds (ADR 0042), and the profile's limits
   bound the damage.
+- **Whoever owns the database** (a PostgreSQL superuser, root) can still rewrite
+  the chain before the signer's last checkpoint; verification shows it, and the
+  syslog copy elsewhere keeps the checkpoints. Roles shared by configuration
+  lose this protection, which the signer says at each start.
 - **`trusted_proxies` too wide** (a whole network where clients also live)
   lets those clients choose their address in the audit log and dodge the
   per-address limit. List the proxies themselves.
@@ -209,15 +217,21 @@ Trust boundaries:
   OCSP, a week with a CRL, and never for programs that check neither.
 - **The TOTP seed key** derives from `secret_key`: whoever holds both the
   database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
-- **The per-address limit** fails open when Valkey is down; the per-account
-  lockout, in PostgreSQL, still applies.
+- **The per-address limit** fails open when Valkey is down; the lock per
+  account and client address, in PostgreSQL, still applies.
+- **Many addresses** slow a password guesser address by address only (ADR
+  0038); the second factor, required for every account, still stands: wrong
+  answers to it are also counted for the whole account, which someone who
+  has the password can therefore lock for up to an hour at a time.
 - **The signer** opens its key store and runs the key ceremonies (ADR 0025).
   Its job allow-list holds the audit checkpoint, the issuance of an approved
   request, and the publication of CRLs and OCSP responses. A job names a request
   or a CA by its number, nothing more.
-- **Valkey protection** is left to the deployment. Debian's default binds it to
-  loopback, which suits the all-in-one shape; split deployments need ACLs and
-  TLS before phase 1 goes live.
+- **Valkey protection.** The web services, the worker and the signer refuse to
+  start while Valkey runs commands for anyone without a password: a reserved
+  socket with no network port, or a password, is required. Split deployments
+  also need TLS. Whoever is in Valkey's group, or holds its password, can still
+  queue the workers' own jobs.
 - **The security contact** security@aineca.org depends on the domain becoming
   active.
 
@@ -239,4 +253,13 @@ Trust boundaries:
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
+| 2026-12-17 | Three database roles, head moved by the owner only, signer's checkpoints kept outside the database (ADR 0042). |
+| 2026-12-17 | The signer counts an approval only with its audit entry (ADR 0041). |
+| 2026-12-17 | Audit chain verified in one snapshot; syslog copies bounded in time. |
+| 2026-12-17 | HEAD requests answered as GET, never as POST. |
+| 2026-12-17 | Sign-in locks per account and address; second factor and API tokens counted (ADR 0038). |
+| 2026-12-17 | Sessions kept on the server, so that signing out ends them; API tokens with chosen roles. |
+| 2026-12-17 | Registration officers see and reset only the subscribers of their profiles; a reset subscriber is told. |
+| 2026-12-17 | The last administrator kept under concurrent changes; a name taken meanwhile answered as taken. |
+| 2026-12-17 | One CA per key, earlier CA certificates revoked with it, whole path checked at import and update. |
 | 2026-12-17 | Large CRLs built and imported in bounded time and size. |

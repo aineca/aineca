@@ -208,6 +208,40 @@ def notice(number: int) -> None:
         _retry_if(failure)
 
 
+def reset_notice(user_id: int, language: str) -> None:
+    """Tell the owner of an account, at the last address they confirmed, of a reset.
+
+    Args:
+        user_id: The subscriber's account.
+        language: The language of the message.
+    """
+    with Session(get_engine(), expire_on_commit=False) as session:
+        user = session.get(User, user_id)
+        confirmed = user.confirmed_email if user is not None else None
+        address = mail.normalise(confirmed) if confirmed else None
+        if user is None or address is None:
+            return
+        with _language(language):
+            failure = _send(
+                session,
+                address,
+                _("Your account was reset"),
+                [
+                    _(
+                        "An administrator or a registration officer removed the password and "
+                        "second factors of the account %(name)s, and gave a setup link to "
+                        "whoever asked for it.",
+                        name=user.username,
+                    ),
+                    _(
+                        "If you did not ask for this, tell your organisation's "
+                        "administrators at once: someone else may be taking your account."
+                    ),
+                ],
+            )
+        _retry_if(failure)
+
+
 def trial(identifier: str) -> None:
     """Send a test message, once: an administrator waits for the answer.
 

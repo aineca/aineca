@@ -62,10 +62,20 @@ log with its values before and after.
 ### Sessions and sign-in limits
 
 `auth_idle_minutes` (30 by default) and `auth_session_hours` (12) set when a
-session ends. After five failed sign-ins in a row an account is locked, from
-one minute up to an hour; an address with 30 failures in a quarter of an hour
-is refused for a while. Both are recorded in the audit log as
-`auth.login` `failed` or `refused`.
+session ends. After five failed sign-ins in a row for an account from one
+client address (its /64 network for IPv6), that account is locked from that
+address, from one minute up to an hour; other addresses are not locked out,
+and unknown names lock the same way. A wrong password, an attempt while
+locked, a wrong second factor and a wrong current password on the account page
+all count. An address with 30 failures in a quarter of an hour is refused for
+a while, wrong API tokens included. All of this is in the audit log as
+`auth.login` `failed`; wrong API tokens and current passwords once per address
+and quarter of an hour (`auth.token`, `auth.password.change`). When wrong
+second factors for one account come from several addresses, someone has its
+password: the audit log says so with `auth.login.spread`, once per account
+and quarter of an hour. After ten wrong second factors for one account from
+anywhere, its second factor is locked too, from one minute up to an hour; a
+reset of the account ends the locks.
 
 ## E-mail and self-registration
 
@@ -181,6 +191,52 @@ Clearing the box closes registration at once; existing accounts stay.
 
 The audit log records `settings.change`, `profile.self-registration.allow` and
 `withdraw`, and `user.email.confirm`.
+
+## The job queue (Valkey)
+
+The web pages put jobs in Valkey; `aineca-worker` sends the e-mails and each
+`aineca-signer` signs. Whoever can write to Valkey could make them run other
+code. So the services only run their own jobs, and **they refuse to start while
+Valkey runs commands for anyone without a password**: the journal then says
+`Valkey runs commands for anyone`.
+
+On the same machine, the simplest is Valkey's socket, for its group only. In
+`/etc/valkey/valkey.conf`:
+
+```text
+port 0
+tls-port 0
+unixsocket /run/valkey/valkey-server.sock
+unixsocketperm 770
+```
+
+`port 0` and `tls-port 0` matter: a socket kept for a group is no use while a
+network port lets anyone in. AINECA checks this with `CONFIG GET`: if you rename
+or forbid that command, give Valkey a password instead. Put no ACL
+(`setfacl`) on the socket: AINECA reads only its mode. The package puts `aineca` and `aineca-signer` in the `valkey`
+group, and its `redis_url` is this socket. If Valkey was installed after
+AINECA:
+
+```sh
+sudo adduser aineca valkey
+sudo adduser aineca-signer valkey
+sudo systemctl restart valkey-server aineca-web aineca-mtls aineca-worker 'aineca-signer@*'
+```
+
+With Valkey on another machine, or on a port, give it a password
+(`requirepass`), and put the address with its password in a file that only
+root and the `aineca` group can read:
+
+```sh
+echo 'redis://:<password>@valkey.example.org:6379/0' | sudo tee /etc/aineca/redis_url
+sudo chown root:aineca /etc/aineca/redis_url
+sudo chmod 640 /etc/aineca/redis_url
+```
+
+Then, in `/etc/aineca/aineca.toml`, replace the `redis_url` line with
+`redis_url_file = "/etc/aineca/redis_url"`. Across a network, also use TLS
+(`rediss://`). An account of Valkey's own ACLs (`redis://aineca:<password>@…`)
+needs a password too: AINECA refuses one that accepts any (`nopass`).
 
 ## Reverse proxy, public address and client certificates
 
@@ -396,7 +452,8 @@ signature. Compare the audit key fingerprints it shows with the ones written
 down at the key ceremony: a fingerprint you do not know means someone signed
 with another key. The same check runs on the command line with
 `aineca-manage audit verify`, which exits with status 1 when the chain does
-not verify.
+not verify. The check reads the chain as it stood when it started: entries
+written meanwhile are left for the next one.
 
 ### Setting up the audit key and checkpoints
 
@@ -432,7 +489,8 @@ with their profile and CA, and add certificates. It cannot read the accounts, no
 approve a request. The package creates this role when
 PostgreSQL runs on the same machine, and `aineca-manage db upgrade` renews
 its rights. For a database on another machine, create a role there, run
-`sudo aineca-manage db grant-signer <role>` and set `signer_database_url`.
+`sudo aineca-manage db grant-signer <role>` and set `signer_database_url_file`
+(see "Database roles" below).
 
 **Sign a checkpoint now** on the audit log page asks for one at once, for
 example before an inspection.
@@ -455,7 +513,12 @@ such as Wazuh receives it as it happens. The audit log in the database stays
 the reference; syslog only holds a copy. When syslog cannot be reached, the
 action still goes ahead: the first lost copy is recorded in the audit log
 (`audit.syslog.failed`), and so is the return to normal
-(`audit.syslog.restored`, with the number of copies lost).
+(`audit.syslog.restored`, with the number of copies lost). A receiver that
+stops reading holds nothing up: on this machine (journald, a Unix socket), a
+copy that does not fit is given up at once. A receiver over the network gets
+two seconds; after such a wait, or a name that does not resolve, copies are
+given up for 30 seconds. Copies given up are counted in
+`audit.syslog.restored`.
 
 Each message follows RFC 5424, with the application name `aineca-audit`, the
 action as message identifier, structured data `[aineca@32473 seq=… action=…
@@ -558,13 +621,64 @@ them in `/var/ossec/etc/rules/aineca.xml` on the manager:
 
 Test them with `/var/ossec/bin/wazuh-logtest`, then restart the manager.
 
+## Database roles
+
+AINECA uses three PostgreSQL roles, so that the web pages cannot rewrite the
+audit chain, even if someone takes control of them:
+
+| Role | Who uses it | What it may do |
+| --- | --- | --- |
+| `aineca-owner` | `aineca-manage db` | Owns the tables, runs the migrations, gives the rights |
+| `aineca` | the web pages, `aineca-worker`, `aineca-manage audit` and `user` | Reads and writes AINECA's tables, but only appends to the audit chain |
+| `aineca-signer` | `aineca-signer` | Appends audit entries and checkpoints, issues, publishes |
+
+Only the owner of a table can turn off what refuses to change an audit entry,
+so the web role owns nothing. The head of the chain moves only when an entry
+that follows it is added: no role can set it anywhere else.
+
+With PostgreSQL on the same machine, the package creates `aineca-owner` (a
+system user and its role, without password) and `aineca-signer`. On an
+installation made when the web role owned the tables, it hands them over to
+`aineca-owner` at the upgrade, then gives `aineca` its rights back.
+
+For a database on another machine, create the three roles there, make
+`aineca-owner` the owner of the database, and give the address of each, with
+its password, in a file named in `/etc/aineca/aineca.toml`:
+`owner_database_url_file` and `signer_database_url_file`. Only the process that
+uses a login reads its file, so the web pages never hold them: make each file
+readable by its user alone, for example
+`sudo install -o root -g aineca-owner -m 0640 owner-url /etc/aineca/owner-url`,
+and the same with `aineca-signer` for the signer. To hand over the tables of an
+older installation, give the output of `aineca-manage db handover` to `psql`
+as a superuser, in AINECA's database, then run `aineca-manage db upgrade`.
+
+`aineca-manage db upgrade` and the `grant-*` commands refuse to work while the
+web role still owns the tables, the database or the schema `public`, or may
+create in it: it could then undo what guards the audit chain.
+
+### The signer's note of its last checkpoint
+
+The signer that signs audit checkpoints writes the last one down in
+`/var/lib/aineca-signer/audit-checkpoint-<store>.json`, outside the database.
+It refuses to sign when the latest checkpoint in the database is not that one:
+someone who removed checkpoints to rewrite the chain is stopped there. Back
+this file up with the signer's key store. After restoring the database from a
+backup older than the last checkpoint, the signer refuses, rightly: once you
+have checked with `aineca-manage audit verify` that the restored chain is
+intact, delete that file, and the signer starts again from the latest
+checkpoint in the database.
+
+When roles are shared, AINECA still works, but `aineca-manage db upgrade` and
+the signer say so each time they start: the protection of the audit chain then
+rests on the signed checkpoints and the syslog copy alone.
+
 ## Command line
 
-`aineca-manage` runs the server-side commands as the `aineca` user: `db` for
-the database schema, `audit` for the audit chain, and `user` for accounts when
-no administrator can sign in. Run it as root (`sudo aineca-manage ...`) or as
-`aineca`: from any other account it stops and says so, since the database
-accepts only `aineca`. `aineca-manage --help` lists them, and every
+`aineca-manage` runs the server-side commands: `db` for the database schema,
+as the `aineca-owner` user, then `audit` for the audit chain and `user` for
+accounts when no administrator can sign in, as the `aineca` user. Run it as
+root (`sudo aineca-manage ...`) or as that user: from any other account it
+stops and says so, since the database accepts only them. `aineca-manage --help` lists them, and every
 command has a `--help` with its options and real examples, such as
 `aineca-manage user create --help`. The help is in French when the locale is
 French (`LANG=fr_FR.UTF-8`, or `LANGUAGE=fr`), and in English otherwise.

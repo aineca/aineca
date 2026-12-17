@@ -16,7 +16,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import Connection, select, text
 from sqlalchemy.orm import Session
 
 from aineca.audit import syslog
@@ -114,11 +114,13 @@ def record(
         raise AuditFormatError("an audit entry needs an actor and an action")
     if outcome not in OUTCOMES:
         raise AuditFormatError(f"unknown outcome {outcome!r}")
-    head = session.execute(
-        select(AuditHead).where(AuditHead.id == 1).with_for_update()
-    ).scalar_one()
+    # The head is locked until the transaction ends, and only the tables' owner
+    # moves it: a trigger does so when the entry is added (ADR 0042).
+    head_seq, head_hash = session.execute(
+        text("SELECT seq, hash FROM aineca_audit_lock_head()")
+    ).one()
     entry = AuditEntry(
-        seq=head.seq + 1,
+        seq=head_seq + 1,
         time=now(),
         # One line each in every log, whatever was typed.
         actor=visible(actor),
@@ -126,13 +128,16 @@ def record(
         outcome=outcome,
         target=visible(target),
         details=dict(details or {}),
-        prev_hash=head.hash,
+        prev_hash=bytes(head_hash),
         imported_from=imported_from,
     )
     entry.hash = entry_hash(entry_fields(entry))
     session.add(entry)
-    head.seq, head.hash = entry.seq, entry.hash
     session.flush()
+    # The trigger moved the head: a copy read earlier in this session is stale.
+    for instance in list(session.identity_map.values()):
+        if isinstance(instance, AuditHead):
+            session.expire(instance)
     syslog.queue(session, {**entry_fields(entry), "hash": entry.hash.hex()})
     return entry
 
@@ -166,7 +171,47 @@ def status(session: Session) -> Status:
     last = session.execute(
         select(AuditCheckpoint).order_by(AuditCheckpoint.seq.desc()).limit(1)
     ).scalar_one_or_none()
-    return Status(entries, last, entries - (last.seq if last else 0))
+    return Status(entries, last, unsigned_after(session, last, entries))
+
+
+# The entry the signer adds for each checkpoint, so that syslog keeps a copy.
+CHECKPOINT_NOTE: Final = "audit.checkpoint"
+
+
+def unsigned_after(session: Session, last: AuditCheckpoint | None, head_seq: int) -> int:
+    """Count the entries a new checkpoint would cover, notes aside.
+
+    The signer's note for the latest checkpoint is no reason to sign again:
+    otherwise there would always be one entry to sign.
+
+    Args:
+        session: The database session.
+        last: The latest checkpoint, if any.
+        head_seq: The number of the chain's last entry.
+
+    Returns:
+        How many entries wait for a checkpoint.
+    """
+    if last is None:
+        return head_seq
+    digest = hashlib.sha256(last.statement).hexdigest()
+    notes = session.execute(
+        select(AuditEntry.actor, AuditEntry.details).where(
+            AuditEntry.seq > last.seq,
+            AuditEntry.action == CHECKPOINT_NOTE,
+            AuditEntry.outcome == "done",
+        )
+    ).all()
+    own = sum(
+        1
+        for actor, details in notes
+        if actor.startswith("aineca-signer@")
+        and isinstance(details, dict)
+        and type(details.get("seq")) is int
+        and details["seq"] == last.seq
+        and details.get("statement_sha256") == digest
+    )
+    return head_seq - last.seq - own
 
 
 def checkpoint_for(entry: AuditEntry) -> AuditCheckpoint | None:
@@ -283,12 +328,28 @@ def verify(session: Session) -> VerifyReport:
     checkpoints with an audit key of their own: compare the key fingerprints
     in the report with the ones recorded at the key ceremony.
 
+    It reads the whole chain in one snapshot of the database, read only:
+    entries written meanwhile are not mistaken for a broken chain.
+
     Args:
-        session: The database session.
+        session: The database session; only its database is used.
 
     Returns:
         The report.
     """
+    bind = session.get_bind()
+    engine = bind.engine if isinstance(bind, Connection) else bind
+    # The snapshot holds back PostgreSQL's cleanup while it lasts: a chain too
+    # long to verify in a request would move to a job (ADR 0026).
+    with engine.connect() as connection:
+        snapshot = connection.execution_options(
+            isolation_level="REPEATABLE READ", postgresql_readonly=True
+        )
+        with Session(bind=snapshot) as reader:
+            return _verify_snapshot(reader)
+
+
+def _verify_snapshot(session: Session) -> VerifyReport:
     report = VerifyReport()
     checkpoint_seqs = set(session.execute(select(AuditCheckpoint.seq)).scalars())
     hashes_by_seq: dict[int, bytes] = {}

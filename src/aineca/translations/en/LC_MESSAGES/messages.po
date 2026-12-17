@@ -101,6 +101,12 @@ msgstr[1] ""
 msgid "%(prog)s: error: %(message)s\n"
 msgstr ""
 
+msgid "A CA above this one has expired."
+msgstr ""
+
+msgid "A CA above this one is revoked."
+msgstr ""
+
 msgid "A CA above this one is revoked: it issues nothing any more."
 msgstr ""
 
@@ -199,8 +205,8 @@ msgid "A signer serves the key of this CA, and makes its CRLs."
 msgstr ""
 
 msgid ""
-"A token lets a script use the REST API with your roles. Keep it secret, "
-"like a password."
+"A token lets a script use the REST API with the roles you choose among "
+"yours. Keep it secret, like a password."
 msgstr ""
 
 msgid "A user name and password are never sent without encryption."
@@ -403,6 +409,9 @@ msgstr ""
 msgid "Allow self-registration"
 msgstr ""
 
+msgid "Allow the aineca role:"
+msgstr ""
+
 msgid "Allow the aineca-signer role:"
 msgstr ""
 
@@ -424,6 +433,13 @@ msgstr ""
 msgid ""
 "An administrator has not allowed self-registration: your choice below has"
 " no effect until they do."
+msgstr ""
+
+#, python-format
+msgid ""
+"An administrator or a registration officer removed the password and "
+"second factors of the account %(name)s, and gave a setup link to whoever "
+"asked for it."
 msgstr ""
 
 msgid "An e-mail address."
@@ -450,6 +466,11 @@ msgid ""
 "An offline root machine records its key ceremonies in a key event log. "
 "Bring the file here to add its entries to the audit chain. Importing the "
 "same log again adds only its new lines."
+msgstr ""
+
+msgid ""
+"Another CA already has this key. A new certificate for the same key "
+"updates that CA: open its page."
 msgstr ""
 
 msgid "Answer"
@@ -779,6 +800,12 @@ msgid "Choose a reason."
 msgstr ""
 
 msgid "Choose a request file, or paste the request."
+msgstr ""
+
+msgid "Choose at least one of your profiles."
+msgstr ""
+
+msgid "Choose at least one of your roles for the token."
 msgstr ""
 
 msgid "Choose at least one purpose."
@@ -1188,6 +1215,12 @@ msgstr ""
 msgid "Give the token a name, and a lifetime from 1 to %(num)d days."
 msgstr ""
 
+msgid ""
+"Give the web tier's database ROLE its rights: read and write AINECA's "
+"tables, but only append to the audit chain. The package and 'db upgrade' "
+"do it for a local PostgreSQL; otherwise, run it once the role exists."
+msgstr ""
+
 #, python-format
 msgid ""
 "Give this link to %(name)s through a channel you trust, such as in person"
@@ -1271,6 +1304,11 @@ msgid "If you did not ask for this, ignore this message: nothing changes."
 msgstr ""
 
 msgid "If you did not ask for this, ignore this message: nothing happens."
+msgstr ""
+
+msgid ""
+"If you did not ask for this, tell your organisation's administrators at "
+"once: someone else may be taking your account."
 msgstr ""
 
 msgid ""
@@ -1885,6 +1923,17 @@ msgstr ""
 msgid "Previous hash"
 msgstr ""
 
+msgid "Print the SQL for this installation:"
+msgstr ""
+
+msgid ""
+"Print the SQL that hands AINECA's tables from the web tier's role to the "
+"owner's role, for an installation made when the web tier owned them. Give"
+" it to psql as a PostgreSQL superuser, in AINECA's database (aineca-"
+"manage db handover | sudo -u postgres psql -X -d aineca), then run "
+"'aineca-manage db upgrade'. The package does it for a local PostgreSQL."
+msgstr ""
+
 msgid "Problems"
 msgstr ""
 
@@ -2110,6 +2159,9 @@ msgstr ""
 
 #, python-format
 msgid "Revoke %(name)s"
+msgstr ""
+
+msgid "Revoke my API tokens too"
 msgstr ""
 
 msgid "Revoke the certificate"
@@ -2362,6 +2414,11 @@ msgstr ""
 msgid "Signing in as %(name)s. Confirm with one of your second factors."
 msgstr ""
 
+msgid ""
+"Signing out ends a session on the server: a copy of its cookie no longer "
+"works."
+msgstr ""
+
 msgid "Signing programs and scripts."
 msgstr ""
 
@@ -2490,7 +2547,9 @@ msgstr ""
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr ""
 
-msgid "The CA that signed this certificate may not certify other CAs."
+msgid ""
+"The CA that signed this certificate, or a CA above it, may not certify "
+"this many levels of CAs."
 msgstr ""
 
 msgid "The CA's key leaked, or may have leaked"
@@ -2919,6 +2978,9 @@ msgid ""
 "larger, or ML-DSA, signed with SHA-256 or stronger."
 msgstr ""
 
+msgid "This CA may not sign CRLs, which AINECA makes for every CA."
+msgstr ""
+
 msgid "This CA's name holds control or invisible characters."
 msgstr ""
 
@@ -2942,6 +3004,11 @@ msgid ""
 "from the last one (--previous)."
 msgstr ""
 
+msgid ""
+"This CRL revokes a CA but leaves out other certificates of its key. List "
+"them all (repeat --revoke)."
+msgstr ""
+
 msgid "This CRL suspends a certificate: AINECA only knows revocations for good."
 msgstr ""
 
@@ -2953,7 +3020,9 @@ msgid ""
 "it."
 msgstr ""
 
-msgid "This account is locked after too many failed sign-ins. Try again later."
+msgid ""
+"This account has profiles that are not yours: an administrator, or an "
+"officer of all its profiles, changes or resets it."
 msgstr ""
 
 msgid "This account is not a registration officer."
@@ -2974,6 +3043,11 @@ msgid ""
 msgstr ""
 
 msgid "This certificate does not allow the CAs that are below this one."
+msgstr ""
+
+msgid ""
+"This certificate has a critical extension that AINECA does not know: "
+"clients would refuse it."
 msgstr ""
 
 msgid "This certificate has already been imported."
@@ -3193,6 +3267,12 @@ msgstr ""
 msgid "Too many requests from your address. Try again in an hour."
 msgstr ""
 
+msgid "Too many wrong answers. Give your password again."
+msgstr ""
+
+msgid "Too many wrong second factors for this account. Try again later."
+msgstr ""
+
 #, python-format
 msgid "Try %(call)s"
 msgstr ""
@@ -3329,6 +3409,9 @@ msgid "What the certificate will say"
 msgstr ""
 
 msgid "What the token is for"
+msgstr ""
+
+msgid "What the token may do"
 msgstr ""
 
 msgid "What this profile accepts"
@@ -3468,6 +3551,9 @@ msgid ""
 "the subscriber role."
 msgstr ""
 
+msgid "Your account was reset"
+msgstr ""
+
 msgid "Your address"
 msgstr ""
 
@@ -3491,6 +3577,9 @@ msgstr ""
 
 #, python-format
 msgid "Your last request was refused on %(time)s."
+msgstr ""
+
+msgid "Your network address changed during the sign-in. Sign in again from here."
 msgstr ""
 
 msgid "Your other sessions have ended."
@@ -3639,6 +3728,9 @@ msgstr ""
 msgid "none"
 msgstr ""
 
+msgid "none left"
+msgstr ""
+
 msgid "none yet"
 msgstr ""
 
@@ -3692,6 +3784,9 @@ msgid "required"
 msgstr ""
 
 msgid "revoked"
+msgstr ""
+
+msgid "roles:"
 msgstr ""
 
 msgid "self-registration and outgoing e-mail"

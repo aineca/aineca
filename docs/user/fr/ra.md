@@ -27,8 +27,18 @@ La page d'un abonné permet de modifier ses profils, son nom et son adresse
 e-mail, de désactiver son compte, ou de le réinitialiser s'il a perdu un
 facteur. Désactiver un compte ne révoque pas ses certificats.
 
-Si le compte a aussi un autre rôle, vous ne pouvez choisir que ses profils : un
-administrateur s'occupe du reste.
+Vous voyez les abonnés qui ont un de vos profils. Vous ne modifiez,
+désactivez ou réinitialisez que ceux dont tous les profils sont les vôtres ;
+pour les autres, demandez à un administrateur ou à un opérateur de tous leurs
+profils. Un abonné sans profil n'est atteint que par un administrateur ou un
+opérateur rattaché à tous les profils : un abonné que vous créez reçoit donc
+au moins un de vos profils. Si le compte a aussi un autre rôle, vous ne pouvez
+choisir que ses profils : un administrateur s'occupe du reste. Quand vous ou
+un administrateur réinitialisez un compte, AINECA prévient son titulaire par
+e-mail, à la dernière adresse qu'il a confirmée, même si quelqu'un en a saisi
+une autre depuis. Les personnes qui s'enregistrent elles-mêmes reçoivent tous les
+profils ouverts : s'ils sont à plusieurs opérateurs, seul un administrateur
+ou un opérateur de tous peut réinitialiser un tel compte.
 
 À côté d'une adresse e-mail, *confirmée* signifie que son propriétaire a prouvé
 qu'il la lit. Une adresse que vous saisissez est *non confirmée*, jusqu'à ce que
@@ -111,6 +121,18 @@ alors que le demandeur a approuvé lui-même la demande.
   fois.
 - **refusée par le service de signature** : la page indique pourquoi. Une fois le
   problème réglé, vous pouvez approuver de nouveau la demande.
+- **approval(s) without their entry in the audit chain** (approbation sans son
+  entrée dans la chaîne d'audit) : le service de signature ne compte une
+  approbation que si le journal d'audit contient la décision de l'opérateur,
+  pour cette demande telle qu'elle a été approuvée. Une demande approuvée, même
+  en partie, avant la mise à jour d'AINECA est refusée ainsi : chaque opérateur
+  l'approuve de nouveau. Sinon, la demande ou son approbation a été modifiée
+  dans la base par un autre moyen : un administrateur vérifie le journal
+  d'audit, car c'est un signe d'intrusion.
+- **the audit chain does not verify** (la chaîne d'audit ne se vérifie pas) :
+  approuver de nouveau n'y change rien. Un administrateur lance
+  `aineca-manage audit verify` ; aucun certificat n'est émis tant que la chaîne
+  n'est pas saine.
 - **Un abonné ne peut pas déposer de demande**, car trop peu d'opérateurs peuvent
   l'approuver : un administrateur d'AC rattache d'autres opérateurs au profil.
 

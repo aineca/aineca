@@ -28,23 +28,32 @@ import logging
 import os
 import pwd
 import sys
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
+from redis.exceptions import RedisError
 from rq import Worker
-from rq.job import Job
 from sqlalchemy import create_engine
+from sqlalchemy import text as sql_text
+from sqlalchemy.exc import SQLAlchemyError
 
 from aineca import clitext, readx509
 from aineca.audit import syslog
 from aineca.clitext import N_, _
-from aineca.config import ConfigError, load_settings, signer_database_url
+from aineca.config import (
+    ConfigError,
+    load_settings,
+    shared_roles,
+    signer_database_url,
+    web_role,
+)
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.inputs import is_line, visible
+from aineca.jobs.guard import GuardedJob, ValkeyOpenError, check_closed
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
@@ -67,29 +76,10 @@ from aineca.signer.stores import (
 log = logging.getLogger("aineca.signer")
 
 
-class SignerJob(Job):
-    """A job that runs only if its function is on the signer's allow-list."""
+class SignerJob(GuardedJob):
+    """A signer job: one of the functions on the signer's allow-list only."""
 
-    def perform(self) -> Any:
-        """Run the job's function, after checking it is allowed.
-
-        The check reads the function's dotted name from the job data and runs
-        before anything is imported.
-
-        Returns:
-            The function's return value.
-
-        Raises:
-            PermissionError: If the function is not on the allow-list.
-        """
-        if self.func_name not in ALLOWED_FUNCTIONS:
-            log.error(
-                "refusing job %s: %s is not a signer function",
-                self.id,
-                visible(str(self.func_name)),
-            )
-            raise PermissionError(f"{self.func_name} is not a signer function")
-        return super().perform()
+    allowed = ALLOWED_FUNCTIONS
 
 
 def _say(text: str, *, error: bool = False) -> None:
@@ -480,6 +470,46 @@ def _years(args: argparse.Namespace, profile: ca_profiles.ProfileFile | None, us
 # Subcommands ----------------------------------------------------------------
 
 
+def warn_about_roles(settings: Mapping[str, Any], signer_url: str) -> list[str]:
+    """Log what weakens the separation of the database roles (ADR 0042).
+
+    Args:
+        settings: The application settings.
+        signer_url: The signer's database URL.
+
+    Returns:
+        The warnings, as logged.
+    """
+    found = [
+        f"the {what} uses the web tier's database role, which ADR 0042 forbids: "
+        f"set {what}_database_url"
+        for what in shared_roles(settings)
+    ]
+    web = web_role(settings)
+    if signer_url and web:
+        engine = create_engine(signer_url, pool_pre_ping=True)
+        try:
+            with engine.connect() as connection:
+                owner = connection.scalar(
+                    sql_text(
+                        "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE "
+                        "relnamespace = 'public'::regnamespace AND relname = 'audit_entries'"
+                    )
+                )
+        except SQLAlchemyError:
+            owner = None
+        finally:
+            engine.dispose()
+        if owner == web and "owner" not in shared_roles(settings):
+            found.append(
+                f"the web tier's role {web} owns the audit chain: hand the tables over "
+                "(aineca-manage db handover)"
+            )
+    for warning in found:
+        log.warning("%s", warning)
+    return found
+
+
 class SignerWorker(Worker):
     """A worker that lists its keys and publishes, at once and every ten minutes.
 
@@ -513,6 +543,15 @@ def _serve(args: argparse.Namespace) -> None:
         )
     target = f"keystore:{config.name}"
     try:
+        check_closed(ctx.settings["REDIS_URL"])
+    except ValkeyOpenError as exc:
+        ctx.audit.write(
+            "signer.start", target=target, outcome="refused", details={"error": "valkey open"}
+        )
+        raise CommandError(str(exc)) from exc
+    except RedisError as exc:
+        raise CommandError(f"Valkey is out of reach: {exc}") from exc
+    try:
         store.open(secret)
     except KeyStoreError as exc:
         ctx.audit.write(
@@ -521,6 +560,7 @@ def _serve(args: argparse.Namespace) -> None:
         raise CommandError(f"key store {config.name}: {exc}") from exc
     signer_url = signer_database_url(ctx.settings)
     app = create_app({"DATABASE_URL": signer_url} if signer_url else None)
+    warn_about_roles(ctx.settings, signer_url)
     try:
         service.attach(store)
         keys = store.list_keys()
@@ -538,6 +578,8 @@ def _serve(args: argparse.Namespace) -> None:
                 connection=get_redis(),
                 job_class=SignerJob,
                 serializer=SERIALIZER,
+                # The description comes from Valkey: never copied into the log as it is.
+                log_job_description=False,
             )
             worker.work(with_scheduler=False)
     finally:

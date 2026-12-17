@@ -19,7 +19,11 @@ are planned.
 After a ceremony, import the certificate of each CA with
 [Import a CA certificate](/ca/import), the root first, then the subordinate
 CAs. AINECA checks the certificate, its signature, its issuer and the strength
-of its key.
+of its key, and the whole path up to the root: every CA above must be neither
+revoked nor expired, and allow that many levels of CAs below it. A CA must be
+allowed to sign CRLs, and have no critical extension that AINECA does not know.
+A key that another CA already has is refused: a new certificate for that key
+updates the CA that has it.
 
 Copy the `certificate sha256` from the ceremony record into the form: if the
 file was replaced on the way, the import is refused. Only import certificates,
@@ -46,11 +50,13 @@ and the same name:
 
 The certificates that the CA issued stay valid, its profiles go on, and the new
 certificate is published at the same addresses. The audit log records `ca.update`
-and keeps the former certificate.
+and keeps the former certificate. AINECA keeps it too: it stays valid until it
+expires, so revoking the CA lists it as well, in the CRL of the CA that issued
+it.
 
 AINECA refuses a certificate for another key, another name or another key
 identifier, one older than the certificate in place, and one that forbids the CAs
-below it. A CA with a new key is another CA: import it under another name, then
+below it. It checks the path above the CA as for an import. A CA with a new key is another CA: import it under another name, then
 choose it in the profiles.
 
 ## CA profiles
@@ -350,6 +356,16 @@ issues nothing any more, and programs refuse every certificate it issued.
   `--revoke issuing-p384.pem --reason ca_compromise`, then import it on the
   issuer's page.
 - If a signer serves its issuer's key, use **Revoke this CA** on the page of the CA.
+
+Its earlier certificates, those that an update replaced, are revoked with it. If
+one was issued by another CA, that CA's next CRL lists it too. A CRL made in a
+ceremony that revokes a CA for `ca_compromise` or `key_compromise` must list
+every certificate of its key (repeat `--revoke`), or the import is refused.
+Another CA with the same key, imported before AINECA refused that, is revoked
+with it for these two reasons.
+
+Revoking only an earlier certificate, for instance as `superseded`, leaves the
+CA in service.
 
 A root cannot be revoked: remove it from the machines that trust it.
 

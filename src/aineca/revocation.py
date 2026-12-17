@@ -22,14 +22,14 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.x509 import ocsp
 from flask import current_app
 from redis.exceptions import RedisError
-from sqlalchemy import Text, any_, bindparam, func, select
+from sqlalchemy import Text, any_, bindparam, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from aineca import audit, authorities, readx509, registration
 from aineca.audit.chain import now
 from aineca.jobs import get_queue
-from aineca.models.pki import CertificateAuthority
+from aineca.models.pki import CertificateAuthority, EarlierCACertificate
 from aineca.models.ra import Certificate
 from aineca.models.status import CRL, OCSPResponder, OCSPResponse
 
@@ -54,6 +54,9 @@ REASONS: Final[dict[str, x509.ReasonFlags]] = {
     for reason in x509.ReasonFlags
     if reason not in {x509.ReasonFlags.certificate_hold, x509.ReasonFlags.remove_from_crl}
 }
+# Reasons that condemn the key itself, so every certificate of it: an
+# earlier certificate superseded, say, leaves its CA in service.
+KEY_REASONS: Final = frozenset({"key_compromise", "ca_compromise"})
 # RFC 5280, 5.3.1, for a CA's certificate.
 CA_REASONS: Final = (
     "unspecified",
@@ -65,7 +68,7 @@ CA_REASONS: Final = (
 )
 HASHES: Final[dict[str, hashes.HashAlgorithm]] = {
     # Most clients name the CA with SHA-1 (RFC 5019). It proves nothing there.
-    "sha1": hashes.SHA1(),  # noqa: S303  # nosec B303
+    "sha1": hashes.SHA1(),  # noqa: S303  # nosec B303  # nosemgrep: insecure-hash-algorithm-sha1
     "sha256": hashes.SHA256(),
 }
 
@@ -219,7 +222,19 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
             CertificateAuthority.parent_id == ca.id, CertificateAuthority.revoked_at.is_not(None)
         )
     )
-    for serial, date, reason in (*issued, *below):
+    # A revoked CA's earlier certificates, for the same key, are revoked with it.
+    earlier = session.execute(
+        select(
+            EarlierCACertificate.serial,
+            CertificateAuthority.revoked_at,
+            CertificateAuthority.revocation_reason,
+        )
+        .join(CertificateAuthority, CertificateAuthority.id == EarlierCACertificate.authority_id)
+        .where(
+            EarlierCACertificate.issuer_id == ca.id, CertificateAuthority.revoked_at.is_not(None)
+        )
+    )
+    for serial, date, reason in (*issued, *below, *earlier):
         number = int(serial, 16)
         found[number] = Entry(number, date.replace(microsecond=0), reason or "unspecified")
     if last is not None and last.entries:
@@ -361,16 +376,43 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
     session.add(found)
     by_serial = {f"{entry.serial:x}": entry for entry in listed}
     revoked = []
+    # A CA is revoked as soon as one of its certificates is: they share its key.
+    earlier: dict[int, str] = dict(
+        session.execute(
+            select(EarlierCACertificate.authority_id, EarlierCACertificate.serial).where(
+                EarlierCACertificate.issuer_id == ca.id,
+                # One array, however many: a list of parameters stops at 65,535.
+                EarlierCACertificate.serial
+                == any_(bindparam("serials", list(by_serial), type_=ARRAY(Text))),
+            )
+        ).all()
+    )
     for child in session.scalars(
         select(CertificateAuthority)
-        .where(CertificateAuthority.parent_id == ca.id, CertificateAuthority.revoked_at.is_(None))
+        .where(
+            or_(CertificateAuthority.parent_id == ca.id, CertificateAuthority.id.in_(earlier)),
+            CertificateAuthority.revoked_at.is_(None),
+        )
+        .order_by(CertificateAuthority.id)
         .with_for_update()
     ):
-        if child.serial in by_serial:
-            child.revoked_at = by_serial[child.serial].date
-            child.revocation_reason = by_serial[child.serial].reason
-            revoked.append(child.name)
+        mine = child.parent_id == ca.id and child.serial in by_serial
+        serial = child.serial if mine else earlier.get(child.id)
+        if serial is None or not (mine or by_serial[serial].reason in KEY_REASONS):
+            continue
+        child.revoked_at = by_serial[serial].date
+        child.revocation_reason = by_serial[serial].reason
+        revoked.append(child.name)
+        revoked.extend(_revoke_twins(session, child))
     session.flush()
+    # What it revoked brings in their other certificates: listed too, or refused.
+    left_out = sorted(e.serial for e in entries(session, ca, last) if e.serial not in kept)
+    if left_out:
+        raise RevocationError(
+            "same-key",
+            "this CRL leaves out other certificates of a key it revokes: "
+            + ", ".join(f"{serial:x}" for serial in left_out),
+        )
     audit.record(
         session,
         actor=actor,
@@ -387,6 +429,63 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
     return found
 
 
+def _twins(ca: CertificateAuthority) -> Any:
+    """The other CAs with the same key, as a query: imported before one key meant one CA."""
+    return select(CertificateAuthority).where(
+        CertificateAuthority.public_key_sha256 == ca.public_key_sha256,
+        CertificateAuthority.id != ca.id,
+    )
+
+
+def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[str]:
+    """Revoke the other CAs with a revoked CA's key, when the key itself is condemned.
+
+    Args:
+        session: The database session.
+        ca: The CA just revoked.
+
+    Returns:
+        Their names.
+    """
+    names: list[str] = []
+    if ca.revocation_reason not in KEY_REASONS:
+        return names
+    found = session.scalars(
+        _twins(ca)
+        .where(CertificateAuthority.revoked_at.is_(None))
+        .order_by(CertificateAuthority.id)
+        .with_for_update()
+    )
+    for twin in found:
+        twin.revoked_at, twin.revocation_reason = ca.revoked_at, ca.revocation_reason
+        names.append(twin.name)
+    return names
+
+
+def issuers(session: Session, ca: CertificateAuthority) -> list[CertificateAuthority]:
+    """The CAs whose CRLs list a revoked CA: its issuer, and those of its earlier certificates.
+
+    Args:
+        session: The database session.
+        ca: The CA.
+
+    Returns:
+        The issuers, each once.
+    """
+    same_key = [ca, *session.scalars(_twins(ca))]
+    ids = set(
+        session.scalars(
+            select(EarlierCACertificate.issuer_id).where(
+                EarlierCACertificate.authority_id.in_([found.id for found in same_key]),
+                EarlierCACertificate.issuer_id.is_not(None),
+            )
+        )
+    )
+    ids |= {found.parent_id for found in same_key if found.parent_id is not None}
+    query = select(CertificateAuthority).where(CertificateAuthority.id.in_(ids))
+    return list(session.scalars(query.order_by(CertificateAuthority.id)))
+
+
 def revoke_authority(
     session: Session, ca: CertificateAuthority, *, actor: str, reason: str
 ) -> None:
@@ -394,7 +493,7 @@ def revoke_authority(
 
     Args:
         session: The database session; the caller commits, then calls
-            :func:`announce` for the issuer.
+            :func:`announce` for each of its :func:`issuers`.
         ca: The CA.
         actor: Who revokes it.
         reason: One of :data:`CA_REASONS`.
@@ -413,13 +512,20 @@ def revoke_authority(
         raise RevocationError("offline", "its issuer is offline: make the CRL in a ceremony")
     ca.revoked_at = now()
     ca.revocation_reason = reason
+    twins = _revoke_twins(session, ca)
     session.flush()
     audit.record(
         session,
         actor=actor,
         action="ca.revoke",
         target=authorities.target(ca),
-        details={"name": ca.name, "serial": ca.serial, "reason": reason, "issuer": ca.parent.name},
+        details={
+            "name": ca.name,
+            "serial": ca.serial,
+            "reason": reason,
+            "issuer": ca.parent.name,
+            "same_key": twins,
+        },
     )
 
 

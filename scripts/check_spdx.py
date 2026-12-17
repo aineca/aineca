@@ -4,7 +4,8 @@
 
 from __future__ import annotations
 
-import subprocess
+# Runs git with fixed arguments, never with outside input.
+import subprocess  # nosec B404
 import sys
 from pathlib import Path
 
@@ -26,8 +27,9 @@ def candidates() -> list[Path]:
     Returns:
         Paths relative to the repository root.
     """
-    output = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+    # git from PATH on purpose: the developer's or CI's own git.
+    output = subprocess.run(  # nosec B603 B607
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607
         cwd=ROOT,
         capture_output=True,
         check=True,

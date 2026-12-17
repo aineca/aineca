@@ -11,7 +11,7 @@ from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import text
 
-from aineca import audit, officers, registration, subscribers
+from aineca import audit, mail, officers, registration, signup, subscribers
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.models.ra import CertificateRequest
@@ -167,8 +167,50 @@ def test_officers_grant_their_own_profiles_only(app: Flask) -> None:
     client = app.test_client()
     body = {"username": "new", "profiles": ["web"]}
     assert client.post("/api/v1/subscribers", json=body, headers=headers).status_code == 422
-    shown = client.get("/api/v1/subscribers/sam", headers=headers).get_json()
-    assert shown["profiles"] == []
+    # None of eve's profiles is left to sam: eve no longer sees sam.
+    assert client.get("/api/v1/subscribers/sam", headers=headers).status_code == 404
+    shown = client.get("/api/v1/subscribers/sam", headers=api_headers(app, "ana")).get_json()
+    assert shown["profiles"] == ["web"]
+
+
+def test_an_officer_resets_only_subscribers_of_their_profiles(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[tuple[str, tuple[object, ...]]] = []
+    monkeypatch.setattr(signup, "_queue", lambda job, *args, **_k: told.append((job, args)))
+    monkeypatch.setattr(mail, "ready", lambda _session: True)
+    with app.app_context():
+        sam = accounts.find(get_session(), "sam")
+        assert sam is not None
+        accounts.confirm_email(get_session(), sam, actor="sam", email="sam@example.org")
+        get_session().commit()
+        sam_id = sam.id
+    # sam has "web" and "other": eve, of "other" only, sees sam but changes nothing.
+    eve = _client(app, "eve", "ra")
+    assert eve.get("/ra/subscribers/sam").status_code == 200
+    assert "/ra/subscribers/sam/reset" not in eve.get("/ra/subscribers/sam").get_data(as_text=True)
+    assert eve.post("/ra/subscribers/sam/reset").status_code == 403
+    assert eve.post("/ra/subscribers/sam", data={"display_name": "x"}).status_code == 403
+    api = app.test_client()
+    eve_api = api_headers(app, "eve")
+    assert api.post("/api/v1/subscribers/sam/reset", headers=eve_api).status_code == 403
+    assert (
+        api.patch("/api/v1/subscribers/sam", json={"active": False}, headers=eve_api).status_code
+        == 403
+    )
+    assert api.get("/api/v1/subscribers/sam", headers=eve_api).get_json()["manageable"] is False
+    # An officer of no profile sees subscribers with none only.
+    zoe = _client(app, "zoe", "ra")
+    assert zoe.get("/ra/subscribers/sam").status_code == 404
+    assert "sam" not in [
+        u["username"]
+        for u in api.get("/api/v1/subscribers", headers=api_headers(app, "zoe")).get_json()
+    ]
+    # Once sam has "other" only, eve is in charge, and sam is told.
+    allow(app, "sam", ["other"])
+    assert eve.post("/ra/subscribers/sam/reset").status_code == 200
+    assert told == [(signup.RESET_JOB, (sam_id, "en"))]
+    assert not told[1:]
 
 
 def test_an_officer_without_a_profile(app: Flask) -> None:
@@ -226,6 +268,32 @@ def test_two_approvals_through_the_api(app: Flask) -> None:
     assert [a["officer"] for a in answer["approvals"]] == ["ana"]
     assert client.post(url, json={"profile_version": 1}, **ana).status_code == 409
     assert client.post(url, json={"profile_version": 1}, **bob).get_json()["status"] == "approved"
+
+
+def test_one_real_approval_never_stands_for_two(app: Flask) -> None:
+    """Ana approves, Bob rejects; the request changed to want one approval only."""
+    rule(app, "web", 2, ["ana", "bob"])
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "ana")
+    with app.app_context():
+        session = get_session()
+        request = session.get(CertificateRequest, number)
+        bob, ana = accounts.find(session, "bob"), accounts.find(session, "ana")
+        assert request is not None
+        assert bob is not None
+        assert ana is not None
+        registration.reject(session, request, bob, actor="bob", reason="No")
+        session.commit()
+        ana_id = ana.id
+    _sql(
+        app,
+        "UPDATE certificate_requests SET status = 'approved', approvals_required = 1, "
+        "decided_by_id = :ana WHERE id = :id",
+        ana=ana_id,
+        id=number,
+    )
+    with app.app_context(), pytest.raises(jobs.IssuanceError, match="filed with"):
+        jobs.issue_certificate(number)
 
 
 def test_the_requester_never_counts_among_several(app: Flask) -> None:
@@ -415,10 +483,19 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "DROP TABLE request_approvals, request_officers, profile_officers, officers_everywhere",
         "ALTER TABLE certificate_requests DROP COLUMN approvals_required, DROP COLUMN round",
         "ALTER TABLE profiles DROP COLUMN approvals, DROP COLUMN self_registration",
-        "ALTER TABLE users DROP COLUMN email_verified",
+        "ALTER TABLE users DROP COLUMN email_verified, DROP COLUMN confirmed_email",
         "DROP TABLE crls, ocsp_responders, ocsp_responses, revocation_requests",
         "ALTER TABLE certificate_authorities DROP COLUMN revoked_at, DROP COLUMN revocation_reason",
         "DROP TABLE settings, email_confirmations, ca_profile_versions, ca_profiles",
+        "DROP TRIGGER audit_entries_advance_head ON audit_entries",
+        "DROP FUNCTION aineca_audit_advance_head(), aineca_audit_lock_head()",
+        "DROP TABLE signin_failures",
+        "ALTER TABLE users ADD COLUMN failed_logins integer NOT NULL DEFAULT 0,"
+        " ADD COLUMN locked_until timestamptz",
+        "DROP TABLE web_sessions",
+        "ALTER TABLE api_tokens DROP COLUMN roles",
+        "DROP TABLE earlier_ca_certificates",
+        "DROP INDEX ix_certificate_authorities_public_key_sha256",
         "CREATE TABLE IF NOT EXISTS alembic_version (version_num varchar(32) PRIMARY KEY)",
         "DELETE FROM alembic_version",
         "INSERT INTO alembic_version VALUES ('0005')",
@@ -431,3 +508,38 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
     approve(app, pending, "eve")
     run_signer(app)
     assert certificate_of(app, pending)
+
+
+def _subscriber_in_use(app: Flask, name: str) -> None:
+    sign_in(app, app.test_client(), name, ("subscriber",))
+    with app.app_context():
+        user = accounts.find(get_session(), name)
+        assert user is not None
+        accounts.set_password(user, "a long enough password")
+        get_session().commit()
+
+
+def test_an_officer_reaches_no_subscriber_without_a_profile(app: Flask) -> None:
+    """Only an officer attached to every profile, or an administrator, does."""
+    _subscriber_in_use(app, "pat")
+    eve = _client(app, "eve", "ra")
+    assert eve.get("/ra/subscribers/pat").status_code == 404
+    assert eve.post("/ra/subscribers/pat/reset").status_code == 404
+    assert eve.post("/ra/subscribers/pat/profiles", data={"profiles": "other"}).status_code == 404
+    api, headers = app.test_client(), api_headers(app, "eve")
+    listed = api.get("/api/v1/subscribers", headers=headers).get_json()
+    assert "pat" not in [user["username"] for user in listed]
+    both = {"profiles": ["other"], "active": False}
+    assert api.patch("/api/v1/subscribers/pat", json=both, headers=headers).status_code == 404
+    with app.app_context():
+        pat = accounts.find(get_session(), "pat")
+        assert pat is not None
+        assert pat.active
+        assert subscribers.profiles_of(get_session(), pat) == []
+
+
+def test_an_officer_gives_new_subscribers_one_of_their_profiles(app: Flask) -> None:
+    eve = _client(app, "eve", "ra")
+    page = eve.post("/ra/subscribers/new", data={"username": "newbie", "display_name": "N"})
+    assert page.status_code == 400
+    assert "Choose at least one of your profiles." in page.get_data(as_text=True)

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask_babel import get_locale
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response
 
@@ -28,13 +29,14 @@ def _message(error: accounts.AccountError) -> str:
         "display-name": _("This name is too long, or holds control or invisible characters."),
         "email": _("This is not an e-mail address AINECA can write to."),
         "profile": _("This profile does not exist, or you are not attached to it."),
+        "no-profile": _("Choose at least one of your profiles."),
         "self": _("You cannot disable your own account."),
     }
     return str(messages[error.code])
 
 
 def _load(username: str) -> User:
-    user = subscribers.find(get_session(), username)
+    user = subscribers.find(get_session(), username, _officer())
     if user is None:
         abort(404)
     return user
@@ -66,7 +68,7 @@ def _index(error: str = "") -> str:
     session = get_session()
     return render_template(
         "subscribers/index.html",
-        users=subscribers.list_all(session),
+        users=subscribers.list_all(session, _officer()),
         choices=_choices(),
         allowed=mail.ready(session) and settings.get(session, settings.SELF_REGISTRATION),
         error=error,
@@ -102,7 +104,7 @@ def create() -> str | tuple[str, int]:
     """
     form = {k: inputs.line(k) for k in ("username", "display_name", "email")}
     chosen = inputs.several("profiles")
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("subscribers/new.html", form=form, chosen=chosen, choices=_choices())
     session = get_session()
     try:
@@ -125,13 +127,27 @@ def create() -> str | tuple[str, int]:
     )
 
 
+def _refusal(user: User) -> str:
+    """Why the officer may not change or reset this subscriber."""
+    if not subscribers.manageable(user):
+        return str(_("This account has other roles: only an administrator can change or reset it."))
+    return str(
+        _(
+            "This account has profiles that are not yours: an administrator, or an officer of "
+            "all its profiles, changes or resets it."
+        )
+    )
+
+
 def _page(username: str, error: str = "") -> str:
     user = _load(username)
+    in_charge = subscribers.in_charge(get_session(), _officer(), user)
     return render_template(
         "subscribers/show.html",
         user=user,
         error=error,
-        manageable=subscribers.manageable(user),
+        manageable=in_charge,
+        refusal="" if in_charge else _refusal(user),
         chosen=[p.name for p in subscribers.profiles_of(get_session(), user)],
         choices=_choices(),
     )
@@ -166,7 +182,7 @@ def update(username: str) -> Response | tuple[str, int]:
             session,
             _load(username),
             actor=current_actor(),
-            acting_user=current_user(),
+            acting_user=_officer(),
             display_name=inputs.line("display_name"),
             email=inputs.line("email"),
             active=inputs.ticked("active"),
@@ -200,6 +216,9 @@ def set_profiles(username: str) -> Response | tuple[str, int]:
     except accounts.AccountError as exc:
         session.rollback()
         return _page(username, _message(exc)), 400
+    except subscribers.NotManageableError:
+        session.rollback()
+        abort(403)
     session.commit()
     return redirect(url_for("subscribers.show", username=username, done="saved"), code=303)
 
@@ -217,11 +236,12 @@ def reset(username: str) -> str:
     session = get_session()
     user = _load(username)
     try:
-        secret = subscribers.reset(session, user, actor=current_actor())
+        secret = subscribers.reset(session, user, actor=current_actor(), officer=_officer())
     except subscribers.NotManageableError:
         session.rollback()
         abort(403)
     session.commit()
+    signup.tell_reset(session, user, language=str(get_locale()))
     return render_template(
         "subscribers/setup_link.html", user=user, link=flows.setup_link(secret), created=False
     )

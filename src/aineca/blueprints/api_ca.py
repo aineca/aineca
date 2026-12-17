@@ -194,7 +194,7 @@ class Authorities(MethodView):
             )
         except cas.AuthorityError as exc:
             session.rollback()
-            abort(409 if exc.code in {"exists", "known"} else 422, message=str(exc))
+            abort(409 if exc.code in {"exists", "known", "known-key"} else 422, message=str(exc))
         session.commit()
         return ca
 
@@ -282,8 +282,8 @@ class AuthorityRevocation(MethodView):
             session.rollback()
             abort(409, message=str(exc))
         session.commit()
-        if ca.parent is not None:
-            revocation.announce(session, ca.parent)
+        for issuer in revocation.issuers(session, ca):
+            revocation.announce(session, issuer)
         return ca
 
 

@@ -8,7 +8,10 @@ the key its configuration or the request's CA names.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
 from cryptography import x509
@@ -18,7 +21,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from aineca import audit, revocation
-from aineca.audit.chain import checkpoint_statement, entry_hash, format_time, now
+from aineca.audit.chain import (
+    checkpoint_statement,
+    entry_hash,
+    format_time,
+    now,
+    verify_signature,
+)
 from aineca.cryptofloor import hierarchy
 from aineca.db import get_engine
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError, default_mechanism
@@ -36,6 +45,53 @@ class CheckpointError(RuntimeError):
     """The chain cannot be signed: the message says why."""
 
 
+def _check_chain_between(
+    session: Session,
+    last: AuditCheckpoint | None,
+    end: int,
+    since: tuple[int, bytes] | None = None,
+) -> bytes:
+    """Recompute the entries after a checkpoint (or the start), up to ``end``.
+
+    Args:
+        session: The database session.
+        last: The checkpoint the entries follow, or None for the start.
+        end: The last entry to check.
+        since: An entry this signer checked already, and its hash: when it is
+            after the checkpoint, the check starts there.
+
+    Returns:
+        The hash of entry ``end``.
+
+    Raises:
+        CheckpointError: If an entry is missing, changed or out of order.
+    """
+    start, prev = (last.seq, last.entry_hash) if last else (0, bytes(32))
+    what = "its checkpoint"
+    if since is not None and start < since[0] <= end:
+        (start, prev), what = since, "what this signer checked"
+    if start:
+        anchor = session.get(AuditEntry, start)
+        if anchor is None or anchor.hash != prev:
+            raise CheckpointError(f"entry {start} no longer matches {what}")
+    expected = start + 1
+    for entry in session.execute(
+        select(AuditEntry)
+        .where(AuditEntry.seq > start, AuditEntry.seq <= end)
+        .order_by(AuditEntry.seq)
+        .execution_options(yield_per=1000)
+    ).scalars():
+        if entry.seq != expected:
+            raise CheckpointError(f"entry {expected} is missing")
+        if entry.prev_hash != prev or entry_hash(audit.entry_fields(entry)) != entry.hash:
+            raise CheckpointError(f"entry {entry.seq} was changed")
+        prev = entry.hash
+        expected += 1
+    if expected - 1 != end:
+        raise CheckpointError(f"entry {expected} is missing")
+    return prev
+
+
 def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: AuditHead) -> None:
     """Recompute the entries the new checkpoint will cover.
 
@@ -46,26 +102,106 @@ def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: Aud
     Raises:
         CheckpointError: If an entry is missing, changed or out of order.
     """
-    start = last.seq if last else 0
-    prev = last.entry_hash if last else bytes(32)
-    if last is not None:
-        anchor = session.get(AuditEntry, last.seq)
-        if anchor is None or anchor.hash != last.entry_hash:
-            raise CheckpointError(f"entry {last.seq} no longer matches its checkpoint")
-    expected = start + 1
-    for entry in session.execute(
-        select(AuditEntry)
-        .where(AuditEntry.seq > start, AuditEntry.seq <= head.seq)
-        .order_by(AuditEntry.seq)
-    ).scalars():
-        if entry.seq != expected:
-            raise CheckpointError(f"entry {expected} is missing")
-        if entry.prev_hash != prev or entry_hash(audit.entry_fields(entry)) != entry.hash:
-            raise CheckpointError(f"entry {entry.seq} was changed")
-        prev = entry.hash
-        expected += 1
-    if expected - 1 != head.seq or prev != head.hash:
+    if _check_chain_between(session, last, head.seq) != head.hash:
         raise CheckpointError("the chain's head does not match its last entry")
+
+
+CHECKPOINT_NOTE = audit.CHECKPOINT_NOTE
+
+
+def _state_file(store_name: str) -> Path | None:
+    found = service.state_dir()
+    return found / f"audit-checkpoint-{store_name}.json" if found else None
+
+
+def _read_state(path: Path | None) -> dict[str, Any] | None:
+    """The last checkpoint this signer signed, as it wrote it down.
+
+    Raises:
+        CheckpointError: If the file is there but cannot be read.
+    """
+    if path is None or not path.exists():
+        return None
+    try:
+        state = json.loads(path.read_text(encoding="ascii"))
+        seq, digest = state["seq"], bytes.fromhex(state["statement_sha256"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise CheckpointError(f"{path} cannot be read: {exc}") from exc
+    if type(seq) is not int or len(digest) != hashlib.sha256().digest_size:
+        raise CheckpointError(f"{path} cannot be read")
+    return {"seq": seq, "statement_sha256": digest}
+
+
+def _write_state(path: Path | None, seq: int, statement: bytes) -> None:
+    """Write down the checkpoint just signed, so that a power cut keeps it."""
+    if path is None:
+        return
+    partial = path.with_suffix(".tmp")
+    with partial.open("w", encoding="ascii") as handle:
+        json.dump({"seq": seq, "statement_sha256": hashlib.sha256(statement).hexdigest()}, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+    partial.replace(path)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def _check_no_rollback(
+    state: dict[str, Any] | None, last: AuditCheckpoint | None, public_key: bytes
+) -> None:
+    """Refuse a chain whose checkpoints went back behind this signer's last one.
+
+    The signer writes down, outside the database, the last checkpoint it
+    signed. The latest one in the database must be that one, or the next one
+    it signed, if it stopped before writing it down.
+
+    Raises:
+        CheckpointError: If that checkpoint is gone or was replaced.
+    """
+    if state is None:
+        return
+    if last is not None:
+        digest = hashlib.sha256(last.statement).digest()
+        if last.seq == state["seq"] and digest == state["statement_sha256"]:
+            return
+        if (
+            last.seq > state["seq"]
+            and last.previous_statement_sha256 == state["statement_sha256"]
+            and last.public_key == public_key
+            and verify_signature(last.public_key, last.mechanism, last.statement, last.signature)
+        ):
+            return
+    raise CheckpointError(
+        f"the checkpoint this signer last signed, up to entry {state['seq']}, "
+        "is no longer the latest one in the database"
+    )
+
+
+def _check_latest(last: AuditCheckpoint | None) -> None:
+    """Check that the latest checkpoint's fields are those it signed.
+
+    The next checkpoint starts from its entry's hash: a hash changed in its
+    column, and not in its signed statement, must not be taken on trust.
+
+    Raises:
+        CheckpointError: If its fields, statement and signature disagree.
+    """
+    if last is None:
+        return
+    previous = last.previous_statement_sha256
+    expected = checkpoint_statement(
+        last.seq,
+        last.entry_hash.hex(),
+        format_time(last.time),
+        previous.hex() if previous else None,
+    )
+    if last.statement != expected or not verify_signature(
+        last.public_key, last.mechanism, last.statement, last.signature
+    ):
+        raise CheckpointError(f"checkpoint {last.seq} does not match what was signed")
 
 
 def sign_audit_checkpoint() -> dict[str, Any] | None:
@@ -103,7 +239,12 @@ def sign_audit_checkpoint() -> dict[str, Any] | None:
         ).scalar_one_or_none()
         if head.seq == (last.seq if last else 0):
             return None
+        state_file = _state_file(store.name)
         try:
+            _check_latest(last)
+            _check_no_rollback(_read_state(state_file), last, store.public_key(key))
+            if audit.unsigned_after(session, last, head.seq) == 0:
+                return None  # only the note of the latest checkpoint
             _check_chain_since(session, last, head)
         except CheckpointError as exc:
             session.rollback()
@@ -126,24 +267,35 @@ def sign_audit_checkpoint() -> dict[str, Any] | None:
         mechanism = default_mechanism(key.algorithm)
         public_key = store.public_key(key)
         signature = store.sign(key, statement, mechanism)
-        session.add(
-            AuditCheckpoint(
-                seq=head.seq,
-                entry_hash=head.hash,
-                time=moment,
-                previous_statement_sha256=previous,
-                key_store=store.name,
-                key_id=key.key_id,
-                algorithm=key.algorithm.value,
-                mechanism=mechanism.value,
-                public_key=public_key,
-                statement=statement,
-                signature=signature,
-            )
+        checkpoint = AuditCheckpoint(
+            seq=head.seq,
+            entry_hash=head.hash,
+            time=moment,
+            previous_statement_sha256=previous,
+            key_store=store.name,
+            key_id=key.key_id,
+            algorithm=key.algorithm.value,
+            mechanism=mechanism.value,
+            public_key=public_key,
+            statement=statement,
+            signature=signature,
+        )
+        session.add(checkpoint)
+        # Also in the chain, hence in syslog: a copy elsewhere keeps the
+        # checkpoint even from whoever owns the database.
+        seq = head.seq
+        signed: dict[str, Any] = {"seq": seq, "hash": head.hash.hex()}
+        audit.record(
+            session,
+            actor=actor,
+            action=CHECKPOINT_NOTE,
+            target="audit:chain",
+            details={**signed, "statement_sha256": hashlib.sha256(statement).hexdigest()},
         )
         session.commit()
-        log.info("audit checkpoint signed up to entry %d", head.seq)
-        return {"seq": head.seq, "hash": head.hash.hex()}
+        _write_state(state_file, seq, statement)
+        log.info("audit checkpoint signed up to entry %d", seq)
+        return signed
 
 
 class IssuanceError(RuntimeError):
@@ -169,6 +321,16 @@ def key_of(store: KeyStore, authority: CertificateAuthority) -> KeyHandle:
     raise IssuanceError(f"key store {store.name} does not hold the key of CA {authority.name}")
 
 
+def _approvers(session: Session, request: CertificateRequest) -> set[int]:
+    return set(
+        session.scalars(
+            select(RequestApproval.officer_id).where(
+                RequestApproval.request_id == request.id, RequestApproval.round == request.round
+            )
+        )
+    )
+
+
 def _check_approvals(session: Session, request: CertificateRequest, *, self_approval: bool) -> None:
     """Count the approvals again, one per officer who could give one.
 
@@ -188,6 +350,89 @@ def _check_approvals(session: Session, request: CertificateRequest, *, self_appr
         raise IssuanceError("someone who could not decide on the request approved it")
     if len(given) < max(request.approvals_required, 1):
         raise IssuanceError(f"{len(given)} of {request.approvals_required} approvals")
+    if request.decided_by_id not in given:
+        raise IssuanceError("the decision names an officer who did not approve")
+
+
+# The audit entry each approval must have (ADR 0041).
+APPROVAL_ACTION = "request.approve"
+# The last entry this process found the chain sound up to, and its hash: each
+# issuance then checks only what was added since.
+_checked: list[tuple[int, bytes]] = []
+
+
+def _entries_of(session: Session, request: CertificateRequest, action: str) -> list[Any]:
+    return list(
+        session.execute(
+            select(AuditEntry.seq, AuditEntry.outcome, AuditEntry.details)
+            .where(AuditEntry.action == action, AuditEntry.target == f"request:{request.id}")
+            .order_by(AuditEntry.seq)
+        )
+    )
+
+
+def _check_approvals_recorded(
+    session: Session, request: CertificateRequest, officers: set[int]
+) -> None:
+    """Count an approval only if the audit chain holds its entry.
+
+    The entry is ``request.approve``, done, for this request and this round,
+    naming the officer's account and the hash of what was approved, after the
+    signer's last answer on the request; its own hash is recomputed. The
+    entries up to it are checked from the last checkpoint, or from what this
+    signer checked already. Entries before these are taken as the checkpoint
+    rows say: only the tables' owner may write them (ADR 0042).
+
+    Raises:
+        IssuanceError: If an approval has no such entry, the number of
+            approvals differs from the one the request was filed with, or the
+            chain up to it does not verify.
+    """
+    created = _entries_of(session, request, "request.create")
+    filed = created[0].details.get("approvals_required") if created else None
+    if type(filed) is int and filed != request.approvals_required:
+        raise IssuanceError("the number of approvals is not the one the request was filed with")
+    answered = [seq for seq, _o, _d in _entries_of(session, request, "certificate.issue")]
+    after = max(answered, default=0)
+    decision = request.decision_sha256()
+    recorded: dict[int, int] = {}
+    for seq, outcome, details in _entries_of(session, request, APPROVAL_ACTION):
+        if seq <= after or outcome != "done" or not isinstance(details, dict):
+            continue
+        officer, round_ = details.get("officer_id"), details.get("round")
+        if (
+            type(officer) is int
+            and type(round_) is int
+            and round_ == request.round
+            and details.get("decision_sha256") == decision
+        ):
+            recorded.setdefault(officer, seq)
+    missing = officers - recorded.keys()
+    if missing:
+        raise IssuanceError(f"{len(missing)} approval(s) without their entry in the audit chain")
+    for officer in officers:  # each one's own hash, wherever it is
+        entry = session.get(AuditEntry, recorded[officer])
+        if entry is None or entry_hash(audit.entry_fields(entry)) != entry.hash:
+            raise IssuanceError(f"the audit chain does not verify: entry {recorded[officer]}")
+    last = session.execute(
+        select(AuditCheckpoint).order_by(AuditCheckpoint.seq.desc()).limit(1)
+    ).scalar_one_or_none()
+    newest = max(recorded[officer] for officer in officers)
+    if last is not None and newest <= last.seq:
+        return
+    since = _checked[-1] if _checked else None
+    if since is not None:
+        anchor = session.get(AuditEntry, since[0])
+        if anchor is None or anchor.hash != since[1]:
+            since = None  # another database, or a changed one: start again
+        elif newest <= since[0]:
+            return
+    try:
+        found = _check_chain_between(session, last, newest, since)
+    except CheckpointError as exc:
+        _checked.clear()
+        raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
+    _checked[:] = [(newest, found)]
 
 
 def _issue(
@@ -233,6 +478,17 @@ def _issue(
         raise IssuanceError("the profile does not issue from this CA")
     if authority.distrusted:
         raise IssuanceError("the CA is revoked")
+    # Its key is what signs: revoked under any name, it signs no more.
+    same_key = select(CertificateAuthority.id).where(
+        CertificateAuthority.public_key_sha256 == authority.public_key_sha256,
+        CertificateAuthority.revocation_reason.in_(revocation.KEY_REASONS),
+    )
+    if session.scalars(same_key.limit(1)).first() is not None:
+        raise IssuanceError("the CA's key is revoked")
+    if not 1 <= request.days <= spec.max_days:
+        raise IssuanceError(f"the profile allows 1 to {spec.max_days} days")
+    # Last, so that the checks above say what is wrong with the request itself.
+    _check_approvals_recorded(session, request, _approvers(session, request))
     certificate = certificates.issue(
         store,
         key_of(store, authority),

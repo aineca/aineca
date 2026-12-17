@@ -24,8 +24,17 @@ On a subscriber's page you can change their profiles, name and e-mail address,
 disable the account, or reset it when a factor is lost. Disabling an account
 does not revoke its certificates.
 
-If the account has another role too, you can only choose its profiles: an
-administrator does the rest.
+You see the subscribers that have one of your profiles. You change, disable
+or reset only those whose every profile is yours; for the others, ask an
+administrator or an officer of all their profiles. A subscriber with no
+profile is reached only by an administrator or an officer attached to every
+profile, so a subscriber you create gets at least one of your profiles. If the
+account has another role too, you can only choose its profiles: an
+administrator does the rest. When you or an administrator reset an account,
+AINECA tells its owner by e-mail, at the last address they confirmed, even if
+someone typed another one since. People who register by themselves get every
+open profile: if these belong to several officers, only an administrator or
+an officer of all of them can reset such an account.
 
 Next to an e-mail address, *confirmed* means that its owner proved they read it.
 An address that you type is *not confirmed*, until its owner confirms it from
@@ -104,6 +113,15 @@ requester approved the request.
   certificate is never issued twice.
 - **refused by the signer**: the page shows why. Once this is solved, you can
   approve the request again.
+- **approval(s) without their entry in the audit chain**: the signer counts an
+  approval only if the audit log holds the officer's decision, for this very
+  request as it was approved. A request approved, even in part, before AINECA
+  was updated is refused this way: every officer approves it again. Otherwise
+  the request or its approval was changed in the database by other means: an
+  administrator checks the audit log, since this is a sign of intrusion.
+- **the audit chain does not verify**: approving again does not help. An
+  administrator runs `aineca-manage audit verify`; no certificate is issued
+  until the chain is sound.
 - **A subscriber cannot file a request**, because too few officers can approve
   it: a CA administrator attaches more officers to the profile.
 
