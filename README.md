@@ -56,8 +56,11 @@ Checks, as CI runs them:
 ruff check . && ruff format --check .
 mypy
 pytest                              # unit tests
-bandit -c pyproject.toml -r src
+bandit -c pyproject.toml -r src migrations scripts
 pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
+semgrep scan --error --metrics=off --config p/python --config p/flask \
+  --config p/owasp-top-ten .          # own environment: requirements/semgrep.txt
+gitleaks git -c .gitleaks.toml .    # https://github.com/gitleaks/gitleaks
 python scripts/i18n_check.py
 pytest tests/e2e tests/a11y         # Playwright: python -m playwright install chromium
 ```
