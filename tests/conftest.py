@@ -117,11 +117,13 @@ def sign_in(
     Returns:
         The account's id.
     """
+    import hashlib
+    import secrets
     import time
 
     from aineca.auth import accounts
     from aineca.db import get_session
-    from aineca.models.auth import User, UserRole
+    from aineca.models.auth import User, UserRole, WebSession
 
     with app.app_context():
         session = get_session()
@@ -140,9 +142,12 @@ def sign_in(
             session.add(user)
             session.commit()
         uid, epoch = user.id, user.session_epoch
+        sid = secrets.token_urlsafe(32)
+        session.add(WebSession(id_hash=hashlib.sha256(sid.encode()).digest(), user_id=uid))
+        session.commit()
     now = int(time.time())
     with client.session_transaction() as cookie:
-        cookie.update(uid=uid, epoch=epoch, auth=now, seen=now, via="password+totp")
+        cookie.update(uid=uid, sid=sid, epoch=epoch, auth=now, seen=now, via="password+totp")
     return uid
 
 
@@ -158,7 +163,7 @@ def api_headers(
         session = get_session()
         user = accounts.find(session, username)
         assert user is not None
-        _token, secret = tokens.create(session, user, "tests", 1)
+        _token, secret = tokens.create(session, user, "tests", 1, user.role_names)
         session.commit()
     return {"Authorization": f"Bearer {secret}"}
 

@@ -14,14 +14,17 @@ own with :func:`require`.
 
 from __future__ import annotations
 
+import datetime
 import functools
+import hashlib
+import secrets
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final, TypeVar, cast
 
 from flask import Flask, abort, current_app, g, redirect, request, session, url_for
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from werkzeug.wrappers import Response
 
 from aineca import audit, proxies
@@ -29,7 +32,7 @@ from aineca.audit import chain
 from aineca.auth import mtls, tokens
 from aineca.auth.roles import PERMISSIONS, permissions_of
 from aineca.db import get_session
-from aineca.models.auth import ClientCertificate, User
+from aineca.models.auth import ClientCertificate, User, WebSession
 from aineca.models.ra import Certificate
 
 API_PREFIX: Final = "/api/v1/"
@@ -72,6 +75,11 @@ BLUEPRINT_PERMISSIONS: Final = {
     "users-api": "users.read",
     "settings-api": "settings.manage",
 }
+# The longest session secret read from a cookie (``token_urlsafe(32)`` gives 43).
+_SID_LENGTH: Final = 64
+# Expired sessions deleted at most when one starts.
+_STALE_BATCH: Final = 100
+
 # Seconds between two updates of the session's last activity.
 _SEEN_RESOLUTION: Final = 60
 # Minutes between two updates of a token's last use.
@@ -187,26 +195,75 @@ def is_api_request() -> bool:
 # Sessions --------------------------------------------------------------------
 
 
-def start_session(user: User, factors: str) -> None:
+def _sid_hash(sid: object) -> bytes | None:
+    if not isinstance(sid, str) or not 0 < len(sid) <= _SID_LENGTH:
+        return None
+    return hashlib.sha256(sid.encode()).digest()
+
+
+def start_session(user: User, factors: str, *, signed_in_at: int | None = None) -> None:
     """Open a session for an account, after both factors.
 
     The old session's content is dropped, so an identifier planted before
-    signing in is worth nothing after (session fixation).
+    signing in is worth nothing after (session fixation). The session gets
+    a row on the server, which signing out deletes; sessions older than
+    the longest allowed are deleted meanwhile. The caller commits.
 
     Args:
         user: The account.
         factors: The factors used, such as ``password+webauthn``.
+        signed_in_at: When the account signed in, for a session issued
+            again after a change: it keeps its age, so that its limits stay.
     """
     now = int(time.time())
-    session.clear()
+    auth = now if signed_in_at is None else min(signed_in_at, now)
+    db = get_session()
+    longest = datetime.timedelta(hours=current_app.config["AUTH_SESSION_HOURS"])
+    # Rows held by other requests are left for later: never wait on them.
+    db.execute(
+        delete(WebSession).where(
+            WebSession.id_hash.in_(
+                select(WebSession.id_hash)
+                .where(WebSession.started < chain.now() - longest)
+                .limit(_STALE_BATCH)
+                .with_for_update(skip_locked=True)
+            )
+        )
+    )
+    sid = secrets.token_urlsafe(32)
+    started = datetime.datetime.fromtimestamp(auth, tz=datetime.UTC)
+    db.add(WebSession(id_hash=_sid_hash(sid), user_id=user.id, started=started))
+    drop_session()
     session.update(
-        {"uid": user.id, "epoch": user.session_epoch, "auth": now, "seen": now, "via": factors}
+        {
+            "uid": user.id,
+            "sid": sid,
+            "epoch": user.session_epoch,
+            "auth": auth,
+            "seen": now,
+            "via": factors,
+        }
     )
 
 
-def end_session() -> None:
-    """Close the session."""
+def drop_session() -> None:
+    """Empty the cookie, and delete the session it named; the caller commits."""
+    found = _sid_hash(session.get("sid"))
+    if found is not None:
+        get_session().execute(delete(WebSession).where(WebSession.id_hash == found))
     session.clear()
+
+
+def end_session() -> None:
+    """Close the session, on the server too, and commit."""
+    drop_session()
+    get_session().commit()
+
+
+def _expire() -> None:
+    """End a session that ran out, with its row: a copy kept alive dies too."""
+    end_session()
+    g.session_expired = True
 
 
 def _load_session() -> None:
@@ -217,13 +274,20 @@ def _load_session() -> None:
     idle = current_app.config["AUTH_IDLE_MINUTES"] * 60
     longest = current_app.config["AUTH_SESSION_HOURS"] * 3600
     if now - int(session.get("seen", 0)) > idle or now - int(session.get("auth", 0)) > longest:
-        session.clear()
-        g.session_expired = True
+        _expire()
         return
-    user = get_session().get(User, uid)
-    if user is None or not user.active or user.session_epoch != session.get("epoch"):
-        session.clear()
-        g.session_expired = True
+    db = get_session()
+    user = db.get(User, uid)
+    found = _sid_hash(session.get("sid"))
+    kept = db.get(WebSession, found) if found is not None else None
+    if (
+        user is None
+        or not user.active
+        or user.session_epoch != session.get("epoch")
+        or kept is None
+        or kept.user_id != uid
+    ):
+        _expire()
         return
     if now - int(session["seen"]) >= _SEEN_RESOLUTION:
         session["seen"] = now
@@ -266,7 +330,8 @@ def _load_api() -> None:
         ):
             token.last_used = now
             db.commit()
-        g.principal = Principal(user, "token", token.name, permissions_of(user.role_names))
+        roles = user.role_names & frozenset(token.roles)
+        g.principal = Principal(user, "token", token.name, permissions_of(roles))
         return
     cert = mtls.presented()
     if cert is None:

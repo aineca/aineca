@@ -23,7 +23,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import DateTime
 
@@ -177,7 +177,11 @@ class TotpSecret(Base):
 
 
 class ApiToken(Base):
-    """A bearer token for the REST API; it acts with its owner's roles."""
+    """A bearer token for the REST API.
+
+    It acts with the roles chosen when it was made, among those its owner
+    still holds.
+    """
 
     __tablename__ = "api_tokens"
 
@@ -188,6 +192,22 @@ class ApiToken(Base):
     created: Mapped[datetime.datetime] = _now_column()
     expires: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
     last_used: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    roles: Mapped[list[str]] = mapped_column(ARRAY(Text))
+
+
+class WebSession(Base):
+    """A signed-in session of the web pages; signing out deletes it.
+
+    The cookie holds the session's secret; only its SHA-256 is stored.
+    """
+
+    __tablename__ = "web_sessions"
+
+    id_hash: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    started: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class ClientCertificate(Base):

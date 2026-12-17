@@ -402,7 +402,7 @@ def test_changes_need_a_recent_sign_in(app: Flask, ready: bytes) -> None:
     _sign_in(client, ready)
     with client.session_transaction() as cookie:
         cookie["auth"] = int(time.time()) - 16 * 60
-    response = client.post("/account/tokens", data={"name": "ci", "days": "30"})
+    response = client.post("/account/tokens", data={"name": "ci", "days": "30", "roles": "admin"})
     assert response.status_code == 403
     assert "sign in again" in response.get_data(as_text=True).lower()
     assert client.post("/account/reauthenticate").location.startswith("/login")
@@ -431,9 +431,9 @@ def test_session_cookie_does_not_reach_the_api(app: Flask, ready: bytes) -> None
 def test_api_tokens(app: Flask, ready: bytes) -> None:
     client = app.test_client()
     _sign_in(client, ready)
-    html = client.post("/account/tokens", data={"name": "backup script", "days": "30"}).get_data(
-        as_text=True
-    )
+    html = client.post(
+        "/account/tokens", data={"name": "backup script", "days": "30", "roles": "admin"}
+    ).get_data(as_text=True)
     match = re.search(r"(aineca_[A-Za-z0-9_-]{40,})", html)
     assert match
     headers = {"Authorization": f"Bearer {match.group(1)}"}
@@ -641,9 +641,9 @@ def test_administrators_cannot_lock_themselves_out(app: Flask) -> None:
 def test_reset_removes_every_credential_and_ends_sessions(app: Flask, ready: bytes) -> None:
     owner = app.test_client()
     _sign_in(owner, ready)
-    html = owner.post("/account/tokens", data={"name": "script", "days": "30"}).get_data(
-        as_text=True
-    )
+    html = owner.post(
+        "/account/tokens", data={"name": "script", "days": "30", "roles": "admin"}
+    ).get_data(as_text=True)
     token = re.search(r"(aineca_[A-Za-z0-9_-]{40,})", html)
     assert token
     admin = app.test_client()
@@ -1017,7 +1017,7 @@ def test_a_right_token_works_from_a_blocked_address(app: Flask, ready: bytes) ->
     with app.app_context():
         user = accounts.find(get_session(), "max")
         assert user is not None
-        _token, secret = tokens.create(get_session(), user, "script", 1)
+        _token, secret = tokens.create(get_session(), user, "script", 1, user.role_names)
         get_session().commit()
     with app.test_request_context(environ_base=HERE):
         get_redis().set(f"aineca:auth:failed:{flows.client_key()}", flows.ADDRESS_LIMIT)

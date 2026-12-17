@@ -58,6 +58,7 @@ Statuses:
 | [0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md) | Two CA administrators to revoke a CA or to open a floor exception | Proposed |
 | [0041](0041-approvals-backed-by-the-audit-chain.md) | The signer counts only approvals that the audit chain holds | Proposed |
 | [0042](0042-database-roles.md) | Three database roles, and a signer that remembers its checkpoints | Proposed |
+| [0043](0043-sessions-on-the-server-and-token-roles.md) | Sessions kept on the server, and API tokens with chosen roles | Proposed |
 
 ## Runtime dependencies
 

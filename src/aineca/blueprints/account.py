@@ -98,6 +98,8 @@ def _page(**context: Any) -> str:
         "account/index.html",
         user=user,
         roles=[(ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
+        role_labels=ROLE_LABELS,
+        token_roles=[(r, ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
         permissions=sorted(permissions_of(user.role_names)),
         webauthn_ready=wa.relying_party() is not None,
         mail_ready=mail.ready(get_session()),
@@ -196,12 +198,15 @@ def change_password() -> Response | tuple[str, int]:
         A redirect to the account page, or the page with an error.
     """
     user = _user()
+    # The page comes back with the box as it was sent.
+    kept = {"revoke_tokens": inputs.ticked("revoke_tokens")}
     db, address = get_session(), flows.client_key()
     if flows.address_blocked():
         return _page(
             password_error=_(
                 "Too many failed sign-ins from your address. Try again in a quarter of an hour."
-            )
+            ),
+            **kept,
         ), 429
     # Counted like a sign-in: a session taken over must not try passwords freely.
     pair = locks.hold(db, user.username, address)
@@ -212,10 +217,10 @@ def change_password() -> Response | tuple[str, int]:
         if flows.first_in_window("current-password", unknown=True):
             _record("auth.password.change", "failed", reason="wrong current password")
         db.commit()
-        return _page(password_error=_("The current password is wrong.")), 400
+        return _page(password_error=_("The current password is wrong."), **kept), 400
     new = inputs.secret("password")
     if new != inputs.secret("confirm"):
-        return _page(password_error=_("The two passwords differ.")), 400
+        return _page(password_error=_("The two passwords differ."), **kept), 400
     try:
         accounts.set_password(user, new)
     except passwords.PasswordPolicyError as exc:
@@ -224,28 +229,52 @@ def change_password() -> Response | tuple[str, int]:
             "long": _("The password is too long."),
             "username": _("The password cannot be the user name."),
         }[str(exc)]
-        return _page(password_error=message), 400
-    user.session_epoch += 1
+        return _page(password_error=message, **kept), 400
+    accounts.end_sessions(get_session(), user)
     _record("auth.password.change")
-    via = str(session.get("via", ""))
+    _revoke_tokens_if_asked(user)
+    _start_again(user)
     get_session().commit()
-    start_session(user, via)
     return redirect(url_for("account.index", done="password"), code=303)
 
 
+def _revoke_tokens_if_asked(user: User) -> None:
+    """Revoke every API token of the account when its box is ticked."""
+    if not inputs.ticked("revoke_tokens") or not user.tokens:
+        return
+    names = sorted(token.name for token in user.tokens)
+    user.tokens = []
+    for name in names:  # as when one is revoked
+        _record("auth.token.revoke", name=name)
+
+
+def _start_again(user: User) -> None:
+    """Issue this browser a new session, as old as the one it replaces.
+
+    A session issued again must not outlive the sign-in it came from.
+    """
+    signed_in_at = session.get("auth")
+    start_session(
+        user,
+        str(session.get("via", "")),
+        signed_in_at=signed_in_at if isinstance(signed_in_at, int) else 0,
+    )
+
+
 @bp.post("/sessions/end")
+@needs_fresh_sign_in
 def end_other_sessions() -> Response:
-    """End every other session of the account.
+    """End every other session of the account, and its tokens if asked.
 
     Returns:
         A redirect to the account page.
     """
     user = _user()
-    user.session_epoch += 1
+    accounts.end_sessions(get_session(), user)
     _record("auth.sessions.end")
-    via = str(session.get("via", ""))
+    _revoke_tokens_if_asked(user)
+    _start_again(user)
     get_session().commit()
-    start_session(user, via)
     return redirect(url_for("account.index", done="sessions"), code=303)
 
 
@@ -404,6 +433,7 @@ def token_create() -> str | tuple[str, int]:
     user = _user()
     name = inputs.line("name", tokens.MAX_NAME)
     lifetime = inputs.whole("days")
+    roles = frozenset(inputs.several("roles"))
     if not name or not 1 <= lifetime <= tokens.MAX_DAYS:
         return _page(
             token_error=_(
@@ -411,8 +441,15 @@ def token_create() -> str | tuple[str, int]:
                 num=tokens.MAX_DAYS,
             )
         ), 400
-    token, secret = tokens.create(get_session(), user, name, lifetime)
-    _record("auth.token.create", name=name, expires=chain.format_time(token.expires))
+    if not roles or not roles <= user.role_names:
+        return _page(token_error=_("Choose at least one of your roles for the token.")), 400
+    token, secret = tokens.create(get_session(), user, name, lifetime, roles)
+    _record(
+        "auth.token.create",
+        name=name,
+        expires=chain.format_time(token.expires),
+        roles=sorted(roles),
+    )
     get_session().commit()
     return _page(new_token=secret, new_token_name=name)
 

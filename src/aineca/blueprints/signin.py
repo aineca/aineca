@@ -132,7 +132,7 @@ def login() -> Response | str | tuple[str, int]:
 
 
 def _pending(user: User, first: str, target: str) -> Response:
-    session.clear()
+    end_session()  # a session the browser still named ends on the server too
     session["pending"] = {
         "uid": user.id,
         "first": first,
@@ -407,7 +407,7 @@ def setup(secret: str) -> Response | str | tuple[str, int]:
             }[str(exc)]
         else:
             get_session().commit()
-            session.clear()
+            end_session()
             session["setup"] = {"uid": user.id, "at": int(time.time())}
             return redirect(url_for("auth.setup_factor", secret=secret))
     return render_template("auth/setup_password.html", user=user, secret=secret, error=error), 400

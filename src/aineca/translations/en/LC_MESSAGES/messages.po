@@ -199,8 +199,8 @@ msgid "A signer serves the key of this CA, and makes its CRLs."
 msgstr ""
 
 msgid ""
-"A token lets a script use the REST API with your roles. Keep it secret, "
-"like a password."
+"A token lets a script use the REST API with the roles you choose among "
+"yours. Keep it secret, like a password."
 msgstr ""
 
 msgid "A user name and password are never sent without encryption."
@@ -782,6 +782,9 @@ msgid "Choose a reason."
 msgstr ""
 
 msgid "Choose a request file, or paste the request."
+msgstr ""
+
+msgid "Choose at least one of your roles for the token."
 msgstr ""
 
 msgid "Choose at least one purpose."
@@ -2132,6 +2135,9 @@ msgstr ""
 msgid "Revoke %(name)s"
 msgstr ""
 
+msgid "Revoke my API tokens too"
+msgstr ""
+
 msgid "Revoke the certificate"
 msgstr ""
 
@@ -2380,6 +2386,11 @@ msgstr ""
 
 #, python-format
 msgid "Signing in as %(name)s. Confirm with one of your second factors."
+msgstr ""
+
+msgid ""
+"Signing out ends a session on the server: a copy of its cookie no longer "
+"works."
 msgstr ""
 
 msgid "Signing programs and scripts."
@@ -3351,6 +3362,9 @@ msgstr ""
 msgid "What the token is for"
 msgstr ""
 
+msgid "What the token may do"
+msgstr ""
+
 msgid "What this profile accepts"
 msgstr ""
 
@@ -3662,6 +3676,9 @@ msgstr ""
 msgid "none"
 msgstr ""
 
+msgid "none left"
+msgstr ""
+
 msgid "none yet"
 msgstr ""
 
@@ -3715,6 +3732,9 @@ msgid "required"
 msgstr ""
 
 msgid "revoked"
+msgstr ""
+
+msgid "roles:"
 msgstr ""
 
 msgid "self-registration and outgoing e-mail"

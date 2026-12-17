@@ -246,11 +246,11 @@ msgid "A signer serves the key of this CA, and makes its CRLs."
 msgstr "Un service de signature détient la clé de cette AC et fait ses CRL."
 
 msgid ""
-"A token lets a script use the REST API with your roles. Keep it secret, "
-"like a password."
+"A token lets a script use the REST API with the roles you choose among "
+"yours. Keep it secret, like a password."
 msgstr ""
-"Un jeton permet à un script d'utiliser l'API REST avec vos rôles. Gardez-"
-"le secret, comme un mot de passe."
+"Un jeton permet à un script d'utiliser l'API REST avec les rôles que vous"
+" choisissez parmi les vôtres. Gardez-le secret, comme un mot de passe."
 
 msgid "A user name and password are never sent without encryption."
 msgstr ""
@@ -909,6 +909,9 @@ msgstr "Choisissez un motif."
 
 msgid "Choose a request file, or paste the request."
 msgstr "Choisissez un fichier de demande, ou collez la demande."
+
+msgid "Choose at least one of your roles for the token."
+msgstr "Choisissez au moins un de vos rôles pour le jeton."
 
 msgid "Choose at least one purpose."
 msgstr "Choisissez au moins un usage."
@@ -2418,6 +2421,9 @@ msgstr "Révoquer"
 msgid "Revoke %(name)s"
 msgstr "Révoquer %(name)s"
 
+msgid "Revoke my API tokens too"
+msgstr "Révoquer aussi mes jetons d'API"
+
 msgid "Revoke the certificate"
 msgstr "Révoquer le certificat"
 
@@ -2684,6 +2690,13 @@ msgid "Signing in as %(name)s. Confirm with one of your second factors."
 msgstr ""
 "Connexion en tant que %(name)s. Confirmez avec l'un de vos seconds "
 "facteurs."
+
+msgid ""
+"Signing out ends a session on the server: a copy of its cookie no longer "
+"works."
+msgstr ""
+"Se déconnecter met fin à la session sur le serveur : une copie de son "
+"cookie ne sert plus à rien."
 
 msgid "Signing programs and scripts."
 msgstr "Signer des programmes et des scripts."
@@ -3842,6 +3855,9 @@ msgstr "Ce que dira le certificat"
 msgid "What the token is for"
 msgstr "Usage du jeton"
 
+msgid "What the token may do"
+msgstr "Ce que le jeton peut faire"
+
 msgid "What this profile accepts"
 msgstr "Ce que ce profil accepte"
 
@@ -4191,6 +4207,9 @@ msgstr "aucune AC émettrice"
 msgid "none"
 msgstr "aucun"
 
+msgid "none left"
+msgstr "plus aucun"
+
 msgid "none yet"
 msgstr "aucun pour l'instant"
 
@@ -4247,6 +4266,9 @@ msgstr "obligatoire"
 
 msgid "revoked"
 msgstr "révoqué"
+
+msgid "roles:"
+msgstr "rôles :"
 
 msgid "self-registration and outgoing e-mail"
 msgstr "auto-enregistrement et envoi d'e-mails"
