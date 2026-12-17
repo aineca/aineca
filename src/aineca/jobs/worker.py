@@ -16,7 +16,7 @@ from rq import Worker
 
 from aineca import clitext, create_app
 from aineca.clitext import N_, _
-from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, WorkerJob, get_redis
+from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, DemoWorkerJob, WorkerJob, get_redis
 from aineca.jobs.guard import ValkeyOpenError, check_closed
 
 PROG = "aineca-worker"
@@ -48,18 +48,24 @@ def parser() -> argparse.ArgumentParser:
     return top
 
 
-def build(connection: Redis, worker_class: type[Worker] = Worker) -> Worker:
+def build(connection: Redis, worker_class: type[Worker] = Worker, *, demo: bool = False) -> Worker:
     """The general worker, on the default queue, with its allow-list.
 
     Args:
         connection: Valkey.
         worker_class: RQ's worker class; tests run jobs in their own process.
+        demo: Also run the demo page's job (demo mode).
 
     Returns:
         The worker, not started.
     """
     return worker_class(
-        [DEFAULT_QUEUE], connection=connection, serializer=SERIALIZER, job_class=WorkerJob
+        [DEFAULT_QUEUE],
+        connection=connection,
+        serializer=SERIALIZER,
+        job_class=DemoWorkerJob if demo else WorkerJob,
+        # The description comes from Valkey: never copied into the log as it is.
+        log_job_description=False,
     )
 
 
@@ -83,6 +89,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     except RedisError as exc:
         raise SystemExit(f"{PROG}: Valkey is out of reach: {exc}") from None
     with app.app_context():
-        worker = build(get_redis())
+        worker = build(get_redis(), demo=app.config["DEMO_MODE"])
         # The scheduler puts messages refused for now back in the queue later.
         worker.work(with_scheduler=True)

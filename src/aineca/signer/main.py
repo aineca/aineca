@@ -493,13 +493,16 @@ def _serve(args: argparse.Namespace) -> None:
             f"no secret for key store {config.name}: give the service its "
             "keystore-secret credential (LoadCredentialEncrypted=, see the CA help page)"
         )
+    target = f"keystore:{config.name}"
     try:
         check_closed(ctx.settings["REDIS_URL"])
     except ValkeyOpenError as exc:
+        ctx.audit.write(
+            "signer.start", target=target, outcome="refused", details={"error": "valkey open"}
+        )
         raise CommandError(str(exc)) from exc
     except RedisError as exc:
         raise CommandError(f"Valkey is out of reach: {exc}") from exc
-    target = f"keystore:{config.name}"
     try:
         store.open(secret)
     except KeyStoreError as exc:
@@ -526,6 +529,8 @@ def _serve(args: argparse.Namespace) -> None:
                 connection=get_redis(),
                 job_class=SignerJob,
                 serializer=SERIALIZER,
+                # The description comes from Valkey: never copied into the log as it is.
+                log_job_description=False,
             )
             worker.work(with_scheduler=False)
     finally:

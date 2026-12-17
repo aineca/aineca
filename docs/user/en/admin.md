@@ -195,19 +195,22 @@ On the same machine, the simplest is Valkey's socket, for its group only. In
 
 ```text
 port 0
+tls-port 0
 unixsocket /run/valkey/valkey-server.sock
 unixsocketperm 770
 ```
 
-`port 0` matters: a socket kept for a group is no use while the network port
-lets anyone in. The package puts `aineca` and `aineca-signer` in the `valkey`
+`port 0` and `tls-port 0` matter: a socket kept for a group is no use while a
+network port lets anyone in. AINECA checks this with `CONFIG GET`: if you rename
+or forbid that command, give Valkey a password instead. Put no ACL
+(`setfacl`) on the socket: AINECA reads only its mode. The package puts `aineca` and `aineca-signer` in the `valkey`
 group, and its `redis_url` is this socket. If Valkey was installed after
 AINECA:
 
 ```sh
 sudo adduser aineca valkey
 sudo adduser aineca-signer valkey
-sudo systemctl restart valkey-server aineca-web aineca-worker 'aineca-signer@*'
+sudo systemctl restart valkey-server aineca-web aineca-mtls aineca-worker 'aineca-signer@*'
 ```
 
 With Valkey on another machine, or on a port, give it a password
@@ -222,7 +225,8 @@ sudo chmod 640 /etc/aineca/redis_url
 
 Then, in `/etc/aineca/aineca.toml`, replace the `redis_url` line with
 `redis_url_file = "/etc/aineca/redis_url"`. Across a network, also use TLS
-(`rediss://`).
+(`rediss://`). An account of Valkey's own ACLs (`redis://aineca:<password>@…`)
+needs a password too: AINECA refuses one that accepts any (`nopass`).
 
 ## Reverse proxy, public address and client certificates
 

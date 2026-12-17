@@ -6,6 +6,7 @@ from redis import Redis
 from rq import Queue, SimpleWorker
 
 from aineca.jobs import SERIALIZER
+from aineca.jobs.guard import allow_list
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
 from aineca.signer.main import SignerJob
 
@@ -23,7 +24,7 @@ def test_allow_list_names_real_functions() -> None:
     from aineca.revocation import CRL_JOB, OCSP_JOB, RESPONDER_JOB
     from aineca.signer import CHECKPOINT_JOB
 
-    assert {CHECKPOINT_JOB, ISSUE_JOB, CRL_JOB, OCSP_JOB, RESPONDER_JOB} == ALLOWED_FUNCTIONS
+    assert {CHECKPOINT_JOB, ISSUE_JOB, CRL_JOB, OCSP_JOB, RESPONDER_JOB} == set(ALLOWED_FUNCTIONS)
     assert WEB_NAME == CHECKPOINT_JOB
     for name in ALLOWED_FUNCTIONS:
         module, _, function = name.rpartition(".")
@@ -47,7 +48,7 @@ def test_signer_refuses_functions_off_the_allow_list(redis_url: str) -> None:
 
 @pytest.mark.services
 def test_signer_runs_allowed_functions(redis_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(SignerJob, "allowed", frozenset({"builtins.len"}))
+    monkeypatch.setattr(SignerJob, "allowed", allow_list({"builtins.len": (str,)}))
     connection = Redis.from_url(redis_url)
     queue = Queue(
         queue_name("test"), connection=connection, serializer=SERIALIZER, job_class=SignerJob

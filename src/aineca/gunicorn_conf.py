@@ -95,20 +95,29 @@ def refuse_open_valkey(name: str) -> None:
         name: The service, for the message.
 
     Raises:
-        SystemExit: If Valkey is open.
+        SystemExit: If Valkey is open, or answers in a way that hides whether
+            it is.
     """
     from redis.exceptions import RedisError  # noqa: PLC0415
 
     from aineca.config import load_settings  # noqa: PLC0415
-    from aineca.jobs.guard import ValkeyOpenError, check_closed  # noqa: PLC0415
+    from aineca.jobs.guard import (  # noqa: PLC0415
+        ValkeyOpenError,
+        ValkeyUnreachableError,
+        check_closed,
+    )
 
     url = load_settings(require_secret_key=False)["REDIS_URL"]
     try:
         check_closed(url)
     except ValkeyOpenError as exc:
         raise SystemExit(f"{name}: {exc}") from None
-    except RedisError:
+    except ValkeyUnreachableError:
         logging.getLogger("gunicorn.error").warning("Valkey is out of reach", exc_info=True)
+    except RedisError as exc:
+        raise SystemExit(
+            f"{name}: Valkey's answer does not tell whether it is open: {exc}"
+        ) from None
 
 
 def on_starting(_server: Any) -> None:

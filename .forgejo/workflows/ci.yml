@@ -340,7 +340,15 @@ jobs:
               /opt/aineca/venv/bin/aineca-worker > /tmp/open.log 2>&1; then exit 1; fi
           cat /tmp/open.log
           grep -q 'Valkey runs commands for anyone' /tmp/open.log
+          # The package says it at installation too, and how to close Valkey.
+          cp -p /etc/aineca/aineca.toml /tmp/aineca.toml
+          sed -i 's|^redis_url = .*|redis_url = "redis://127.0.0.1:6390/0"|' /etc/aineca/aineca.toml
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/open-install.log 2>&1
+          grep -q 'Valkey runs commands for anyone without a password.*tls-port 0' /tmp/open-install.log
+          cp -p /tmp/aineca.toml /etc/aineca/aineca.toml
           kill "$(cat /tmp/open-valkey.pid)"
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb > /tmp/closed-install.log 2>&1
+          if grep -q 'Valkey' /tmp/closed-install.log; then cat /tmp/closed-install.log; exit 1; fi
       - name: Start gunicorn and the worker as the aineca user
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics

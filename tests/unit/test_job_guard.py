@@ -15,7 +15,12 @@ from rq.webhook import Webhook
 
 from aineca.jobs import DEFAULT_QUEUE, SERIALIZER
 from aineca.jobs import guard as guard_module
-from aineca.jobs.guard import ValkeyOpenError, check_closed
+from aineca.jobs.guard import (
+    ValkeyOpenError,
+    ValkeyUnreachableError,
+    allow_list,
+    check_closed,
+)
 from aineca.signer import queue_name
 from aineca.signer.main import SignerJob
 
@@ -58,7 +63,7 @@ def test_default_worker_refuses_functions_off_its_list(redis_url: str, tmp_path:
 def test_default_worker_runs_its_jobs(redis_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     from aineca.jobs import WorkerJob
 
-    monkeypatch.setattr(WorkerJob, "allowed", frozenset({"builtins.len"}))
+    monkeypatch.setattr(WorkerJob, "allowed", allow_list({"builtins.len": (str,)}))
     connection = Redis.from_url(redis_url)
     queue = Queue(DEFAULT_QUEUE, connection=connection, serializer=SERIALIZER)
     job = queue.enqueue("builtins.len", "abc")
@@ -83,7 +88,7 @@ def test_no_callback_runs_for_a_signer_job(
     redis_url: str, called: list[str], monkeypatch: pytest.MonkeyPatch, function: str
 ) -> None:
     """Refused or not, a job's callbacks are never imported or called."""
-    allowed = frozenset({"aineca.signer.jobs.sign_audit_checkpoint"})
+    allowed = allow_list({"aineca.signer.jobs.sign_audit_checkpoint": ()})
     monkeypatch.setattr(SignerJob, "allowed", allowed)
     connection = Redis.from_url(redis_url)
     queue, worker = _signer(connection)
@@ -124,7 +129,7 @@ def test_allowed_function_with_extras_is_refused(
     redis_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A dependency, a repetition or a webhook is reason enough to refuse."""
-    monkeypatch.setattr(SignerJob, "allowed", frozenset({"builtins.len"}))
+    monkeypatch.setattr(SignerJob, "allowed", allow_list({"builtins.len": (str,)}))
     monkeypatch.setattr(Webhook, "send", lambda *_a, **_k: None)
     connection = Redis.from_url(redis_url)
     queue, worker = _signer(connection)
@@ -142,6 +147,76 @@ def test_allowed_function_with_extras_is_refused(
         assert "RefusedJobError" in (job.latest_result().exc_string or "")
 
 
+@pytest.mark.services
+@pytest.mark.parametrize(
+    ("args", "kwargs"),
+    [
+        ((), {}),
+        (("ab", "cd"), {}),
+        ((12,), {}),
+        ((True,), {}),
+        (("a\nb",), {}),
+        (("x" * 65,), {}),
+        (("ab",), {"obj": "ab"}),
+    ],
+)
+def test_arguments_must_be_those_of_the_function(
+    redis_url: str, monkeypatch: pytest.MonkeyPatch, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> None:
+    """A job carries a record's number or a short identifier, nothing else."""
+    monkeypatch.setattr(SignerJob, "allowed", allow_list({"builtins.len": (str,)}))
+    connection = Redis.from_url(redis_url)
+    queue, worker = _signer(connection)
+    job = queue.enqueue_call("builtins.len", args=args, kwargs=kwargs)
+    worker.work(burst=True)
+    job.refresh()
+    assert job.is_failed
+    assert "its arguments are not" in (job.latest_result().exc_string or "")
+
+
+def test_number_arguments_fit_a_record() -> None:
+    from aineca.jobs.guard import _argument_fits
+
+    assert _argument_fits(12, int)
+    assert not _argument_fits(-1, int)
+    assert not _argument_fits(2**63, int)
+    assert not _argument_fits(1.0, int)
+    assert _argument_fits(0.5, float)
+    assert not _argument_fits(float("nan"), float)
+    assert _argument_fits("3f2a", str)
+    assert not _argument_fits(None, str)
+
+
+def test_jobs_queued_by_the_web_tier_are_allowed() -> None:
+    """A renamed function, or new arguments, would leave its jobs refused."""
+    from aineca import signup
+    from aineca.jobs import DEFAULT_FUNCTIONS, DEMO_FUNCTIONS
+    from aineca.jobs.demo import demo_progress
+
+    for name in (signup.DELIVER_JOB, signup.NOTICE_JOB):
+        assert DEFAULT_FUNCTIONS[name] == (int,)
+    assert DEFAULT_FUNCTIONS[signup.TRIAL_JOB] == (str,)
+    demo = f"{demo_progress.__module__}.{demo_progress.__name__}"
+    assert demo not in DEFAULT_FUNCTIONS
+    assert DEMO_FUNCTIONS[demo] == (int, float)
+
+
+@pytest.mark.services
+def test_demo_job_runs_in_demo_mode_only(redis_url: str) -> None:
+    from aineca.jobs.worker import build
+
+    connection = Redis.from_url(redis_url)
+    queue = Queue(DEFAULT_QUEUE, connection=connection, serializer=SERIALIZER)
+    refused = queue.enqueue("aineca.jobs.demo.demo_progress", 1, 0)
+    build(connection, SimpleWorker).work(burst=True)
+    ran = queue.enqueue("aineca.jobs.demo.demo_progress", 1, 0)
+    build(connection, SimpleWorker, demo=True).work(burst=True)
+    refused.refresh()
+    ran.refresh()
+    assert refused.is_failed
+    assert ran.is_finished
+
+
 # Valkey open or closed -------------------------------------------------------
 
 
@@ -153,8 +228,13 @@ def test_valkey_with_a_password_is_closed(redis_url: str) -> None:
     check_closed(f"redis://{bare}")
 
 
+def _writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Valkey takes a write from anyone."""
+    monkeypatch.setattr(Redis, "set", lambda self, *_a, **_k: True)
+
+
 def test_valkey_without_a_password_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Redis, "ping", lambda self: True)
+    _writes(monkeypatch)
     with pytest.raises(ValkeyOpenError, match="network port"):
         check_closed("redis://127.0.0.1:6379/0")
     with pytest.raises(ValkeyOpenError):
@@ -168,9 +248,10 @@ def _socket(path: Path, mode: int) -> None:
     path.chmod(mode)
 
 
-def _no_password(monkeypatch: pytest.MonkeyPatch, port: str) -> None:
-    monkeypatch.setattr(Redis, "ping", lambda self: True)
-    monkeypatch.setattr(Redis, "config_get", lambda self, name: {name: port})
+def _no_password(monkeypatch: pytest.MonkeyPatch, port: str, tls_port: str = "0") -> None:
+    _writes(monkeypatch)
+    ports = {"port": port, "tls-port": tls_port}
+    monkeypatch.setattr(Redis, "config_get", lambda self, name: {name: ports[name]})
 
 
 def test_socket_reserved_to_a_group_is_closed(
@@ -193,6 +274,33 @@ def test_socket_with_a_port_open_too_is_open(
         check_closed(f"unix://{path}?db=0")
 
 
+def test_socket_with_a_tls_port_open_is_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_password(monkeypatch, "0", tls_port="16380")
+    path = tmp_path / "valkey.sock"
+    _socket(path, 0o770)
+    with pytest.raises(ValkeyOpenError, match="network port 16380"):
+        check_closed(f"unix://{path}?db=0")
+
+
+def test_socket_with_ports_hidden_is_refused_for_that(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CONFIG renamed away: AINECA cannot tell, and says so."""
+    from redis.exceptions import ResponseError
+
+    def refused(_self: Redis, _name: str) -> None:
+        raise ResponseError("unknown command 'CONFIG'")
+
+    _writes(monkeypatch)
+    monkeypatch.setattr(Redis, "config_get", refused)
+    path = tmp_path / "valkey.sock"
+    _socket(path, 0o770)
+    with pytest.raises(ValkeyOpenError, match="which it will not list"):
+        check_closed(f"unix://{path}?db=0")
+
+
 def test_socket_open_to_all_is_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _no_password(monkeypatch, "0")
     monkeypatch.setattr(guard_module, "_open_to_others", lambda path: True)
@@ -200,6 +308,58 @@ def test_socket_open_to_all_is_open(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     _socket(path, 0o777)
     with pytest.raises(ValkeyOpenError, match="socket"):
         check_closed(f"unix://{path}?db=0")
+
+
+def test_socket_open_to_all_along_its_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Writable by others, behind folders others may cross."""
+    path = tmp_path / "valkey.sock"
+    _socket(path, 0o777)
+    real_stat = Path.stat
+
+    def crossable(self: Path, **kwargs: Any) -> Any:
+        found = real_stat(self, **kwargs)
+        if self == path:
+            return found
+        return type("Stat", (), {"st_mode": found.st_mode | 0o001})()
+
+    monkeypatch.setattr(Path, "stat", crossable)
+    assert guard_module._open_to_others(str(path))
+
+
+def test_write_refused_without_a_password_is_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """NOPERM: the anonymous account may not write in RQ's keys."""
+    from redis.exceptions import NoPermissionError
+
+    def refused(_self: Redis, *_a: Any, **_k: Any) -> None:
+        raise NoPermissionError("this user has no permissions to run the 'set' command")
+
+    monkeypatch.setattr(Redis, "set", refused)
+    check_closed("redis://127.0.0.1:6379/0")
+
+
+def test_account_taking_any_password_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An ACL account with nopass lets in whoever names it."""
+    from redis.exceptions import AuthenticationError
+
+    monkeypatch.setattr(Redis, "auth", lambda self, password, username=None: True)
+    monkeypatch.setattr(Redis, "set", lambda *_a, **_k: pytest.fail("not reached"))
+    with pytest.raises(ValkeyOpenError, match="account aineca, whatever its password"):
+        check_closed("redis://aineca:secret@127.0.0.1:6379/0")
+
+    def wrong(_self: Redis, *_a: Any, **_k: Any) -> None:
+        raise AuthenticationError("invalid username-password pair")
+
+    monkeypatch.setattr(Redis, "auth", wrong)
+    monkeypatch.setattr(Redis, "set", wrong)
+    check_closed("redis://aineca:secret@127.0.0.1:6379/0")
+
+
+def test_socket_gone_during_the_check_is_out_of_reach(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_password(monkeypatch, "0")
+    with pytest.raises(ValkeyUnreachableError):
+        check_closed(f"unix://{tmp_path / 'gone.sock'}?db=0")
 
 
 def test_socket_behind_a_closed_folder(tmp_path: Path) -> None:
@@ -218,7 +378,7 @@ def test_worker_will_not_start_on_open_valkey(monkeypatch: pytest.MonkeyPatch) -
     from aineca.jobs import worker
 
     monkeypatch.setenv("AINECA_SECRET_KEY", "x" * 32)
-    monkeypatch.setattr(Redis, "ping", lambda self: True)
+    _writes(monkeypatch)
     monkeypatch.setattr(Worker, "work", lambda *_a, **_k: pytest.fail("the worker started"))
     with pytest.raises(SystemExit, match="aineca-worker: Valkey runs commands for anyone"):
         worker.main([])
@@ -227,9 +387,23 @@ def test_worker_will_not_start_on_open_valkey(monkeypatch: pytest.MonkeyPatch) -
 def test_web_will_not_start_on_open_valkey(monkeypatch: pytest.MonkeyPatch) -> None:
     from aineca import gunicorn_conf
 
-    monkeypatch.setattr(Redis, "ping", lambda self: True)
+    _writes(monkeypatch)
     monkeypatch.delenv("PROMETHEUS_MULTIPROC_DIR", raising=False)
     with pytest.raises(SystemExit, match="aineca-web: Valkey runs commands for anyone"):
+        gunicorn_conf.on_starting(None)
+
+
+def test_web_will_not_start_on_an_unclear_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    from redis.exceptions import ResponseError
+
+    from aineca import gunicorn_conf
+
+    def odd(_self: Redis, *_a: Any, **_k: Any) -> None:
+        raise ResponseError("LOADING Valkey is loading the dataset in memory")
+
+    monkeypatch.setattr(Redis, "set", odd)
+    monkeypatch.delenv("PROMETHEUS_MULTIPROC_DIR", raising=False)
+    with pytest.raises(SystemExit, match="does not tell whether it is open"):
         gunicorn_conf.on_starting(None)
 
 
@@ -238,9 +412,9 @@ def test_web_starts_when_valkey_is_away(monkeypatch: pytest.MonkeyPatch) -> None
 
     from aineca import gunicorn_conf
 
-    def away(_self: Redis) -> bool:
+    def away(_self: Redis, *_a: Any, **_k: Any) -> bool:
         raise RedisConnectionError("refused")
 
-    monkeypatch.setattr(Redis, "ping", away)
+    monkeypatch.setattr(Redis, "set", away)
     monkeypatch.delenv("PROMETHEUS_MULTIPROC_DIR", raising=False)
     gunicorn_conf.on_starting(None)
