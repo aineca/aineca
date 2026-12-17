@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import itertools
 import socket
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -323,6 +324,60 @@ def test_syslog_outage_never_blocks_and_is_recorded(audit_app: Flask, tmp_path: 
         assert (last.action, last.details) == ("audit.syslog.restored", {"lost": 3})
     finally:
         syslog.disable()
+
+
+def test_a_frozen_receiver_never_holds_aineca_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M21: a local receiver that stops reading costs one short wait per batch."""
+    monkeypatch.setattr(syslog, "_TIMEOUT", 0.2)
+    recorded: list[tuple[str, str, dict[str, object]]] = []
+    path = tmp_path / "frozen.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as server:
+        server.bind(str(path))  # and never reads
+        syslog._copier.target = syslog.parse_target(f"unix:{path}", "authpriv", "a@1")
+        entry = {
+            "time": "2026-12-17T00:00:00.000000Z",
+            "actor": "tester",
+            "action": "key.generate",
+            "outcome": "done",
+            "target": "key:s/0",
+            "details": {},
+            "prev": "00" * 32,
+            "hash": "11" * 32,
+        }
+        entries = [{**entry, "seq": n} for n in range(1, 5001)]
+        sender = threading.Thread(
+            target=syslog._copier.deliver,
+            args=(entries, lambda *call: recorded.append(call)),
+            daemon=True,
+        )
+        try:
+            sender.start()
+            sender.join(10)
+            assert not sender.is_alive(), "the copy blocks its caller"
+            assert [call[0] for call in recorded] == ["audit.syslog.failed"]
+            # What the receiver took is sent; the rest of the batch is counted lost.
+            assert 0 < syslog._copier.lost < len(entries)
+        finally:
+            syslog.disable()
+
+
+def test_verify_sees_one_moment(audit_app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    """M20: entries written while the chain is read are not reported as tampering."""
+    _add(audit_app, 3)
+    entries = audit._entries
+
+    def busy(session: Session) -> Iterator[object]:
+        yield from entries(session)
+        _add(audit_app, 1)  # written meanwhile, in another transaction
+
+    monkeypatch.setattr(audit, "_entries", busy)
+    report = _verify(audit_app)
+    assert report.problems == []
+    assert report.entries == 3
+    monkeypatch.undo()
+    assert _verify(audit_app).entries == 4
 
 
 # Web pages -------------------------------------------------------------------

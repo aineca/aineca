@@ -209,13 +209,17 @@ def send(entry: Mapping[str, Any], target: Target) -> None:
     """
     if target.kind == "off":
         return
+    # Every socket has a deadline: a receiver that stops reading fills the
+    # queue of a local socket, and must not hold AINECA up (ADR 0026, M21).
     if target.kind == "journald":
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(_TIMEOUT)
             sock.sendto(_journal_payload(entry, target), JOURNAL_SOCKET)
         return
     data = rfc5424(entry, target)
     if isinstance(target.address, str):  # unix
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(_TIMEOUT)
             sock.sendto(data, target.address)
     elif target.address is None:  # pragma: no cover (journald and off returned above)
         return
@@ -223,6 +227,7 @@ def send(entry: Mapping[str, Any], target: Target) -> None:
         host, port = target.address
         family = socket.AF_INET6 if ":" in host else socket.AF_INET
         with socket.socket(family, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(_TIMEOUT)
             sock.sendto(data, (host, port))
     else:
         with socket.create_connection(target.address, timeout=_TIMEOUT) as sock:
@@ -268,17 +273,20 @@ class _Copier:
         target = self.target
         if target is None or target.kind == "off":
             return
-        for entry in entries:
+        for index, entry in enumerate(entries):
             try:
                 send(entry, target)
             except OSError as exc:
-                self._failed(entry, exc, recorder)
-            else:
-                self._succeeded(recorder)
+                # One wait per batch at most: the rest of it is lost too.
+                self._failed(entry, exc, recorder, len(entries) - index)
+                return
+            self._succeeded(recorder)
 
-    def _failed(self, entry: Mapping[str, Any], exc: OSError, recorder: Recorder) -> None:
+    def _failed(
+        self, entry: Mapping[str, Any], exc: OSError, recorder: Recorder, lost: int
+    ) -> None:
         with self._lock:
-            self.lost += 1
+            self.lost += lost
             first = not self.failing
             self.failing = True
         log.warning("audit entry %s not copied to syslog: %s", entry.get("seq"), exc)

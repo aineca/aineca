@@ -16,7 +16,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import Connection, select
 from sqlalchemy.orm import Session
 
 from aineca.audit import syslog
@@ -283,12 +283,25 @@ def verify(session: Session) -> VerifyReport:
     checkpoints with an audit key of their own: compare the key fingerprints
     in the report with the ones recorded at the key ceremony.
 
+    It reads the whole chain in one snapshot of the database, read only:
+    entries written meanwhile are not mistaken for a broken chain (M20).
+
     Args:
-        session: The database session.
+        session: The database session; only its database is used.
 
     Returns:
         The report.
     """
+    bind = session.get_bind()
+    engine = bind.engine if isinstance(bind, Connection) else bind
+    snapshot = engine.connect().execution_options(
+        isolation_level="REPEATABLE READ", postgresql_readonly=True
+    )
+    with snapshot, Session(bind=snapshot) as reader:
+        return _verify_snapshot(reader)
+
+
+def _verify_snapshot(session: Session) -> VerifyReport:
     report = VerifyReport()
     checkpoint_seqs = set(session.execute(select(AuditCheckpoint.seq)).scalars())
     hashes_by_seq: dict[int, bytes] = {}
