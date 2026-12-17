@@ -47,9 +47,13 @@ Après cinq échecs consécutifs depuis un même endroit, le compte y est
 verrouillé un moment : une minute, puis deux, quatre, et jusqu'à une heure.
 Pendant ce temps, même le bon mot de passe y est refusé, avec le même message ;
 depuis un autre endroit, vous pouvez encore vous connecter. Après trois codes
-ou réponses de clé de sécurité faux, redonnez votre mot de passe. Les échecs
-trop nombreux depuis une même adresse sont aussi freinés pendant un quart
-d'heure.
+ou réponses de clé de sécurité faux, redonnez votre mot de passe. Après dix
+seconds facteurs faux pour votre compte, d'où qu'ils viennent, votre second
+facteur est verrouillé un moment : quelqu'un a peut-être votre mot de passe,
+changez-le une fois connecté. Donnez le second facteur depuis l'endroit où
+vous avez donné le mot de passe : si votre adresse change entre les deux,
+reconnectez-vous. Les échecs trop nombreux depuis une même adresse sont aussi
+freinés pendant un quart d'heure.
 
 Vous êtes déconnecté après 30 minutes d'inactivité, et après 12 heures dans
 tous les cas. **Se déconnecter**, en haut à droite, met fin à la session

@@ -212,8 +212,9 @@ Trust boundaries:
 - **The per-address limit** fails open when Valkey is down; the lock per
   account and address, in PostgreSQL, still applies.
 - **Many addresses** slow a password guesser address by address only (ADR
-  0038); the second factor, required for every account, still stands, and
-  failures from several addresses are recorded as such.
+  0038); the second factor, required for every account, still stands: wrong
+  answers to it are also counted for the whole account, which someone who
+  has the password can therefore lock for up to an hour at a time.
 - **The signer** opens its key store and runs the key ceremonies (ADR 0025).
   Its job allow-list holds the audit checkpoint, the issuance of an approved
   request, and the publication of CRLs and OCSP responses. A job names a request

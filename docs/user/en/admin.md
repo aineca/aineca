@@ -72,7 +72,10 @@ a while, wrong API tokens included. All of this is in the audit log as
 `auth.login` `failed`; wrong API tokens and current passwords once per address
 and quarter of an hour (`auth.token`, `auth.password.change`). When wrong
 second factors for one account come from several addresses, someone has its
-password: the audit log says so with `auth.login.spread`.
+password: the audit log says so with `auth.login.spread`, once per account
+and quarter of an hour. After ten wrong second factors for one account from
+anywhere, its second factor is locked too, from one minute up to an hour; a
+reset of the account ends the locks.
 
 ## E-mail and self-registration
 

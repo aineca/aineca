@@ -3187,6 +3187,12 @@ msgstr ""
 msgid "Too many requests from your address. Try again in an hour."
 msgstr ""
 
+msgid "Too many wrong answers. Give your password again."
+msgstr ""
+
+msgid "Too many wrong second factors for this account. Try again later."
+msgstr ""
+
 #, python-format
 msgid "Try %(call)s"
 msgstr ""
@@ -3485,6 +3491,9 @@ msgstr ""
 
 #, python-format
 msgid "Your last request was refused on %(time)s."
+msgstr ""
+
+msgid "Your network address changed during the sign-in. Sign in again from here."
 msgstr ""
 
 msgid "Your other sessions have ended."

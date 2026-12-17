@@ -41,8 +41,12 @@ After five failed attempts in a row from the same place, the account is locked
 there for a while: one minute, then two, four, and up to an hour. Meanwhile
 even the right password is refused there, with the same message; from another
 place you can still sign in. After three wrong codes or security key answers,
-give your password again. Too many failures from the same address are also
-slowed down for a quarter of an hour.
+give your password again. After ten wrong second factors for your account,
+from anywhere, your second factor is locked for a while: someone may have
+your password, change it once signed in. Give the second factor from the
+place you gave the password: if your address changes in between, sign in
+again. Too many failures from the same address are also slowed down for a
+quarter of an hour.
 
 You are signed out after 30 minutes without activity, and after 12 hours in
 any case. **Sign out** at the top right ends the session at once.

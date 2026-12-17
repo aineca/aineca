@@ -158,6 +158,8 @@ class SigninFailures(Base):
     second_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     last_failure: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # The WebAuthn challenge sent to the pair, taken once.
+    challenge_sha256: Mapped[bytes | None] = mapped_column(LargeBinary(32))
 
 
 class TotpSecret(Base):

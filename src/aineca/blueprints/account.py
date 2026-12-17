@@ -204,11 +204,12 @@ def change_password() -> Response | tuple[str, int]:
             )
         ), 429
     # Counted like a sign-in: a session taken over must not try passwords freely.
+    pair = locks.hold(db, user.username, address)
     matches = passwords.verify_password(inputs.secret("current"), user.password_hash)
-    if not matches or locks.locked(db, user.username, address):
+    if not matches or locks.is_locked(pair):
         locks.failed(db, user.username, address)
         flows.address_failed()
-        if flows.first_in_window("current-password"):
+        if flows.first_in_window("current-password", unknown=True):
             _record("auth.password.change", "failed", reason="wrong current password")
         db.commit()
         return _page(password_error=_("The current password is wrong.")), 400

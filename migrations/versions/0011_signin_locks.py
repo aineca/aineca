@@ -29,6 +29,8 @@ def upgrade() -> None:
         sa.Column("second_failures", sa.Integer(), server_default="0", nullable=False),
         sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_failure", sa.DateTime(timezone=True), nullable=False),
+        # The WebAuthn challenge sent to the pair, taken once.
+        sa.Column("challenge_sha256", sa.LargeBinary(32), nullable=True),
         sa.PrimaryKeyConstraint("account", "address"),
     )
     op.create_index("ix_signin_failures_last_failure", "signin_failures", ["last_failure"])
@@ -42,6 +44,7 @@ def downgrade() -> None:
         "users",
         sa.Column("failed_logins", sa.Integer(), server_default="0", nullable=False),
     )
+    op.alter_column("users", "failed_logins", server_default=None)
     op.add_column("users", sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True))
     op.drop_index("ix_signin_failures_last_failure", table_name="signin_failures")
     op.drop_table("signin_failures")

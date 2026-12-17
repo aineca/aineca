@@ -237,14 +237,15 @@ def _load_api() -> None:
     if authorization:
         from aineca.auth import flows  # noqa: PLC0415 (it needs this package loaded)
 
-        # Tokens are tried like passwords: counted per address (ADR 0038).
-        if flows.address_blocked():
-            abort(429)
         db = get_session()
         scheme, _, secret = authorization.partition(" ")
         token = tokens.find(db, secret.strip()) if scheme.lower() == "bearer" else None
         user = db.get(User, token.user_id) if token else None
         if token is None or user is None or not user.active:
+            # Wrong tokens are tried like passwords: counted per address
+            # (ADR 0038). A right one is never held back by others' mistakes.
+            if flows.address_blocked():
+                abort(429)
             flows.address_failed()
             if flows.first_in_window("token"):  # one entry per address and window
                 audit.record(

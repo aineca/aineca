@@ -79,7 +79,10 @@ Tout cela est inscrit au journal d'audit en `auth.login` `failed` ; les jetons
 d'API et mots de passe actuels faux une fois par adresse et par quart d'heure
 (`auth.token`, `auth.password.change`). Quand des seconds facteurs faux pour un
 même compte viennent de plusieurs adresses, quelqu'un a son mot de passe : le
-journal d'audit le dit avec `auth.login.spread`.
+journal d'audit le dit avec `auth.login.spread`, une fois par compte et par
+quart d'heure. Après dix seconds facteurs faux pour un compte, d'où qu'ils
+viennent, son second facteur est verrouillé lui aussi, d'une minute jusqu'à
+une heure ; réinitialiser le compte lève les verrous.
 
 ## E-mails et auto-enregistrement
 

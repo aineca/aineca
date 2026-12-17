@@ -93,14 +93,16 @@ def client_key() -> str:
     return limit_key(request.remote_addr)
 
 
-def first_in_window(kind: str) -> bool:
-    """Whether this is the client's first failure of a kind in the window.
+def first_in_window(kind: str, *, key: str | None = None, unknown: bool = False) -> bool:
+    """Whether this is the first failure of a kind in the window.
 
     So that repeated failures make one audit entry per window, not one each.
-    When Valkey cannot tell, every failure counts as a first.
 
     Args:
         kind: What failed, such as ``token``.
+        key: Whose failures: the client's key when not given.
+        unknown: The answer when Valkey cannot tell. False where anyone can
+            make failures fast, so that the audit log is not flooded.
 
     Returns:
         True for the first one.
@@ -108,11 +110,11 @@ def first_in_window(kind: str) -> bool:
     try:
         return bool(
             get_redis().set(
-                f"aineca:auth:noted:{kind}:{client_key()}", 1, nx=True, ex=ADDRESS_WINDOW
+                f"aineca:auth:noted:{kind}:{key or client_key()}", 1, nx=True, ex=ADDRESS_WINDOW
             )
         )
     except RedisError:
-        return True
+        return unknown
 
 
 def keep_challenge(purpose: str, challenge: bytes) -> None:

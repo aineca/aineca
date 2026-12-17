@@ -3656,6 +3656,12 @@ msgstr ""
 msgid "Too many requests from your address. Try again in an hour."
 msgstr "Trop de demandes depuis votre adresse réseau. Réessayez dans une heure."
 
+msgid "Too many wrong answers. Give your password again."
+msgstr "Trop de réponses fausses. Redonnez votre mot de passe."
+
+msgid "Too many wrong second factors for this account. Try again later."
+msgstr "Trop de seconds facteurs faux pour ce compte. Réessayez plus tard."
+
 #, python-format
 msgid "Try %(call)s"
 msgstr "Essayer %(call)s"
@@ -4003,6 +4009,11 @@ msgstr "Votre nom complet aide les opérateurs qui décident de vos demandes."
 #, python-format
 msgid "Your last request was refused on %(time)s."
 msgstr "Votre dernière demande a été refusée le %(time)s."
+
+msgid "Your network address changed during the sign-in. Sign in again from here."
+msgstr ""
+"Votre adresse réseau a changé pendant la connexion. Reconnectez-vous "
+"depuis ici."
 
 msgid "Your other sessions have ended."
 msgstr "Vos autres sessions sont closes."
