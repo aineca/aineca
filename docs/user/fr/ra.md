@@ -156,12 +156,15 @@ demandes, et le service de signature ne signe plus rien pour elle, pas même une
 demande déjà approuvée.
 
 La page du certificat énumère alors les autres certificats valides de la même
-clé, parmi vos profils, et les révoque aussi en une fois.
+clé, parmi vos profils, et les révoque aussi en une fois. Ceux des profils
+auxquels vous n'êtes pas rattaché y sont comptés, et figurent sous **Certificats
+à révoquer** sur la page d'accueil de leurs opérateurs, jusqu'à leur révocation.
 
 Une clé peut fuiter après que son certificat a été révoqué pour un autre motif,
 ou a expiré. Sur la page de ce certificat, **Signaler la clé comme compromise** :
 le motif de révocation devient une compromission de clé, à la même date, et la
-clé est inscrite.
+clé est inscrite. Faites de même pour les autres certificats de la clé révoqués
+pour un autre motif.
 
 AINECA publie la révocation en quelques minutes, dans la CRL de l'AC et par OCSP.
 Les programmes peuvent garder l'ancienne réponse un moment : un jour au plus avec

@@ -69,6 +69,7 @@ def index() -> str:
         older=found[common.PAGE - 1].id if len(found) > common.PAGE else None,
         status=status,
         attached=bool(officers.profiles_of(get_session(), _officer())),
+        compromised=registration.compromised_valid(get_session(), _officer()),
     )
 
 
@@ -216,6 +217,9 @@ def _certificate_page(number: int, error: str = "") -> str:
         same_key=registration.same_key_valid(session, certificate, _officer())
         if compromised
         else [],
+        elsewhere=registration.same_key_elsewhere(session, certificate, _officer())
+        if compromised
+        else 0,
     )
 
 

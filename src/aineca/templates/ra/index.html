@@ -1,5 +1,6 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 {% extends "base.html" %}
+{% from "registration/_macros.html" import short %}
 {% block title %}{{ _("Registration authority") }}{% endblock %}
 {% block content_class %}content--wide{% endblock %}
 {% block content %}
@@ -7,6 +8,17 @@
 {% include "ra/_nav.html" %}
 {%- if not attached %}
 <div class="notice"><p>{{ _("You are not attached to any certificate profile: a CA administrator does it. Until then, you see no request.") }}</p></div>
+{%- endif %}
+{%- if compromised %}
+<section class="notice" aria-labelledby="compromised-heading">
+  <h2 id="compromised-heading">{{ _("Certificates to revoke") }}</h2>
+  <p>{{ ngettext("The key of this valid certificate is reported as compromised: revoke it, for a key compromise.", "The keys of these valid certificates are reported as compromised: revoke them, for a key compromise.", compromised|length) }}</p>
+  <ul>
+    {%- for certificate in compromised %}
+    <li><a href="{{ url_for('ra.show_certificate', number=certificate.id) }}">{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}</a></li>
+    {%- endfor %}
+  </ul>
+</section>
 {%- endif %}
 <form class="filters" method="get" action="{{ url_for('ra.index') }}">
   <div class="field">

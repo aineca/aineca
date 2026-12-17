@@ -22,7 +22,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
 from redis.exceptions import RedisError
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
@@ -42,6 +42,7 @@ from aineca.models.ra import (
     RequestOfficer,
     RevocationRequest,
     SignerKey,
+    key_lock,
 )
 from aineca.models.status import OCSPResponse
 from aineca.profiles import Problem, ProfileError, ProfileSpec, store
@@ -51,6 +52,8 @@ ISSUE_JOB: Final = "aineca.signer.jobs.issue_certificate"
 SIGNER_QUEUE_PREFIX: Final = "signer:"
 MAX_TEXT: Final = 2000
 KEY_COMPROMISE: Final = "key_compromise"
+# How long an OCSP answer may still be served once its reason changed.
+RENEW_WITHIN: Final = datetime.timedelta(hours=1)
 # RFC 5280, 5.3.1, without what only suits a CA or a certificate on hold.
 REVOCATION_REASONS: Final = (
     "unspecified",
@@ -118,7 +121,14 @@ def _compromised(session: Session, public_key_sha256: bytes) -> bool:
 
 
 def _report(session: Session, certificate: Certificate, actor: str) -> None:
-    """List a certificate's key as compromised, unless it is already."""
+    """List a certificate's key as compromised, unless it is already.
+
+    The key's lock, which the signer takes before it looks at the list, waits
+    for a certificate of the key being signed: it is then among the key's
+    other certificates.
+    """
+    digest = certificate.request.public_key_sha256
+    session.execute(select(func.pg_advisory_xact_lock(key_lock(digest))))
     session.execute(
         pg_insert(CompromisedKey)
         .values(
@@ -660,20 +670,26 @@ def report_compromise(session: Session, certificate: Certificate, *, actor: str)
 
     Raises:
         RegistrationError: If the certificate is still valid (revoke it for a
-            key compromise instead), or its key is listed already.
+            key compromise instead), or says so already.
     """
     session.refresh(certificate, with_for_update=True)
     if certificate.state == "valid":
         raise RegistrationError("valid", "revoke the certificate for a key compromise")
-    if certificate.revocation_reason == KEY_COMPROMISE or _compromised(
-        session, certificate.request.public_key_sha256
+    if certificate.revocation_reason == KEY_COMPROMISE or (
+        certificate.revoked_at is None
+        and _compromised(session, certificate.request.public_key_sha256)
     ):
         raise RegistrationError("reported", "the key is reported as compromised already")
     before = certificate.revocation_reason
     if certificate.revoked_at is not None:
         certificate.revocation_reason = KEY_COMPROMISE
-        # Answered again by the signer, with the new reason.
-        session.execute(delete(OCSPResponse).where(OCSPResponse.certificate_id == certificate.id))
+        # Still true ("revoked"), served for an hour more at most, and due:
+        # the signer answers again, with the new reason.
+        session.execute(
+            update(OCSPResponse)
+            .where(OCSPResponse.certificate_id == certificate.id)
+            .values(next_update=func.least(OCSPResponse.next_update, func.now() + RENEW_WITHIN))
+        )
     _report(session, certificate, actor)
     session.flush()
     audit.record(
@@ -724,6 +740,59 @@ def same_key_valid(session: Session, certificate: Certificate, officer: User) ->
     return list(session.scalars(query))
 
 
+def _valid_of_listed_keys() -> Any:
+    return (
+        select(Certificate)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .join(
+            CompromisedKey,
+            CompromisedKey.public_key_sha256 == CertificateRequest.public_key_sha256,
+        )
+        .where(Certificate.revoked_at.is_(None), Certificate.not_after > func.now())
+    )
+
+
+def compromised_valid(session: Session, officer: User, limit: int = 20) -> list[Certificate]:
+    """Valid certificates of an officer's profiles whose key is reported as compromised.
+
+    Args:
+        session: The database session.
+        officer: Who looks.
+        limit: How many at most.
+
+    Returns:
+        The certificates, the oldest first: each is to be revoked.
+    """
+    query = _valid_of_listed_keys().where(officers.may_see(officer, in_progress=False))
+    return list(session.scalars(query.order_by(Certificate.id).limit(limit)))
+
+
+def same_key_elsewhere(session: Session, certificate: Certificate, officer: User) -> int:
+    """How many valid certificates of the same key are under profiles not the officer's.
+
+    Args:
+        session: The database session.
+        certificate: The certificate.
+        officer: Who looks.
+
+    Returns:
+        Their number: the officers of their profiles, alerted, revoke them.
+    """
+    query = (
+        select(func.count())
+        .select_from(Certificate)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .where(
+            CertificateRequest.public_key_sha256 == certificate.request.public_key_sha256,
+            Certificate.id != certificate.id,
+            Certificate.revoked_at.is_(None),
+            Certificate.not_after > func.now(),
+            ~officers.may_see(officer, in_progress=False),
+        )
+    )
+    return session.scalar(query) or 0
+
+
 def revoke_same_key(
     session: Session, certificate: Certificate, officer: User, *, actor: str
 ) -> list[Certificate]:
@@ -744,10 +813,16 @@ def revoke_same_key(
     """
     if not _compromised(session, certificate.request.public_key_sha256):
         raise RegistrationError("not-reported", "the key is not reported as compromised")
-    found = same_key_valid(session, certificate, officer)
-    for other in found:
-        revoke(session, other, actor=actor, reason=KEY_COMPROMISE)
-    return found
+    revoked = []
+    for other in same_key_valid(session, certificate, officer):
+        try:
+            revoke(session, other, actor=actor, reason=KEY_COMPROMISE)
+        except RegistrationError as exc:
+            if exc.code not in {"revoked", "expired"}:
+                raise
+            continue  # revoked or expired meanwhile
+        revoked.append(other)
+    return revoked
 
 
 def _settle(request: RevocationRequest, status: str, actor: str, reason: str = "") -> None:

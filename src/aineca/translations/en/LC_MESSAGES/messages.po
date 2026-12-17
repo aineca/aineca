@@ -724,6 +724,9 @@ msgstr ""
 msgid "Certificates revoked"
 msgstr ""
 
+msgid "Certificates to revoke"
+msgstr ""
+
 msgid "Certification"
 msgstr ""
 
@@ -1807,6 +1810,17 @@ msgstr ""
 msgid "On the offline root machine, with the key event log on a USB key:"
 msgstr ""
 
+#, python-format
+msgid ""
+"One more valid certificate of this key is under a profile you are not "
+"attached to: its officers see it on their home page, to revoke it."
+msgid_plural ""
+"%(num)d more valid certificates of this key are under profiles you are "
+"not attached to: their officers see them on their home page, to revoke "
+"them."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid ""
 "One per line. DNS names and e-mail addresses must be in one of them or in"
 " their subdomains. Leave empty for any domain."
@@ -2752,6 +2766,15 @@ msgid ""
 "The key of the CA itself. No exception below the crypto floor exists for "
 "CAs."
 msgstr ""
+
+msgid ""
+"The key of this valid certificate is reported as compromised: revoke it, "
+"for a key compromise."
+msgid_plural ""
+"The keys of these valid certificates are reported as compromised: revoke "
+"them, for a key compromise."
+msgstr[0] ""
+msgstr[1] ""
 
 #, python-format
 msgid ""
