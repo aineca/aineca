@@ -241,7 +241,7 @@ def edit(name: str) -> str | tuple[str, int] | Response:
         The form, or a redirect to the profile.
     """
     profile = _load(name)
-    if request.method != "POST":  # GET, and HEAD too
+    if request.method != "POST":
         number = inputs.query_whole("from", profile.version)
         spec = store.spec_of(_version(profile, number))
         return _form_page(spec.content(), profile=profile, base=profile.version)

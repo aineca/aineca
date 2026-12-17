@@ -125,7 +125,7 @@ def create(kind: str) -> str | tuple[str, int] | BaseResponse:
     """
     if kind not in rules.KINDS:
         abort(404)
-    if request.method != "POST":  # GET, and HEAD too
+    if request.method != "POST":
         content = rules.template(kind)
         content["title"] = str(labels.CA_KIND_LABELS[kind])
         return _form_page(content)
@@ -255,7 +255,7 @@ def fetch(name: str, number: int, filename: str) -> Response:
         The file, or a refusal in plain text.
     """
     if request.method == "HEAD":
-        abort(405)  # it would use the token up for nothing
+        abort(405, valid_methods=["GET"])  # it would use the token up for nothing
     scheme, _space, token = request.headers.get("Authorization", "").partition(" ")
     allowed_by = handover.claim(token.strip(), name, number) if scheme.lower() == "bearer" else None
     if allowed_by is None:
@@ -284,7 +284,7 @@ def edit(name: str) -> str | tuple[str, int] | BaseResponse:
         The form, or a redirect to the profile.
     """
     profile = _load(name)
-    if request.method != "POST":  # GET, and HEAD too
+    if request.method != "POST":
         number = inputs.query_whole("from", profile.version)
         spec = rules.load(_version(profile, number).content)
         return _form_page(spec.content(), profile=profile, base=profile.version)

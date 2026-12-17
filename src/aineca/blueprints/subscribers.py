@@ -102,7 +102,7 @@ def create() -> str | tuple[str, int]:
     """
     form = {k: inputs.line(k) for k in ("username", "display_name", "email")}
     chosen = inputs.several("profiles")
-    if request.method != "POST":  # GET, and HEAD too
+    if request.method != "POST":
         return render_template("subscribers/new.html", form=form, chosen=chosen, choices=_choices())
     session = get_session()
     try:
