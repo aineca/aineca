@@ -78,7 +78,7 @@ def login() -> Response | str | tuple[str, int]:
     target = flows.safe_next(inputs.query("next") or inputs.line("next"), url_for("account.index"))
     if current_user() is not None:
         return redirect(target)
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("auth/login.html", next=target)
     if flows.address_blocked():
         return render_template(
@@ -389,7 +389,7 @@ def setup(secret: str) -> Response | str | tuple[str, int]:
         The form, or a redirect to the second step.
     """
     user = _setup_user(secret)
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("auth/setup_password.html", user=user, secret=secret)
     password = inputs.secret("password")
     if password != inputs.secret("confirm"):

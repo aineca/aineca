@@ -176,7 +176,7 @@ def email_confirm(secret: str) -> Response | str:
     confirmation = signup.find(get_session(), secret, user)
     if confirmation is None:
         abort(404)
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template(
             "account/email.html", user=user, email=confirmation.email, secret=secret
         )
