@@ -34,6 +34,7 @@ from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.auth import ClientCertificate
 from aineca.models.ra import Certificate, RevocationRequest, SignerKey
 from aineca.models.status import CRL, OCSPResponder, OCSPResponse
+from aineca.profiles import ProfileError
 from aineca.signer import certificates as certs
 from aineca.signer import publication, service, status
 from tests.conftest import FakeTlsSocket, api_headers, make_app, sign_in
@@ -641,6 +642,7 @@ def test_the_crl_of_an_offline_root(app: Flask, keys: SignerStore) -> None:
     assert refused(_root_crl(keys, 77)) == "older"
     # A revocation is for good, even of a certificate that AINECA does not know.
     assert refused(_root_crl(keys, issuing, number=2)) == "missing"
+    number = file_request(app, "sam", CSR)  # before its CA is revoked
     _import(app, _root_crl(keys, 77, issuing, number=2))
     assert _number(_crl(app, "root-classical")) == 2
     with app.app_context():
@@ -649,9 +651,11 @@ def test_the_crl_of_an_offline_root(app: Flask, keys: SignerStore) -> None:
         assert ca.distrusted
         assert ca.revocation_reason == "ca_compromise"
         assert "issuing-classical" not in {c.name for c in authorities.issuing(get_session())}
-    number = file_request(app, "sam", CSR)
     with pytest.raises(registration.RegistrationError, match="is revoked"):
         approve(app, number, "rita")
+    with pytest.raises(ProfileError) as filed:
+        file_request(app, "sam", CSR)
+    assert [p.code for p in filed.value.problems] == ["ca-revoked"]
     assert _actions(app, "crl.import") == [("crl.import", "done")] * 2
 
     # It stays known as revoked: neither forgotten, nor back as a new one.

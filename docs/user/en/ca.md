@@ -128,8 +128,9 @@ subscribers may use it.
 
 The list says **ready** when a profile can issue now. Otherwise it says why:
 disabled, below the crypto floor, no issuing CA, CA revoked, CA expired, no signer
-serving the CA's key, or too few officers attached. Requests are refused while
-its CA is revoked or expired, or no signer serves it. The CAs' page also lists
+holding the CA's key, or too few officers attached; a CA reason may concern one of
+its hierarchies only. A request is refused while the CA for its kind of key is
+revoked or expired, or no signer holds that CA's key. The CAs' page also lists
 the subscribers' revocation requests that no active officer can decide on:
 attach one to their profile.
 

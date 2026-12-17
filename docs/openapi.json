@@ -2511,11 +2511,13 @@
           {
             "in": "query",
             "name": "status",
+            "description": "open: waiting for approval or refused by the signer",
             "schema": {
               "type": "string",
               "default": "",
               "enum": [
                 "",
+                "open",
                 "pending",
                 "approved",
                 "issued",
@@ -2846,11 +2848,13 @@
           {
             "in": "query",
             "name": "status",
+            "description": "open: waiting for approval or refused by the signer",
             "schema": {
               "type": "string",
               "default": "",
               "enum": [
                 "",
+                "open",
                 "pending",
                 "approved",
                 "issued",

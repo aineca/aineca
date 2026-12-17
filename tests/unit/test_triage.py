@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import mldsa
 from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import select, text
@@ -17,7 +18,7 @@ from aineca.models.pki import Profile
 from aineca.models.ra import Certificate
 from aineca.profiles import ProfileError
 from aineca.signer import service
-from tests.conftest import sign_in
+from tests.conftest import api_headers, sign_in
 from tests.registration import (
     SignerStore,
     add_profile,
@@ -137,3 +138,75 @@ def test_a_profile_says_why_it_cannot_issue(app: Flask, change: str, code: str, 
     page = _client(app, "carl", "ca").get("/ca/profiles/").get_data(as_text=True)
     assert badge in page
     assert ">ready<" not in page
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        (
+            "UPDATE certificate_authorities SET revoked_at = now(), "
+            "revocation_reason = 'ca_compromise' WHERE algorithm = 'ml-dsa-65'",
+            "ca-revoked",
+        ),
+        (
+            "UPDATE certificate_authorities SET not_before = now() - interval '2 days', "
+            "not_after = now() - interval '1 day' WHERE algorithm = 'ml-dsa-65'",
+            "ca-expired",
+        ),
+    ],
+)
+def test_only_the_ca_of_the_key_blocks_a_request(app: Flask, change: str, code: str) -> None:
+    with app.app_context(), get_engine().begin() as connection:
+        assert connection.execute(text(change)).rowcount == 2
+    with app.app_context():
+        profile = get_session().scalars(select(Profile)).one()
+        assert code in registration.unready(get_session(), profile)
+    # The classical hierarchy still issues.
+    file_request(app, "sam", CSR)
+    pqc = make_csr("www.example.org", ["www.example.org"], key=mldsa.MLDSA65PrivateKey.generate())
+    with pytest.raises(ProfileError) as refused:
+        file_request(app, "sam", pqc)
+    assert code in [p.code for p in refused.value.problems]
+
+
+def test_the_list_of_requests_to_decide_on(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    rita = _client(app, "rita", "ra")
+    assert rita.get("/ra/?status=bogus").status_code == 404
+    assert "to decide on (1)" in rita.get("/ra/").get_data(as_text=True)
+    # An officer of another profile does not count it.
+    page = _client(app, "olga", "ra").get("/ra/").get_data(as_text=True)
+    assert "to decide on (0)" in page
+    assert f"/ra/requests/{number}" not in page
+    api = app.test_client()
+    headers = {"headers": api_headers(app, "ra-bot", ("ra",))}
+    rule(app, "web", 1, ["rita", "ra-bot"])
+    url = "/api/v1/registration/requests"
+    assert [r["id"] for r in api.get(f"{url}?status=open", **headers).get_json()] == [number]
+    assert api.get(f"{url}?status=bogus", **headers).status_code == 422
+
+
+def test_the_alert_leaves_out_what_is_no_longer_valid(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    assert approve(app, number, "rita")
+    run_signer(app)
+    issued = certificate_of(app, number).id
+    with app.app_context():
+        session = get_session()
+        found = session.get(Certificate, issued)
+        assert found is not None
+        registration.ask_revocation(session, found, actor="sam", reason="superseded")
+        session.execute(text("DELETE FROM profile_officers"))
+        assert len(registration.unattended_revocations(session)) == 1
+        session.commit()
+    assert _client(app, "rita", "ra").get("/ca/").status_code == 403
+    # A certificate revoked meanwhile is no longer shown.
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE certificates SET revoked_at = now(), revoked_by = 'ada', "
+                "revocation_reason = 'superseded'"
+            )
+        )
+    with app.app_context():
+        assert registration.unattended_revocations(get_session()) == []

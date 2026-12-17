@@ -1928,15 +1928,6 @@ msgstr "Aucun profil pour l'instant."
 msgid "No readable certificate was given."
 msgstr "Aucun certificat lisible n'a été fourni."
 
-msgid ""
-"No registration officer can decide on it at the moment: the CA "
-"administrators are shown your request, to attach one. If the key leaked, "
-"stop using the certificate now."
-msgstr ""
-"Aucun opérateur d'AE ne peut en décider pour l'instant : votre demande "
-"est signalée aux administrateurs d'AC, pour qu'ils en rattachent un. Si "
-"la clé a fuité, cessez dès maintenant d'utiliser le certificat."
-
 msgid "No request is waiting for a decision."
 msgstr "Aucune demande n'attend de décision."
 
@@ -1953,18 +1944,18 @@ msgid "No role yet: ask an administrator."
 msgstr "Aucun rôle pour l'instant : demandez à un administrateur."
 
 msgid ""
+"No signer has said it holds the key of this CA. Ask an administrator to "
+"check the signer."
+msgstr ""
+"Aucun service de signature n'a déclaré détenir la clé de cette AC. "
+"Demandez à un administrateur de vérifier le service de signature."
+
+msgid ""
 "No signer serves the key of this CA: make its CRL in a ceremony, before "
 "the last one expires, then import it here."
 msgstr ""
 "Aucun service de signature ne détient la clé de cette AC : faites sa CRL "
 "en cérémonie, avant que la dernière n'expire, puis importez-la ici."
-
-msgid ""
-"No signer serves the key of this profile's CA. Ask an administrator to "
-"start it."
-msgstr ""
-"Aucun service de signature ne sert la clé de l'AC de ce profil. Demandez "
-"à un administrateur de le démarrer."
 
 msgid ""
 "No signer serves the key of this profile's CA. Check that the signer of "
@@ -2998,6 +2989,12 @@ msgstr "La cible contient"
 msgid "Test message"
 msgstr "Message d'essai"
 
+msgid "The CA for this kind of key has expired: it issues nothing any more."
+msgstr "L'AC de ce type de clé a expiré : elle n'émet plus rien."
+
+msgid "The CA for this kind of key is revoked: it issues nothing any more."
+msgstr "L'AC de ce type de clé est révoquée : elle n'émet plus rien."
+
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr "L'AC qui a certifié celle-ci est hors ligne : faites sa CRL en cérémonie."
 
@@ -3350,9 +3347,6 @@ msgstr "Le profil est désactivé."
 
 msgid "The profile requires this."
 msgstr "Le profil l'exige."
-
-msgid "The profile's CA has expired: it issues nothing any more."
-msgstr "L'AC du profil a expiré : elle n'émet plus rien."
 
 msgid "The profile's CA is revoked: it issues nothing any more."
 msgstr "L'AC du profil est révoquée : elle n'émet plus rien."
@@ -4203,6 +4197,18 @@ msgstr ""
 
 msgid "You asked already: a registration officer will decide."
 msgstr "Vous l'avez déjà demandée : un opérateur d'AE va décider."
+
+#, python-format
+msgid ""
+"You asked on %(time)s. No registration officer can decide on it at the "
+"moment: the CA administrators are shown your request, to attach one. "
+"Until then the certificate stays valid; if the key leaked, stop using it "
+"now."
+msgstr ""
+"Vous l'avez demandée le %(time)s. Aucun opérateur d'AE ne peut en décider"
+" pour l'instant : votre demande est signalée aux administrateurs d'AC, "
+"pour qu'ils en rattachent un. D'ici là le certificat reste valide ; si la"
+" clé a fuité, cessez dès maintenant de l'utiliser."
 
 #, python-format
 msgid ""

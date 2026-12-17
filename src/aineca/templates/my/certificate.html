@@ -16,9 +16,10 @@
 <section class="panel" aria-labelledby="ask-heading">
   <h2 id="ask-heading">{{ _("Ask for a revocation") }}</h2>
   {%- if last and last.status == "pending" %}
-  <p>{{ _("You asked on %(time)s: a registration officer will decide. Until then the certificate stays valid.", time=utc(last.created)) }}</p>
   {%- if unattended %}
-  <div class="notice"><p>{{ _("No registration officer can decide on it at the moment: the CA administrators are shown your request, to attach one. If the key leaked, stop using the certificate now.") }}</p></div>
+  <div class="notice"><p>{{ _("You asked on %(time)s. No registration officer can decide on it at the moment: the CA administrators are shown your request, to attach one. Until then the certificate stays valid; if the key leaked, stop using it now.", time=utc(last.created)) }}</p></div>
+  {%- else %}
+  <p>{{ _("You asked on %(time)s: a registration officer will decide. Until then the certificate stays valid.", time=utc(last.created)) }}</p>
   {%- endif %}
   {%- else %}
   {%- if last and last.status == "refused" %}

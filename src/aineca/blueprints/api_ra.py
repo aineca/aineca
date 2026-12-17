@@ -196,7 +196,11 @@ class PageSchema(ma.Schema):
 class RequestPageSchema(PageSchema):
     """Which requests."""
 
-    status = ma.fields.String(load_default="", validate=ma.validate.OneOf(("", *STATUSES)))
+    status = ma.fields.String(
+        load_default="",
+        validate=ma.validate.OneOf(("", "open", *STATUSES)),
+        metadata={"description": "open: waiting for approval or refused by the signer"},
+    )
 
 
 class CertificatePageSchema(PageSchema):

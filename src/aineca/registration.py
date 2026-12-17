@@ -24,7 +24,7 @@ from flask import current_app
 from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.sql.elements import ColumnElement
 
 from aineca import audit, authorities, officers, openings, subscribers
@@ -218,7 +218,10 @@ def unready(session: Session, profile: Profile) -> list[str]:
     Returns:
         The reasons, as codes, in a fixed order; none if it is ready:
         ``disabled``, ``legacy-keys``, ``no-authority``, ``ca-revoked``,
-        ``ca-expired``, ``no-signer``, ``no-officers``.
+        ``ca-expired``, ``no-signer``, ``no-officers``. A CA code means one
+        of its CAs at least: requests for the other hierarchy still go
+        through. ``no-officers`` counts the officers attached; an officer
+        filing a request cannot approve it alone unless the profile allows it.
     """
     spec = store.spec_of(profile.current)
     found = set()
@@ -285,10 +288,6 @@ def file_request(
         problems.append(
             Problem("profile", "no-officers", "too few registration officers can approve it")
         )
-    blocked = [
-        c for c in unready(session, chosen) if c in {"ca-revoked", "ca-expired", "no-signer"}
-    ]
-    problems += [Problem("profile", code, "the profile cannot issue now") for code in blocked]
     if len(comment) > MAX_TEXT:
         problems.append(Problem("comment", "too-long", f"at most {MAX_TEXT} characters"))
     parsed = load_csr(csr)
@@ -297,6 +296,14 @@ def file_request(
         days = store.spec_of(chosen.current).default_days
     found = _assess(session, chosen.current, parsed, wanted, days)
     problems += found.problems
+    # The CA this key would be issued by, not the profile's other ones.
+    if found.authority is not None:
+        if found.authority.distrusted:
+            problems.append(Problem("profile", "ca-revoked", "the CA is revoked"))
+        elif found.authority.expired:
+            problems.append(Problem("profile", "ca-expired", "the CA has expired"))
+        elif not served_by(session, found.authority):
+            problems.append(Problem("profile", "no-signer", "no signer holds the CA's key"))
     if problems or found.identity is None:
         raise ProfileError(problems)
     request = CertificateRequest(
@@ -916,9 +923,20 @@ def unattended_revocations(session: Session) -> list[RevocationRequest]:
         )
         .order_by(RevocationRequest.id)
     )
-    return [
-        found for found in session.scalars(query) if decided_by_nobody(session, found.certificate)
-    ]
+    query = query.options(
+        joinedload(RevocationRequest.certificate)
+        .joinedload(Certificate.request)
+        .joinedload(CertificateRequest.profile)
+    )
+    nobody: dict[int, bool] = {}
+    found = []
+    for asked in session.scalars(query):
+        profile = asked.certificate.request.profile
+        if profile.id not in nobody:
+            nobody[profile.id] = not officers.attached(session, profile)
+        if nobody[profile.id]:
+            found.append(asked)
+    return found
 
 
 def ask_revocation(

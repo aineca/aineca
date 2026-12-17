@@ -1679,12 +1679,6 @@ msgstr ""
 msgid "No readable certificate was given."
 msgstr ""
 
-msgid ""
-"No registration officer can decide on it at the moment: the CA "
-"administrators are shown your request, to attach one. If the key leaked, "
-"stop using the certificate now."
-msgstr ""
-
 msgid "No request is waiting for a decision."
 msgstr ""
 
@@ -1701,13 +1695,13 @@ msgid "No role yet: ask an administrator."
 msgstr ""
 
 msgid ""
-"No signer serves the key of this CA: make its CRL in a ceremony, before "
-"the last one expires, then import it here."
+"No signer has said it holds the key of this CA. Ask an administrator to "
+"check the signer."
 msgstr ""
 
 msgid ""
-"No signer serves the key of this profile's CA. Ask an administrator to "
-"start it."
+"No signer serves the key of this CA: make its CRL in a ceremony, before "
+"the last one expires, then import it here."
 msgstr ""
 
 msgid ""
@@ -2627,6 +2621,12 @@ msgstr ""
 msgid "Test message"
 msgstr ""
 
+msgid "The CA for this kind of key has expired: it issues nothing any more."
+msgstr ""
+
+msgid "The CA for this kind of key is revoked: it issues nothing any more."
+msgstr ""
+
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr ""
 
@@ -2903,9 +2903,6 @@ msgid "The profile is disabled."
 msgstr ""
 
 msgid "The profile requires this."
-msgstr ""
-
-msgid "The profile's CA has expired: it issues nothing any more."
 msgstr ""
 
 msgid "The profile's CA is revoked: it issues nothing any more."
@@ -3622,6 +3619,14 @@ msgid ""
 msgstr ""
 
 msgid "You asked already: a registration officer will decide."
+msgstr ""
+
+#, python-format
+msgid ""
+"You asked on %(time)s. No registration officer can decide on it at the "
+"moment: the CA administrators are shown your request, to attach one. "
+"Until then the certificate stays valid; if the key leaked, stop using it "
+"now."
 msgstr ""
 
 #, python-format

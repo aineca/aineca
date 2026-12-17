@@ -54,7 +54,7 @@ withdraw it from the accounts that have it already.
 ## Deciding on a request
 
 [Requests](/ra/) first shows those to decide on, with their number: those
-waiting for approval, and those the signer refused, which everyone approves
+waiting for approval, and those the signer refused, which the officers approve
 again once the cause is fixed. The page of a request
 shows what the certificate will say, who asks, and other requests made with the
 same key.
