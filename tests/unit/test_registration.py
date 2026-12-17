@@ -201,7 +201,7 @@ def test_the_signer_refuses_a_profile_disabled_meanwhile(app: Flask) -> None:
 
 
 def _forge_approval(app: Flask, number: int, officer: str) -> None:
-    """What the web tier's database role can do without an officer (H4)."""
+    """What the web tier's database role can do without an officer."""
     with app.app_context():
         session = get_session()
         request = session.get(CertificateRequest, number)
@@ -213,7 +213,7 @@ def _forge_approval(app: Flask, number: int, officer: str) -> None:
 
 
 def test_the_signer_refuses_an_approval_the_audit_chain_lacks(app: Flask) -> None:
-    """H4: an approval row written straight into the database is not counted."""
+    """An approval row written straight into the database is not counted."""
     model = file_request(app, "sam", CSR)
     approve(app, model, "rita")
     number = file_request(app, "sam", CSR)
@@ -248,6 +248,77 @@ def test_the_signer_checks_the_chain_up_to_the_approval(app: Flask) -> None:
         connection.execute(text("UPDATE audit_entries SET actor = 'forger' WHERE seq = 1"))
         connection.execute(text("ALTER TABLE audit_entries ENABLE TRIGGER USER"))
     _signer_refuses(app, number, "the audit chain does not verify: entry 1 was changed")
+
+
+def test_an_approval_holds_for_what_was_approved_only(app: Flask) -> None:
+    """Another key and identity put in an approved request: its entry no longer fits."""
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    other = file_request(app, "sam", make_csr("www.example.org", ["www.example.org"]))
+    _sql(
+        app,
+        "UPDATE certificate_requests r SET csr = o.csr, public_key_sha256 = o.public_key_sha256,"
+        " identity = o.identity, names = o.names FROM certificate_requests o"
+        " WHERE o.id = :other AND r.id = :id",
+        other=other,
+        id=number,
+    )
+    _signer_refuses(app, number, "without their entry in the audit chain")
+
+
+def test_a_refused_round_is_not_approved_again_by_itself(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    _sql(app, "UPDATE profiles SET active = false")
+    run_signer(app)
+    assert _request(app, number).status == "failed"
+    _sql(app, "UPDATE profiles SET active = true")
+    _sql(app, "UPDATE certificate_requests SET status = 'approved' WHERE id = :id", id=number)
+    _signer_refuses(app, number, "without their entry in the audit chain")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "outcome = 'refused'",
+        "details = jsonb_set(details, '{round}', '\"1\"')",
+        "details = jsonb_set(details, '{officer_id}', 'true')",
+        "details = details - 'decision_sha256'",
+        "target = 'request:999'",
+    ],
+)
+def test_only_a_fitting_entry_counts(app: Flask, change: str) -> None:
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(text("ALTER TABLE audit_entries DISABLE TRIGGER USER"))
+        connection.execute(
+            text(f"UPDATE audit_entries SET {change} WHERE action = 'request.approve'")  # noqa: S608
+        )
+        connection.execute(text("ALTER TABLE audit_entries ENABLE TRIGGER USER"))
+    _signer_refuses(app, number, "without their entry in the audit chain")
+
+
+def test_the_signer_checks_what_was_added_since_its_last_check(app: Flask) -> None:
+    first = file_request(app, "sam", CSR)
+    approve(app, first, "rita")
+    run_signer(app)
+    assert certificate_of(app, first)
+    second = file_request(app, "sam", CSR)  # entries after the first check
+    with app.app_context(), get_engine().begin() as connection:
+        seq = connection.scalar(text("SELECT max(seq) FROM audit_entries"))
+        connection.execute(text("ALTER TABLE audit_entries DISABLE TRIGGER USER"))
+        connection.execute(
+            text("UPDATE audit_entries SET actor = 'forger' WHERE seq = :seq"), {"seq": seq}
+        )
+        connection.execute(text("ALTER TABLE audit_entries ENABLE TRIGGER USER"))
+    approve(app, second, "rita")
+    with (
+        app.app_context(),
+        pytest.raises(jobs.IssuanceError, match=f"does not verify: entry {seq} was changed"),
+    ):
+        jobs.issue_certificate(second)
+    assert _request(app, second).status == "failed"
 
 
 def test_the_signer_ignores_requests_nobody_approved(app: Flask) -> None:

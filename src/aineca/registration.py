@@ -406,6 +406,7 @@ def approve(
             # What the signer looks for before it counts this approval (ADR 0041).
             "round": request.round,
             "officer_id": officer.id,
+            "decision_sha256": request.decision_sha256(),
         },
     )
 
