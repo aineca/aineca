@@ -17,7 +17,7 @@ from sqlalchemy import select
 from werkzeug.test import TestResponse
 
 from aineca import audit
-from aineca.auth import accounts, flows, totp
+from aineca.auth import accounts, flows, locks, totp
 from aineca.db import get_session
 from aineca.models.auth import ApiToken, ClientCertificate, TotpSecret, User, WebAuthnCredential
 from tests.conftest import FakeTlsSocket, sign_in
@@ -186,6 +186,19 @@ def test_refused_password_changes(
     # The former password stays, and so do the other sessions.
     assert _password_step(app)[1].location == "/login/verify"
     assert other.get("/account/").status_code == 200
+
+
+def test_wrong_current_passwords_count_as_failed_sign_ins(app: Flask, client: FlaskClient) -> None:
+    """A session taken over cannot try passwords on the account page freely."""
+    data = {"current": "wrong", "password": NEW_PASSWORD, "confirm": NEW_PASSWORD}
+    for _ in range(locks.FREE_FAILURES):
+        assert client.post("/account/password", data=data).status_code == 400
+    # Locked from here: the right one is refused too, then sign-in.
+    right = {**data, "current": PASSWORD}
+    assert client.post("/account/password", data=right).status_code == 400
+    assert _password_step(app)[1].status_code == 401
+    failed = [e for e in _log(app) if e[0] == "auth.password.change" and e[2]]
+    assert failed == [("auth.password.change", "user:max", {"reason": "wrong current password"})]
 
 
 # Sessions -----------------------------------------------------------------------------

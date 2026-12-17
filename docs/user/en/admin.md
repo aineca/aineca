@@ -62,10 +62,17 @@ log with its values before and after.
 ### Sessions and sign-in limits
 
 `auth_idle_minutes` (30 by default) and `auth_session_hours` (12) set when a
-session ends. After five failed sign-ins in a row an account is locked, from
-one minute up to an hour; an address with 30 failures in a quarter of an hour
-is refused for a while. Both are recorded in the audit log as
-`auth.login` `failed` or `refused`.
+session ends. After five failed sign-ins in a row for an account from one
+client address (its /64 network for IPv6), that account is locked from that
+address, from one minute up to an hour; other addresses are not locked out,
+and unknown names lock the same way. A wrong password, an attempt while
+locked, a wrong second factor and a wrong current password on the account page
+all count. An address with 30 failures in a quarter of an hour is refused for
+a while, wrong API tokens included. All of this is in the audit log as
+`auth.login` `failed`; wrong API tokens and current passwords once per address
+and quarter of an hour (`auth.token`, `auth.password.change`). When wrong
+second factors for one account come from several addresses, someone has its
+password: the audit log says so with `auth.login.spread`.
 
 ## E-mail and self-registration
 

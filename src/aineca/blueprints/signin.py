@@ -24,6 +24,7 @@ from flask import (
     url_for,
 )
 from flask_babel import gettext as _
+from sqlalchemy import update
 from werkzeug.wrappers import Response
 
 from aineca import audit
@@ -34,6 +35,7 @@ from aineca.auth import (
     current_user,
     end_session,
     flows,
+    locks,
     passwords,
     start_session,
     tokens,
@@ -65,7 +67,7 @@ def _record(action: str, user: User | str, outcome: str = "done", **details: Any
 
 
 @bp.route("/login", methods=["GET", "POST"])
-def login() -> Response | str | tuple[str, int]:  # noqa: PLR0911 (one per outcome)
+def login() -> Response | str | tuple[str, int]:
     """Ask for the user name and password.
 
     Returns:
@@ -90,27 +92,26 @@ def login() -> Response | str | tuple[str, int]:  # noqa: PLR0911 (one per outco
     # What cannot be a user name is not logged: it may be a password typed in
     # the wrong field.
     typed = username if accounts.USERNAME.fullmatch(username) else "-"
+    address = flows.client_key()
     user = accounts.find(db, username) if typed != "-" else None
+    # Always one password check, whatever the outcome, so that time tells nothing.
     matches = passwords.verify_password(password, user.password_hash if user else "")
     failure = _("The user name or the password is wrong.")
-    if user is None or not user.active:
+    # A locked pair gets the answer of a wrong password, right password or not,
+    # and is counted all the same (ADR 0038).
+    reason = (
+        "locked"
+        if locks.locked(db, typed, address)
+        else "unknown or disabled"
+        if user is None or not user.active
+        else "wrong password"
+        if not matches
+        else ""
+    )
+    if reason or user is None:
+        locks.failed(db, typed, address)
         flows.address_failed()
-        _record("auth.login", typed, "failed", step="password", reason="unknown or disabled")
-        db.commit()
-        return render_template("auth/login.html", next=target, error=failure), 401
-    if accounts.locked(user):
-        _record("auth.login", user, "refused", step="password", reason="locked")
-        db.commit()
-        message = (
-            _("This account is locked after too many failed sign-ins. Try again later.")
-            if matches
-            else failure
-        )
-        return render_template("auth/login.html", next=target, error=message), 401
-    if not matches:
-        accounts.failed(user)
-        flows.address_failed()
-        _record("auth.login", user, "failed", step="password", reason="wrong password")
+        _record("auth.login", user or typed, "failed", step="password", reason=reason)
         db.commit()
         return render_template("auth/login.html", next=target, error=failure), 401
     if not accounts.has_second_factor(user):
@@ -121,13 +122,21 @@ def login() -> Response | str | tuple[str, int]:  # noqa: PLR0911 (one per outco
             next=target,
             error=_("This account is not set up yet. Ask an administrator for a setup link."),
         ), 403
+    locks.password_accepted(db, user.username, address)
     db.commit()
     return _pending(user, "password", target)
 
 
 def _pending(user: User, first: str, target: str) -> Response:
     session.clear()
-    session["pending"] = {"uid": user.id, "first": first, "at": int(time.time()), "next": target}
+    session["pending"] = {
+        "uid": user.id,
+        "first": first,
+        "at": int(time.time()),
+        "next": target,
+        # The second factor must come from where the password came from.
+        "address": flows.client_key(),
+    }
     return redirect(url_for("auth.second_factor"))
 
 
@@ -138,8 +147,17 @@ def _pending_user() -> tuple[User, dict[str, Any]] | None:
         or int(time.time()) - int(pending.get("at", 0)) > flows.PENDING_SECONDS
     ):
         return None
-    user = get_session().get(User, pending.get("uid"))
-    if user is None or not user.active or accounts.locked(user):
+    address = flows.client_key()
+    if pending.get("address") != address:
+        return None
+    db = get_session()
+    user = db.get(User, pending.get("uid"))
+    if (
+        user is None
+        or not user.active
+        or locks.locked(db, user.username, address)
+        or locks.second_factor_spent(db, user.username, address)
+    ):
         return None
     return user, pending
 
@@ -166,6 +184,7 @@ def second_factor() -> Response | str:
 
 def _finish(user: User, pending: dict[str, Any], second: str) -> str:
     accounts.succeeded(user)
+    locks.succeeded(get_session(), user.username, flows.client_key())
     factors = f"{pending['first']}+{second}"
     start_session(user, factors)
     audit.record(
@@ -180,10 +199,17 @@ def _finish(user: User, pending: dict[str, Any], second: str) -> str:
 
 
 def _second_failed(user: User, second: str, reason: str) -> None:
-    accounts.failed(user)
+    db = get_session()
+    count = locks.failed(db, user.username, flows.client_key(), second=True)
     flows.address_failed()
     _record("auth.login", user, "failed", step=second, reason=reason)
-    get_session().commit()
+    if count.second_failures >= locks.SECOND_FACTOR_TRIES:
+        session.pop("pending", None)  # the password again, under the pair's lock
+    spread = locks.addresses_failing_second_factor(db, user.username)
+    if spread > 1:
+        # Someone with the password, trying the second factor from many places.
+        _record("auth.login.spread", user, "failed", addresses=spread)
+    db.commit()
 
 
 @bp.post("/login/verify/totp")
@@ -210,7 +236,21 @@ def verify_totp() -> Response | tuple[str, int]:
             totp_ready=True,
             error=_("This code is wrong or was already used. Wait for the next one."),
         ), 401
-    user.totp.last_step = step
+    # Taken in one statement: the same code sent twice at once opens one session.
+    claimed = get_session().execute(
+        update(TotpSecret)
+        .where(TotpSecret.user_id == user.id, TotpSecret.last_step < step)
+        .values(last_step=step)
+    )
+    if claimed.rowcount != 1:  # type: ignore[attr-defined]
+        _second_failed(user, "totp", "code used already")
+        return render_template(
+            "auth/second.html",
+            user=user,
+            webauthn_ready=bool(user.webauthn) and wa.relying_party() is not None,
+            totp_ready=True,
+            error=_("This code is wrong or was already used. Wait for the next one."),
+        ), 401
     return redirect(_finish(user, pending, "totp"))
 
 

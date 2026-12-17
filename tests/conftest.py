@@ -134,7 +134,6 @@ def sign_in(
                 email="",
                 active=True,
                 password_hash="",
-                failed_logins=0,
                 session_epoch=0,
                 roles=[UserRole(role=role) for role in roles],
             )

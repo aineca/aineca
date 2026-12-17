@@ -419,6 +419,9 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "DROP TABLE crls, ocsp_responders, ocsp_responses, revocation_requests",
         "ALTER TABLE certificate_authorities DROP COLUMN revoked_at, DROP COLUMN revocation_reason",
         "DROP TABLE settings, email_confirmations, ca_profile_versions, ca_profiles",
+        "DROP TABLE signin_failures",
+        "ALTER TABLE users ADD COLUMN failed_logins integer NOT NULL DEFAULT 0,"
+        " ADD COLUMN locked_until timestamptz",
         "CREATE TABLE IF NOT EXISTS alembic_version (version_num varchar(32) PRIMARY KEY)",
         "DELETE FROM alembic_version",
         "INSERT INTO alembic_version VALUES ('0005')",

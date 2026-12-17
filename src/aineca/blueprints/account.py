@@ -35,6 +35,7 @@ from aineca.auth import (
     current_user,
     end_session,
     flows,
+    locks,
     mtls,
     passwords,
     principal,
@@ -58,12 +59,13 @@ def _user() -> User:
     return user
 
 
-def _record(action: str, **details: Any) -> None:
+def _record(action: str, outcome: str = "done", **details: Any) -> None:
     user = _user()
     audit.record(
         get_session(),
         actor=user.username,
         action=action,
+        outcome=outcome,
         target=accounts.target(user),
         details=details,
     )
@@ -194,7 +196,21 @@ def change_password() -> Response | tuple[str, int]:
         A redirect to the account page, or the page with an error.
     """
     user = _user()
-    if not passwords.verify_password(inputs.secret("current"), user.password_hash):
+    db, address = get_session(), flows.client_key()
+    if flows.address_blocked():
+        return _page(
+            password_error=_(
+                "Too many failed sign-ins from your address. Try again in a quarter of an hour."
+            )
+        ), 429
+    # Counted like a sign-in: a session taken over must not try passwords freely.
+    matches = passwords.verify_password(inputs.secret("current"), user.password_hash)
+    if not matches or locks.locked(db, user.username, address):
+        locks.failed(db, user.username, address)
+        flows.address_failed()
+        if flows.first_in_window("current-password"):
+            _record("auth.password.change", "failed", reason="wrong current password")
+        db.commit()
         return _page(password_error=_("The current password is wrong.")), 400
     new = inputs.secret("password")
     if new != inputs.secret("confirm"):

@@ -3380,11 +3380,6 @@ msgstr ""
 "Ce compte a d'autres rôles : seul un administrateur peut le modifier ou "
 "le réinitialiser."
 
-msgid "This account is locked after too many failed sign-ins. Try again later."
-msgstr ""
-"Ce compte est verrouillé après trop d'échecs de connexion. Réessayez plus"
-" tard."
-
 msgid "This account is not a registration officer."
 msgstr "Ce compte n'est pas celui d'un opérateur d'AE."
 

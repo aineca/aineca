@@ -43,9 +43,13 @@ votre clé de sécurité ou avec un code de votre application. Chaque code ne
 sert qu'une fois ; si l'un est refusé, attendez le suivant, et vérifiez que
 l'horloge de votre téléphone est juste.
 
-Après cinq échecs consécutifs, le compte est verrouillé un moment : une
-minute, puis deux, quatre, et jusqu'à une heure. Les échecs trop nombreux
-depuis une même adresse sont aussi freinés pendant un quart d'heure.
+Après cinq échecs consécutifs depuis un même endroit, le compte y est
+verrouillé un moment : une minute, puis deux, quatre, et jusqu'à une heure.
+Pendant ce temps, même le bon mot de passe y est refusé, avec le même message ;
+depuis un autre endroit, vous pouvez encore vous connecter. Après trois codes
+ou réponses de clé de sécurité faux, redonnez votre mot de passe. Les échecs
+trop nombreux depuis une même adresse sont aussi freinés pendant un quart
+d'heure.
 
 Vous êtes déconnecté après 30 minutes d'inactivité, et après 12 heures dans
 tous les cas. **Se déconnecter**, en haut à droite, met fin à la session

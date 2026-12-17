@@ -8,6 +8,7 @@ import datetime
 import io
 import json
 import re
+import threading
 import time
 import urllib.parse
 
@@ -23,9 +24,10 @@ from sqlalchemy import select
 
 from aineca import audit
 from aineca.audit import chain
-from aineca.auth import accounts, totp
+from aineca.auth import accounts, flows, locks, totp
 from aineca.db import get_session
-from aineca.models.auth import ApiToken, User
+from aineca.jobs import get_redis
+from aineca.models.auth import ApiToken, SigninFailures, User
 from tests.conftest import FakeTlsSocket, api_headers, sign_in
 from tests.webauthn_soft import SoftAuthenticator
 
@@ -176,24 +178,129 @@ def test_totp_code_works_once(app: Flask, ready: bytes) -> None:
     assert "already used" in response.get_data(as_text=True)
 
 
-def test_failures_lock_the_account(app: Flask, ready: bytes) -> None:
+HERE, THERE = {"REMOTE_ADDR": "192.0.2.10"}, {"REMOTE_ADDR": "198.51.100.20"}
+
+
+def _password(client: FlaskClient, password: str = PASSWORD, username: str = "max") -> int:
+    response = client.post(
+        "/login", data={"username": username, "password": password}, environ_base=HERE
+    )
+    return response.status_code
+
+
+def test_failures_lock_the_account_from_that_address_only(app: Flask, ready: bytes) -> None:
     client = app.test_client()
-    for _ in range(accounts.FREE_FAILURES):
-        response = client.post("/login", data={"username": "max", "password": "wrong password!"})
-        assert response.status_code == 401
-        assert "wrong" in response.get_data(as_text=True)
-    # Locked: a wrong password still gets the plain message, the right one says why.
-    response = client.post("/login", data={"username": "max", "password": "wrong password!"})
-    assert "The user name or the password is wrong." in response.get_data(as_text=True)
-    response = client.post("/login", data={"username": "max", "password": PASSWORD})
+    for _ in range(locks.FREE_FAILURES):
+        assert _password(client, "wrong password!") == 401
+    # Locked here: even the right password gets the answer of a wrong one.
+    response = client.post(
+        "/login", data={"username": "max", "password": PASSWORD}, environ_base=HERE
+    )
     assert response.status_code == 401
-    assert "locked" in response.get_data(as_text=True)
+    assert "The user name or the password is wrong." in response.get_data(as_text=True)
     with app.app_context():
-        user = accounts.find(get_session(), "max")
-        assert user is not None
-        assert accounts.locked(user)
-    outcomes = [(a, o) for a, o, _u in _actions(app) if a == "auth.login"]
-    assert outcomes[-1] == ("auth.login", "refused")
+        entries = audit.list_entries(get_session(), audit.EntryFilter(action="auth.login"), 1)
+        assert (entries[0].outcome, entries[0].details["reason"]) == ("failed", "locked")
+        assert locks.locked(get_session(), "max", "192.0.2.10")
+    # From elsewhere, the owner still signs in.
+    elsewhere = app.test_client()
+    response = elsewhere.post(
+        "/login", data={"username": "max", "password": PASSWORD}, environ_base=THERE
+    )
+    assert response.location == "/login/verify"
+
+
+def test_unknown_names_lock_alike(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    for _ in range(locks.FREE_FAILURES + 1):
+        assert _password(client, username="nobody") == 401
+    with app.app_context():
+        assert locks.locked(get_session(), "nobody", "192.0.2.10")
+
+
+def test_three_wrong_second_factors_ask_for_the_password(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    assert _password(client) == 302
+    for _ in range(locks.SECOND_FACTOR_TRIES):
+        response = client.post("/login/verify/totp", data={"code": "000000"}, environ_base=HERE)
+        assert response.status_code == 401
+    right = {"code": _next_code(ready, 1)}
+    response = client.post("/login/verify/totp", data=right, environ_base=HERE)
+    assert response.location == "/login"
+    assert _password(client) == 302
+    response = client.post("/login/verify/totp", data=right, environ_base=HERE)
+    assert response.location == "/account/"
+
+
+def test_the_second_factor_comes_from_where_the_password_came(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    assert _password(client) == 302
+    response = client.post(
+        "/login/verify/totp", data={"code": _next_code(ready, 1)}, environ_base=THERE
+    )
+    assert response.location == "/login"
+
+
+def test_wrong_second_factors_from_several_addresses_are_told(app: Flask, ready: bytes) -> None:
+    for where in (HERE, THERE):
+        client = app.test_client()
+        client.post("/login", data={"username": "max", "password": PASSWORD}, environ_base=where)
+        client.post("/login/verify/totp", data={"code": "000000"}, environ_base=where)
+    assert ("auth.login.spread", "failed") in [(a, o) for a, o, _u in _actions(app)]
+
+
+def test_one_code_sent_at_once_opens_one_session(app: Flask, ready: bytes) -> None:
+    """The same code from several sign-ins at the same moment: one wins."""
+    clients = [app.test_client() for _ in range(6)]
+    for client in clients:
+        assert _password(client) == 302
+    code, start = _next_code(ready, 1), threading.Barrier(len(clients))
+    answers: list[int] = []
+
+    def send(client: FlaskClient) -> None:
+        start.wait()
+        response = client.post("/login/verify/totp", data={"code": code}, environ_base=HERE)
+        answers.append(response.status_code)
+
+    threads = [threading.Thread(target=send, args=(client,)) for client in clients]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert sorted(answers) == [302] + [401] * (len(clients) - 1)
+
+
+def test_failures_sent_at_once_all_count(app: Flask) -> None:
+    start, count = threading.Barrier(8), 8
+
+    def fail() -> None:
+        start.wait()
+        with app.app_context():
+            locks.failed(get_session(), "max", "192.0.2.10")
+            get_session().commit()
+
+    threads = [threading.Thread(target=fail) for _ in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    with app.app_context():
+        row = get_session().get(SigninFailures, ("max", "192.0.2.10"))
+        assert row is not None
+        assert row.failures == count
+
+
+def test_wrong_api_tokens_count_and_are_logged_once(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    headers = {"Authorization": "Bearer aineca_not-a-token"}
+    for _ in range(3):
+        response = client.get("/api/v1/me", headers=headers, environ_base=HERE)
+        assert response.status_code == 401
+    logged = [a for a, o, _u in _actions(app) if a == "auth.token"]
+    assert logged == ["auth.token"]
+    with app.test_request_context(environ_base=HERE):
+        get_redis().set(f"aineca:auth:failed:{flows.client_key()}", flows.ADDRESS_LIMIT)
+    assert client.get("/api/v1/me", headers=headers, environ_base=HERE).status_code == 429
 
 
 def test_unknown_and_disabled_accounts(app: Flask, ready: bytes) -> None:
@@ -223,9 +330,6 @@ def test_account_without_factor_cannot_sign_in(app: Flask) -> None:
 
 
 def test_address_is_throttled(app: Flask, ready: bytes) -> None:
-    from aineca.auth import flows
-    from aineca.jobs import get_redis
-
     with app.test_request_context(environ_base={"REMOTE_ADDR": "127.0.0.1"}):
         get_redis().set("aineca:auth:failed:127.0.0.1", flows.ADDRESS_LIMIT)
     response = app.test_client().post("/login", data={"username": "max", "password": PASSWORD})

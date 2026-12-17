@@ -2953,9 +2953,6 @@ msgid ""
 "it."
 msgstr ""
 
-msgid "This account is locked after too many failed sign-ins. Try again later."
-msgstr ""
-
 msgid "This account is not a registration officer."
 msgstr ""
 

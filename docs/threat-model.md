@@ -82,7 +82,7 @@ Trust boundaries:
 | T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
 | R | User denies having approved a request | Audit hash chain with signed checkpoints **[P1]** |
 | I | Sensitive pages cached; referrer leaks; server banners | `Cache-Control: no-store` on HTML **[P0]**; `Referrer-Policy: same-origin` **[P0]**; `server_tokens off` in the Nginx sample **[P0]** |
-| D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies **[P0]**; gunicorn request-line and header limits **[P0]**; account lockout with growing delays and a per-address limit on failed sign-ins (ADR 0027) **[P1]** |
+| D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies **[P0]**; gunicorn request-line and header limits **[P0]**; lock per account and client address with growing delays, counted in one statement even for attempts at the same time, the same answer while locked, second factors and API tokens counted too, and a per-address limit on failed sign-ins (ADR 0027, ADR 0038) **[P1]** |
 | E | Spoofed `X-Forwarded-For` or `-Proto` to bypass IP rules or HTTPS checks; spoofed `Host` to divert setup links or WebAuthn | Forwarded headers believed only from the addresses in `trusted_proxies` (default none), the client address walked back through trusted hops only, host and port headers dropped; gunicorn believes none **[P1]**; setup links and the WebAuthn RP ID and origin from `public_url` only **[P1]**; gunicorn binds to loopback **[P0]** |
 
 ### Web tier: portal, RA, CA admin, admin, API, protocols
@@ -209,8 +209,11 @@ Trust boundaries:
   OCSP, a week with a CRL, and never for programs that check neither.
 - **The TOTP seed key** derives from `secret_key`: whoever holds both the
   database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
-- **The per-address limit** fails open when Valkey is down; the per-account
-  lockout, in PostgreSQL, still applies.
+- **The per-address limit** fails open when Valkey is down; the lock per
+  account and address, in PostgreSQL, still applies.
+- **Many addresses** slow a password guesser address by address only (ADR
+  0038); the second factor, required for every account, still stands, and
+  failures from several addresses are recorded as such.
 - **The signer** opens its key store and runs the key ceremonies (ADR 0025).
   Its job allow-list holds the audit checkpoint, the issuance of an approved
   request, and the publication of CRLs and OCSP responses. A job names a request
@@ -239,3 +242,4 @@ Trust boundaries:
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
+| 2026-12-17 | Sign-in locks per account and address; second factor and API tokens counted (ADR 0038). |
