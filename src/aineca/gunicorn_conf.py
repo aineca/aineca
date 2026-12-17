@@ -8,6 +8,7 @@ the systemd unit reads from ``/etc/default/aineca``.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 from pathlib import Path
@@ -85,12 +86,38 @@ loglevel = _env("LOG_LEVEL", "info")
 proc_name = "aineca-web"
 
 
+def refuse_open_valkey(name: str) -> None:
+    """Stop before serving if Valkey runs commands for anyone.
+
+    A Valkey out of reach is only logged: the pages that need it say so.
+
+    Args:
+        name: The service, for the message.
+
+    Raises:
+        SystemExit: If Valkey is open.
+    """
+    from redis.exceptions import RedisError  # noqa: PLC0415
+
+    from aineca.config import load_settings  # noqa: PLC0415
+    from aineca.jobs.guard import ValkeyOpenError, check_closed  # noqa: PLC0415
+
+    url = load_settings(require_secret_key=False)["REDIS_URL"]
+    try:
+        check_closed(url)
+    except ValkeyOpenError as exc:
+        raise SystemExit(f"{name}: {exc}") from None
+    except RedisError:
+        logging.getLogger("gunicorn.error").warning("Valkey is out of reach", exc_info=True)
+
+
 def on_starting(_server: Any) -> None:
-    """Empty the Prometheus multiprocess directory before workers start.
+    """Check Valkey, and empty the Prometheus directory before workers start.
 
     Args:
         _server: The gunicorn arbiter.
     """
+    refuse_open_valkey(proc_name)
     directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
     if directory:
         path = Path(directory)

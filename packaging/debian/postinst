@@ -17,6 +17,14 @@ create_users() {
             --shell /usr/sbin/nologin --gecos "AINECA signer" aineca-signer
     fi
     adduser --quiet aineca-signer aineca >/dev/null
+    # Valkey's socket is for its group: AINECA's services join it. Installed
+    # after AINECA, Valkey needs: adduser aineca valkey; adduser aineca-signer valkey
+    for group in valkey redis; do
+        if getent group "$group" >/dev/null; then
+            adduser --quiet aineca "$group" >/dev/null
+            adduser --quiet aineca-signer "$group" >/dev/null
+        fi
+    done
 }
 
 prepare_files() {

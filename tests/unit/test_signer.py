@@ -42,14 +42,12 @@ def test_signer_refuses_functions_off_the_allow_list(redis_url: str) -> None:
     )
     job.refresh()
     assert job.is_failed
-    assert "PermissionError" in (job.latest_result().exc_string or "")
+    assert "RefusedJobError" in (job.latest_result().exc_string or "")
 
 
 @pytest.mark.services
 def test_signer_runs_allowed_functions(redis_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    import aineca.signer.main as signer_main
-
-    monkeypatch.setattr(signer_main, "ALLOWED_FUNCTIONS", frozenset({"builtins.len"}))
+    monkeypatch.setattr(SignerJob, "allowed", frozenset({"builtins.len"}))
     connection = Redis.from_url(redis_url)
     queue = Queue(
         queue_name("test"), connection=connection, serializer=SERIALIZER, job_class=SignerJob

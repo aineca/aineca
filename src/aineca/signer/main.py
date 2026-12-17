@@ -35,8 +35,8 @@ from typing import Any
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
+from redis.exceptions import RedisError
 from rq import Worker
-from rq.job import Job
 from sqlalchemy import create_engine
 
 from aineca import clitext, readx509
@@ -45,6 +45,7 @@ from aineca.clitext import N_, _
 from aineca.config import ConfigError, load_settings, signer_database_url
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.inputs import is_line, visible
+from aineca.jobs.guard import GuardedJob, ValkeyOpenError, check_closed
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
@@ -67,29 +68,10 @@ from aineca.signer.stores import (
 log = logging.getLogger("aineca.signer")
 
 
-class SignerJob(Job):
-    """A job that runs only if its function is on the signer's allow-list."""
+class SignerJob(GuardedJob):
+    """A signer job: one of the functions on the signer's allow-list only."""
 
-    def perform(self) -> Any:
-        """Run the job's function, after checking it is allowed.
-
-        The check reads the function's dotted name from the job data and runs
-        before anything is imported.
-
-        Returns:
-            The function's return value.
-
-        Raises:
-            PermissionError: If the function is not on the allow-list.
-        """
-        if self.func_name not in ALLOWED_FUNCTIONS:
-            log.error(
-                "refusing job %s: %s is not a signer function",
-                self.id,
-                visible(str(self.func_name)),
-            )
-            raise PermissionError(f"{self.func_name} is not a signer function")
-        return super().perform()
+    allowed = ALLOWED_FUNCTIONS
 
 
 def _say(text: str, *, error: bool = False) -> None:
@@ -511,6 +493,12 @@ def _serve(args: argparse.Namespace) -> None:
             f"no secret for key store {config.name}: give the service its "
             "keystore-secret credential (LoadCredentialEncrypted=, see the CA help page)"
         )
+    try:
+        check_closed(ctx.settings["REDIS_URL"])
+    except ValkeyOpenError as exc:
+        raise CommandError(str(exc)) from exc
+    except RedisError as exc:
+        raise CommandError(f"Valkey is out of reach: {exc}") from exc
     target = f"keystore:{config.name}"
     try:
         store.open(secret)

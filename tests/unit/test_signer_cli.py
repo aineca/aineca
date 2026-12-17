@@ -345,6 +345,7 @@ def test_serve_refuses_a_damaged_store(
     tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
 ) -> None:
     monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    monkeypatch.setattr(signer_main, "check_closed", lambda _url: None)
     key_file = next((tmp_path / "ca").glob("*.key"))
     document = json.loads(key_file.read_text())
     document["label"] = "renamed"
@@ -352,6 +353,19 @@ def test_serve_refuses_a_damaged_store(
     status, _, err = run("serve", "ca")
     assert status == 1
     assert "key store ca" in err
+
+
+def test_serve_refuses_an_open_valkey(
+    tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    from redis import Redis
+
+    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    monkeypatch.setattr(Redis, "ping", lambda self: True)
+    monkeypatch.setattr(signer_main, "SignerWorker", lambda *_a, **_k: pytest.fail("started"))
+    status, _, err = run("serve", "ca")
+    assert status == 1
+    assert "Valkey runs commands for anyone" in err
 
 
 def test_serve_attaches_the_open_store(
@@ -370,6 +384,7 @@ def test_serve_attaches_the_open_store(
 
     monkeypatch.setattr(signer_main, "SignerWorker", Worker)
     monkeypatch.setattr("aineca.jobs.get_redis", lambda: None)
+    monkeypatch.setattr(signer_main, "check_closed", lambda _url: None)
     _ok(run("serve", "ca"))
     assert seen == ["signer:ca", "root"]
     with pytest.raises(Exception, match="no open key store"):

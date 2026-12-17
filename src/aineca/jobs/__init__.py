@@ -7,17 +7,36 @@ Web workers only enqueue jobs. Signing jobs go to the signer's own queue
 
 from __future__ import annotations
 
+from typing import Final
+
 from flask import current_app
 from redis import Redis
 from redis.exceptions import RedisError
 from rq import Queue, Worker
 from rq.serializers import JSONSerializer
 
+from aineca.jobs.guard import GuardedJob
+
 DEFAULT_QUEUE = "default"
 EXTENSION = "aineca.redis"
-# JSON, not RQ's default pickle: unpickling job data from Valkey would let anyone
-# who can write to Valkey run code in the workers.
+# JSON, not RQ's default pickle, so that reading job data runs no code. It does
+# not stop a job from naming any function: the workers' allow-lists do.
 SERIALIZER = JSONSerializer
+# What the general worker runs. Signing jobs are the signer's (aineca.signer).
+DEFAULT_FUNCTIONS: Final[frozenset[str]] = frozenset(
+    {
+        "aineca.jobs.demo.demo_progress",
+        "aineca.jobs.mail.deliver",
+        "aineca.jobs.mail.notice",
+        "aineca.jobs.mail.trial",
+    }
+)
+
+
+class WorkerJob(GuardedJob):
+    """A job of the general worker: one of :data:`DEFAULT_FUNCTIONS` only."""
+
+    allowed = DEFAULT_FUNCTIONS
 
 
 def get_redis() -> Redis:

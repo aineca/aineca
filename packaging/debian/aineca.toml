@@ -13,8 +13,20 @@ secret_key_file = "/etc/aineca/secret_key"
 #   aineca-manage db upgrade
 database_url = "postgresql+psycopg://aineca@/aineca"
 
-# Valkey (or Redis). Protect it: anyone who can write to it can queue jobs.
-redis_url = "redis://127.0.0.1:6379/0"
+# Valkey (or Redis). Anyone who can write to it can queue jobs, so AINECA
+# refuses to start while it runs commands for anyone without a password.
+# Here, its Unix socket, which only its group may open. The package puts
+# aineca and aineca-signer in the valkey (or redis) group. In
+# /etc/valkey/valkey.conf set these three lines, then restart valkey-server:
+#   port 0
+#   unixsocket /run/valkey/valkey-server.sock
+#   unixsocketperm 770
+# (Redis: /etc/redis/redis.conf and /run/redis/redis-server.sock.)
+# Or give Valkey a password (requirepass) and write
+#   redis://:<password>@127.0.0.1:6379/0
+# in a file readable by root and the aineca group only, named here instead:
+#   redis_url_file = "/etc/aineca/redis_url"
+redis_url = "unix:///run/valkey/valkey-server.sock?db=0"
 
 # The reverse proxies whose X-Forwarded-For and X-Forwarded-Proto headers are
 # believed: addresses or networks. Here, Nginx, Apache or HAProxy on this

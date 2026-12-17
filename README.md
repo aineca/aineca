@@ -43,7 +43,8 @@ pre-commit install
 
 export AINECA_SECRET_KEY=dev-only-not-secret
 export AINECA_DATABASE_URL=postgresql+psycopg://aineca@localhost/aineca
-export AINECA_REDIS_URL=redis://localhost:6379/0
+# Valkey with a password: aineca-worker refuses one that lets anyone in
+export AINECA_REDIS_URL=redis://:dev-only-password@localhost:6379/0
 flask --app aineca db upgrade
 flask --app aineca run --debug     # web
 aineca-worker                       # job worker, in another shell
@@ -62,7 +63,8 @@ pytest tests/e2e tests/a11y         # Playwright: python -m playwright install c
 ```
 
 Tests that need PostgreSQL and Valkey read `TEST_DATABASE_URL` and
-`TEST_REDIS_URL`, and are skipped without them. The certificate lint tests run the
+`TEST_REDIS_URL`, and are skipped without them. That Valkey needs a password,
+as in CI. The certificate lint tests run the
 [zlint](https://github.com/zmap/zlint) program named by `TEST_ZLINT`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and conventions.

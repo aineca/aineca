@@ -182,6 +182,48 @@ Clearing the box closes registration at once; existing accounts stay.
 The audit log records `settings.change`, `profile.self-registration.allow` and
 `withdraw`, and `user.email.confirm`.
 
+## The job queue (Valkey)
+
+The web pages put jobs in Valkey; `aineca-worker` sends the e-mails and each
+`aineca-signer` signs. Whoever can write to Valkey could make them run other
+code. So the services only run their own jobs, and **they refuse to start while
+Valkey runs commands for anyone without a password**: the journal then says
+`Valkey runs commands for anyone`.
+
+On the same machine, the simplest is Valkey's socket, for its group only. In
+`/etc/valkey/valkey.conf`:
+
+```text
+port 0
+unixsocket /run/valkey/valkey-server.sock
+unixsocketperm 770
+```
+
+`port 0` matters: a socket kept for a group is no use while the network port
+lets anyone in. The package puts `aineca` and `aineca-signer` in the `valkey`
+group, and its `redis_url` is this socket. If Valkey was installed after
+AINECA:
+
+```sh
+sudo adduser aineca valkey
+sudo adduser aineca-signer valkey
+sudo systemctl restart valkey-server aineca-web aineca-worker 'aineca-signer@*'
+```
+
+With Valkey on another machine, or on a port, give it a password
+(`requirepass`), and put the address with its password in a file that only
+root and the `aineca` group can read:
+
+```sh
+echo 'redis://:<password>@valkey.example.org:6379/0' | sudo tee /etc/aineca/redis_url
+sudo chown root:aineca /etc/aineca/redis_url
+sudo chmod 640 /etc/aineca/redis_url
+```
+
+Then, in `/etc/aineca/aineca.toml`, replace the `redis_url` line with
+`redis_url_file = "/etc/aineca/redis_url"`. Across a network, also use TLS
+(`rediss://`).
+
 ## Reverse proxy, public address and client certificates
 
 ### Public address

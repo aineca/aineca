@@ -10,11 +10,14 @@ import argparse
 import logging
 from collections.abc import Sequence
 
+from redis import Redis
+from redis.exceptions import RedisError
 from rq import Worker
 
 from aineca import clitext, create_app
 from aineca.clitext import N_, _
-from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, get_redis
+from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, WorkerJob, get_redis
+from aineca.jobs.guard import ValkeyOpenError, check_closed
 
 PROG = "aineca-worker"
 EXAMPLES: list[clitext.Example] = [
@@ -45,17 +48,41 @@ def parser() -> argparse.ArgumentParser:
     return top
 
 
+def build(connection: Redis, worker_class: type[Worker] = Worker) -> Worker:
+    """The general worker, on the default queue, with its allow-list.
+
+    Args:
+        connection: Valkey.
+        worker_class: RQ's worker class; tests run jobs in their own process.
+
+    Returns:
+        The worker, not started.
+    """
+    return worker_class(
+        [DEFAULT_QUEUE], connection=connection, serializer=SERIALIZER, job_class=WorkerJob
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Run a worker on the default queue until stopped.
 
     Args:
         argv: Command-line arguments; defaults to ``sys.argv``.
+
+    Raises:
+        SystemExit: If Valkey is open to anyone, or out of reach.
     """
     clitext.setup()
     parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     app = create_app()
+    try:
+        check_closed(app.config["REDIS_URL"])
+    except ValkeyOpenError as exc:
+        raise SystemExit(f"{PROG}: {exc}") from None
+    except RedisError as exc:
+        raise SystemExit(f"{PROG}: Valkey is out of reach: {exc}") from None
     with app.app_context():
-        worker = Worker([DEFAULT_QUEUE], connection=get_redis(), serializer=SERIALIZER)
+        worker = build(get_redis())
         # The scheduler puts messages refused for now back in the queue later.
         worker.work(with_scheduler=True)
