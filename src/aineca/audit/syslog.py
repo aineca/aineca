@@ -27,6 +27,7 @@ import re
 import socket
 import struct
 import threading
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
@@ -51,6 +52,11 @@ NOTICE: Final = 5
 WARNING: Final = 4
 _SD_PARAMS: Final = ("seq", "action", "outcome", "actor", "target", "hash")
 _TIMEOUT: Final = 2.0
+# How long copies are given up after a network receiver made AINECA wait.
+PAUSE_SECONDS: Final = 30.0
+# What says the receiver does not keep up, or cannot be found: waiting for it
+# again at once would only hold the next action up.
+_BEHIND: Final = (BlockingIOError, TimeoutError, socket.gaierror)
 _PORT: Final = re.compile(r"[0-9]{1,5}")
 
 
@@ -209,13 +215,18 @@ def send(entry: Mapping[str, Any], target: Target) -> None:
     """
     if target.kind == "off":
         return
+    # A receiver that stops reading must not hold AINECA up (ADR 0026): a
+    # datagram that does not fit in a local socket's queue fails at once, and
+    # a network receiver gets a deadline.
     if target.kind == "journald":
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.setblocking(False)
             sock.sendto(_journal_payload(entry, target), JOURNAL_SOCKET)
         return
     data = rfc5424(entry, target)
     if isinstance(target.address, str):  # unix
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.setblocking(False)
             sock.sendto(data, target.address)
     elif target.address is None:  # pragma: no cover (journald and off returned above)
         return
@@ -223,6 +234,7 @@ def send(entry: Mapping[str, Any], target: Target) -> None:
         host, port = target.address
         family = socket.AF_INET6 if ":" in host else socket.AF_INET
         with socket.socket(family, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(_TIMEOUT)
             sock.sendto(data, (host, port))
     else:
         with socket.create_connection(target.address, timeout=_TIMEOUT) as sock:
@@ -262,23 +274,38 @@ class _Copier:
         self.target: Target | None = None
         self.failing = False
         self.lost = 0
+        # After a receiver kept AINECA waiting, copies are given up until then.
+        self.paused_until = 0.0
         self._lock = threading.Lock()
 
     def deliver(self, entries: list[dict[str, Any]], recorder: Recorder) -> None:
         target = self.target
-        if target is None or target.kind == "off":
+        if target is None or target.kind == "off" or not entries:
             return
-        for entry in entries:
+        if time.monotonic() < self.paused_until:
+            with self._lock:
+                self.lost += len(entries)
+            return
+        for index, entry in enumerate(entries):
             try:
                 send(entry, target)
+            except _BEHIND as exc:
+                # The receiver does not keep up: the rest of the batch is lost
+                # too, and after a wait, the next copies for a while.
+                if not isinstance(exc, BlockingIOError):
+                    self.paused_until = time.monotonic() + PAUSE_SECONDS
+                self._failed(entry, exc, recorder, len(entries) - index)
+                return
             except OSError as exc:
-                self._failed(entry, exc, recorder)
+                self._failed(entry, exc, recorder, 1)
             else:
                 self._succeeded(recorder)
 
-    def _failed(self, entry: Mapping[str, Any], exc: OSError, recorder: Recorder) -> None:
+    def _failed(
+        self, entry: Mapping[str, Any], exc: OSError, recorder: Recorder, lost: int
+    ) -> None:
         with self._lock:
-            self.lost += 1
+            self.lost += lost
             first = not self.failing
             self.failing = True
         log.warning("audit entry %s not copied to syslog: %s", entry.get("seq"), exc)
@@ -327,6 +354,7 @@ def disable() -> None:
     _copier.target = None
     _copier.failing = False
     _copier.lost = 0
+    _copier.paused_until = 0.0
 
 
 def queue(session: Session, entry: Mapping[str, Any]) -> None:

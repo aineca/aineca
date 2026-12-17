@@ -403,6 +403,9 @@ msgstr ""
 msgid "Allow self-registration"
 msgstr ""
 
+msgid "Allow the aineca role:"
+msgstr ""
+
 msgid "Allow the aineca-signer role:"
 msgstr ""
 
@@ -1188,6 +1191,12 @@ msgstr ""
 msgid "Give the token a name, and a lifetime from 1 to %(num)d days."
 msgstr ""
 
+msgid ""
+"Give the web tier's database ROLE its rights: read and write AINECA's "
+"tables, but only append to the audit chain. The package and 'db upgrade' "
+"do it for a local PostgreSQL; otherwise, run it once the role exists."
+msgstr ""
+
 #, python-format
 msgid ""
 "Give this link to %(name)s through a channel you trust, such as in person"
@@ -1883,6 +1892,17 @@ msgid "Previous entry"
 msgstr ""
 
 msgid "Previous hash"
+msgstr ""
+
+msgid "Print the SQL for this installation:"
+msgstr ""
+
+msgid ""
+"Print the SQL that hands AINECA's tables from the web tier's role to the "
+"owner's role, for an installation made when the web tier owned them. Give"
+" it to psql as a PostgreSQL superuser, in AINECA's database (aineca-"
+"manage db handover | sudo -u postgres psql -X -d aineca), then run "
+"'aineca-manage db upgrade'. The package does it for a local PostgreSQL."
 msgstr ""
 
 msgid "Problems"

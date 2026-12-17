@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
+import json
 from typing import Any
 
 from sqlalchemy import (
@@ -167,6 +169,32 @@ class CertificateRequest(Base):
         order_by="RequestApproval.created",
         viewonly=True,
     )
+
+    def decision_sha256(self) -> str:
+        """What an officer approves, as one hash: the request and how it is issued.
+
+        Each approval's audit entry keeps it, and the signer compares it with
+        the request it is asked to issue, so that an approval cannot be moved
+        to other content, another CA or a lower count of approvals.
+
+        Returns:
+            The SHA-256, in hexadecimal.
+        """
+        decision = {
+            "request": self.id,
+            "requester": self.requester_id,
+            "profile": self.profile_id,
+            "csr_sha256": hashlib.sha256(self.csr).hexdigest(),
+            "names": self.names,
+            "identity": self.identity,
+            "key_type": self.key_type,
+            "days": self.days,
+            "approvals_required": self.approvals_required,
+            "profile_version": self.profile_version_id,
+            "authority": self.authority_id,
+        }
+        canonical = json.dumps(decision, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode()).hexdigest()
 
     @property
     def version(self) -> ProfileVersion:

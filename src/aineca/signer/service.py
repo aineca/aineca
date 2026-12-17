@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
+from pathlib import Path
 
 from sqlalchemy import delete
 from sqlalchemy.exc import SQLAlchemyError
@@ -91,3 +93,16 @@ def register_keys(store: KeyStore) -> bool:
         # Each job runs in a forked process, which must open its own connection.
         get_engine().dispose()
     return True
+
+
+def state_dir() -> Path | None:
+    """The directory where the signer keeps what must not live in the database.
+
+    systemd gives it in ``STATE_DIRECTORY`` (``StateDirectory=`` of the
+    aineca-signer@ unit); the first one is used.
+
+    Returns:
+        The directory, or None outside such a service.
+    """
+    found = os.environ.get("STATE_DIRECTORY", "").split(":")[0]
+    return Path(found) if found else None
