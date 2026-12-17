@@ -12,7 +12,9 @@ JavaScript files vendored into the source tree are added from vendor.json.
 from __future__ import annotations
 
 import json
-import subprocess
+
+# Runs cyclonedx-py with fixed arguments, never with outside input.
+import subprocess  # nosec B404
 import sys
 import tempfile
 from pathlib import Path
@@ -59,8 +61,9 @@ def main(argv: list[str]) -> int:
     python, output = argv
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "sbom.json"
-        subprocess.run(
-            [
+        # cyclonedx-py from PATH on purpose: the build's virtual environment.
+        subprocess.run(  # noqa: S603  # nosec B603 B607
+            [  # noqa: S607
                 "cyclonedx-py", "environment", "--pyproject", str(ROOT / "pyproject.toml"),
                 "--mc-type", "application", "--output-reproducible", "--of", "JSON",
                 "-o", str(raw), python,
