@@ -380,7 +380,11 @@ def register(
     )
     accounts.confirm_email(session, user, actor=actor, email=confirmation.email)
     subscribers.set_profiles(
-        session, user, actor=actor, names=[profile.name for profile in open_profiles(session)]
+        session,
+        user,
+        actor=actor,
+        names=[profile.name for profile in open_profiles(session)],
+        officer=subscribers.UNLIMITED,
     )
     confirmation.used = chain.now()
     return secret

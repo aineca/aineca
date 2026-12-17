@@ -1030,7 +1030,7 @@
           "manageable": {
             "readOnly": true,
             "type": "boolean",
-            "description": "False if the account has other roles, or profiles that are not yours"
+            "description": "False if the account has other roles, no profile, or profiles that are not yours"
           },
           "profiles": {
             "readOnly": true,

@@ -13,9 +13,9 @@ theirs: otherwise an administrator does, or an officer of every profile.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, Final
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, and_, delete, or_, select, true
 from sqlalchemy.orm import Session
 
 from aineca import audit, officers
@@ -23,47 +23,73 @@ from aineca.auth import accounts
 from aineca.auth.roles import SUBSCRIBER
 from aineca.models.auth import User, UserRole
 from aineca.models.pki import Profile
-from aineca.models.ra import SubscriberProfile
+from aineca.models.ra import OfficerEverywhere, ProfileOfficer, SubscriberProfile
 
 
 class NotManageableError(ValueError):
     """Raised for an account that a registration officer may not change."""
 
 
-def _profile_ids(session: Session, user: User) -> set[int]:
-    query = select(SubscriberProfile.profile_id).where(SubscriberProfile.user_id == user.id)
-    return set(session.scalars(query))
+# Who acts on subscribers: an officer, or ``UNLIMITED`` for administrators and
+# the command line. Always given, so that no caller gets the unlimited view by
+# forgetting it.
+UNLIMITED: Final = None
+Officer = User | None
 
 
-def _officer_profiles(session: Session, officer: User) -> set[int] | None:
-    """The ids of an officer's profiles; None for an officer of every profile."""
-    if officer.id in officers.everywhere(session):
-        return None
-    return {p.id for p in officers.profiles_of(session, officer)}
+def _theirs(user_id: Any) -> Any:
+    return select(SubscriberProfile.profile_id).where(SubscriberProfile.user_id == user_id)
 
 
-def may_see(session: Session, officer: User | None, user: User) -> bool:
+def _visible(officer: Officer) -> ColumnElement[bool]:
+    """The subscribers an officer sees, as an SQL condition on :class:`User`."""
+    if officer is None:
+        return true()
+    everywhere = select(OfficerEverywhere.user_id).where(OfficerEverywhere.user_id == officer.id)
+    mine = select(ProfileOfficer.profile_id).where(ProfileOfficer.user_id == officer.id)
+    return or_(
+        everywhere.exists(),
+        ~_theirs(User.id).exists(),
+        _theirs(User.id).where(SubscriberProfile.profile_id.in_(mine)).exists(),
+    )
+
+
+def _charge(officer: Officer) -> ColumnElement[bool]:
+    """The subscribers an officer is in charge of, as an SQL condition on :class:`User`."""
+    if officer is None:
+        return true()
+    everywhere = select(OfficerEverywhere.user_id).where(OfficerEverywhere.user_id == officer.id)
+    mine = select(ProfileOfficer.profile_id).where(ProfileOfficer.user_id == officer.id)
+    return or_(
+        everywhere.exists(),
+        and_(
+            _theirs(User.id).exists(),
+            ~_theirs(User.id).where(SubscriberProfile.profile_id.not_in(mine)).exists(),
+        ),
+    )
+
+
+def may_see(session: Session, officer: Officer, user: User) -> bool:
     """Whether an officer sees a subscriber.
 
     Args:
         session: The database session.
-        officer: The officer; None for no limit.
+        officer: The officer, or :data:`UNLIMITED`.
         user: The subscriber.
 
     Returns:
         True if the subscriber has one of the officer's profiles, or none.
     """
-    mine = None if officer is None else _officer_profiles(session, officer)
-    theirs = _profile_ids(session, user)
-    return mine is None or not theirs or bool(theirs & mine)
+    query = select(User.id).where(User.id == user.id, _visible(officer))
+    return session.scalar(query) is not None
 
 
-def in_charge(session: Session, officer: User | None, user: User) -> bool:
+def in_charge(session: Session, officer: Officer, user: User) -> bool:
     """Whether an officer may change, disable or reset a subscriber.
 
     Args:
         session: The database session.
-        officer: The officer; None for no limit.
+        officer: The officer, or :data:`UNLIMITED`.
         user: The subscriber.
 
     Returns:
@@ -72,22 +98,30 @@ def in_charge(session: Session, officer: User | None, user: User) -> bool:
     """
     if not manageable(user):
         return False
-    mine = None if officer is None else _officer_profiles(session, officer)
-    theirs = _profile_ids(session, user)
-    return mine is None or (bool(theirs) and theirs <= mine)
+    query = select(User.id).where(User.id == user.id, _charge(officer))
+    return session.scalar(query) is not None
 
 
-def _require_in_charge(session: Session, officer: User | None, user: User) -> None:
+def _require_in_charge(session: Session, officer: Officer, user: User) -> None:
+    """Refuse an officer who is not in charge, the account's rows held meanwhile."""
+    # Held until the commit: its profiles cannot change between the check and the act.
+    session.refresh(user, with_for_update=True)
     _require_manageable(user)
     if not in_charge(session, officer, user):
+        if not _profile_ids(session, user):
+            raise NotManageableError("this account has no profile yet: an administrator manages it")
         raise NotManageableError(
             "this account has profiles that are not yours: an administrator, or an officer "
             "of all its profiles, manages it"
         )
 
 
+def _profile_ids(session: Session, user: User) -> set[int]:
+    return set(session.scalars(_theirs(user.id)))
+
+
 def manageable(user: User) -> bool:
-    """Whether a registration officer may change or reset this account.
+    """Whether a registration officer may change or reset this account at all.
 
     Args:
         user: The account.
@@ -103,13 +137,13 @@ def _require_manageable(user: User) -> None:
         raise NotManageableError("this account has other roles: an administrator manages it")
 
 
-def find(session: Session, username: str, officer: User | None = None) -> User | None:
+def find(session: Session, username: str, officer: Officer) -> User | None:
     """The subscriber with this user name.
 
     Args:
         session: The database session.
         username: The user name.
-        officer: Who looks; None for no limit.
+        officer: Who looks, or :data:`UNLIMITED`.
 
     Returns:
         The account, or None if there is none, it is not a subscriber, or
@@ -121,19 +155,18 @@ def find(session: Session, username: str, officer: User | None = None) -> User |
     return user if may_see(session, officer, user) else None
 
 
-def list_all(session: Session, officer: User | None = None) -> list[User]:
+def list_all(session: Session, officer: Officer) -> list[User]:
     """The subscribers, by user name.
 
     Args:
         session: The database session.
-        officer: Who looks; None for no limit.
+        officer: Who looks, or :data:`UNLIMITED`.
 
     Returns:
         Every account with the subscriber role that the officer sees.
     """
-    query = select(User).join(UserRole).where(UserRole.role == SUBSCRIBER)
-    found = session.scalars(query.order_by(User.username))
-    return [user for user in found if may_see(session, officer, user)]
+    query = select(User).join(UserRole).where(UserRole.role == SUBSCRIBER, _visible(officer))
+    return list(session.scalars(query.order_by(User.username)))
 
 
 def profiles_of(session: Session, user: User) -> list[Profile]:
@@ -162,7 +195,7 @@ def create(
     display_name: str = "",
     email: str = "",
     profiles: Iterable[str] = (),
-    officer: User | None = None,
+    officer: Officer,
 ) -> tuple[User, str]:
     """Create a subscriber's account, to be set up through a one-time link.
 
@@ -198,30 +231,41 @@ def update(
     user: User,
     *,
     actor: str,
-    acting_user: User | None,
+    acting_user: Officer,
     **changes: Any,
 ) -> None:
     """Change a subscriber's name, e-mail address or state.
+
+    An address its owner confirmed is theirs to change: otherwise a reset
+    after the change would warn nobody.
 
     Args:
         session: The database session; the caller commits.
         user: The subscriber.
         actor: Who changes it.
-        acting_user: The officer who changes it; None for no limit.
+        acting_user: The officer who changes it, or :data:`UNLIMITED`.
         **changes: ``display_name``, ``email`` and ``active``.
 
     Raises:
         NotManageableError: If the account has another role, or a profile
-            that is not the officer's.
+            that is not the officer's, or if a confirmed address would change.
     """
     _require_in_charge(session, acting_user, user)
+    email = changes.get("email")
+    if (
+        email is not None
+        and email.strip() != user.email
+        and user.email_verified is not None
+        and acting_user is not None
+    ):
+        raise NotManageableError("its owner confirmed this address: only they change it")
     unknown = set(changes) - {"display_name", "email", "active"}
     if unknown:
         raise TypeError(f"not a registration officer's to change: {', '.join(sorted(unknown))}")
     accounts.update(session, user, actor=actor, acting_user=acting_user, **changes)
 
 
-def reset(session: Session, user: User, *, actor: str, officer: User | None) -> str:
+def reset(session: Session, user: User, *, actor: str, officer: Officer) -> str:
     """Remove a subscriber's credentials and issue a setup link.
 
     The caller tells the subscriber (:func:`aineca.signup.tell_reset`) once
@@ -231,7 +275,7 @@ def reset(session: Session, user: User, *, actor: str, officer: User | None) -> 
         session: The database session; the caller commits.
         user: The subscriber.
         actor: Who resets it.
-        officer: The officer who resets it; None for no limit.
+        officer: The officer who resets it, or :data:`UNLIMITED`.
 
     Returns:
         The new setup link secret.
@@ -250,24 +294,34 @@ def set_profiles(
     *,
     actor: str,
     names: Iterable[str],
-    officer: User | None = None,
+    officer: Officer,
 ) -> None:
     """Choose the profiles a subscriber may ask certificates under.
 
     An officer only chooses among the profiles they are attached to; the
-    subscriber keeps the others.
+    subscriber keeps the others. An account in use that has no profile gets
+    its first one from an administrator: the officer who gave it would be in
+    charge of it at once, and could reset it.
 
     Args:
         session: The database session; the caller commits.
         user: The subscriber.
         actor: Who chooses.
         names: The profiles' names, all of them.
-        officer: Who chooses; None for no limit.
+        officer: Who chooses, or :data:`UNLIMITED`.
 
     Raises:
         AccountError: If a profile does not exist, or is not the officer's.
+        NotManageableError: If an officer would give a first profile to an
+            account in use.
     """
+    session.refresh(user, with_for_update=True)
     granted = profiles_of(session, user)
+    in_use = user.password_hash != accounts.NO_PASSWORD or user.last_login is not None
+    if officer is not None and not granted and in_use and set(names):
+        raise NotManageableError(
+            "this account is in use and has no profile: an administrator gives it its first one"
+        )
     if officer is not None:
         mine = {p.name for p in officers.profiles_of(session, officer)}
         names = set(names)

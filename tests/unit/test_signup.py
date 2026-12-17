@@ -17,6 +17,7 @@ from rq import Queue
 from sqlalchemy import select, update
 
 from aineca import audit, mail, settings, signup
+from aineca.audit import chain
 from aineca.auth import accounts
 from aineca.config import ConfigError, load_settings
 from aineca.db import get_session
@@ -461,8 +462,10 @@ def test_an_address_typed_by_an_officer_is_not_confirmed(app: Flask) -> None:
     olga.post("/ra/subscribers/sam", data=form)
     headers = api_headers(app, "olga", ("ra",))
     assert olga.get("/api/v1/subscribers/sam", headers=headers).json["email_verified"] is True
-    olga.post("/ra/subscribers/sam", data={**form, "email": "other@example.org"})
-    assert olga.get("/api/v1/subscribers/sam", headers=headers).json["email_verified"] is False
+    # A confirmed address is its owner's to change.
+    changed = olga.post("/ra/subscribers/sam", data={**form, "email": "other@example.org"})
+    assert changed.status_code == 403
+    assert olga.get("/api/v1/subscribers/sam", headers=headers).json["email_verified"] is True
 
 
 # Settings ----------------------------------------------------------------------------
@@ -535,3 +538,26 @@ def test_signed_in_people_do_not_register(app: Flask) -> None:
     _open(app)
     client = _client(app, "sam", "subscriber")
     assert client.get("/register/").location == "/"
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_a_subscriber_reset_by_an_officer_is_told(
+    app: Flask, mailbox: Mailbox, confirmed: bool
+) -> None:
+    sign_in(app, app.test_client(), "pat", ("subscriber",))
+    with app.app_context():
+        pat = accounts.find(get_session(), "pat")
+        assert pat is not None
+        pat.email = "pat@example.org"
+        pat.email_verified = chain.now() if confirmed else None
+        get_session().commit()
+    before = len(mailbox.messages)
+    olga = _client(app, "olga", "ra")
+    assert olga.post("/ra/subscribers/pat/reset").status_code == 200
+    run_jobs(app)
+    if not confirmed:
+        assert len(mailbox.messages) == before
+        return
+    to, subject, text = mailbox.last()
+    assert (to, subject.endswith("Your account was reset")) == ("pat@example.org", True)
+    assert "pat" in text

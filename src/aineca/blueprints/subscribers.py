@@ -126,13 +126,34 @@ def create() -> str | tuple[str, int]:
     )
 
 
+def _refusal(user: User) -> str:
+    """Why the officer may not change or reset this subscriber."""
+    if not subscribers.manageable(user):
+        return str(_("This account has other roles: only an administrator can change or reset it."))
+    if not subscribers.profiles_of(get_session(), user):
+        return str(
+            _(
+                "This account has no profile yet: only an administrator can change or reset it, "
+                "or give it its first profile once it is in use."
+            )
+        )
+    return str(
+        _(
+            "This account has profiles that are not yours: an administrator, or an officer of "
+            "all its profiles, changes or resets it."
+        )
+    )
+
+
 def _page(username: str, error: str = "") -> str:
     user = _load(username)
+    in_charge = subscribers.in_charge(get_session(), _officer(), user)
     return render_template(
         "subscribers/show.html",
         user=user,
         error=error,
-        manageable=subscribers.in_charge(get_session(), _officer(), user),
+        manageable=in_charge,
+        refusal="" if in_charge else _refusal(user),
         chosen=[p.name for p in subscribers.profiles_of(get_session(), user)],
         choices=_choices(),
     )
@@ -167,7 +188,7 @@ def update(username: str) -> Response | tuple[str, int]:
             session,
             _load(username),
             actor=current_actor(),
-            acting_user=current_user(),
+            acting_user=_officer(),
             display_name=inputs.line("display_name"),
             email=inputs.line("email"),
             active=inputs.ticked("active"),
@@ -201,6 +222,9 @@ def set_profiles(username: str) -> Response | tuple[str, int]:
     except accounts.AccountError as exc:
         session.rollback()
         return _page(username, _message(exc)), 400
+    except subscribers.NotManageableError:
+        session.rollback()
+        abort(403)
     session.commit()
     return redirect(url_for("subscribers.show", username=username, done="saved"), code=303)
 

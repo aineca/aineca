@@ -8,6 +8,7 @@ from typing import Any, NoReturn
 
 import marshmallow as ma
 from flask import abort as http_abort
+from flask import g
 from flask.views import MethodView
 from flask_babel import get_locale
 from flask_smorest import Blueprint as ApiBlueprint
@@ -268,8 +269,16 @@ class RevocationRequestSchema(ma.Schema):
     )
 
 
+def _my_profile_ids() -> set[int]:
+    """The caller's profiles, read once per request."""
+    if "my_profile_ids" not in g:
+        g.my_profile_ids = {p.id for p in officers.profiles_of(get_session(), _caller())}
+    found: set[int] = g.my_profile_ids
+    return found
+
+
 def _shown_profiles(user: User) -> list[str]:
-    mine = {p.id for p in officers.profiles_of(get_session(), _caller())}
+    mine = _my_profile_ids()
     return [p.name for p in subscribers.profiles_of(get_session(), user) if p.id in mine]
 
 
@@ -289,7 +298,7 @@ class SubscriberSchema(ma.Schema):
     manageable = computed(
         "boolean",
         lambda user: subscribers.in_charge(get_session(), _caller(), user),
-        "False if the account has other roles, or profiles that are not yours",
+        "False if the account has other roles, no profile, or profiles that are not yours",
     )
     profiles = computed("array", _shown_profiles, "Only those you are attached to")
 
@@ -730,13 +739,14 @@ class SubscriberItem(MethodView):
         user = _subscriber(username)
         names = data.pop("profiles", None)
         try:
+            # Changes first, decided on the profiles the subscriber had before.
+            if data:
+                subscribers.update(
+                    session, user, actor=current_actor(), acting_user=_caller(), **data
+                )
             if names is not None:
                 subscribers.set_profiles(
                     session, user, actor=current_actor(), officer=_caller(), names=names
-                )
-            if data:
-                subscribers.update(
-                    session, user, actor=current_actor(), acting_user=current_user(), **data
                 )
         except accounts.AccountError as exc:
             _account_error(exc)

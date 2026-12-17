@@ -474,3 +474,42 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
     approve(app, pending, "eve")
     run_signer(app)
     assert certificate_of(app, pending)
+
+
+def _subscriber_in_use(app: Flask, name: str, email: str = "") -> None:
+    sign_in(app, app.test_client(), name, ("subscriber",))
+    with app.app_context():
+        user = accounts.find(get_session(), name)
+        assert user is not None
+        accounts.set_password(user, "a long enough password")
+        if email:
+            user.email, user.email_verified = email, chain.now()
+        get_session().commit()
+
+
+def test_an_officer_gives_no_first_profile_to_an_account_in_use(app: Flask) -> None:
+    _subscriber_in_use(app, "pat")
+    eve = _client(app, "eve", "ra")
+    assert eve.post("/ra/subscribers/pat/reset").status_code == 403
+    assert eve.post("/ra/subscribers/pat/profiles", data={"profiles": "other"}).status_code == 403
+    assert eve.post("/ra/subscribers/pat/reset").status_code == 403
+    page = eve.get("/ra/subscribers/pat").get_data(as_text=True)
+    assert "This account has no profile yet" in page
+    api, headers = app.test_client(), api_headers(app, "eve")
+    both = {"profiles": ["other"], "active": False}
+    assert api.patch("/api/v1/subscribers/pat", json=both, headers=headers).status_code == 403
+    with app.app_context():
+        pat = accounts.find(get_session(), "pat")
+        assert pat is not None
+        assert pat.active
+        assert subscribers.profiles_of(get_session(), pat) == []
+
+
+def test_an_officer_leaves_a_confirmed_address_alone(app: Flask) -> None:
+    _subscriber_in_use(app, "pat", "pat@example.org")
+    allow(app, "pat", ["other"])
+    eve = _client(app, "eve", "ra")
+    changed = {"display_name": "Pat", "email": "eve@example.org", "active": "1"}
+    assert eve.post("/ra/subscribers/pat", data=changed).status_code == 403
+    same = {"display_name": "Pat", "email": "pat@example.org", "active": "1"}
+    assert eve.post("/ra/subscribers/pat", data=same).status_code == 303

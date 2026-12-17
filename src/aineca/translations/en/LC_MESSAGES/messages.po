@@ -2960,8 +2960,18 @@ msgid "This CRL's number is too large for AINECA, or negative."
 msgstr ""
 
 msgid ""
+"This account has no profile yet: only an administrator can change or "
+"reset it, or give it its first profile once it is in use."
+msgstr ""
+
+msgid ""
 "This account has other roles: only an administrator can change or reset "
 "it."
+msgstr ""
+
+msgid ""
+"This account has profiles that are not yours: an administrator, or an "
+"officer of all its profiles, changes or resets it."
 msgstr ""
 
 msgid "This account is locked after too many failed sign-ins. Try again later."

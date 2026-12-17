@@ -28,8 +28,12 @@ You see the subscribers that have one of your profiles, or none yet. You
 change, disable or reset only those whose every profile is yours; for the
 others, ask an administrator or an officer of all their profiles. If the
 account has another role too, you can only choose its profiles: an
-administrator does the rest. When you reset an account whose address was
-confirmed, AINECA tells its owner by e-mail.
+administrator does the rest. An account already in use that has no profile
+gets its first one from an administrator. An address its owner confirmed is
+theirs to change. When you reset an account whose address was confirmed,
+AINECA tells its owner by e-mail. People who register by themselves get every
+open profile: if these belong to several officers, only an administrator or
+an officer of all of them can reset such an account.
 
 Next to an e-mail address, *confirmed* means that its owner proved they read it.
 An address that you type is *not confirmed*, until its owner confirms it from
