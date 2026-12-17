@@ -457,8 +457,11 @@ the reference; syslog only holds a copy. When syslog cannot be reached, the
 action still goes ahead: the first lost copy is recorded in the audit log
 (`audit.syslog.failed`), and so is the return to normal
 (`audit.syslog.restored`, with the number of copies lost). A receiver that
-stops reading costs each action two seconds at most: the copies of that
-action are then given up.
+stops reading holds nothing up: on this machine (journald, a Unix socket), a
+copy that does not fit is given up at once. A receiver over the network gets
+two seconds; after such a wait, or a name that does not resolve, copies are
+given up for 30 seconds. Copies given up are counted in
+`audit.syslog.restored`.
 
 Each message follows RFC 5424, with the application name `aineca-audit`, the
 action as message identifier, structured data `[aineca@32473 seq=… action=…

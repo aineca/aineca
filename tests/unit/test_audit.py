@@ -8,6 +8,7 @@ import io
 import itertools
 import socket
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -329,8 +330,8 @@ def test_syslog_outage_never_blocks_and_is_recorded(audit_app: Flask, tmp_path: 
 def test_a_frozen_receiver_never_holds_aineca_up(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """M21: a local receiver that stops reading costs one short wait per batch."""
-    monkeypatch.setattr(syslog, "_TIMEOUT", 0.2)
+    """A local receiver that stops reading costs no wait, and no busy loop."""
+    monkeypatch.setattr(syslog, "_TIMEOUT", 0.5)
     recorded: list[tuple[str, str, dict[str, object]]] = []
     path = tmp_path / "frozen.sock"
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as server:
@@ -353,9 +354,12 @@ def test_a_frozen_receiver_never_holds_aineca_up(
             daemon=True,
         )
         try:
+            started, busy = time.monotonic(), time.process_time()
             sender.start()
             sender.join(10)
             assert not sender.is_alive(), "the copy blocks its caller"
+            assert time.monotonic() - started < syslog._TIMEOUT
+            assert time.process_time() - busy < syslog._TIMEOUT
             assert [call[0] for call in recorded] == ["audit.syslog.failed"]
             # What the receiver took is sent; the rest of the batch is counted lost.
             assert 0 < syslog._copier.lost < len(entries)
@@ -363,8 +367,59 @@ def test_a_frozen_receiver_never_holds_aineca_up(
             syslog.disable()
 
 
+def _entries(count: int) -> list[dict[str, object]]:
+    entry = {"time": "2026-12-17T00:00:00.000000Z", "actor": "t", "action": "key.generate"}
+    return [{**entry, "seq": n} for n in range(1, count + 1)]
+
+
+def test_a_receiver_that_keeps_aineca_waiting_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After one wait, copies are given up for a while, and counted lost."""
+    calls: list[object] = []
+
+    def slow(entry: object, target: object) -> None:
+        calls.append(entry)
+        raise TimeoutError
+
+    monkeypatch.setattr(syslog, "send", slow)
+    syslog._copier.target = syslog.parse_target("tcp:192.0.2.1:6514", "authpriv", "a@1")
+    try:
+        syslog._copier.deliver(_entries(3), lambda *call: None)
+        syslog._copier.deliver(_entries(2), lambda *call: None)
+        assert (len(calls), syslog._copier.lost) == (1, 5)
+        syslog._copier.paused_until = 0.0
+        syslog._copier.deliver(_entries(1), lambda *call: None)
+        assert len(calls) == 2
+    finally:
+        syslog.disable()
+
+
+def test_one_copy_that_fails_loses_only_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A message the receiver refuses (too long, say) is not a frozen receiver."""
+    sent: list[object] = []
+
+    def picky(entry: dict[str, object], target: object) -> None:
+        if entry["seq"] == 2:
+            raise OSError(90, "Message too long")
+        sent.append(entry["seq"])
+
+    monkeypatch.setattr(syslog, "send", picky)
+    syslog._copier.target = syslog.parse_target("udp:192.0.2.1:514", "authpriv", "a@1")
+    recorded: list[tuple[object, ...]] = []
+    try:
+        syslog._copier.deliver(_entries(3), lambda *call: recorded.append(call))
+        assert sent == [1, 3]
+        assert [(c[0], c[2].get("lost")) for c in recorded] == [  # type: ignore[attr-defined]
+            ("audit.syslog.failed", None),
+            ("audit.syslog.restored", 1),
+        ]
+    finally:
+        syslog.disable()
+
+
 def test_verify_sees_one_moment(audit_app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
-    """M20: entries written while the chain is read are not reported as tampering."""
+    """Entries written while the chain is read are not reported as tampering."""
     _add(audit_app, 3)
     entries = audit._entries
 

@@ -284,7 +284,7 @@ def verify(session: Session) -> VerifyReport:
     in the report with the ones recorded at the key ceremony.
 
     It reads the whole chain in one snapshot of the database, read only:
-    entries written meanwhile are not mistaken for a broken chain (M20).
+    entries written meanwhile are not mistaken for a broken chain.
 
     Args:
         session: The database session; only its database is used.
@@ -294,11 +294,14 @@ def verify(session: Session) -> VerifyReport:
     """
     bind = session.get_bind()
     engine = bind.engine if isinstance(bind, Connection) else bind
-    snapshot = engine.connect().execution_options(
-        isolation_level="REPEATABLE READ", postgresql_readonly=True
-    )
-    with snapshot, Session(bind=snapshot) as reader:
-        return _verify_snapshot(reader)
+    # The snapshot holds back PostgreSQL's cleanup while it lasts: a chain too
+    # long to verify in a request would move to a job (ADR 0026).
+    with engine.connect() as connection:
+        snapshot = connection.execution_options(
+            isolation_level="REPEATABLE READ", postgresql_readonly=True
+        )
+        with Session(bind=snapshot) as reader:
+            return _verify_snapshot(reader)
 
 
 def _verify_snapshot(session: Session) -> VerifyReport:
