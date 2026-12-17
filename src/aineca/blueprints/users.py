@@ -63,7 +63,7 @@ def create() -> str | tuple[str, int]:
     Returns:
         The form, or the page with the setup link.
     """
-    if request.method == "GET":
+    if request.method != "POST":  # GET, and HEAD too
         return render_template("users/new.html", form={}, **_roles_context())
     username = inputs.line("username")
     display_name = inputs.line("display_name")

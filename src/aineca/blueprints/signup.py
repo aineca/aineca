@@ -62,7 +62,7 @@ def index() -> str | tuple[str, int] | Response:
     Returns:
         The form, or a redirect to the next instructions.
     """
-    if request.method == "GET":
+    if request.method != "POST":  # GET, and HEAD too
         return render_template("signup/index.html", email="", titles=_titles())
     email = inputs.line("email")
     if _too_many():
@@ -110,7 +110,7 @@ def register(secret: str) -> str | tuple[str, int] | Response:
     """
     confirmation = _load(secret)
     form = {key: inputs.line(key) for key in ("username", "display_name")}
-    if request.method == "GET":
+    if request.method != "POST":  # GET, and HEAD too
         return render_template(
             "signup/account.html", secret=secret, email=confirmation.email, form=form
         )

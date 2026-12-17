@@ -111,7 +111,7 @@ def create() -> str | tuple[str, int] | BaseResponse:
     profile = profiles.get(name)
     if profile is None:
         abort(404)
-    if request.method == "GET":
+    if request.method != "POST":  # GET, and HEAD too
         return _form_page(profile, {}, [])
     form = {"csr": inputs.prose("csr", MAX_CSR), "days": inputs.line("days")}
     form["comment"] = inputs.prose("comment")

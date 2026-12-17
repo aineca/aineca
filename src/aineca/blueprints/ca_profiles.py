@@ -125,7 +125,7 @@ def create(kind: str) -> str | tuple[str, int] | BaseResponse:
     """
     if kind not in rules.KINDS:
         abort(404)
-    if request.method == "GET":
+    if request.method != "POST":  # GET, and HEAD too
         content = rules.template(kind)
         content["title"] = str(labels.CA_KIND_LABELS[kind])
         return _form_page(content)
@@ -284,7 +284,7 @@ def edit(name: str) -> str | tuple[str, int] | BaseResponse:
         The form, or a redirect to the profile.
     """
     profile = _load(name)
-    if request.method == "GET":
+    if request.method != "POST":  # GET, and HEAD too
         number = inputs.query_whole("from", profile.version)
         spec = rules.load(_version(profile, number).content)
         return _form_page(spec.content(), profile=profile, base=profile.version)

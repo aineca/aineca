@@ -306,7 +306,7 @@ def enforce() -> Response | None:
     if found is None:
         if is_api_request():
             abort(401)
-        if request.method == "GET" and request.headers.get("HX-Request") != "true":
+        if request.method in {"GET", "HEAD"} and request.headers.get("HX-Request") != "true":
             return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
         abort(401)
     needed = BLUEPRINT_PERMISSIONS.get(request.blueprint or "")
