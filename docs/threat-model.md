@@ -168,10 +168,10 @@ Trust boundaries:
 
 | Threat | Example | Mitigations |
 | --- | --- | --- |
-| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root **[P1]** |
+| S | Forged CSR bundle carried to the root | The root signs a request only when given the SHA-256 that `create-request` printed on the subordinate's side (ADR 0025) **[P1]**; bundles signed by the issuing CA admin's key and verified on the root, postponed (ADR 0039) |
 | T | CA profile altered on the way to the ceremony | The command needs the file's SHA-256, written apart in the ceremony record, and checks the content against the same rules as the web pages (ADR 0032) **[P1]** |
 | T | Another CA put in place of a known one | An update needs the same public key, name and key identifier, and a valid signature; the audit log keeps the former certificate (ADR 0032) **[P1]** |
-| T | Bundle altered on the medium | Signatures over the whole bundle **[P1]** |
+| T | Bundle altered on the medium | SHA-256 of the request and of the certificate, written in the ceremony record and required at the other end (ADR 0039) **[P1]**; signatures over the whole bundle later |
 | R | Ceremony without record | Ceremony steps and fingerprints appended, chained and synced to the key event log (ADR 0025, 0026) **[P1]**; imported into the online audit chain after a check of the whole file, the refusal itself recorded **[P1]** |
 | I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
 | E | Malware via removable media | Minimal instance, no network, plain-file bundle format parsed strictly **[P1]** |
@@ -214,8 +214,8 @@ Trust boundaries:
   OCSP, a week with a CRL, and never for programs that check neither.
 - **The TOTP seed key** derives from `secret_key`: whoever holds both the
   database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
-- **The per-address limit** fails open when Valkey is down; the per-account
-  lockout, in PostgreSQL, still applies.
+- **The per-address limit** fails open when Valkey is down; the lock per
+  account and client address, in PostgreSQL, still applies (ADR 0038).
 - **The signer** opens its key store and runs the key ceremonies (ADR 0025).
   Its job allow-list holds the audit checkpoint, the issuance of an approved
   request, and the publication of CRLs and OCSP responses. A job names a request

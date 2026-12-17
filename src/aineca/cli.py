@@ -207,6 +207,20 @@ ROLE_NAME = re.compile(r"[a-z_][a-z0-9_-]{0,62}")
 LOCK_FUNCTION = "aineca_audit_lock_head()"
 
 
+def _run_grants(connection: Connection, statements: list[str]) -> None:
+    """Run statements on rights, which take no bound parameters.
+
+    Args:
+        connection: The database, as the owner of the tables.
+        statements: The statements, made of fixed text and a quoted role.
+    """
+    for statement in statements:
+        # GRANT and REVOKE take no bound parameters: the role is quoted as an
+        # identifier by the dialect (and checked against ROLE_NAME when given on
+        # the command line); the rest is fixed text.
+        connection.execute(text(statement))  # nosemgrep: avoid-sqlalchemy-text
+
+
 def _grant_lock(connection: Connection, quoted: str, before: str) -> None:
     """Let a role lock the head of the audit chain, once the function exists.
 
@@ -218,11 +232,16 @@ def _grant_lock(connection: Connection, quoted: str, before: str) -> None:
         quoted: The role, quoted.
         before: The right on the head that the code before ADR 0042 needs.
     """
-    if connection.scalar(text(f"SELECT to_regprocedure('{LOCK_FUNCTION}')")) is None:
-        connection.execute(text(f"GRANT {before} ON audit_head TO {quoted}"))
+    if connection.scalar(text("SELECT to_regprocedure(:name)"), {"name": LOCK_FUNCTION}) is None:
+        _run_grants(connection, [f"GRANT {before} ON audit_head TO {quoted}"])
         return
-    connection.execute(text(f"REVOKE ALL ON FUNCTION {LOCK_FUNCTION} FROM {quoted}"))
-    connection.execute(text(f"GRANT EXECUTE ON FUNCTION {LOCK_FUNCTION} TO {quoted}"))
+    _run_grants(
+        connection,
+        [
+            f"REVOKE ALL ON FUNCTION {LOCK_FUNCTION} FROM {quoted}",
+            f"GRANT EXECUTE ON FUNCTION {LOCK_FUNCTION} TO {quoted}",
+        ],
+    )
 
 
 def _grant_web(engine: Engine, role: str) -> None:
@@ -238,7 +257,7 @@ def _grant_web(engine: Engine, role: str) -> None:
     """
     quoted = engine.dialect.identifier_preparer.quote(role)
     with engine.begin() as connection:
-        for statement in (
+        statements = [
             f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {quoted}",
             f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {quoted}",
             # Clusters older than PostgreSQL 15 let everyone create in public.
@@ -248,12 +267,10 @@ def _grant_web(engine: Engine, role: str) -> None:
             f"REVOKE INSERT, UPDATE, DELETE ON audit_head, audit_checkpoints FROM {quoted}",
             f"REVOKE UPDATE, DELETE ON audit_entries FROM {quoted}",
             f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {quoted}",
-        ):
-            connection.execute(text(statement))
-        if connection.scalar(text("SELECT to_regclass('public.alembic_version')")) is not None:
-            connection.execute(
-                text(f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {quoted}")
-            )
+        ]
+        if connection.scalar(text("SELECT to_regclass('public.alembic_version')")):
+            statements.append(f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {quoted}")
+        _run_grants(connection, statements)
         _grant_lock(connection, quoted, "UPDATE")
 
 
@@ -275,39 +292,38 @@ def _grant_signer(engine: Engine, role: str) -> None:
     """
     quoted = engine.dialect.identifier_preparer.quote(role)
     with engine.begin() as connection:
-        for statement in (
-            f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {quoted}",
-            f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {quoted}",
-            f"GRANT USAGE ON SCHEMA public TO {quoted}",
-            f"GRANT SELECT, INSERT ON audit_entries, audit_checkpoints TO {quoted}",
-            f"GRANT SELECT ON audit_head TO {quoted}",
-            f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
-        ):
-            connection.execute(text(statement))
+        _run_grants(
+            connection,
+            [
+                f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {quoted}",
+                f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {quoted}",
+                f"GRANT USAGE ON SCHEMA public TO {quoted}",
+                f"GRANT SELECT, INSERT ON audit_entries, audit_checkpoints TO {quoted}",
+                f"GRANT SELECT ON audit_head TO {quoted}",
+                f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
+            ],
+        )
         _grant_lock(connection, quoted, "UPDATE (seq, hash)")
         if connection.scalar(text("SELECT to_regclass('public.certificate_requests')")) is None:
             return
-        for statement in (
+        statements = [
             "GRANT SELECT ON certificate_authorities, profiles, profile_versions, "
             f"certificate_requests TO {quoted}",
             f"GRANT UPDATE (status, failure) ON certificate_requests TO {quoted}",
             f"GRANT SELECT, INSERT ON certificates TO {quoted}",
             f"GRANT USAGE ON SEQUENCE certificates_id_seq TO {quoted}",
             f"GRANT SELECT, INSERT, DELETE ON signer_keys TO {quoted}",
-        ):
-            connection.execute(text(statement))
-        if connection.scalar(text("SELECT to_regclass('public.request_approvals')")) is not None:
-            connection.execute(
-                text(f"GRANT SELECT ON request_approvals, request_officers TO {quoted}")
-            )
-        if connection.scalar(text("SELECT to_regclass('public.crls')")) is not None:
-            for statement in (
+        ]
+        if connection.scalar(text("SELECT to_regclass('public.request_approvals')")):
+            statements.append(f"GRANT SELECT ON request_approvals, request_officers TO {quoted}")
+        if connection.scalar(text("SELECT to_regclass('public.crls')")):
+            statements += [
                 f"GRANT SELECT, INSERT, DELETE ON crls TO {quoted}",
                 f"GRANT SELECT, INSERT ON ocsp_responders TO {quoted}",
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON ocsp_responses TO {quoted}",
                 f"GRANT USAGE ON SEQUENCE crls_id_seq, ocsp_responders_id_seq TO {quoted}",
-            ):
-                connection.execute(text(statement))
+            ]
+        _run_grants(connection, statements)
 
 
 @db_cli.command(

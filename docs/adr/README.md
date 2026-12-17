@@ -31,7 +31,7 @@ Statuses:
 | [0013](0013-linting-and-certificate-quality.md) | Linting and certificate quality (AD-13) | Proposed |
 | [0014](0014-packaging-on-debian.md) | Packaging on Debian (AD-14) | Proposed |
 | [0015](0015-internationalisation.md) | Internationalisation (AD-15) | Proposed |
-| [0016](0016-end-entity-key-floor-exception.md) | End-entity keys below the floor | Accepted |
+| [0016](0016-end-entity-key-floor-exception.md) | End-entity keys below the floor | Accepted, amended by 0040 |
 | [0017](0017-rsa-floor-3072.md) | RSA floor at 3072 bits | Accepted |
 | [0018](0018-ca-key-passphrase-mandatory.md) | Passphrase or HSM mandatory for CA keys | Superseded by 0023 |
 | [0019](0019-gdpr-deletion-of-certificates.md) | GDPR deletion and issued certificates | Accepted |
@@ -42,7 +42,7 @@ Statuses:
 | [0024](0024-pkcs11-key-store.md) | PKCS#11 key store | Accepted in part |
 | [0025](0025-signer-and-ca-ceremonies.md) | Signer service and CA key ceremonies | Proposed |
 | [0026](0026-audit-chain.md) | Audit chain, signed checkpoints and syslog copy | Accepted |
-| [0027](0027-accounts-sign-in-and-roles.md) | Accounts, sign-in and roles in phase 1 | Accepted, self-registration in 0031 |
+| [0027](0027-accounts-sign-in-and-roles.md) | Accounts, sign-in and roles in phase 1 | Accepted, self-registration in 0031, sign-in locks in 0038, dual control in 0040 |
 | [0028](0028-command-line-help-and-completion.md) | Command-line help and shell completion | Accepted |
 | [0029](0029-authorities-and-certificate-profiles.md) | Authorities and certificate profiles in phase 1 | Accepted, access rule amended by 0030 |
 | [0030](0030-public-ca-certificates.md) | CA certificates are public | Accepted |
@@ -52,6 +52,11 @@ Statuses:
 | [0034](0034-mail-server-from-the-web-pages.md) | The mail server, from the file or from the web pages | Accepted |
 | [0035](0035-input-validation.md) | One place validates what comes from outside | Proposed |
 | [0036](0036-lookalike-letters.md) | Lookalike letters are shown, not refused | Proposed |
+| [0037](0037-registration-officers-and-subscribers.md) | Registration officers and subscribers | Proposed |
+| [0038](0038-sign-in-lock-per-account-and-address.md) | Sign-in locks per account and client address | Proposed |
+| [0039](0039-root-exchange-by-verified-fingerprint.md) | In phase 1, the offline root exchange is checked by fingerprint | Proposed |
+| [0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md) | Two CA administrators to revoke a CA or to open a floor exception | Proposed |
+| [0041](0041-approvals-backed-by-the-audit-chain.md) | The signer counts only approvals that the audit chain holds | Proposed |
 | [0042](0042-database-roles.md) | Three database roles, and a signer that remembers its checkpoints | Proposed |
 
 ## Runtime dependencies
