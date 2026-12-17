@@ -228,6 +228,32 @@ def test_two_approvals_through_the_api(app: Flask) -> None:
     assert client.post(url, json={"profile_version": 1}, **bob).get_json()["status"] == "approved"
 
 
+def test_one_real_approval_never_stands_for_two(app: Flask) -> None:
+    """Ana approves, Bob rejects; the request changed to want one approval only."""
+    rule(app, "web", 2, ["ana", "bob"])
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "ana")
+    with app.app_context():
+        session = get_session()
+        request = session.get(CertificateRequest, number)
+        bob, ana = accounts.find(session, "bob"), accounts.find(session, "ana")
+        assert request is not None
+        assert bob is not None
+        assert ana is not None
+        registration.reject(session, request, bob, actor="bob", reason="No")
+        session.commit()
+        ana_id = ana.id
+    _sql(
+        app,
+        "UPDATE certificate_requests SET status = 'approved', approvals_required = 1, "
+        "decided_by_id = :ana WHERE id = :id",
+        ana=ana_id,
+        id=number,
+    )
+    with app.app_context(), pytest.raises(jobs.IssuanceError, match="filed with"):
+        jobs.issue_certificate(number)
+
+
 def test_the_requester_never_counts_among_several(app: Flask) -> None:
     sign_in(app, app.test_client(), "both", ("ra", "subscriber"))
     attach_everywhere(app, "both")
@@ -419,6 +445,11 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "DROP TABLE crls, ocsp_responders, ocsp_responses, revocation_requests",
         "ALTER TABLE certificate_authorities DROP COLUMN revoked_at, DROP COLUMN revocation_reason",
         "DROP TABLE settings, email_confirmations, ca_profile_versions, ca_profiles",
+        "DROP TRIGGER audit_entries_advance_head ON audit_entries",
+        "DROP FUNCTION aineca_audit_advance_head(), aineca_audit_lock_head()",
+        "DROP TABLE signin_failures",
+        "ALTER TABLE users ADD COLUMN failed_logins integer NOT NULL DEFAULT 0,"
+        " ADD COLUMN locked_until timestamptz",
         "DROP TABLE web_sessions",
         "ALTER TABLE api_tokens DROP COLUMN roles",
         "CREATE TABLE IF NOT EXISTS alembic_version (version_num varchar(32) PRIMARY KEY)",

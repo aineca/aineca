@@ -177,7 +177,7 @@ def import_log() -> str | tuple[str, int]:
     Returns:
         The form, with the result after a post.
     """
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("audit/import.html")
     name = inputs.upload_name("log")
     if not name:

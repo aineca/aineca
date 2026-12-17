@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gitleaks: the default rules, and each exception with its reason. Never add a
+# path or a whole rule here; allow the exact text that is not a secret.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "rsyslog setting in the help on sending the audit trail over TLS: a mode name, not a key"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''StreamDriver\.AuthMode="x509/certvalid"''']

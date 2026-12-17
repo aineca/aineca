@@ -1,7 +1,9 @@
 # ADR 0027: Accounts, sign-in and roles in phase 1
 
 - Status: Accepted (decided by Max on 2026-12-15); "No self-registration" amended
-  by [ADR 0031](0031-mail-and-self-registration.md)
+  by [ADR 0031](0031-mail-and-self-registration.md), "Brute force" by
+  [ADR 0038](0038-sign-in-lock-per-account-and-address.md), dual control by
+  [ADR 0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md)
 - Date: 2026-12-15
 
 ## Context

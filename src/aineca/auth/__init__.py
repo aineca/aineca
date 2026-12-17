@@ -27,7 +27,7 @@ from flask import Flask, abort, current_app, g, redirect, request, session, url_
 from sqlalchemy import delete, select
 from werkzeug.wrappers import Response
 
-from aineca import proxies
+from aineca import audit, proxies
 from aineca.audit import chain
 from aineca.auth import mtls, tokens
 from aineca.auth.roles import PERMISSIONS, permissions_of
@@ -299,11 +299,28 @@ def _load_session() -> None:
 def _load_api() -> None:
     authorization = request.headers.get("Authorization", "")
     if authorization:
+        from aineca.auth import flows  # noqa: PLC0415 (it needs this package loaded)
+
         db = get_session()
         scheme, _, secret = authorization.partition(" ")
         token = tokens.find(db, secret.strip()) if scheme.lower() == "bearer" else None
         user = db.get(User, token.user_id) if token else None
         if token is None or user is None or not user.active:
+            # Wrong tokens are tried like passwords: counted per address
+            # (ADR 0038). A right one is never held back by others' mistakes.
+            if flows.address_blocked():
+                abort(429)
+            flows.address_failed()
+            if flows.first_in_window("token"):  # one entry per address and window
+                audit.record(
+                    db,
+                    actor=current_actor(),
+                    action="auth.token",
+                    outcome="failed",
+                    target="api:token",
+                    details={"reason": "unknown, expired or of a disabled account"},
+                )
+                db.commit()
             g.api_auth_failed = True
             return
         now = chain.now()
@@ -371,7 +388,7 @@ def enforce() -> Response | None:
     if found is None:
         if is_api_request():
             abort(401)
-        if request.method == "GET" and request.headers.get("HX-Request") != "true":
+        if request.method in {"GET", "HEAD"} and request.headers.get("HX-Request") != "true":
             return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
         abort(401)
     needed = BLUEPRINT_PERMISSIONS.get(request.blueprint or "")
