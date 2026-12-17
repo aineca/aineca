@@ -14,7 +14,7 @@ import secrets
 from collections.abc import Iterable
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -114,16 +114,22 @@ def _active_admins(session: Session) -> int:
     """Count the active administrators, holding their rows until the commit.
 
     Two administrators removed at the same moment would otherwise each see
-    the other one left. Held, the second change waits for the first, then
-    counts again.
+    the other one left. Held, the second change waits for the first; it then
+    counts in a statement of its own, which sees what the first one did.
     """
-    held = session.scalars(
+    session.execute(
         select(User.id)
         .join(UserRole)
-        .where(User.active.is_(True), UserRole.role == ADMIN)
-        .with_for_update(of=User)
+        .where(UserRole.role == ADMIN)
+        .order_by(User.id)
+        .with_for_update(of=User, key_share=True)
     )
-    return len(list(held))
+    counted = session.scalar(
+        select(func.count(User.id))
+        .join(UserRole)
+        .where(User.active.is_(True), UserRole.role == ADMIN)
+    )
+    return int(counted or 0)
 
 
 def new_setup_secret(user: User) -> str:

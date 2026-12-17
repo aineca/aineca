@@ -524,8 +524,17 @@ def test_administrators_cannot_lock_themselves_out(app: Flask) -> None:
             accounts.update(get_session(), root, actor="cli", acting_user=None, active=False)
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [
+        ({"active": False}, {"active": False}),
+        ({"roles": []}, {"roles": []}),
+        ({"roles": []}, {"active": False}),
+    ],
+    ids=["disabled", "demoted", "both"],
+)
 def test_two_administrators_removed_at_once_leave_one(
-    app: Flask, monkeypatch: pytest.MonkeyPatch
+    app: Flask, monkeypatch: pytest.MonkeyPatch, changes: tuple[dict[str, Any], ...]
 ) -> None:
     for name in ("ada", "bea"):
         sign_in(app, app.test_client(), name, ("admin",))
@@ -542,19 +551,22 @@ def test_two_administrators_removed_at_once_leave_one(
     monkeypatch.setattr(accounts, "_active_admins", count_then_wait)
     refused: list[str] = []
 
-    def disable(name: str) -> None:
+    def remove(name: str, change: dict[str, Any]) -> None:
         with app.app_context():
             session = get_session()
             user = accounts.find(session, name)
             assert user is not None
             try:
-                accounts.update(session, user, actor="test", acting_user=None, active=False)
+                accounts.update(session, user, actor="test", acting_user=None, **change)
                 session.commit()
             except accounts.AccountError as exc:
                 session.rollback()
                 refused.append(exc.code)
 
-    threads = [threading.Thread(target=disable, args=(name,)) for name in ("ada", "bea")]
+    threads = [
+        threading.Thread(target=remove, args=pair)
+        for pair in zip(("ada", "bea"), changes, strict=True)
+    ]
     for thread in threads:
         thread.start()
     for thread in threads:
