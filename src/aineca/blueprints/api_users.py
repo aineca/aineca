@@ -8,6 +8,7 @@ from typing import Any
 import marshmallow as ma
 from flask import abort as http_abort
 from flask.views import MethodView
+from flask_babel import get_locale
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from sqlalchemy import select
@@ -279,6 +280,7 @@ class UserReset(MethodView):
         user = _load(username)
         secret = accounts.reset(get_session(), user, actor=current_actor())
         get_session().commit()
+        signup.tell_reset(get_session(), user, language=str(get_locale()))
         return {"user": user, "setup_link": flows.setup_link(secret)}
 
 

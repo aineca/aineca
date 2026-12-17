@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask_babel import get_locale
 from flask_babel import gettext as _
 from sqlalchemy import select
 from werkzeug.wrappers import Response
 
-from aineca import audit
+from aineca import audit, signup
 from aineca.auth import accounts, current_actor, current_user, flows, require
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, ROLES
 from aineca.blueprints import _inputs as inputs
@@ -156,6 +157,7 @@ def reset(username: str) -> str:
     user = _load(username)
     secret = accounts.reset(get_session(), user, actor=current_actor())
     get_session().commit()
+    signup.tell_reset(get_session(), user, language=str(get_locale()))
     return render_template(
         "users/setup_link.html", user=user, link=flows.setup_link(secret), created=False
     )

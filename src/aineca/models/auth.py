@@ -48,6 +48,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(Text, default="")
     # When the owner proved they read this address; None: nobody checked it.
     email_verified: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last address the owner proved to read, kept when someone else types
+    # another one: a reset is told there.
+    confirmed_email: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Argon2id, PHC string; empty until the account is set up.
     password_hash: Mapped[str] = mapped_column(Text, default="")

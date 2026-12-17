@@ -27,8 +27,18 @@ La page d'un abonné permet de modifier ses profils, son nom et son adresse
 e-mail, de désactiver son compte, ou de le réinitialiser s'il a perdu un
 facteur. Désactiver un compte ne révoque pas ses certificats.
 
-Si le compte a aussi un autre rôle, vous ne pouvez choisir que ses profils : un
-administrateur s'occupe du reste.
+Vous voyez les abonnés qui ont un de vos profils. Vous ne modifiez,
+désactivez ou réinitialisez que ceux dont tous les profils sont les vôtres ;
+pour les autres, demandez à un administrateur ou à un opérateur de tous leurs
+profils. Un abonné sans profil n'est atteint que par un administrateur ou un
+opérateur rattaché à tous les profils : un abonné que vous créez reçoit donc
+au moins un de vos profils. Si le compte a aussi un autre rôle, vous ne pouvez
+choisir que ses profils : un administrateur s'occupe du reste. Quand vous ou
+un administrateur réinitialisez un compte, AINECA prévient son titulaire par
+e-mail, à la dernière adresse qu'il a confirmée, même si quelqu'un en a saisi
+une autre depuis. Les personnes qui s'enregistrent elles-mêmes reçoivent tous les
+profils ouverts : s'ils sont à plusieurs opérateurs, seul un administrateur
+ou un opérateur de tous peut réinitialiser un tel compte.
 
 À côté d'une adresse e-mail, *confirmée* signifie que son propriétaire a prouvé
 qu'il la lit. Une adresse que vous saisissez est *non confirmée*, jusqu'à ce que

@@ -514,6 +514,16 @@ msgstr ""
 "Un administrateur n'a pas autorisé l'auto-enregistrement : votre choix "
 "ci-dessous reste sans effet d'ici là."
 
+#, python-format
+msgid ""
+"An administrator or a registration officer removed the password and "
+"second factors of the account %(name)s, and gave a setup link to whoever "
+"asked for it."
+msgstr ""
+"Un administrateur ou un opérateur d'enregistrement a retiré le mot de "
+"passe et les seconds facteurs du compte %(name)s, et a donné un lien de "
+"configuration à qui l'a demandé."
+
 msgid "An e-mail address."
 msgstr "Une adresse électronique."
 
@@ -909,6 +919,9 @@ msgstr "Choisissez un motif."
 
 msgid "Choose a request file, or paste the request."
 msgstr "Choisissez un fichier de demande, ou collez la demande."
+
+msgid "Choose at least one of your profiles."
+msgstr "Choisissez au moins un de vos profils."
 
 msgid "Choose at least one of your roles for the token."
 msgstr "Choisissez au moins un de vos rôles pour le jeton."
@@ -1465,6 +1478,14 @@ msgid "If you did not ask for this, ignore this message: nothing happens."
 msgstr ""
 "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : il "
 "ne se passera rien."
+
+msgid ""
+"If you did not ask for this, tell your organisation's administrators at "
+"once: someone else may be taking your account."
+msgstr ""
+"Si vous ne l'avez pas demandé, prévenez tout de suite les administrateurs"
+" de votre organisation : quelqu'un d'autre est peut-être en train de "
+"prendre votre compte."
 
 msgid ""
 "If you did not make this change, tell your organisation's administrators "
@@ -3423,6 +3444,13 @@ msgstr ""
 "Ce compte a d'autres rôles : seul un administrateur peut le modifier ou "
 "le réinitialiser."
 
+msgid ""
+"This account has profiles that are not yours: an administrator, or an "
+"officer of all its profiles, changes or resets it."
+msgstr ""
+"Ce compte a des profils qui ne sont pas les vôtres : un administrateur, "
+"ou un opérateur de tous ses profils, le modifie ou le réinitialise."
+
 msgid "This account is not a registration officer."
 msgstr "Ce compte n'est pas celui d'un opérateur d'AE."
 
@@ -4028,6 +4056,9 @@ msgid ""
 msgstr ""
 "Votre compte ne peut pas demander de certificat : un administrateur peut "
 "lui donner le rôle d'abonné."
+
+msgid "Your account was reset"
+msgstr "Votre compte a été réinitialisé"
 
 msgid "Your address"
 msgstr "Votre adresse"

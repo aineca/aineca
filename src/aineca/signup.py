@@ -41,6 +41,7 @@ ADDRESS_LIMIT: Final = 3
 KEPT_DAYS: Final = 2
 DELIVER_JOB: Final = "aineca.jobs.mail.deliver"
 NOTICE_JOB: Final = "aineca.jobs.mail.notice"
+RESET_JOB: Final = "aineca.jobs.mail.reset_notice"
 TRIAL_JOB: Final = "aineca.jobs.mail.trial"
 # A server may ask to come back later (greylisting).
 _RETRY_AFTER: Final = [60, 300, 900]
@@ -379,7 +380,11 @@ def register(
     )
     accounts.confirm_email(session, user, actor=actor, email=confirmation.email)
     subscribers.set_profiles(
-        session, user, actor=actor, names=[profile.name for profile in open_profiles(session)]
+        session,
+        user,
+        actor=actor,
+        names=[profile.name for profile in open_profiles(session)],
+        officer=subscribers.UNLIMITED,
     )
     confirmation.used = chain.now()
     return secret
@@ -403,6 +408,26 @@ def change_address(session: Session, confirmation: EmailConfirmation, user: User
         except SignupError:
             # The change stands; _queue() logged why nobody was told.
             return
+
+
+def tell_reset(session: Session, user: User, *, language: str) -> None:
+    """Tell the owner of an account, at the last address they confirmed, of a reset.
+
+    That address is kept even if someone else typed another one since.
+    Nothing is sent when AINECA sends no e-mail or no address was ever
+    confirmed; the reset stands either way.
+
+    Args:
+        session: The database session, after the reset was committed.
+        user: The subscriber.
+        language: The language of the message.
+    """
+    if not user.confirmed_email or not mail.ready(session):
+        return
+    try:
+        _queue(RESET_JOB, user.id, language)
+    except SignupError:
+        return  # _queue() logged why nobody was told
 
 
 def send_trial(session: Session, *, email: str, language: str) -> None:

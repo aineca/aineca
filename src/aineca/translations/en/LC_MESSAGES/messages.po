@@ -429,6 +429,13 @@ msgid ""
 " no effect until they do."
 msgstr ""
 
+#, python-format
+msgid ""
+"An administrator or a registration officer removed the password and "
+"second factors of the account %(name)s, and gave a setup link to whoever "
+"asked for it."
+msgstr ""
+
 msgid "An e-mail address."
 msgstr ""
 
@@ -782,6 +789,9 @@ msgid "Choose a reason."
 msgstr ""
 
 msgid "Choose a request file, or paste the request."
+msgstr ""
+
+msgid "Choose at least one of your profiles."
 msgstr ""
 
 msgid "Choose at least one of your roles for the token."
@@ -1283,6 +1293,11 @@ msgid "If you did not ask for this, ignore this message: nothing changes."
 msgstr ""
 
 msgid "If you did not ask for this, ignore this message: nothing happens."
+msgstr ""
+
+msgid ""
+"If you did not ask for this, tell your organisation's administrators at "
+"once: someone else may be taking your account."
 msgstr ""
 
 msgid ""
@@ -2984,6 +2999,11 @@ msgid ""
 "it."
 msgstr ""
 
+msgid ""
+"This account has profiles that are not yours: an administrator, or an "
+"officer of all its profiles, changes or resets it."
+msgstr ""
+
 msgid "This account is not a registration officer."
 msgstr ""
 
@@ -3500,6 +3520,9 @@ msgstr ""
 msgid ""
 "Your account cannot request certificates: an administrator can give it "
 "the subscriber role."
+msgstr ""
+
+msgid "Your account was reset"
 msgstr ""
 
 msgid "Your address"

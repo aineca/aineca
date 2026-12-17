@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev25"
+    "version": "0.1.0.dev26"
   },
   "security": [
     {
@@ -1038,7 +1038,7 @@
           "manageable": {
             "readOnly": true,
             "type": "boolean",
-            "description": "False if the account has other roles"
+            "description": "False if the account has other roles, no profile, or profiles that are not yours"
           },
           "profiles": {
             "readOnly": true,

@@ -24,8 +24,17 @@ On a subscriber's page you can change their profiles, name and e-mail address,
 disable the account, or reset it when a factor is lost. Disabling an account
 does not revoke its certificates.
 
-If the account has another role too, you can only choose its profiles: an
-administrator does the rest.
+You see the subscribers that have one of your profiles. You change, disable
+or reset only those whose every profile is yours; for the others, ask an
+administrator or an officer of all their profiles. A subscriber with no
+profile is reached only by an administrator or an officer attached to every
+profile, so a subscriber you create gets at least one of your profiles. If the
+account has another role too, you can only choose its profiles: an
+administrator does the rest. When you or an administrator reset an account,
+AINECA tells its owner by e-mail, at the last address they confirmed, even if
+someone typed another one since. People who register by themselves get every
+open profile: if these belong to several officers, only an administrator or
+an officer of all of them can reset such an account.
 
 Next to an e-mail address, *confirmed* means that its owner proved they read it.
 An address that you type is *not confirmed*, until its owner confirms it from

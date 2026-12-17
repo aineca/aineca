@@ -558,24 +558,29 @@ def test_officers_manage_pure_subscribers_only(app: Flask) -> None:
     with app.app_context():
         session = get_session()
         user, secret = subscribers.create(
-            session, actor="rita", username="nina", display_name="Nina", profiles=["web"]
+            session,
+            actor="rita",
+            username="nina",
+            display_name="Nina",
+            profiles=["web"],
+            officer=None,
         )
         assert secret
         assert set(user.role_names) == {"subscriber"}
         assert [p.name for p in subscribers.profiles_of(session, user)] == ["web"]
         with pytest.raises(accounts.AccountError):
-            subscribers.set_profiles(session, user, actor="rita", names=["missing"])
+            subscribers.set_profiles(session, user, actor="rita", names=["missing"], officer=None)
         with pytest.raises(TypeError):
             subscribers.update(session, user, actor="rita", acting_user=None, roles=["admin"])
-        mixed = subscribers.find(session, "mixed")
+        mixed = subscribers.find(session, "mixed", None)
         assert mixed is not None
         for attempt in (
-            lambda: subscribers.reset(session, mixed, actor="rita"),
+            lambda: subscribers.reset(session, mixed, actor="rita", officer=None),
             lambda: subscribers.update(
                 session, mixed, actor="rita", acting_user=None, active=False
             ),
         ):
             with pytest.raises(subscribers.NotManageableError):
                 attempt()
-        assert subscribers.find(session, "rita") is None
-        assert [u.username for u in subscribers.list_all(session)] == ["mixed", "nina", "sam"]
+        assert subscribers.find(session, "rita", None) is None
+        assert [u.username for u in subscribers.list_all(session, None)] == ["mixed", "nina", "sam"]

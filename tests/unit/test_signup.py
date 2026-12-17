@@ -535,3 +535,45 @@ def test_signed_in_people_do_not_register(app: Flask) -> None:
     _open(app)
     client = _client(app, "sam", "subscriber")
     assert client.get("/register/").location == "/"
+
+
+@pytest.mark.parametrize("who", ["officer", "administrator"])
+def test_a_reset_is_told_at_the_last_confirmed_address(
+    app: Flask, mailbox: Mailbox, who: str
+) -> None:
+    """Even after someone else typed another address."""
+    sign_in(app, app.test_client(), "pat", ("subscriber",))
+    with app.app_context():
+        session = get_session()
+        pat = accounts.find(session, "pat")
+        assert pat is not None
+        accounts.confirm_email(session, pat, actor="pat", email="pat@example.org")
+        session.commit()
+    olga = _client(app, "olga", "ra")
+    form = {"display_name": "Pat", "email": "typed@example.org", "active": "1"}
+    assert olga.post("/ra/subscribers/pat", data=form).status_code == 303
+    before = len(mailbox.messages)
+    if who == "officer":
+        assert olga.post("/ra/subscribers/pat/reset").status_code == 200
+    else:
+        ada = _client(app, "ada", "admin")
+        assert ada.post("/admin/users/pat/reset").status_code == 200
+    run_jobs(app)
+    assert len(mailbox.messages) == before + 1
+    to, subject, text = mailbox.last()
+    assert (to, subject.endswith("Your account was reset")) == ("pat@example.org", True)
+    assert "pat" in text
+
+
+def test_a_reset_is_not_told_to_an_address_never_confirmed(app: Flask, mailbox: Mailbox) -> None:
+    sign_in(app, app.test_client(), "pat", ("subscriber",))
+    with app.app_context():
+        session = get_session()
+        pat = accounts.find(session, "pat")
+        assert pat is not None
+        pat.email = "typed@example.org"
+        session.commit()
+    before = len(mailbox.messages)
+    assert _client(app, "olga", "ra").post("/ra/subscribers/pat/reset").status_code == 200
+    run_jobs(app)
+    assert len(mailbox.messages) == before

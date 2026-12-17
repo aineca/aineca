@@ -640,6 +640,7 @@ def user_create(username: str, roles: tuple[str, ...], display_name: str, email:
 @click.argument("username", cls=CompletedArgument, complete="users", metavar=N_("USERNAME"))
 def user_reset(username: str) -> None:
     """Remove an account's password and factors and print a new setup link."""
+    from aineca import signup  # noqa: PLC0415
     from aineca.auth import accounts  # noqa: PLC0415
 
     session = get_session()
@@ -649,6 +650,7 @@ def user_reset(username: str) -> None:
         sys.exit(1)
     secret = accounts.reset(session, user, actor=_cli_actor())
     session.commit()
+    signup.tell_reset(session, user, language="en")
     click.echo(f"account {user.username} reset; setup link (works once, for 72 hours):")
     click.echo(_setup_link(secret))
 
