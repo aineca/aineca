@@ -57,39 +57,48 @@ and decision maker is Max. Ask Max before changing any decision listed under
 Check each point on every change, and answer it in the pull request's
 Security section (`docs/pull_request_template.md`).
 
-- **Authorisation on the server, on every route.** A role check, and a check
-  that the object is within the account's reach (its own, its profiles), in the
-  view or service, never only in the template. A test calls the route with the
-  roles that must be refused.
+- **Authorisation on the server, on every route.** Each blueprint needs a
+  permission (`BLUEPRINT_PERMISSIONS` in `aineca.auth`), a view can need more
+  with `@require`, and only views marked public skip both. Then check that the
+  object is within the account's reach (its own, its profiles) in the view or
+  service, never only in the template. A test calls the route with the roles
+  that must be refused.
 - **SQL parameterised only.** SQLAlchemy expressions or `text()` with bound
   parameters. An identifier that cannot be bound is quoted by the dialect and
   never comes from a request.
 - **No outside input in a shell command.** `subprocess` with a list of
   arguments, never `shell=True`, never `os.system`.
 - **CSRF on every form.** State changes only on POST, PUT, PATCH or DELETE,
-  behind the CSRF token and the origin check (`aineca.security`). GET and HEAD
-  change nothing.
+  behind the CSRF token and the origin check (`aineca.security`); GET and HEAD
+  change nothing. A route exempt from CSRF (the API, OCSP) never accepts the
+  session cookie, and says why in a comment.
 - **Templates escape.** Autoescape stays on; `Markup` and `|safe` only on text
   that `aineca.markdown` cleaned or that the code built, with a comment saying
   which.
 - **No secret or key in a log or an error message**: passwords, tokens, links
   with a secret, passphrases, private keys, `secret_key`.
-- **Secrets compared in constant time**: `hmac.compare_digest`, or a lookup by
-  hash.
-- **Audit before the sensitive action.** The audit entry is written in the same
-  transaction as the change, or before the job is queued; never after, never
-  left out.
+- **Secrets compared in constant time.** Passwords through
+  `aineca.auth.passwords` (Argon2id), short codes with `hmac.compare_digest`;
+  a lookup by SHA-256 only for long random secrets (tokens, links).
+- **Audit before the sensitive action.** The entry is written in the same
+  transaction as the change. Before a job is queued, the entry that asks for
+  it is committed. A refusal or a failure gets its own entry, after the
+  rollback. Never left out.
 - **No new dependency without a reason**: a line in its ADR, `pyproject.toml`
   and the lock files (`scripts/lock.sh`).
 - **Input validation.** Every input from outside (form, API, command line,
-  TOML, CSR, imported file) goes through `src/aineca/inputs.py` (read in the
-  views through `aineca.blueprints._inputs`); never validation of its own in a
-  route or a service. When a validator is missing, add it to `inputs.py` with
-  its tests in `tests/unit/test_inputs.py`: valid cases, size limits, malformed
-  and hostile input.
+  TOML, CSR, imported file) goes through the central validation, as the
+  Constraints say: the rules are in `src/aineca/inputs.py`, read through
+  `aineca.blueprints._inputs` in the pages, `Line`, `Prose` and `lines` in the
+  API, and `aineca.readx509` for certificates, requests and CRLs. Never
+  validation of its own in a route or a service; the second check where it
+  matters (accounts, signer) calls the same rules. When a validator is
+  missing, add it to `inputs.py` with its tests in `tests/unit/test_inputs.py`
+  (valid cases, size limits, malformed and hostile input), and a target in
+  `tests/fuzzing.py` for anything parsed.
 - **Scanners block the merge** (bandit, semgrep, gitleaks, pip-audit). An
   exception goes on the line concerned with its reason, never for a whole
-  rule, file or folder.
+  rule, file or folder. Tests are outside their scope: they are not shipped.
 
 ## Layout
 

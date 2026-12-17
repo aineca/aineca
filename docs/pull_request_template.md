@@ -14,13 +14,13 @@ Answer each point with OK, N/A or why not (see "Security checklist" in CLAUDE.md
 | Authorisation checked on the server, on every route touched | |
 | SQL parameterised only | |
 | No outside input in a shell command | |
-| CSRF on every form; GET and HEAD change nothing | |
+| CSRF on every form; GET and HEAD change nothing; exempt routes take no cookie | |
 | Templates escape; `Markup` and `safe` only on cleaned text | |
 | No secret or key in a log or an error message | |
 | Secrets compared in constant time | |
-| Audit written before the sensitive action | |
+| Audit in the same transaction, committed before a job is queued | |
 | No new dependency without its reason (ADR, pyproject, lock files) | |
-| Every outside input through `aineca.inputs`, with its tests | |
+| Every outside input through the central validation, with its tests | |
 | Scanner exceptions: on the line, with their reason | |
 
 Attack surfaces touched: <!-- routes, API, forms, files read, commands,
