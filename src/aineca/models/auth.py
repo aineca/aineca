@@ -54,8 +54,6 @@ class User(Base):
     # SHA-256 of the one-time setup link's secret, and when it expires.
     setup_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), unique=True)
     setup_expires: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
-    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
-    locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     # Bumped to end every session of the account at once.
     session_epoch: Mapped[int] = mapped_column(Integer, default=0)
     created: Mapped[datetime.datetime] = _now_column()
@@ -144,6 +142,24 @@ class WebAuthnCredential(Base):
     backed_up: Mapped[bool] = mapped_column(Boolean, default=False)
     created: Mapped[datetime.datetime] = _now_column()
     last_used: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SigninFailures(Base):
+    """Failed sign-ins of one account from one client address (ADR 0038)."""
+
+    __tablename__ = "signin_failures"
+
+    # The name as typed, or "-": unknown names are counted alike.
+    account: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The client, or its /64 network for IPv6.
+    address: Mapped[str] = mapped_column(Text, primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer)
+    # Wrong second factors since the password was last given right.
+    second_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_failure: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # The WebAuthn challenge sent to the pair, taken once.
+    challenge_sha256: Mapped[bytes | None] = mapped_column(LargeBinary(32))
 
 
 class TotpSecret(Base):

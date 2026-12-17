@@ -447,6 +447,9 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "DROP TABLE settings, email_confirmations, ca_profile_versions, ca_profiles",
         "DROP TRIGGER audit_entries_advance_head ON audit_entries",
         "DROP FUNCTION aineca_audit_advance_head(), aineca_audit_lock_head()",
+        "DROP TABLE signin_failures",
+        "ALTER TABLE users ADD COLUMN failed_logins integer NOT NULL DEFAULT 0,"
+        " ADD COLUMN locked_until timestamptz",
         "CREATE TABLE IF NOT EXISTS alembic_version (version_num varchar(32) PRIMARY KEY)",
         "DELETE FROM alembic_version",
         "INSERT INTO alembic_version VALUES ('0005')",

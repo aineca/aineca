@@ -68,10 +68,21 @@ d'audit avec ses valeurs avant et après.
 ### Sessions et limites de connexion
 
 `auth_idle_minutes` (30 par défaut) et `auth_session_hours` (12) fixent la
-fin des sessions. Après cinq échecs de connexion consécutifs, un compte est
-verrouillé, d'une minute jusqu'à une heure ; une adresse qui cumule 30 échecs
-en un quart d'heure est refusée un moment. Les deux sont inscrits au journal
-d'audit en `auth.login` `failed` ou `refused`.
+fin des sessions. Après cinq échecs de connexion consécutifs pour un compte
+depuis une adresse cliente (son réseau /64 en IPv6), ce compte est verrouillé
+depuis cette adresse, d'une minute jusqu'à une heure ; les autres adresses ne
+sont pas bloquées, et les noms inconnus se verrouillent de même. Un mauvais mot
+de passe, un essai pendant le verrouillage, un second facteur faux et un mot de
+passe actuel faux sur la page du compte comptent tous. Une adresse qui cumule
+30 échecs en un quart d'heure est refusée un moment, jetons d'API faux compris.
+Tout cela est inscrit au journal d'audit en `auth.login` `failed` ; les jetons
+d'API et mots de passe actuels faux une fois par adresse et par quart d'heure
+(`auth.token`, `auth.password.change`). Quand des seconds facteurs faux pour un
+même compte viennent de plusieurs adresses, quelqu'un a son mot de passe : le
+journal d'audit le dit avec `auth.login.spread`, une fois par compte et par
+quart d'heure. Après dix seconds facteurs faux pour un compte, d'où qu'ils
+viennent, son second facteur est verrouillé lui aussi, d'une minute jusqu'à
+une heure ; réinitialiser le compte lève les verrous.
 
 ## E-mails et auto-enregistrement
 
