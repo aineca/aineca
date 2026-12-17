@@ -151,7 +151,17 @@ de signature vérifie la même chose avant de signer.
 
 Ouvrez le certificat depuis [Certificats](/ra/certificates), choisissez un motif
 et révoquez-le. Une révocation est définitive. Si vous choisissez *La clé a
-fuité*, AINECA refuse aussi cette clé dans les nouvelles demandes.
+fuité*, AINECA inscrit la clé comme compromise : il la refuse dans les nouvelles
+demandes, et le service de signature ne signe plus rien pour elle, pas même une
+demande déjà approuvée.
+
+La page du certificat énumère alors les autres certificats valides de la même
+clé, parmi vos profils, et les révoque aussi en une fois.
+
+Une clé peut fuiter après que son certificat a été révoqué pour un autre motif,
+ou a expiré. Sur la page de ce certificat, **Signaler la clé comme compromise** :
+le motif de révocation devient une compromission de clé, à la même date, et la
+clé est inscrite.
 
 AINECA publie la révocation en quelques minutes, dans la CRL de l'AC et par OCSP.
 Les programmes peuvent garder l'ancienne réponse un moment : un jour au plus avec
@@ -176,7 +186,7 @@ approbations. Si une clé a fuité, n'attendez pas.
 
 Le [journal d'audit](/admin/audit/) inscrit `request.create`, `request.approve`,
 `request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`,
-`revocation.request`, `revocation.refuse`,
+`certificate.key-compromise`, `request.start-over`, `revocation.request`, `revocation.refuse`,
 `subscriber.profiles` et `profile.self-registration`. Il désigne les demandes par leur numéro. Les
 commentaires, motifs et notes restent avec la demande, car le journal ne peut
 jamais oublier ce qu'il contient.

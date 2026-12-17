@@ -1495,6 +1495,15 @@ msgstr ""
 "Si le service de signature ou Valkey s'est arrêté entre-temps, renvoyez "
 "la demande. Le certificat n'est jamais émis deux fois."
 
+msgid ""
+"If this certificate's private key has leaked, report it: no certificate "
+"will be signed for this key again, and the revocation reason becomes a "
+"key compromise."
+msgstr ""
+"Si la clé privée de ce certificat a fuité, signalez-le : plus aucun "
+"certificat ne sera signé pour cette clé, et le motif de révocation "
+"devient une compromission de clé."
+
 msgid "If you can read this, AINECA can send e-mail."
 msgstr "Si vous lisez ceci, AINECA peut envoyer des e-mails."
 
@@ -1618,11 +1627,19 @@ msgstr "Clé"
 msgid "Key agreement (EC keys only)"
 msgstr "Accord de clé (clés EC seulement)"
 
+msgid "Key compromise"
+msgstr "Compromission de clé"
+
 msgid "Key encipherment (RSA keys only)"
 msgstr "Chiffrement de clé (clés RSA seulement)"
 
 msgid "Key event log (key-events.jsonl)"
 msgstr "Journal d'événements de clés (key-events.jsonl)"
+
+msgid "Key reported as compromised. No certificate will be signed for it again."
+msgstr ""
+"Clé signalée comme compromise. Plus aucun certificat ne sera signé pour "
+"elle."
 
 msgid "Key types"
 msgstr "Types de clé"
@@ -1860,6 +1877,9 @@ msgstr "Sans limite"
 
 msgid "No longer used"
 msgstr "Plus utilisé"
+
+msgid "No other valid certificate under your profiles has this key."
+msgstr "Aucun autre certificat valide de vos profils n'a cette clé."
 
 msgid "No particular reason"
 msgstr "Sans motif particulier"
@@ -2136,6 +2156,9 @@ msgstr "Organisation (O)"
 msgid "Organisational unit (OU)"
 msgstr "Unité organisationnelle (OU)"
 
+msgid "Other certificates of this key"
+msgstr "Autres certificats de cette clé"
+
 msgid "Other requests with the same key"
 msgstr "Autres demandes avec la même clé"
 
@@ -2385,6 +2408,9 @@ msgstr "Remplacer l'application d'authentification"
 msgid "Replaced by another certificate"
 msgstr "Remplacé par un autre certificat"
 
+msgid "Report the key as compromised"
+msgstr "Signaler la clé comme compromise"
+
 msgid "Request"
 msgstr "Demande"
 
@@ -2470,6 +2496,12 @@ msgstr "Révoquer"
 #, python-format
 msgid "Revoke %(name)s"
 msgstr "Révoquer %(name)s"
+
+msgid "Revoke it too, for a key compromise"
+msgid_plural "Revoke them too, for a key compromise"
+msgstr[0] "Le révoquer aussi, pour compromission de clé"
+msgstr[1] "Les révoquer aussi, pour compromission de clé"
+msgstr[2] "Les révoquer aussi, pour compromission de clé"
 
 msgid "Revoke my API tokens too"
 msgstr "Révoquer aussi mes jetons d'API"
@@ -3160,6 +3192,9 @@ msgstr "Les nouveaux rôles ; à répéter pour en donner plusieurs."
 msgid "The next one, which revokes an issuing CA:"
 msgstr "La suivante, qui révoque une AC émettrice :"
 
+msgid "The other certificates of this key are revoked."
+msgstr "Les autres certificats de cette clé sont révoqués."
+
 msgid "The owner left or changed organisation"
 msgstr "Le titulaire est parti ou a changé d'organisation"
 
@@ -3569,6 +3604,9 @@ msgstr "Ce certificat est déjà révoqué."
 msgid "This certificate is signed by a CA that this one certified."
 msgstr "Ce certificat est signé par une AC que celle-ci a certifiée."
 
+msgid "This certificate is valid: revoke it, for a key compromise."
+msgstr "Ce certificat est valide : révoquez-le, pour compromission de clé."
+
 msgid "This code is wrong or was already used. Wait for the next one."
 msgstr "Ce code est faux ou a déjà servi. Attendez le suivant."
 
@@ -3645,6 +3683,19 @@ msgid "This key is below the crypto floor. The profile allows it as an exception
 msgstr ""
 "Cette clé est sous le plancher cryptographique. Le profil l'autorise par "
 "exception."
+
+msgid "This key is not reported as compromised."
+msgstr "Cette clé n'est pas signalée comme compromise."
+
+msgid "This key is reported as compromised already."
+msgstr "Cette clé est déjà signalée comme compromise."
+
+msgid ""
+"This key is reported as compromised: no certificate will be signed for it"
+" again."
+msgstr ""
+"Cette clé est signalée comme compromise : plus aucun certificat ne sera "
+"signé pour elle."
 
 msgid "This key was reported as compromised. Make a new one."
 msgstr "Cette clé a été signalée comme compromise. Créez-en une nouvelle."
@@ -3732,6 +3783,12 @@ msgstr "Cela a pris trop de temps. Recommencez."
 
 msgid "This user name is taken."
 msgstr "Ce nom d'utilisateur est déjà pris."
+
+msgid "This valid certificate has the same key:"
+msgid_plural "These valid certificates have the same key:"
+msgstr[0] "Ce certificat valide a la même clé :"
+msgstr[1] "Ces certificats valides ont la même clé :"
+msgstr[2] "Ces certificats valides ont la même clé :"
 
 msgid "This value holds control or invisible characters."
 msgstr "Cette valeur contient des caractères de contrôle ou invisibles."

@@ -6,7 +6,7 @@
 {% block content %}
 <h1>{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}</h1>
 {% include "ra/_nav.html" %}
-{%- set messages = {"revoked": _("Certificate revoked."), "kept": _("Revocation refused: the certificate stays valid.")} %}
+{%- set messages = {"revoked": _("Certificate revoked."), "kept": _("Revocation refused: the certificate stays valid."), "reported": _("Key reported as compromised. No certificate will be signed for it again."), "same-key": _("The other certificates of this key are revoked.")} %}
 {%- if request.args.get("done") in messages %}
 <p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
 {%- endif %}
@@ -48,6 +48,35 @@
     {%- endwith %}
     <button type="submit" class="button">{{ _("Revoke the certificate") }}</button>
   </form>
+</section>
+{%- elif not compromised %}
+<section class="panel" aria-labelledby="compromise-heading">
+  <h2 id="compromise-heading">{{ _("Key compromise") }}</h2>
+  <p>{{ _("If this certificate's private key has leaked, report it: no certificate will be signed for this key again, and the revocation reason becomes a key compromise.") }}</p>
+  <form method="post" action="{{ url_for('ra.report_compromise', number=certificate.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button">{{ _("Report the key as compromised") }}</button>
+  </form>
+</section>
+{%- endif %}
+{%- if compromised %}
+<section class="panel" aria-labelledby="same-key-heading">
+  <h2 id="same-key-heading">{{ _("Other certificates of this key") }}</h2>
+  <p>{{ _("This key is reported as compromised: no certificate will be signed for it again.") }}</p>
+  {%- if same_key %}
+  <p>{{ ngettext("This valid certificate has the same key:", "These valid certificates have the same key:", same_key|length) }}</p>
+  <ul>
+    {%- for other in same_key %}
+    <li><a href="{{ url_for('ra.show_certificate', number=other.id) }}">{{ _("Certificate %(name)s", name=short(other.request.identity)) }}</a></li>
+    {%- endfor %}
+  </ul>
+  <form method="post" action="{{ url_for('ra.revoke_same_key', number=certificate.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button">{{ ngettext("Revoke it too, for a key compromise", "Revoke them too, for a key compromise", same_key|length) }}</button>
+  </form>
+  {%- else %}
+  <p>{{ _("No other valid certificate under your profiles has this key.") }}</p>
+  {%- endif %}
 </section>
 {%- endif %}
 {% endblock %}

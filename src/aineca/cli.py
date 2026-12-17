@@ -248,7 +248,8 @@ def _grant_web(engine: Engine, role: str) -> None:
     """Give the web tier's role its rights, now that it no longer owns the tables.
 
     It reads and writes AINECA's tables, but only appends to the audit chain
-    and to the record of who opened an account: it cannot change or delete an
+    and to the records of who opened an account and of the keys reported as
+    compromised: it cannot change or delete an
     entry, write a checkpoint or move the head itself (ADR 0042). It never
     truncates a table, nor touches the schema.
 
@@ -271,9 +272,12 @@ def _grant_web(engine: Engine, role: str) -> None:
         ]
         if connection.scalar(text("SELECT to_regclass('public.alembic_version')")):
             statements.append(f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {quoted}")
-        # Who opened an account: kept as written, the signer reads it too.
+        # Who opened an account, and the keys reported as compromised: kept as
+        # written, the signer reads them too.
         if connection.scalar(text("SELECT to_regclass('public.account_openings')")):
             statements.append(f"REVOKE UPDATE, DELETE ON account_openings FROM {quoted}")
+        if connection.scalar(text("SELECT to_regclass('public.compromised_keys')")):
+            statements.append(f"REVOKE UPDATE, DELETE ON compromised_keys FROM {quoted}")
         _run_grants(connection, statements)
         _grant_lock(connection, quoted, "UPDATE")
 
@@ -339,6 +343,8 @@ def _grant_signer(engine: Engine, role: str) -> None:
         ]
         if connection.scalar(text("SELECT to_regclass('public.account_openings')")):
             statements.append(f"GRANT SELECT ON account_openings TO {quoted}")
+        if connection.scalar(text("SELECT to_regclass('public.compromised_keys')")):
+            statements.append(f"GRANT SELECT ON compromised_keys TO {quoted}")
         _run_grants(connection, statements)
 
 

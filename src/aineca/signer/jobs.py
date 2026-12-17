@@ -34,7 +34,13 @@ from aineca.keystore import KeyHandle, KeyStore, KeyStoreError, default_mechanis
 from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditHead
 from aineca.models.auth import User, UserRole
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
-from aineca.models.ra import Certificate, CertificateRequest, RequestApproval, RequestOfficer
+from aineca.models.ra import (
+    Certificate,
+    CertificateRequest,
+    CompromisedKey,
+    RequestApproval,
+    RequestOfficer,
+)
 from aineca.profiles import ProfileError, parse
 from aineca.profiles.identity import check, load_csr
 from aineca.signer import certificates, service
@@ -494,6 +500,13 @@ def _issue(
     _check_approvals(session, request, self_approval=spec.self_approval)
     csr = load_csr(request.csr)
     identity, key_type = check(spec, csr, request.names)
+    key_digest = hashlib.sha256(
+        csr.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    ).digest()
+    if session.get(CompromisedKey, key_digest) is not None:
+        raise IssuanceError("the key is reported as compromised")
     if identity.content() != request.identity:
         raise IssuanceError("the identity approved is not the one requested")
     if spec.authorities.get(hierarchy(key_type)) != authority.name:

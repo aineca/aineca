@@ -1306,6 +1306,12 @@ msgid ""
 " is never issued twice."
 msgstr ""
 
+msgid ""
+"If this certificate's private key has leaked, report it: no certificate "
+"will be signed for this key again, and the revocation reason becomes a "
+"key compromise."
+msgstr ""
+
 msgid "If you can read this, AINECA can send e-mail."
 msgstr ""
 
@@ -1412,10 +1418,16 @@ msgstr ""
 msgid "Key agreement (EC keys only)"
 msgstr ""
 
+msgid "Key compromise"
+msgstr ""
+
 msgid "Key encipherment (RSA keys only)"
 msgstr ""
 
 msgid "Key event log (key-events.jsonl)"
+msgstr ""
+
+msgid "Key reported as compromised. No certificate will be signed for it again."
 msgstr ""
 
 msgid "Key types"
@@ -1628,6 +1640,9 @@ msgid "No limit"
 msgstr ""
 
 msgid "No longer used"
+msgstr ""
+
+msgid "No other valid certificate under your profiles has this key."
 msgstr ""
 
 msgid "No particular reason"
@@ -1866,6 +1881,9 @@ msgstr ""
 msgid "Organisational unit (OU)"
 msgstr ""
 
+msgid "Other certificates of this key"
+msgstr ""
+
 msgid "Other requests with the same key"
 msgstr ""
 
@@ -2092,6 +2110,9 @@ msgstr ""
 msgid "Replaced by another certificate"
 msgstr ""
 
+msgid "Report the key as compromised"
+msgstr ""
+
 msgid "Request"
 msgstr ""
 
@@ -2169,6 +2190,11 @@ msgstr ""
 #, python-format
 msgid "Revoke %(name)s"
 msgstr ""
+
+msgid "Revoke it too, for a key compromise"
+msgid_plural "Revoke them too, for a key compromise"
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Revoke my API tokens too"
 msgstr ""
@@ -2758,6 +2784,9 @@ msgstr ""
 msgid "The next one, which revokes an issuing CA:"
 msgstr ""
 
+msgid "The other certificates of this key are revoked."
+msgstr ""
+
 msgid "The owner left or changed organisation"
 msgstr ""
 
@@ -3099,6 +3128,9 @@ msgstr ""
 msgid "This certificate is signed by a CA that this one certified."
 msgstr ""
 
+msgid "This certificate is valid: revoke it, for a key compromise."
+msgstr ""
+
 msgid "This code is wrong or was already used. Wait for the next one."
 msgstr ""
 
@@ -3159,6 +3191,17 @@ msgid ""
 msgstr ""
 
 msgid "This key is below the crypto floor. The profile allows it as an exception."
+msgstr ""
+
+msgid "This key is not reported as compromised."
+msgstr ""
+
+msgid "This key is reported as compromised already."
+msgstr ""
+
+msgid ""
+"This key is reported as compromised: no certificate will be signed for it"
+" again."
 msgstr ""
 
 msgid "This key was reported as compromised. Make a new one."
@@ -3234,6 +3277,11 @@ msgstr ""
 
 msgid "This user name is taken."
 msgstr ""
+
+msgid "This valid certificate has the same key:"
+msgid_plural "These valid certificates have the same key:"
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "This value holds control or invisible characters."
 msgstr ""

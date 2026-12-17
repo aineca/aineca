@@ -276,3 +276,20 @@ class Certificate(Base):
         if self.not_after <= datetime.datetime.now(datetime.UTC):
             return "expired"
         return "valid"
+
+
+class CompromisedKey(Base):
+    """A subscriber's key reported as compromised: nothing is signed for it again.
+
+    Kept as written: the web application adds to the list, and the signer
+    reads it before it signs.
+    """
+
+    __tablename__ = "compromised_keys"
+
+    # SHA-256 of the key's SubjectPublicKeyInfo, as in the requests.
+    public_key_sha256: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+    # The certificate whose revocation reported it, if any.
+    certificate_id: Mapped[int | None] = mapped_column(ForeignKey("certificates.id"))
+    reported_by: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime.datetime] = _created()
