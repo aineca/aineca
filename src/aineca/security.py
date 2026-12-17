@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import secrets
 import urllib.parse
+from typing import Final
 
-from flask import Flask, Response, current_app, g, request
+from flask import Flask, Request, Response, current_app, g, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 csrf = CSRFProtect()
@@ -148,6 +149,33 @@ def check_form_origin() -> None:
         raise CSRFError(ORIGIN_WRONG)
 
 
+# Requests larger than MAX_CONTENT_LENGTH, by endpoint: CRLs made in a
+# ceremony, up to revocation.MAX_CRL, with room for the rest of the form. The
+# sample proxy configurations allow the same on these paths.
+LARGER_REQUESTS: Final = {
+    "ca.import_crl": 17 * 1024 * 1024,
+    "authorities-api.AuthorityCRL": 17 * 1024 * 1024,
+}
+
+
+class SizedRequest(Request):
+    """A request whose size limit depends on its route (``LARGER_REQUESTS``).
+
+    The route is known before anything reads the body, so the limit holds for
+    every reader, the CSRF check included, whatever their order.
+    """
+
+    @property
+    def max_content_length(self) -> int | None:
+        """The most bytes this request may carry."""
+        larger = LARGER_REQUESTS.get(self.endpoint or "")
+        return larger if larger is not None else super().max_content_length
+
+    @max_content_length.setter
+    def max_content_length(self, value: int | None) -> None:
+        Request.max_content_length.fset(self, value)  # type: ignore[attr-defined]
+
+
 def init_app(app: Flask) -> None:
     """Register CSRF protection, the nonce helper and the header hook.
 
@@ -157,6 +185,7 @@ def init_app(app: Flask) -> None:
     # Flask-WTF's own Referer check compares with the Host header: replaced by
     # check_form_origin, which runs right after the token check.
     app.config["WTF_CSRF_SSL_STRICT"] = False
+    app.request_class = SizedRequest
     csrf.init_app(app)
     app.before_request(check_form_origin)
     app.after_request(set_security_headers)

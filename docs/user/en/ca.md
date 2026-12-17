@@ -329,7 +329,9 @@ aineca-signer create-crl root-p384 root-p384-2026 --issuer root-p384.pem \
   --first --out root-p384-1.crl
 ```
 
-Then open the page of the root and choose **Import a CRL**.
+Then open the page of the root and choose **Import a CRL**. The file may hold up
+to 16 MiB, in PEM or DER. The sample proxy configurations allow it on that page
+and on the API: a proxy of your own needs the same exception.
 
 A CRL made this way is valid for 180 days (`--days`, 400 at most). Make the next one
 before it ends, always from the last one, so that nothing is forgotten:

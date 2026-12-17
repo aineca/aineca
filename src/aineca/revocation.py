@@ -14,7 +14,7 @@ import functools
 import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -22,7 +22,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.x509 import ocsp
 from flask import current_app
 from redis.exceptions import RedisError
-from sqlalchemy import func, select
+from sqlalchemy import Text, any_, bindparam, func, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from aineca import audit, authorities, readx509, registration
@@ -35,6 +36,7 @@ from aineca.models.status import CRL, OCSPResponder, OCSPResponse
 CRL_JOB: Final = "aineca.signer.publication.publish_crl"
 RESPONDER_JOB: Final = "aineca.signer.publication.certify_ocsp_key"
 OCSP_JOB: Final = "aineca.signer.publication.sign_ocsp_responses"
+# The largest CRL file taken, in PEM or DER: some 300,000 entries.
 MAX_CRL: Final = 16 * 1024 * 1024
 MAX_REQUEST: Final = 8 * 1024
 MAX_NUMBER: Final = 2**63 - 1
@@ -226,13 +228,19 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
         expired = session.scalars(
             select(Certificate.serial).where(
                 Certificate.authority_id == ca.id,
-                Certificate.serial.in_([f"{serial:x}" for serial in missing]),
+                # One array, however many: a list of parameters stops at 65,535.
+                Certificate.serial == any_(_texts([f"{serial:x}" for serial in missing])),
             )
         )
         for serial in expired:
             del missing[int(serial, 16)]
         found.update(missing)
     return sorted(found.values(), key=lambda e: e.serial)
+
+
+def _texts(values: list[str]) -> Any:
+    """Texts sent as one array parameter, for ``== any_(...)``."""
+    return bindparam("texts", values, type_=ARRAY(Text))
 
 
 def digest(listed: Iterable[Entry]) -> bytes:

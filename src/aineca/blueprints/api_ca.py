@@ -132,7 +132,7 @@ class CRLSchema(ma.Schema):
 class NewCRLSchema(ma.Schema):
     """A CRL made in a ceremony."""
 
-    crl = Prose(1024 * 1024, required=True, metadata={"description": "PEM"})
+    crl = Prose(revocation.MAX_CRL, required=True, metadata={"description": "PEM"})
 
 
 class AuthorityRevocationSchema(ma.Schema):
