@@ -14,7 +14,8 @@ import secrets
 from collections.abc import Iterable
 from typing import Any, Final
 
-from sqlalchemy import func, select
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aineca import audit, inputs, mail
@@ -92,6 +93,15 @@ def _email(text: str) -> str:
     return found
 
 
+# The constraint that keeps user names unique (models' naming convention).
+USERNAME_TAKEN: Final = "uq_users_username"
+
+
+def _constraint(error: IntegrityError) -> str | None:
+    diag = getattr(error.orig, "diag", None)
+    return getattr(diag, "constraint_name", None)
+
+
 def _check_roles(roles: Iterable[str]) -> list[str]:
     chosen = sorted(set(roles))
     unknown = [role for role in chosen if role not in ROLES]
@@ -101,15 +111,19 @@ def _check_roles(roles: Iterable[str]) -> list[str]:
 
 
 def _active_admins(session: Session) -> int:
-    return (
-        session.scalar(
-            select(func.count())
-            .select_from(User)
-            .join(UserRole)
-            .where(User.active.is_(True), UserRole.role == ADMIN)
-        )
-        or 0
+    """Count the active administrators, holding their rows until the commit.
+
+    Two administrators removed at the same moment would otherwise each see
+    the other one left. Held, the second change waits for the first, then
+    counts again.
+    """
+    held = session.scalars(
+        select(User.id)
+        .join(UserRole)
+        .where(User.active.is_(True), UserRole.role == ADMIN)
+        .with_for_update(of=User)
     )
+    return len(list(held))
 
 
 def new_setup_secret(user: User) -> str:
@@ -186,9 +200,16 @@ def create(
         session_epoch=0,
         roles=[UserRole(role=role) for role in _check_roles(roles)],
     )
-    session.add(user)
     secret = new_setup_secret(user)
-    session.flush()
+    try:
+        # The same name created twice at once: the second is told it is taken.
+        with session.begin_nested():
+            session.add(user)
+            session.flush()
+    except IntegrityError as exc:
+        if _constraint(exc) != USERNAME_TAKEN:
+            raise
+        raise AccountError("exists", "this user name is taken") from None
     audit.record(
         session, actor=actor, action="user.create", target=target(user), details=describe(user)
     )

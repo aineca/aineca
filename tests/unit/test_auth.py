@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import datetime
 import io
 import json
 import re
+import threading
 import time
 import urllib.parse
+from typing import Any
 
 import pytest
 from cryptography import x509
@@ -519,6 +522,81 @@ def test_administrators_cannot_lock_themselves_out(app: Flask) -> None:
         assert root is not None
         with pytest.raises(accounts.AccountError, match="last active administrator"):
             accounts.update(get_session(), root, actor="cli", acting_user=None, active=False)
+
+
+def test_two_administrators_removed_at_once_leave_one(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("ada", "bea"):
+        sign_in(app, app.test_client(), name, ("admin",))
+    counted = threading.Barrier(2)
+    count = accounts._active_admins
+
+    def count_then_wait(session: Any) -> int:
+        found = count(session)
+        # Both count before either commits, unless the first holds the rows.
+        with contextlib.suppress(threading.BrokenBarrierError):
+            counted.wait(2)
+        return found
+
+    monkeypatch.setattr(accounts, "_active_admins", count_then_wait)
+    refused: list[str] = []
+
+    def disable(name: str) -> None:
+        with app.app_context():
+            session = get_session()
+            user = accounts.find(session, name)
+            assert user is not None
+            try:
+                accounts.update(session, user, actor="test", acting_user=None, active=False)
+                session.commit()
+            except accounts.AccountError as exc:
+                session.rollback()
+                refused.append(exc.code)
+
+    threads = [threading.Thread(target=disable, args=(name,)) for name in ("ada", "bea")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert refused == ["last-admin"]
+    with app.app_context():
+        assert accounts._active_admins(get_session()) == 1
+
+
+def test_a_name_taken_meanwhile_is_told_as_taken(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = app.test_client()
+    sign_in(app, client, "root", ("admin",))
+    sign_in(app, app.test_client(), "alice", ("ra",))
+    # As if another administrator created "alice" between the check and the write.
+    find = accounts.find
+    monkeypatch.setattr(
+        accounts, "find", lambda session, name: None if name == "alice" else find(session, name)
+    )
+    response = client.post("/admin/users/new", data={"username": "alice", "roles": ["ra"]})
+    assert response.status_code == 400
+    assert "taken" in response.get_data(as_text=True)
+
+
+def test_an_error_page_after_a_failed_statement(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The transaction is undone first, so the page can read the account."""
+    client = app.test_client()
+    sign_in(app, client, "root", ("admin",))
+    monkeypatch.setitem(app.config, "PROPAGATE_EXCEPTIONS", False)
+
+    def broken(session: Any, **_: Any) -> None:
+        # A row refused while flushing leaves the session to be rolled back.
+        session.add(User(username="root", display_name="", email="", password_hash=""))
+        session.flush()
+
+    monkeypatch.setattr(accounts, "create", broken)
+    response = client.post("/admin/users/new", data={"username": "zed", "roles": ["ra"]})
+    assert response.status_code == 500
+    assert "/logout" in response.get_data(as_text=True)  # the page knows who is signed in
 
 
 def test_reset_removes_every_credential_and_ends_sessions(app: Flask, ready: bytes) -> None:
