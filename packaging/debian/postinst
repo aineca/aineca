@@ -90,7 +90,7 @@ say() {
     esac
 }
 
-# The services refuse to start while Valkey lets anyone in (H1, M1): say so
+# The services refuse to start while Valkey lets anyone in: say so
 # here, with what to change, rather than leave only a stopped service.
 warn_open_valkey() {
     if ! problem=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
