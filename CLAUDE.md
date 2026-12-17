@@ -94,8 +94,11 @@ pybabel compile -d src/aineca/translations # needed before tests
 
 ruff check . && ruff format --check .
 mypy                                       # strict on src/
-bandit -c pyproject.toml -r src
+bandit -c pyproject.toml -r src migrations scripts
 pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
+semgrep scan --error --metrics=off --config p/python --config p/flask \
+  --config p/owasp-top-ten .                # from requirements/semgrep.txt
+gitleaks git -c .gitleaks.toml .            # whole history
 python scripts/check_spdx.py
 python scripts/i18n_check.py               # after scripts/i18n_update.sh
 pytest                                     # unit tests (tests/unit)
