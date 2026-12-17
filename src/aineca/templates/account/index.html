@@ -121,7 +121,7 @@
     {%- if user.tokens %}
     <div class="field">
       <div class="check">
-        <input id="password-revoke-tokens" name="revoke_tokens" type="checkbox" value="1" checked>
+        <input id="password-revoke-tokens" name="revoke_tokens" type="checkbox" value="1"{% if revoke_tokens is not defined or revoke_tokens %} checked{% endif %}>
         <label for="password-revoke-tokens">{{ _("Revoke my API tokens too") }}</label>
       </div>
     </div>
@@ -174,10 +174,11 @@
     </div>
     <fieldset class="field">
       <legend>{{ _("What the token may do") }}</legend>
-      {%- for value, label in token_roles %}
+      {%- for value, label, summary in token_roles %}
       <div class="check">
-        <input id="token-role-{{ value }}" name="roles" type="checkbox" value="{{ value }}">
+        <input id="token-role-{{ value }}" name="roles" type="checkbox" value="{{ value }}" aria-describedby="token-role-{{ value }}-hint">
         <label for="token-role-{{ value }}">{{ label }}</label>
+        <p id="token-role-{{ value }}-hint" class="hint">{{ summary }}</p>
       </div>
       {%- else %}
       <p class="hint">{{ _("No role yet: ask an administrator.") }}</p>
@@ -226,7 +227,7 @@
     {%- if user.tokens %}
     <div class="field">
       <div class="check">
-        <input id="sessions-revoke-tokens" name="revoke_tokens" type="checkbox" value="1" checked>
+        <input id="sessions-revoke-tokens" name="revoke_tokens" type="checkbox" value="1">
         <label for="sessions-revoke-tokens">{{ _("Revoke my API tokens too") }}</label>
       </div>
     </div>

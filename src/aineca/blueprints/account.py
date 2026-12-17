@@ -34,7 +34,6 @@ from aineca.auth import (
     accounts,
     current_user,
     end_session,
-    end_sessions_of,
     flows,
     mtls,
     passwords,
@@ -98,7 +97,7 @@ def _page(**context: Any) -> str:
         user=user,
         roles=[(ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
         role_labels=ROLE_LABELS,
-        token_roles=[(r, ROLE_LABELS[r]) for r in sorted(user.role_names)],
+        token_roles=[(r, ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in sorted(user.role_names)],
         permissions=sorted(permissions_of(user.role_names)),
         webauthn_ready=wa.relying_party() is not None,
         mail_ready=mail.ready(get_session()),
@@ -197,11 +196,13 @@ def change_password() -> Response | tuple[str, int]:
         A redirect to the account page, or the page with an error.
     """
     user = _user()
+    # The page comes back with the box as it was sent.
+    kept = {"revoke_tokens": inputs.ticked("revoke_tokens")}
     if not passwords.verify_password(inputs.secret("current"), user.password_hash):
-        return _page(password_error=_("The current password is wrong.")), 400
+        return _page(password_error=_("The current password is wrong."), **kept), 400
     new = inputs.secret("password")
     if new != inputs.secret("confirm"):
-        return _page(password_error=_("The two passwords differ.")), 400
+        return _page(password_error=_("The two passwords differ."), **kept), 400
     try:
         accounts.set_password(user, new)
     except passwords.PasswordPolicyError as exc:
@@ -210,11 +211,11 @@ def change_password() -> Response | tuple[str, int]:
             "long": _("The password is too long."),
             "username": _("The password cannot be the user name."),
         }[str(exc)]
-        return _page(password_error=message), 400
-    end_sessions_of(user)
+        return _page(password_error=message, **kept), 400
+    accounts.end_sessions(get_session(), user)
     _record("auth.password.change")
     _revoke_tokens_if_asked(user)
-    start_session(user, str(session.get("via", "")))
+    _start_again(user)
     get_session().commit()
     return redirect(url_for("account.index", done="password"), code=303)
 
@@ -225,10 +226,25 @@ def _revoke_tokens_if_asked(user: User) -> None:
         return
     names = sorted(token.name for token in user.tokens)
     user.tokens = []
-    _record("auth.token.revoke", names=names)
+    for name in names:  # as when one is revoked
+        _record("auth.token.revoke", name=name)
+
+
+def _start_again(user: User) -> None:
+    """Issue this browser a new session, as old as the one it replaces.
+
+    A session issued again must not outlive the sign-in it came from.
+    """
+    signed_in_at = session.get("auth")
+    start_session(
+        user,
+        str(session.get("via", "")),
+        signed_in_at=signed_in_at if isinstance(signed_in_at, int) else 0,
+    )
 
 
 @bp.post("/sessions/end")
+@needs_fresh_sign_in
 def end_other_sessions() -> Response:
     """End every other session of the account, and its tokens if asked.
 
@@ -236,10 +252,10 @@ def end_other_sessions() -> Response:
         A redirect to the account page.
     """
     user = _user()
-    end_sessions_of(user)
+    accounts.end_sessions(get_session(), user)
     _record("auth.sessions.end")
     _revoke_tokens_if_asked(user)
-    start_session(user, str(session.get("via", "")))
+    _start_again(user)
     get_session().commit()
     return redirect(url_for("account.index", done="sessions"), code=303)
 

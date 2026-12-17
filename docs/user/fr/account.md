@@ -67,12 +67,13 @@ rôles et vous permet de :
   Vous ne pouvez pas retirer le dernier ;
 - **vous déconnecter partout ailleurs**, si vous avez laissé une session
   ouverte sur un autre ordinateur ; vous pouvez révoquer vos jetons d'API en
-  même temps ;
+  même temps. Comme les autres changements, cela demande une connexion de
+  moins de 15 minutes, et votre session garde l'âge de cette connexion ;
 - **créer des jetons d'API** pour vos scripts (voir [API REST](api)). Un
   jeton n'est affiché qu'une fois, à sa création : copiez-le à ce moment-là.
   Il agit avec les rôles que vous lui avez choisis parmi les vôtres, jusqu'à
   son expiration (365 jours au plus) ou sa révocation. Si vous perdez un
-  rôle, vos jetons le perdent aussi ;
+  rôle, vos jetons le perdent aussi, jusqu'à ce que vous le retrouviez ;
 - **enregistrer un certificat client** (un fichier PEM), si votre
   organisation en utilise pour ses programmes. Il authentifie à lui seul les
   appels à l'API REST sur l'adresse mTLS d'AINECA ; il ne sert pas à se

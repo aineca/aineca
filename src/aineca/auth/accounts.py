@@ -14,14 +14,14 @@ import secrets
 from collections.abc import Iterable
 from typing import Any, Final
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from aineca import audit, inputs, mail
 from aineca.audit import chain
 from aineca.auth import passwords
 from aineca.auth.roles import ADMIN, ROLES
-from aineca.models.auth import User, UserRole, describe
+from aineca.models.auth import User, UserRole, WebSession, describe
 
 USERNAME: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 SETUP_HOURS: Final = 72
@@ -110,6 +110,17 @@ def _active_admins(session: Session) -> int:
         )
         or 0
     )
+
+
+def end_sessions(session: Session, user: User) -> None:
+    """End every session of an account, on the server too; the caller commits.
+
+    Args:
+        session: The database session.
+        user: The account.
+    """
+    user.session_epoch += 1
+    session.execute(delete(WebSession).where(WebSession.user_id == user.id))
 
 
 def new_setup_secret(user: User) -> str:
@@ -246,7 +257,7 @@ def update(
             raise AccountError("last-admin", "this is the last active administrator")
         user.active = active
         if not active:
-            user.session_epoch += 1
+            end_sessions(session, user)
     if display_name is not None:
         user.display_name = _display_name(display_name)
     if email is not None and email.strip() != user.email:
@@ -320,7 +331,7 @@ def reset(session: Session, user: User, *, actor: str) -> str:
     user.totp = None
     user.tokens = []
     user.certificates = []
-    user.session_epoch += 1
+    end_sessions(session, user)
     user.failed_logins = 0
     user.locked_until = None
     secret = new_setup_secret(user)

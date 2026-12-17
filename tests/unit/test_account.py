@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import datetime
 import io
 import re
 import time
@@ -13,13 +14,21 @@ import pytest
 from cryptography.hazmat.primitives.serialization import Encoding
 from flask import Flask
 from flask.testing import FlaskClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from werkzeug.test import TestResponse
 
 from aineca import audit
-from aineca.auth import accounts, flows, totp
+from aineca.audit import chain
+from aineca.auth import accounts, flows, start_session, totp
 from aineca.db import get_session
-from aineca.models.auth import ApiToken, ClientCertificate, TotpSecret, User, WebAuthnCredential
+from aineca.models.auth import (
+    ApiToken,
+    ClientCertificate,
+    TotpSecret,
+    User,
+    WebAuthnCredential,
+    WebSession,
+)
 from tests.conftest import FakeTlsSocket, sign_in
 from tests.pki import make_ca
 from tests.webauthn_soft import SoftAuthenticator
@@ -480,7 +489,7 @@ def test_sign_out_everywhere_else_may_revoke_the_tokens(app: Flask, client: Flas
     data = {"revoke_tokens": "1"}
     assert client.post("/account/sessions/end", data=data).status_code == 303
     assert app.test_client().get("/api/v1/me", headers=kept).status_code == 401
-    assert ("auth.token.revoke", "user:max", {"names": ["script"]}) in _log(app)
+    assert ("auth.token.revoke", "user:max", {"name": "script"}) in _log(app)
 
 
 def test_a_new_password_may_revoke_the_tokens(app: Flask, client: FlaskClient) -> None:
@@ -516,3 +525,80 @@ def test_a_token_takes_some_of_its_owners_roles(
     assert "Choose at least one of your roles" in refused.get_data(as_text=True)
     with app.app_context():
         assert get_session().scalars(select(ApiToken)).first() is None
+
+
+def test_a_session_issued_again_keeps_its_age(app: Flask, client: FlaskClient) -> None:
+    """A stale copy of a cookie cannot make itself fresh, nor revoke tokens."""
+    headers = _token(client)
+    with client.session_transaction() as cookie:
+        cookie["auth"] = int(time.time()) - 16 * 60
+    refused = client.post("/account/sessions/end", data={"revoke_tokens": "1"})
+    assert refused.status_code == 403
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
+    with client.session_transaction() as cookie:
+        cookie["auth"] = signed_in = int(time.time()) - 10 * 60
+    assert client.post("/account/sessions/end").status_code == 303
+    with client.session_transaction() as cookie:
+        assert cookie["auth"] == signed_in
+    data = {"current": PASSWORD, "password": NEW_PASSWORD, "confirm": NEW_PASSWORD}
+    assert client.post("/account/password", data=data).status_code == 303
+    with client.session_transaction() as cookie:
+        assert cookie["auth"] == signed_in
+
+
+def test_a_new_password_keeps_the_tokens_if_asked(app: Flask, client: FlaskClient) -> None:
+    headers = _token(client)
+    wrong = {"current": "wrong", "password": NEW_PASSWORD, "confirm": NEW_PASSWORD}
+    page = client.post("/account/password", data={**wrong, "revoke_tokens": ""})
+    assert page.status_code == 400
+    assert 'id="password-revoke-tokens" name="revoke_tokens" type="checkbox" value="1">' in (
+        page.get_data(as_text=True)
+    )
+    failed = client.post("/account/password", data={**wrong, "revoke_tokens": "1"})
+    assert failed.status_code == 400
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
+    data = {"current": PASSWORD, "password": NEW_PASSWORD, "confirm": NEW_PASSWORD}
+    assert client.post("/account/password", data=data).status_code == 303
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
+
+
+def test_a_token_loses_the_roles_its_owner_loses(app: Flask) -> None:
+    sign_in(app, app.test_client(), "root", ("admin",))
+    owner = app.test_client()
+    sign_in(app, owner, "ana", ("admin", "auditor"))
+    headers = _token(owner, ("admin", "auditor"))
+    with app.app_context():
+        ana = accounts.find(get_session(), "ana")
+        assert ana is not None
+        accounts.update(get_session(), ana, actor="test", acting_user=None, roles=["auditor"])
+        get_session().commit()
+    permissions = app.test_client().get("/api/v1/me", headers=headers).get_json()["permissions"]
+    assert "users.manage" not in permissions
+
+
+def test_a_session_that_ended_ends_its_copies(app: Flask, client: FlaskClient) -> None:
+    name = app.config["SESSION_COOKIE_NAME"]
+    cookie = client.get_cookie(name)
+    assert cookie is not None
+    copy = app.test_client()
+    copy.set_cookie(name, cookie.value)
+    with client.session_transaction() as kept:
+        kept["seen"] = int(time.time()) - app.config["AUTH_IDLE_MINUTES"] * 60 - 1
+    assert client.get("/account/").status_code == 302
+    # The copy was kept alive meanwhile, but its row went with the session.
+    assert copy.get("/account/").status_code == 302
+
+
+def test_expired_sessions_are_deleted(app: Flask, client: FlaskClient) -> None:
+    with app.app_context():
+        session = get_session()
+        old = chain.now() - datetime.timedelta(hours=app.config["AUTH_SESSION_HOURS"] + 1)
+        session.execute(update(WebSession).values(started=old))
+        session.commit()
+    with app.test_request_context():
+        user = accounts.find(get_session(), "max")
+        assert user is not None
+        start_session(user, "password+totp")
+        get_session().commit()
+        rows = get_session().scalars(select(WebSession)).all()
+        assert all(row.started > old for row in rows)

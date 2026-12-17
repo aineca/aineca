@@ -58,11 +58,13 @@ lets you:
 - **add or remove second factors**: add a second security key as a spare, or
   replace your authenticator application. You cannot remove your last one;
 - **sign out everywhere else**, if you left a session open on another
-  computer; you may revoke your API tokens at the same time;
+  computer; you may revoke your API tokens at the same time. Like the other
+  changes, it needs a sign-in less than 15 minutes old, and your session
+  keeps the age of that sign-in;
 - **create API tokens** for scripts (see [REST API](api)). A token is shown
   once, when it is created: copy it then. It acts with the roles you chose for
   it, among yours, until it expires (at most 365 days) or you revoke it. If
-  you lose a role, your tokens lose it too;
+  you lose a role, your tokens lose it too, until you get it back;
 - **register a client certificate** (a PEM file), if your organisation
   uses them for programs. It authenticates calls to the REST API on
   AINECA's mTLS address, on its own; it does not sign in to these pages.

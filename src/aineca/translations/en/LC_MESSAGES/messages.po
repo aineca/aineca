@@ -3708,6 +3708,9 @@ msgstr ""
 msgid "revoked"
 msgstr ""
 
+msgid "roles:"
+msgstr ""
+
 msgid "self-registration and outgoing e-mail"
 msgstr ""
 

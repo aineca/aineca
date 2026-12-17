@@ -4231,6 +4231,9 @@ msgstr "obligatoire"
 msgid "revoked"
 msgstr "révoqué"
 
+msgid "roles:"
+msgstr "rôles :"
+
 msgid "self-registration and outgoing e-mail"
 msgstr "auto-enregistrement et envoi d'e-mails"
 

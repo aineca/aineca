@@ -77,6 +77,8 @@ BLUEPRINT_PERMISSIONS: Final = {
 }
 # The longest session secret read from a cookie (``token_urlsafe(32)`` gives 43).
 _SID_LENGTH: Final = 64
+# Expired sessions deleted at most when one starts.
+_STALE_BATCH: Final = 100
 
 # Seconds between two updates of the session's last activity.
 _SEEN_RESOLUTION: Final = 60
@@ -199,7 +201,7 @@ def _sid_hash(sid: object) -> bytes | None:
     return hashlib.sha256(sid.encode()).digest()
 
 
-def start_session(user: User, factors: str) -> None:
+def start_session(user: User, factors: str, *, signed_in_at: int | None = None) -> None:
     """Open a session for an account, after both factors.
 
     The old session's content is dropped, so an identifier planted before
@@ -210,46 +212,58 @@ def start_session(user: User, factors: str) -> None:
     Args:
         user: The account.
         factors: The factors used, such as ``password+webauthn``.
+        signed_in_at: When the account signed in, for a session issued
+            again after a change: it keeps its age, so that its limits stay.
     """
     now = int(time.time())
+    auth = now if signed_in_at is None else min(signed_in_at, now)
     db = get_session()
     longest = datetime.timedelta(hours=current_app.config["AUTH_SESSION_HOURS"])
-    db.execute(delete(WebSession).where(WebSession.started < chain.now() - longest))
+    # Rows held by other requests are left for later: never wait on them.
+    db.execute(
+        delete(WebSession).where(
+            WebSession.id_hash.in_(
+                select(WebSession.id_hash)
+                .where(WebSession.started < chain.now() - longest)
+                .limit(_STALE_BATCH)
+                .with_for_update(skip_locked=True)
+            )
+        )
+    )
     sid = secrets.token_urlsafe(32)
-    db.add(WebSession(id_hash=_sid_hash(sid), user_id=user.id))
-    session.clear()
+    started = datetime.datetime.fromtimestamp(auth, tz=datetime.UTC)
+    db.add(WebSession(id_hash=_sid_hash(sid), user_id=user.id, started=started))
+    drop_session()
     session.update(
         {
             "uid": user.id,
             "sid": sid,
             "epoch": user.session_epoch,
-            "auth": now,
+            "auth": auth,
             "seen": now,
             "via": factors,
         }
     )
 
 
-def end_session() -> None:
-    """Close the session, on the server too, and commit."""
+def drop_session() -> None:
+    """Empty the cookie, and delete the session it named; the caller commits."""
     found = _sid_hash(session.get("sid"))
     if found is not None:
-        db = get_session()
-        db.execute(delete(WebSession).where(WebSession.id_hash == found))
-        db.commit()
+        get_session().execute(delete(WebSession).where(WebSession.id_hash == found))
     session.clear()
 
 
-def end_sessions_of(user: User) -> None:
-    """Delete the account's sessions on the server; the caller commits.
+def end_session() -> None:
+    """Close the session, on the server too, and commit."""
+    drop_session()
+    get_session().commit()
 
-    The account's own present session goes too: open a new one after.
 
-    Args:
-        user: The account.
-    """
-    user.session_epoch += 1
-    get_session().execute(delete(WebSession).where(WebSession.user_id == user.id))
+def _expire() -> None:
+    """End a session that ran out, with its row: a copy kept alive dies too."""
+    end_session()
+    g.session_expired = True
 
 
 def _load_session() -> None:
@@ -260,8 +274,7 @@ def _load_session() -> None:
     idle = current_app.config["AUTH_IDLE_MINUTES"] * 60
     longest = current_app.config["AUTH_SESSION_HOURS"] * 3600
     if now - int(session.get("seen", 0)) > idle or now - int(session.get("auth", 0)) > longest:
-        session.clear()
-        g.session_expired = True
+        _expire()
         return
     db = get_session()
     user = db.get(User, uid)
@@ -274,8 +287,7 @@ def _load_session() -> None:
         or kept is None
         or kept.user_id != uid
     ):
-        session.clear()
-        g.session_expired = True
+        _expire()
         return
     if now - int(session["seen"]) >= _SEEN_RESOLUTION:
         session["seen"] = now
