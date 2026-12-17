@@ -76,7 +76,7 @@ def _denied(app: Flask, *statements: str) -> None:
 def test_the_web_tier_only_appends_to_the_audit_chain(
     audit_app: Flask, database_url: str, redis_url: str, roles: Callable[[str], str]
 ) -> None:
-    """C1: the web tier owns nothing, so it cannot turn the chain's guards off."""
+    """The web tier owns nothing, so it cannot turn the chain's guards off."""
     web = roles(WEB)
     result = audit_app.test_cli_runner().invoke(args=["db", "grant-web", web])
     assert result.exit_code == 0, result.output
@@ -107,7 +107,7 @@ def test_the_web_tier_only_appends_to_the_audit_chain(
 
 
 def test_the_head_moves_only_with_its_entries(audit_app: Flask) -> None:
-    """B18: whoever appends cannot set the head anywhere else."""
+    """Whoever appends cannot set the head anywhere else."""
     with audit_app.app_context():
         session = get_session()
         audit.record(session, actor="max", action="user.create")
@@ -135,12 +135,30 @@ def test_db_upgrade_refuses_the_tables_of_another_role(
     audit_app.config["OWNER_DATABASE_URL"] = _as(database_url, owner)
     result = audit_app.test_cli_runner().invoke(args=["db", "upgrade"])
     assert result.exit_code != 0
-    assert f"the tables belong to the role {make_url(database_url).username}" in result.output
+    web = make_url(database_url).username
+    assert f"the web tier's role {web} holds the tables, the database" in result.output
     assert "aineca-manage db handover | sudo -u postgres psql" in result.output
 
 
+def test_grants_never_take_the_owners_rights(
+    audit_app: Flask, database_url: str, roles: Callable[[str], str]
+) -> None:
+    """Granting the web tier's rights to the owner would end every audited action."""
+    web = make_url(database_url).username
+    runner = audit_app.test_cli_runner()
+    for command, role in (("grant-web", web), ("grant-signer", web)):
+        result = runner.invoke(args=["db", command, role])
+        assert result.exit_code != 0, command
+        assert f"{role} is the" in result.output
+    owner = roles(OWNER)
+    audit_app.config["OWNER_DATABASE_URL"] = _as(database_url, owner)
+    result = runner.invoke(args=["db", "grant-web", owner])
+    assert result.exit_code != 0
+    assert f"{owner} is the owner's role" in result.output
+
+
 def test_db_upgrade_says_when_roles_are_shared(audit_app: Flask) -> None:
-    """B10: one role for everything works, but is said each time."""
+    """One role for everything works, but is said each time."""
     result = audit_app.test_cli_runner().invoke(args=["db", "upgrade"])
     assert result.exit_code == 0
     assert "the owner uses the web tier's database role" in result.output
@@ -216,7 +234,7 @@ def test_handover_needs_two_roles(audit_app: Flask) -> None:
 
 
 def test_signer_says_when_roles_are_shared(audit_app: Flask) -> None:
-    """B10: a signer on the web tier's role, or tables still owned by it."""
+    """A signer on the web tier's role, or tables still owned by it."""
     from aineca.config import signer_database_url
     from aineca.signer.main import warn_about_roles
 

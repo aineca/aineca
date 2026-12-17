@@ -432,7 +432,8 @@ with their profile and CA, and add certificates. It cannot read the accounts, no
 approve a request. The package creates this role when
 PostgreSQL runs on the same machine, and `aineca-manage db upgrade` renews
 its rights. For a database on another machine, create a role there, run
-`sudo aineca-manage db grant-signer <role>` and set `signer_database_url`.
+`sudo aineca-manage db grant-signer <role>` and set `signer_database_url_file`
+(see "Database roles" below).
 
 **Sign a checkpoint now** on the audit log page asks for one at once, for
 example before an inspection.
@@ -579,11 +580,31 @@ installation made when the web role owned the tables, it hands them over to
 `aineca-owner` at the upgrade, then gives `aineca` its rights back.
 
 For a database on another machine, create the three roles there, make
-`aineca-owner` the owner of the database, and set `owner_database_url` and
-`signer_database_url` in `/etc/aineca/aineca.toml`, each with its password in a
-file (`owner_database_url_file`). To hand over the tables of an older
-installation, give the output of `aineca-manage db handover` to `psql` as a
-superuser, in AINECA's database, then run `aineca-manage db upgrade`.
+`aineca-owner` the owner of the database, and give the address of each, with
+its password, in a file named in `/etc/aineca/aineca.toml`:
+`owner_database_url_file` and `signer_database_url_file`. Only the process that
+uses a login reads its file, so the web pages never hold them: make each file
+readable by its user alone, for example
+`sudo install -o root -g aineca-owner -m 0640 owner-url /etc/aineca/owner-url`,
+and the same with `aineca-signer` for the signer. To hand over the tables of an
+older installation, give the output of `aineca-manage db handover` to `psql`
+as a superuser, in AINECA's database, then run `aineca-manage db upgrade`.
+
+`aineca-manage db upgrade` and the `grant-*` commands refuse to work while the
+web role still owns the tables, the database or the schema `public`, or may
+create in it: it could then undo what guards the audit chain.
+
+### The signer's note of its last checkpoint
+
+The signer that signs audit checkpoints writes the last one down in
+`/var/lib/aineca-signer/audit-checkpoint-<store>.json`, outside the database.
+It refuses to sign when the latest checkpoint in the database is not that one:
+someone who removed checkpoints to rewrite the chain is stopped there. Back
+this file up with the signer's key store. After restoring the database from a
+backup older than the last checkpoint, the signer refuses, rightly: once you
+have checked with `aineca-manage audit verify` that the restored chain is
+intact, delete that file, and the signer starts again from the latest
+checkpoint in the database.
 
 When roles are shared, AINECA still works, but `aineca-manage db upgrade` and
 the signer say so each time they start: the protection of the audit chain then

@@ -83,15 +83,16 @@ demo_mode = false
 # database_url on the local socket, as above, that role is aineca-signer: the
 # package creates it, and nothing needs to be set here. For a PostgreSQL on
 # another machine, create a role, run "aineca-manage db grant-signer <role>"
-# and give its address:
-# signer_database_url = "postgresql+psycopg://aineca-signer@/aineca"
+# and give its address, with its password, in a file only aineca-signer may
+# read (the signer alone reads it):
+# signer_database_url_file = "/etc/aineca/signer-url"
 
 # The tables belong to a third role, which "aineca-manage db" uses, so that the
 # web tier owns nothing (ADR 0042). With database_url on the local socket, it is
 # aineca-owner, which the package creates. For a PostgreSQL on another machine,
-# make that role the database's owner and give its address, with its password
-# in a file named by owner_database_url_file:
-# owner_database_url = "postgresql+psycopg://aineca-owner@/aineca"
+# make that role the database's owner and give its address, with its password,
+# in a file only aineca-owner may read ("aineca-manage db" alone reads it):
+# owner_database_url_file = "/etc/aineca/owner-url"
 
 # The key that signs audit checkpoints, in a store of the online signer (see
 # the administration help page), then:

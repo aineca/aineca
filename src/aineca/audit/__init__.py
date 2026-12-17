@@ -171,7 +171,47 @@ def status(session: Session) -> Status:
     last = session.execute(
         select(AuditCheckpoint).order_by(AuditCheckpoint.seq.desc()).limit(1)
     ).scalar_one_or_none()
-    return Status(entries, last, entries - (last.seq if last else 0))
+    return Status(entries, last, unsigned_after(session, last, entries))
+
+
+# The entry the signer adds for each checkpoint, so that syslog keeps a copy.
+CHECKPOINT_NOTE: Final = "audit.checkpoint"
+
+
+def unsigned_after(session: Session, last: AuditCheckpoint | None, head_seq: int) -> int:
+    """Count the entries a new checkpoint would cover, notes aside.
+
+    The signer's note for the latest checkpoint is no reason to sign again:
+    otherwise there would always be one entry to sign.
+
+    Args:
+        session: The database session.
+        last: The latest checkpoint, if any.
+        head_seq: The number of the chain's last entry.
+
+    Returns:
+        How many entries wait for a checkpoint.
+    """
+    if last is None:
+        return head_seq
+    digest = hashlib.sha256(last.statement).hexdigest()
+    notes = session.execute(
+        select(AuditEntry.actor, AuditEntry.details).where(
+            AuditEntry.seq > last.seq,
+            AuditEntry.action == CHECKPOINT_NOTE,
+            AuditEntry.outcome == "done",
+        )
+    ).all()
+    own = sum(
+        1
+        for actor, details in notes
+        if actor.startswith("aineca-signer@")
+        and isinstance(details, dict)
+        and type(details.get("seq")) is int
+        and details["seq"] == last.seq
+        and details.get("statement_sha256") == digest
+    )
+    return head_seq - last.seq - own
 
 
 def checkpoint_for(entry: AuditEntry) -> AuditCheckpoint | None:

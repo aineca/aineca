@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -76,9 +77,7 @@ def _check_chain_since(session: Session, last: AuditCheckpoint | None, head: Aud
         raise CheckpointError("the chain's head does not match its last entry")
 
 
-# The note the signer adds to the chain for each checkpoint it signs, so that
-# its copy reaches syslog. Notes alone are no reason to sign again.
-CHECKPOINT_NOTE = "audit.checkpoint"
+CHECKPOINT_NOTE = audit.CHECKPOINT_NOTE
 
 
 def _state_file(store_name: str) -> Path | None:
@@ -99,25 +98,26 @@ def _read_state(path: Path | None) -> dict[str, Any] | None:
         seq, digest = state["seq"], bytes.fromhex(state["statement_sha256"])
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise CheckpointError(f"{path} cannot be read: {exc}") from exc
-    if not isinstance(seq, int) or len(digest) != hashlib.sha256().digest_size:
+    if type(seq) is not int or len(digest) != hashlib.sha256().digest_size:
         raise CheckpointError(f"{path} cannot be read")
     return {"seq": seq, "statement_sha256": digest}
 
 
-def _write_state(path: Path | None, checkpoint: AuditCheckpoint) -> None:
+def _write_state(path: Path | None, seq: int, statement: bytes) -> None:
+    """Write down the checkpoint just signed, so that a power cut keeps it."""
     if path is None:
         return
     partial = path.with_suffix(".tmp")
-    partial.write_text(
-        json.dumps(
-            {
-                "seq": checkpoint.seq,
-                "statement_sha256": hashlib.sha256(checkpoint.statement).hexdigest(),
-            }
-        ),
-        encoding="ascii",
-    )
+    with partial.open("w", encoding="ascii") as handle:
+        json.dump({"seq": seq, "statement_sha256": hashlib.sha256(statement).hexdigest()}, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
     partial.replace(path)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def _check_no_rollback(
@@ -127,7 +127,7 @@ def _check_no_rollback(
 
     The signer writes down, outside the database, the last checkpoint it
     signed. The latest one in the database must be that one, or the next one
-    it signed, if it stopped before writing it down (C1).
+    it signed, if it stopped before writing it down.
 
     Raises:
         CheckpointError: If that checkpoint is gone or was replaced.
@@ -151,17 +151,28 @@ def _check_no_rollback(
     )
 
 
-def _only_notes_since(session: Session, last: AuditCheckpoint | None) -> bool:
-    """Whether the entries after the last checkpoint are this job's notes alone."""
+def _check_latest(last: AuditCheckpoint | None) -> None:
+    """Check that the latest checkpoint's fields are those it signed.
+
+    The next checkpoint starts from its entry's hash: a hash changed in its
+    column, and not in its signed statement, must not be taken on trust.
+
+    Raises:
+        CheckpointError: If its fields, statement and signature disagree.
+    """
     if last is None:
-        return False
-    other = session.execute(
-        select(AuditEntry.seq)
-        .where(AuditEntry.seq > last.seq)
-        .where((AuditEntry.action != CHECKPOINT_NOTE) | (AuditEntry.outcome != "done"))
-        .limit(1)
-    ).first()
-    return other is None
+        return
+    previous = last.previous_statement_sha256
+    expected = checkpoint_statement(
+        last.seq,
+        last.entry_hash.hex(),
+        format_time(last.time),
+        previous.hex() if previous else None,
+    )
+    if last.statement != expected or not verify_signature(
+        last.public_key, last.mechanism, last.statement, last.signature
+    ):
+        raise CheckpointError(f"checkpoint {last.seq} does not match what was signed")
 
 
 def sign_audit_checkpoint() -> dict[str, Any] | None:
@@ -197,11 +208,14 @@ def sign_audit_checkpoint() -> dict[str, Any] | None:
         last = session.execute(
             select(AuditCheckpoint).order_by(AuditCheckpoint.seq.desc()).limit(1)
         ).scalar_one_or_none()
-        if head.seq == (last.seq if last else 0) or _only_notes_since(session, last):
+        if head.seq == (last.seq if last else 0):
             return None
         state_file = _state_file(store.name)
         try:
+            _check_latest(last)
             _check_no_rollback(_read_state(state_file), last, store.public_key(key))
+            if audit.unsigned_after(session, last, head.seq) == 0:
+                return None  # only the note of the latest checkpoint
             _check_chain_since(session, last, head)
         except CheckpointError as exc:
             session.rollback()
@@ -239,8 +253,9 @@ def sign_audit_checkpoint() -> dict[str, Any] | None:
         )
         session.add(checkpoint)
         # Also in the chain, hence in syslog: a copy elsewhere keeps the
-        # checkpoint even from whoever owns the database (C1).
-        signed = {"seq": head.seq, "hash": head.hash.hex()}
+        # checkpoint even from whoever owns the database.
+        seq = head.seq
+        signed: dict[str, Any] = {"seq": seq, "hash": head.hash.hex()}
         audit.record(
             session,
             actor=actor,
@@ -249,8 +264,8 @@ def sign_audit_checkpoint() -> dict[str, Any] | None:
             details={**signed, "statement_sha256": hashlib.sha256(statement).hexdigest()},
         )
         session.commit()
-        _write_state(state_file, checkpoint)
-        log.info("audit checkpoint signed up to entry %d", head.seq)
+        _write_state(state_file, seq, statement)
+        log.info("audit checkpoint signed up to entry %d", seq)
         return signed
 
 

@@ -20,5 +20,6 @@ if [ "$(id -un)" != "$user" ]; then
     esac
     exit 1
 fi
-cd /var/lib/aineca
+# The owner works from nowhere the web tier may write to.
+if [ "$user" = aineca ]; then cd /var/lib/aineca; else cd /; fi
 exec /opt/aineca/venv/bin/aineca-manage "$@"

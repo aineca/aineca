@@ -461,7 +461,8 @@ ajouter des certificats. Il ne peut ni lire les comptes, ni approuver une
 demande. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
 et `aineca-manage db upgrade` renouvelle ses droits. Pour une base sur une
 autre machine, créez-y un rôle, lancez
-`sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url`.
+`sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url_file`
+(voir « Rôles de la base de données » plus bas).
 
 **Signer un point de contrôle maintenant**, sur la page du journal d'audit, en
 demande un tout de suite, par exemple avant une inspection.
@@ -615,12 +616,33 @@ installation faite quand le rôle du web possédait les tables, il les transmet 
 `aineca-owner` lors de la mise à jour, puis redonne ses droits à `aineca`.
 
 Pour une base sur une autre machine, créez-y les trois rôles, faites
-d'`aineca-owner` le propriétaire de la base, et réglez `owner_database_url` et
-`signer_database_url` dans `/etc/aineca/aineca.toml`, chacun avec son mot de
-passe dans un fichier (`owner_database_url_file`). Pour transmettre les tables
-d'une installation plus ancienne, donnez la sortie de
+d'`aineca-owner` le propriétaire de la base, et donnez l'adresse de chacun, avec
+son mot de passe, dans un fichier nommé dans `/etc/aineca/aineca.toml` :
+`owner_database_url_file` et `signer_database_url_file`. Seul le processus qui
+utilise un identifiant lit son fichier : les pages web ne les détiennent donc
+jamais. Rendez chaque fichier lisible par son seul utilisateur, par exemple
+`sudo install -o root -g aineca-owner -m 0640 owner-url /etc/aineca/owner-url`,
+et de même avec `aineca-signer` pour le service de signature. Pour transmettre
+les tables d'une installation plus ancienne, donnez la sortie de
 `aineca-manage db handover` à `psql` en superutilisateur, dans la base
 d'AINECA, puis lancez `aineca-manage db upgrade`.
+
+`aineca-manage db upgrade` et les commandes `grant-*` refusent d'agir tant que
+le rôle du web possède encore les tables, la base ou le schéma `public`, ou peut
+y créer des objets : il pourrait alors défaire ce qui protège la chaîne d'audit.
+
+### La note du dernier point de contrôle
+
+Le service de signature qui signe les points de contrôle d'audit note le dernier
+dans `/var/lib/aineca-signer/audit-checkpoint-<magasin>.json`, hors de la base.
+Il refuse de signer quand le dernier point de contrôle de la base n'est pas
+celui-là : quelqu'un qui a supprimé des points de contrôle pour réécrire la
+chaîne est arrêté là. Sauvegardez ce fichier avec le magasin de clés du service
+de signature. Après avoir restauré la base depuis une sauvegarde antérieure au
+dernier point de contrôle, le service de signature refuse, à juste titre : une
+fois vérifié avec `aineca-manage audit verify` que la chaîne restaurée est
+intacte, supprimez ce fichier, et il repart du dernier point de contrôle de la
+base.
 
 Quand des rôles sont partagés, AINECA fonctionne encore, mais
 `aineca-manage db upgrade` et le service de signature le disent à chaque

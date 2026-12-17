@@ -16,12 +16,13 @@ from flask import Flask
 from flask.testing import FlaskClient
 from redis import Redis
 from rq import Queue
-from sqlalchemy import create_engine, make_url, text
+from sqlalchemy import create_engine, make_url, select, text
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from aineca import audit
 from aineca.audit import syslog
+from aineca.audit.chain import entry_hash
 from aineca.db import get_engine, get_session
 from aineca.jobs import SERIALIZER
 from aineca.keystore import KeyAlgorithm
@@ -188,6 +189,33 @@ def _head_hash(app: Flask) -> str:
         return audit.list_entries(get_session(), audit.EntryFilter(), 1)[0].hash.hex()
 
 
+def _rewrite(app: Flask, seq: int, actor: str) -> bytes:
+    """Change one entry and recompute every hash after it, as someone who owns
+    the database would: the chain still links. Returns the new head's hash."""
+    with app.app_context(), Session(get_engine()) as session:
+        for table in ("audit_entries", "audit_head"):
+            session.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER USER"))
+        previous = session.get(AuditEntry, seq - 1)
+        prev = previous.hash if previous else bytes(32)
+        entries = session.scalars(
+            select(AuditEntry).where(AuditEntry.seq >= seq).order_by(AuditEntry.seq)
+        ).all()
+        for entry in entries:
+            if entry.seq == seq:
+                entry.actor = actor
+            entry.prev_hash = prev
+            entry.hash = entry_hash(audit.entry_fields(entry))
+            prev = entry.hash
+        session.execute(
+            text("UPDATE audit_head SET seq = :seq, hash = :hash"),
+            {"seq": entries[-1].seq, "hash": prev},
+        )
+        for table in ("audit_entries", "audit_head"):
+            session.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER USER"))
+        session.commit()
+        return prev
+
+
 def _last_entry(app: Flask) -> AuditEntry:
     with app.app_context():
         return audit.list_entries(get_session(), audit.EntryFilter(), 1)[0]
@@ -238,7 +266,7 @@ def test_rewritten_and_resigned_chain_shows_another_key(
 def test_signer_refuses_checkpoints_that_went_back(
     signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """C1: whoever owns the database removes checkpoints and rewrites the chain;
+    """Whoever owns the database removes checkpoints and rewrites the chain;
     the signer, which wrote down its last checkpoint elsewhere, signs nothing."""
     app, store = signer
     _configure(app, store, KeyAlgorithm.EC_P384)
@@ -249,11 +277,8 @@ def test_signer_refuses_checkpoints_that_went_back(
             jobs.sign_audit_checkpoint()
     state = json.loads((tmp_path / f"audit-checkpoint-{store.name}.json").read_text())
     assert state["seq"] == 3
-    _sql(
-        app,
-        "DELETE FROM audit_checkpoints",
-        "UPDATE audit_entries SET actor = 'forger' WHERE seq = 1",
-    )
+    _sql(app, "DELETE FROM audit_checkpoints")
+    _rewrite(app, 1, "forger")
     _add(app, 1)
     with (
         app.app_context(),
@@ -263,6 +288,48 @@ def test_signer_refuses_checkpoints_that_went_back(
     with app.app_context():
         last = audit.list_entries(get_session(), audit.EntryFilter(action="audit.checkpoint"), 1)
         assert last[0].outcome == "refused"
+
+
+def test_signer_starts_from_what_it_signed(
+    signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rewritten chain, with the latest checkpoint's hash column made to match:
+    its signed statement still names the old hash."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    _add(app, 2)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    _rewrite(app, 1, "forger")
+    with app.app_context(), get_engine().begin() as connection:
+        new = connection.scalar(text("SELECT hash FROM audit_entries WHERE seq = 2"))
+        connection.execute(text("ALTER TABLE audit_checkpoints DISABLE TRIGGER USER"))
+        connection.execute(text("UPDATE audit_checkpoints SET entry_hash = :h"), {"h": new})
+        connection.execute(text("ALTER TABLE audit_checkpoints ENABLE TRIGGER USER"))
+    _add(app, 1)
+    with (
+        app.app_context(),
+        pytest.raises(jobs.CheckpointError, match="checkpoint 2 does not match what was signed"),
+    ):
+        jobs.sign_audit_checkpoint()
+
+
+def test_nothing_waits_after_a_checkpoint(
+    signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The signer's note is not an entry to sign: the timer has nothing to do."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    _add(app, 2)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+        assert audit.status(get_session()).unsigned == 0
+    # A note written by someone else is an entry like any other.
+    _add(app, 1, action="audit.checkpoint")
+    with app.app_context():
+        assert audit.status(get_session()).unsigned == 1
 
 
 def test_signer_goes_on_after_stopping_before_writing_down(
@@ -611,7 +678,7 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("ocsp_responses", "UPDATE"),
         ("ocsp_responses", "DELETE"),
     }
-    # It never moves the head of the chain itself (B18): it locks it through
+    # It never moves the head of the chain itself: it locks it through
     # the owner's function, and the owner's trigger moves it.
     assert {tuple(row) for row in columns} == {
         ("certificate_requests", "status"),

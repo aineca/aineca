@@ -34,8 +34,14 @@ every later entry.
 - **The package hands over older installations.** When PostgreSQL is local and
   the web role still owns the tables or the database, the package gives them to
   `aineca-owner`, then the web role its rights. `aineca-manage db handover`
-  prints the same SQL, for a database on another machine. `db upgrade` refuses
-  to run as a role that does not own the tables.
+  prints the same SQL, for a database on another machine. `db upgrade` and the
+  `grant-*` commands refuse to run as a role that does not own the tables, or
+  while the web role still owns the tables, the database or the schema, or may
+  create in it. Until the migration that adds the head's function has run, the
+  roles keep the right on the head that the code before it needs.
+- **Each login is read only where it is used.** The owner's and the signer's
+  addresses, when they carry a password, are in files that only `aineca-manage
+  db` and the signer read, when they use them: the web tier never holds them.
 - **Shared roles are said, not refused.** One role for everything still works,
   for development and for databases whose administrator decides so, but `db
   upgrade` and the signer say it each time they start.
@@ -43,10 +49,15 @@ every later entry.
   the checkpoint's entry number and the SHA-256 of its statement in its own
   state directory (`/var/lib/aineca-signer`). It refuses to sign while the
   latest checkpoint in the database is not that one, or the next one it signed
-  itself if it stopped before writing it down. The refusal is recorded.
+  itself if it stopped before writing it down. It starts from the hash named in
+  that checkpoint's signed statement, not from a column beside it. The refusal
+  is recorded.
 - **Each checkpoint is also an entry.** The signer adds an `audit.checkpoint`
   entry with the checkpoint's number, hash and statement hash, so that its
-  copy reaches syslog. These entries alone are no reason to sign again.
+  copy reaches syslog. The note of the latest checkpoint alone is no reason to
+  sign again, nor counts as an entry waiting for a checkpoint.
+- ADR 0026 gave the signer the right to update the head's two columns: it no
+  longer has it.
 
 ## Consequences
 
@@ -56,6 +67,15 @@ every later entry.
 - Whoever owns the database (a PostgreSQL superuser, root) can still rewrite
   everything, but the signer refuses to sign past its last checkpoint, and the
   syslog copy elsewhere keeps the checkpoints' hashes.
-- A new system user, `aineca-owner`, and a new setting, `owner_database_url`.
+- Whoever controls the web tier can also add an entry whose hash is wrong:
+  the trigger checks its place in the chain, not its hash, which only Python
+  computes. The signer then refuses every later checkpoint, and says which
+  entry. This stops the signing, and shows the intrusion, without hiding
+  anything. Signing past such an entry, once an administrator has recorded it,
+  is left to a later decision.
+- A new system user, `aineca-owner`, and new settings, `owner_database_url` and
+  the files of both logins.
 - A signer whose state directory is lost starts again from what the database
-  holds: keep `/var/lib/aineca-signer` in the backups.
+  holds: keep `/var/lib/aineca-signer` in the backups. After restoring a
+  database older than the last checkpoint, the signer refuses until an
+  administrator, having verified the chain, deletes its note.
