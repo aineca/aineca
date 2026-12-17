@@ -111,6 +111,18 @@ alors que le demandeur a approuvé lui-même la demande.
   fois.
 - **refusée par le service de signature** : la page indique pourquoi. Une fois le
   problème réglé, vous pouvez approuver de nouveau la demande.
+- **approval(s) without their entry in the audit chain** (approbation sans son
+  entrée dans la chaîne d'audit) : le service de signature ne compte une
+  approbation que si le journal d'audit contient la décision de l'opérateur,
+  pour cette demande telle qu'elle a été approuvée. Une demande approuvée, même
+  en partie, avant la mise à jour d'AINECA est refusée ainsi : chaque opérateur
+  l'approuve de nouveau. Sinon, la demande ou son approbation a été modifiée
+  dans la base par un autre moyen : un administrateur vérifie le journal
+  d'audit, car c'est un signe d'intrusion.
+- **the audit chain does not verify** (la chaîne d'audit ne se vérifie pas) :
+  approuver de nouveau n'y change rien. Un administrateur lance
+  `aineca-manage audit verify` ; aucun certificat n'est émis tant que la chaîne
+  n'est pas saine.
 - **Un abonné ne peut pas déposer de demande**, car trop peu d'opérateurs peuvent
   l'approuver : un administrateur d'AC rattache d'autres opérateurs au profil.
 
