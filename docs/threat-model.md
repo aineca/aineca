@@ -158,6 +158,7 @@ Trust boundaries:
 | S | Someone with write access to the database has their own OCSP key certified | The CAs' signers certify only the keys they find themselves in the OCSP key store on their machine (ADR 0033) **[P1]** |
 | T | Replay of an old "good" response | Responses valid for 24 hours; no nonce, since they are signed in advance (ADR 0033) **[P1]** |
 | T | An older or forged CRL imported for an offline root | Signature, issuer and dates checked, number always higher, and no known revocation left out (ADR 0033) **[P1]** |
+| E | A revoked CA still trusted through another certificate for its key | One CA per key: a known key is refused at import, a new certificate updates its CA, and the certificates it replaced are kept and listed in the CRLs with the CA when it is revoked **[P1]**; a CA is imported or updated only if the whole path above it holds (not revoked, not expired, levels allowed, same hierarchy) **[P1]** |
 | T | Answer altered on the way, as it travels over plain HTTP | CRLs, certificates and OCSP responses are signed; nothing else is served under `/pki/` **[P1]** |
 | I | Revealing which certificates are queried | OCSP requests are not logged, by the application or in the proxy samples **[P1]** |
 | D | OCSP flood takes revocation offline | Pre-signed responses, cacheable for an hour **[P1]**; VA scales on its own behind the proxy **[P5]** |
@@ -239,3 +240,4 @@ Trust boundaries:
 | 2026-12-16 | Input validation in one place, checked again by the signer; encoded logs (ADR 0035). |
 | 2026-12-16 | Warning about letters that look like others (ADR 0036). |
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
+| 2026-12-17 | One CA per key, earlier CA certificates revoked with it, whole path checked at import and update. |

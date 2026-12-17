@@ -122,6 +122,12 @@ msgstr[2] "%(num)d ans"
 msgid "%(prog)s: error: %(message)s\n"
 msgstr "%(prog)s : erreur : %(message)s\n"
 
+msgid "A CA above this one has expired."
+msgstr "Une AC au-dessus de celle-ci a expiré."
+
+msgid "A CA above this one is revoked."
+msgstr "Une AC au-dessus de celle-ci est révoquée."
+
 msgid "A CA above this one is revoked: it issues nothing any more."
 msgstr "Une AC au-dessus de celle-ci est révoquée : elle n'émet plus rien."
 
@@ -546,6 +552,13 @@ msgstr ""
 "journal d'événements de clés. Apportez ce fichier ici pour ajouter ses "
 "entrées à la chaîne d'audit. Importer de nouveau le même journal n'ajoute"
 " que ses nouvelles lignes."
+
+msgid ""
+"Another CA already has this key. A new certificate for the same key "
+"updates that CA: open its page."
+msgstr ""
+"Une autre AC possède déjà cette clé. Un nouveau certificat pour la même "
+"clé met à jour cette AC : ouvrez sa page."
 
 msgid "Answer"
 msgstr "Réponse"
@@ -2803,8 +2816,12 @@ msgstr "Message d'essai"
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr "L'AC qui a certifié celle-ci est hors ligne : faites sa CRL en cérémonie."
 
-msgid "The CA that signed this certificate may not certify other CAs."
-msgstr "L'AC qui a signé ce certificat n'a pas le droit de certifier d'autres AC."
+msgid ""
+"The CA that signed this certificate, or a CA above it, may not certify "
+"this many levels of CAs."
+msgstr ""
+"L'AC qui a signé ce certificat, ou une AC au-dessus d'elle, ne peut pas "
+"certifier autant de niveaux d'AC."
 
 msgid "The CA's key leaked, or may have leaked"
 msgstr "La clé de l'AC a fuité, ou a pu fuiter"
@@ -3336,6 +3353,9 @@ msgstr ""
 "Cette AC est trop faible : AINECA accepte EC P-384 ou plus, RSA 3072 bits"
 " ou plus, ou ML-DSA, avec une signature SHA-256 ou plus forte."
 
+msgid "This CA may not sign CRLs, which AINECA makes for every CA."
+msgstr "Cette AC ne peut pas signer de CRL, or AINECA en fait une pour chaque AC."
+
 msgid "This CA's name holds control or invisible characters."
 msgstr "Le nom de cette AC contient des caractères de contrôle ou invisibles."
 
@@ -3408,6 +3428,13 @@ msgstr ""
 
 msgid "This certificate does not allow the CAs that are below this one."
 msgstr "Ce certificat n'autorise pas les AC qui sont sous celle-ci."
+
+msgid ""
+"This certificate has a critical extension that AINECA does not know: "
+"clients would refuse it."
+msgstr ""
+"Ce certificat a une extension critique qu'AINECA ne connaît pas : les "
+"clients le refuseraient."
 
 msgid "This certificate has already been imported."
 msgstr "Ce certificat a déjà été importé."

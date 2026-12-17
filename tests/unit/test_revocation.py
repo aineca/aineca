@@ -893,3 +893,35 @@ def test_a_revoked_client_certificate_opens_nothing(app: Flask) -> None:
     assert client.get("/api/v1/me", environ_base=presented).status_code == 200
     _revoke(app, row.id)
     assert client.get("/api/v1/me", environ_base=presented).status_code == 401
+
+
+def test_a_key_imported_twice_before_is_revoked_under_both_names(
+    app: Flask, keys: SignerStore
+) -> None:
+    """Older servers could hold two CAs for one key: revoking one revokes the other."""
+    issuing = keys.hierarchies["classical"].issuing
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        session.execute(
+            text(
+                "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
+                " public_key_sha256, subject, serial, algorithm, path_length, not_before,"
+                " not_after) SELECT 'twin', parent_id, certificate, :fingerprint,"
+                " public_key_sha256, subject, 'abc', algorithm, path_length, not_before,"
+                " not_after FROM certificate_authorities WHERE id = :id"
+            ),
+            {"fingerprint": b"\x01" * 32, "id": ca.id},
+        )
+        session.commit()
+    _offline(app, "root-classical")
+    _import(app, _root_crl(keys, issuing.serial_number))
+    with app.app_context():
+        session = get_session()
+        both = [authorities.find(session, name) for name in ("issuing-classical", "twin")]
+        assert [found.revoked_at is not None for found in both if found] == [True, True]
+        root = authorities.find(session, "root-classical")
+        assert root is not None
+        listed = {entry.serial for entry in revocation.entries(session, root, None)}
+        assert {issuing.serial_number, 0xABC} <= listed

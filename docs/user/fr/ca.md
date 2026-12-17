@@ -20,7 +20,11 @@ cérémonies avec dépositaires de clés sont prévues.
 Après une cérémonie, importez le certificat de chaque AC avec
 [Importer un certificat d'AC](/ca/import) : la racine d'abord, puis les AC
 subordonnées. AINECA vérifie le certificat, sa signature, son émetteur et la
-robustesse de sa clé.
+robustesse de sa clé, et tout le chemin jusqu'à la racine : aucune AC au-dessus
+ne doit être révoquée ni expirée, et chacune doit permettre autant de niveaux
+d'AC en dessous d'elle. Une AC doit pouvoir signer des CRL, et n'avoir aucune
+extension critique qu'AINECA ne connaît pas. Une clé qu'une autre AC possède déjà
+est refusée : un nouveau certificat pour cette clé met à jour l'AC qui l'a.
 
 Recopiez dans le formulaire le `certificate sha256` du procès-verbal de la
 cérémonie : si le fichier a été remplacé en chemin, l'import est refusé.
@@ -48,7 +52,9 @@ clé et le même nom :
 
 Les certificats émis par l'AC restent valides, ses profils continuent, et le
 nouveau certificat est publié aux mêmes adresses. Le journal d'audit inscrit
-`ca.update` et conserve l'ancien certificat.
+`ca.update` et conserve l'ancien certificat. AINECA le garde aussi : il reste
+valide jusqu'à son expiration, donc révoquer l'AC le révoque aussi, dans la CRL
+de l'AC qui l'a émis.
 
 AINECA refuse un certificat fait pour une autre clé, un autre nom ou un autre
 identifiant de clé, un certificat plus ancien que celui en place, et un certificat
@@ -364,6 +370,12 @@ n'émet plus rien, et les programmes refusent tous les certificats qu'elle a ém
   l'émettrice.
 - Si un service de signature détient la clé de son émettrice, utilisez **Révoquer
   cette AC** sur la page de l'AC.
+
+Ses anciens certificats, ceux qu'une mise à jour a remplacés, sont révoqués avec
+elle. Si l'un d'eux a été émis par une autre AC, la prochaine CRL de cette AC le
+liste aussi ; si cette AC est hors ligne, sa CRL faite en cérémonie doit le lister,
+sinon l'import est refusé. Une autre AC ayant la même clé, importée avant
+qu'AINECA ne le refuse, est révoquée avec elle.
 
 Une racine ne se révoque pas : retirez-la des machines qui lui font confiance.
 

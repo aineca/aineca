@@ -17,8 +17,9 @@ from flask.testing import FlaskClient
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 
-from aineca import audit, authorities
+from aineca import audit, authorities, revocation
 from aineca.db import get_session
+from aineca.models.pki import EarlierCACertificate
 from aineca.profiles import HIERARCHIES, templates
 from tests.conftest import api_headers, sign_in
 from tests.pki import TestCA, make_ca
@@ -300,6 +301,101 @@ def test_refused_updates(with_cas: FlaskClient, root: TestCA, issuing: TestCA) -
     assert issuing.certificate.fingerprint(hashes.SHA256()).hex() in page
 
 
+def _revoked(app: Flask, name: str) -> None:
+    """Mark a CA revoked, as its issuer's CRL would."""
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, name)
+        assert ca is not None
+        ca.revoked_at, ca.revocation_reason = audit.chain.now(), "key_compromise"
+        session.commit()
+
+
+def test_a_revoked_ca_takes_its_earlier_certificates_along(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    newer = make_ca("Issuing", root, key=issuing.key, path_length=0, days=700, age=0)
+    assert _update(with_cas, "issuing", newer).status_code == 303
+    _revoked(app, "issuing")
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "root")
+        assert ca is not None
+        listed = {entry.serial for entry in revocation.entries(session, ca, None)}
+    assert listed == {issuing.certificate.serial_number, newer.certificate.serial_number}
+    # Neither certificate comes back under another name.
+    assert _refused(app, "again", issuing.pem) == "known"
+    third = make_ca("Issuing", root, key=issuing.key, path_length=0, days=800, age=0)
+    assert _refused(app, "again", third.pem) == "known-key"
+
+
+def test_a_renewed_certificate_updates_its_ca(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    renewed = make_ca("Issuing", root, key=issuing.key, path_length=0, days=700, age=0)
+    assert _refused(app, "issuing-2", renewed.pem) == "known-key"
+    response = _import(with_cas, "issuing-2", renewed)
+    assert "Another CA already has this key" in response.get_data(as_text=True)
+    assert _update(with_cas, "issuing", renewed).status_code == 303
+    with app.app_context():
+        (kept,) = get_session().query(EarlierCACertificate).all()
+        assert kept.serial == f"{issuing.certificate.serial_number:x}"
+
+
+def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    newer = make_ca("Issuing", root, key=issuing.key, path_length=0, days=700, age=0)
+    assert _update(with_cas, "issuing", newer).status_code == 303
+    with app.app_context():
+        session = get_session()
+        for statement in (
+            "DROP TABLE earlier_ca_certificates",
+            "DROP INDEX ix_certificate_authorities_public_key_sha256",
+            "UPDATE alembic_version SET version_num = '0010'",
+        ):
+            session.execute(text(statement))
+        session.commit()
+    result = app.test_cli_runner().invoke(args=["db", "upgrade"])
+    assert result.exit_code == 0, result.output
+    with app.app_context():
+        (kept,) = get_session().query(EarlierCACertificate).all()
+        assert (kept.serial, kept.issuer_id is not None) == (
+            f"{issuing.certificate.serial_number:x}",
+            True,
+        )
+
+
+def test_an_update_keeps_the_hierarchy(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    quantum = make_ca("Root", key=mldsa.MLDSA65PrivateKey.generate())
+    assert _import(with_cas, "quantum", quantum).status_code == 303
+    crossed = make_ca("Issuing", quantum, key=issuing.key, path_length=0, age=0)
+    response = _update(with_cas, "issuing", crossed)
+    assert "never certifies a key of the other hierarchy" in response.get_data(as_text=True)
+
+
+def test_the_whole_path_is_checked(app: Flask, with_cas: FlaskClient, root: TestCA) -> None:
+    unknown = x509.UnrecognizedExtension(x509.ObjectIdentifier("1.3.6.1.4.1.55555.1"), b"\x05\x00")
+    assert _refused(app, "x", make_ca("No CRL", root, crl_sign=False).pem) == "crl-sign"
+    assert _refused(app, "x", make_ca("Odd", root, extra=((unknown, True),)).pem) == "critical"
+    # Not critical, it may stay.
+    assert (
+        _import(with_cas, "fine", make_ca("Fine", root, extra=((unknown, False),))).status_code
+        == 303
+    )
+    short = make_ca("Short", path_length=1)
+    middle = make_ca("Middle", short)
+    for name, ca in (("short", short), ("middle", middle)):
+        assert _import(with_cas, name, ca).status_code == 303
+    assert _refused(app, "x", make_ca("Deep", middle).pem) == "path-length"
+    other = make_ca("Other", root)
+    assert _import(with_cas, "other", other).status_code == 303
+    _revoked(app, "other")
+    assert _refused(app, "x", make_ca("Under", other).pem) == "issuer-revoked"
+
+
 def test_a_ca_is_never_below_itself(app: Flask, with_cas: FlaskClient, root: TestCA) -> None:
     middle = make_ca("Middle", root)
     below = make_ca("Below", middle)
@@ -573,3 +669,15 @@ def test_api_removes_an_unused_ca(app: Flask, root: TestCA) -> None:
     body = {"name": "root", "certificate": root.pem.decode()}
     client.post("/api/v1/authorities", json=body, headers=headers)
     assert client.delete("/api/v1/authorities/root", headers=headers).status_code == 204
+
+
+def test_every_refusal_has_a_message(app: Flask) -> None:
+    import inspect
+
+    from aineca.blueprints.ca import _message
+
+    codes = set(re.findall(r'AuthorityError\(\s*"([a-z-]+)"', inspect.getsource(authorities)))
+    assert {"known-key", "crl-sign", "critical", "issuer-revoked", "issuer-expired"} <= codes
+    with app.test_request_context():
+        for code in codes:
+            assert _message(authorities.AuthorityError(code, ""))

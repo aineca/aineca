@@ -138,6 +138,9 @@ def _grant_signer(engine: Engine, role: str) -> None:
                 f"GRANT USAGE ON SEQUENCE crls_id_seq, ocsp_responders_id_seq TO {quoted}",
             ):
                 connection.execute(text(statement))
+        # What its CRLs list of the CAs below.
+        if connection.scalar(text("SELECT to_regclass('public.earlier_ca_certificates')")):
+            connection.execute(text(f"GRANT SELECT ON earlier_ca_certificates TO {quoted}"))
 
 
 @db_cli.command(

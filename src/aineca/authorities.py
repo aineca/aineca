@@ -19,12 +19,12 @@ from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from aineca import audit, readx509
-from aineca.cryptofloor import key_algorithm
-from aineca.models.pki import CertificateAuthority, ProfileVersion
+from aineca.cryptofloor import hierarchy, key_algorithm
+from aineca.models.pki import CertificateAuthority, EarlierCACertificate, ProfileVersion
 from aineca.models.status import CRL
 from aineca.profiles import NAME
 
@@ -215,6 +215,15 @@ def _check_ca(certificate: x509.Certificate) -> tuple[str, int | None]:
         raise AuthorityError("not-a-ca", "this is not a CA certificate") from None
     if not constraints.ca or not usage.key_cert_sign or not certificate.subject.rdns:
         raise AuthorityError("not-a-ca", "this is not a CA certificate")
+    # AINECA makes a CRL for every CA it knows.
+    if not usage.crl_sign:
+        raise AuthorityError("crl-sign", "this CA may not sign CRLs")
+    # A relying party refuses a certificate with a critical extension it does not know.
+    for extension in extensions:
+        if extension.critical and isinstance(extension.value, x509.UnrecognizedExtension):
+            raise AuthorityError(
+                "critical", f"unknown critical extension {extension.oid.dotted_string}"
+            )
     if not (readx509.shows_as_is(certificate.subject) and readx509.shows_as_is(certificate.issuer)):
         raise AuthorityError("hidden", "the CA's name holds control or invisible characters")
     try:
@@ -254,10 +263,69 @@ def _parent(session: Session, certificate: x509.Certificate) -> CertificateAutho
         .with_for_update(read=True)
     ):
         if readx509.is_issued_by(certificate, x509.load_der_x509_certificate(ca.certificate)):
-            if ca.path_length == 0:
-                raise AuthorityError("path-length", "its issuer may not certify CAs")
             return ca
     raise AuthorityError("issuer", f"import its issuer first: {issuer}")
+
+
+def _check_place(
+    session: Session,
+    certificate: x509.Certificate,
+    parent: CertificateAuthority | None,
+    *,
+    below: int = 0,
+) -> None:
+    """Check the path from a CA certificate up to its root, as RFC 5280 does.
+
+    Args:
+        session: The database session.
+        certificate: The CA's certificate.
+        parent: Its issuer, None for a root.
+        below: How many levels of CAs are already below this CA.
+
+    Raises:
+        AuthorityError: If a CA above it is revoked or expired, may not
+            certify that many levels, or holds a key of the other hierarchy.
+    """
+    if parent is None:
+        return
+    algorithm = key_algorithm(certificate.public_key())
+    if parent.hierarchy != hierarchy(algorithm):
+        raise AuthorityError("hierarchy", "a CA never certifies a key of the other hierarchy")
+    above: CertificateAuthority | None = parent
+    levels = 1 + below
+    while above is not None:
+        session.refresh(above, with_for_update={"read": True})
+        if above.revoked_at is not None:
+            raise AuthorityError("issuer-revoked", f"{above.name}, above this CA, is revoked")
+        if above.expired:
+            raise AuthorityError("issuer-expired", f"{above.name}, above this CA, has expired")
+        if above.path_length is not None and above.path_length < levels:
+            raise AuthorityError(
+                "path-length", f"{above.name} may not certify {levels} levels of CAs below it"
+            )
+        above, levels = above.parent, levels + 1
+
+
+def _check_key_unknown(session: Session, certificate: x509.Certificate) -> None:
+    """Refuse a key that another CA has: a CA is its key, whatever its certificate.
+
+    Args:
+        session: The database session.
+        certificate: The certificate.
+
+    Raises:
+        AuthorityError: If a CA has this key already.
+    """
+    key = _key_sha256(certificate)
+    # Two imports of the same key wait for each other until the commit.
+    session.execute(select(func.pg_advisory_xact_lock(int.from_bytes(key[:8], signed=True))))
+    known = session.scalars(
+        select(CertificateAuthority).where(CertificateAuthority.public_key_sha256 == key)
+    ).first()
+    if known is not None:
+        raise AuthorityError(
+            "known-key", f"this key is already here, as {known.name}: update that CA instead"
+        )
 
 
 def _read(data: bytes, expected_sha256: str) -> tuple[x509.Certificate, bytes]:
@@ -287,6 +355,14 @@ def _check_new(session: Session, fingerprint: bytes) -> None:
     known = session.scalars(
         select(CertificateAuthority).where(CertificateAuthority.fingerprint == fingerprint)
     ).first()
+    if known is None:
+        known = session.scalars(
+            select(CertificateAuthority)
+            .join(
+                EarlierCACertificate, EarlierCACertificate.authority_id == CertificateAuthority.id
+            )
+            .where(EarlierCACertificate.fingerprint == fingerprint)
+        ).first()
     if known is not None:
         raise AuthorityError("known", f"this certificate is already here, as {known.name}")
 
@@ -331,7 +407,9 @@ def import_certificate(
     if find(session, name) is not None:
         raise AuthorityError("exists", "this name is taken")
     _check_new(session, fingerprint)
+    _check_key_unknown(session, certificate)
     parent = _parent(session, certificate)
+    _check_place(session, certificate, parent)
     _check_not_revoked(session, parent, certificate)
     ca = CertificateAuthority(
         name=name,
@@ -346,8 +424,6 @@ def import_certificate(
         not_before=certificate.not_valid_before_utc,
         not_after=certificate.not_valid_after_utc,
     )
-    if parent is not None and parent.hierarchy != ca.hierarchy:
-        raise AuthorityError("hierarchy", "a CA never certifies a key of the other hierarchy")
     session.add(ca)
     session.flush()
     audit.record(
@@ -411,8 +487,10 @@ def update_certificate(
 ) -> None:
     """Replace a CA's certificate by a newer one, for the same key and name.
 
-    What the CA issued stays valid, and its profiles go on. A CA with a new
-    key is another CA: import it under another name.
+    What the CA issued stays valid, and its profiles go on. So does the
+    certificate replaced, until it expires: it is kept, and revoking the CA
+    revokes it too. A CA with a new key is another CA: import it under
+    another name.
 
     Args:
         session: The database session; the caller commits.
@@ -440,9 +518,21 @@ def update_certificate(
         if above.id == ca.id:
             raise AuthorityError("loop", "this CA is above its new issuer")
         above = above.parent
-    if path_length is not None and path_length < _levels_below(session, ca):
+    below = _levels_below(session, ca)
+    if path_length is not None and path_length < below:
         raise AuthorityError("too-short", "this certificate does not allow the CAs below this one")
+    _check_place(session, certificate, parent, below=below)
     before = _summary(ca)
+    session.add(
+        EarlierCACertificate(
+            authority_id=ca.id,
+            issuer_id=ca.parent_id,
+            certificate=ca.certificate,
+            fingerprint=ca.fingerprint,
+            serial=ca.serial,
+            not_after=ca.not_after,
+        )
+    )
     ca.parent_id = parent.id if parent else None
     ca.certificate = certificate.public_bytes(serialization.Encoding.DER)
     ca.fingerprint = fingerprint
