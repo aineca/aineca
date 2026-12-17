@@ -144,7 +144,7 @@ Trust boundaries:
 | --- | --- | --- |
 | S | Another local user connects as AINECA | Peer authentication over the local socket in the Debian sample config **[P0]** |
 | T | Direct edits to issuance records or audit entries | Hash chain with checkpoints signed by the signer detects tampering, and the signer refuses to sign a chain that does not verify (ADR 0026) **[P1]**; the signer's own database role can only append audit entries, read approved requests, add certificates and set a request's state **[P1]**; issued certificates cannot be changed or deleted, only revoked once **[P1]**; the web tier's role owns no table and only appends to the audit chain, whose head moves only with its entries (ADR 0042) **[P1]** |
-| R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server **[P1]**; offline verifier **[P2]** |
+| R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server, never holding AINECA up: given up at once on a local socket, after two seconds over the network **[P1]**; offline verifier **[P2]** |
 | S | Chain rewritten and re-signed with a forged key stored in the database | Verification lists the fingerprints of the keys that signed checkpoints, to compare with the ceremony record (ADR 0026) **[P1]**; offline verifier with a pinned key **[P2]** |
 | T | Chain rewritten and re-signed with the real key by whoever owns the database | The signer keeps its last checkpoint outside the database and refuses to sign behind it; each checkpoint is also an audit entry, copied to syslog (ADR 0042) **[P1]** |
 | I | Personal data in backups and dumps | Pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |
@@ -250,3 +250,4 @@ Trust boundaries:
 | 2026-12-16 | Limits by real client (/64 for IPv6), forwarded header logged, missing proxy reported (ADR 0031). |
 | 2026-12-17 | Three database roles, head moved by the owner only, signer's checkpoints kept outside the database (ADR 0042). |
 | 2026-12-17 | The signer counts an approval only with its audit entry (ADR 0041). |
+| 2026-12-17 | Audit chain verified in one snapshot; syslog copies bounded in time. |

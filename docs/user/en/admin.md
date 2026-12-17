@@ -442,7 +442,8 @@ signature. Compare the audit key fingerprints it shows with the ones written
 down at the key ceremony: a fingerprint you do not know means someone signed
 with another key. The same check runs on the command line with
 `aineca-manage audit verify`, which exits with status 1 when the chain does
-not verify.
+not verify. The check reads the chain as it stood when it started: entries
+written meanwhile are left for the next one.
 
 ### Setting up the audit key and checkpoints
 
@@ -502,7 +503,12 @@ such as Wazuh receives it as it happens. The audit log in the database stays
 the reference; syslog only holds a copy. When syslog cannot be reached, the
 action still goes ahead: the first lost copy is recorded in the audit log
 (`audit.syslog.failed`), and so is the return to normal
-(`audit.syslog.restored`, with the number of copies lost).
+(`audit.syslog.restored`, with the number of copies lost). A receiver that
+stops reading holds nothing up: on this machine (journald, a Unix socket), a
+copy that does not fit is given up at once. A receiver over the network gets
+two seconds; after such a wait, or a name that does not resolve, copies are
+given up for 30 seconds. Copies given up are counted in
+`audit.syslog.restored`.
 
 Each message follows RFC 5424, with the application name `aineca-audit`, the
 action as message identifier, structured data `[aineca@32473 seq=… action=…

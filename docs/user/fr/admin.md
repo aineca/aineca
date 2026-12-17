@@ -470,7 +470,9 @@ signature de chaque point de contrôle. Comparez les empreintes des clés
 d'audit affichées avec celles notées lors de la cérémonie de clés : une
 empreinte inconnue signifie que quelqu'un a signé avec une autre clé. La même
 vérification s'obtient en ligne de commande avec `aineca-manage audit verify`,
-qui se termine avec le code 1 quand la chaîne ne se vérifie pas.
+qui se termine avec le code 1 quand la chaîne ne se vérifie pas. La
+vérification lit la chaîne telle qu'elle était à son début : les entrées
+écrites entre-temps attendent la suivante.
 
 ### Mettre en place la clé d'audit et les points de contrôle
 
@@ -536,7 +538,11 @@ d'audit en base reste la référence ; syslog n'en détient qu'une copie. Quand
 syslog est injoignable, l'action a quand même lieu : la première copie perdue
 est consignée dans le journal d'audit (`audit.syslog.failed`), tout comme le
 retour à la normale (`audit.syslog.restored`, avec le nombre de copies
-perdues).
+perdues). Un récepteur qui cesse de lire ne retient rien : sur cette machine (journald,
+une socket Unix), une copie qui ne trouve pas de place est abandonnée aussitôt.
+Un récepteur réseau a deux secondes ; après une telle attente, ou un nom qui ne
+se résout pas, les copies sont abandonnées pendant 30 secondes. Les copies
+abandonnées sont comptées dans `audit.syslog.restored`.
 
 Chaque message suit la RFC 5424, avec le nom d'application `aineca-audit`,
 l'action comme identifiant de message, les données structurées
