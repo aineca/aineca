@@ -118,13 +118,21 @@
       <input id="current" name="current" type="password" autocomplete="current-password" maxlength="256" required>
     </div>
     {% include "auth/_password_fields.html" %}
+    {%- if user.tokens %}
+    <div class="field">
+      <div class="check">
+        <input id="password-revoke-tokens" name="revoke_tokens" type="checkbox" value="1"{% if revoke_tokens is not defined or revoke_tokens %} checked{% endif %}>
+        <label for="password-revoke-tokens">{{ _("Revoke my API tokens too") }}</label>
+      </div>
+    </div>
+    {%- endif %}
     <button type="submit" class="button">{{ _("Change the password") }}</button>
   </form>
 </section>
 
 <section class="panel" aria-labelledby="tokens-heading">
   <h2 id="tokens-heading">{{ _("API tokens") }}</h2>
-  <p>{{ _("A token lets a script use the REST API with your roles. Keep it secret, like a password.") }}</p>
+  <p>{{ _("A token lets a script use the REST API with the roles you choose among yours. Keep it secret, like a password.") }}</p>
   {%- if new_token %}
   <div class="report report--ok" role="status">
     <p>{{ _("Token “%(name)s” created. Copy it now: it will not be shown again.", name=new_token_name) }}</p>
@@ -135,11 +143,12 @@
   {%- if user.tokens %}
   <table class="data-table">
     <caption class="visually-hidden">{{ _("Your API tokens") }}</caption>
-    <thead><tr><th scope="col">{{ _("Name") }}</th><th scope="col">{{ _("Expires") }}</th><th scope="col">{{ _("Last used") }}</th><th scope="col"><span class="visually-hidden">{{ _("Actions") }}</span></th></tr></thead>
+    <thead><tr><th scope="col">{{ _("Name") }}</th><th scope="col">{{ _("Roles") }}</th><th scope="col">{{ _("Expires") }}</th><th scope="col">{{ _("Last used") }}</th><th scope="col"><span class="visually-hidden">{{ _("Actions") }}</span></th></tr></thead>
     <tbody>
       {%- for token in user.tokens %}
       <tr>
         <td data-label="{{ _('Name') }}">{{ token.name }}</td>
+        <td data-label="{{ _('Roles') }}">{% for role in token.roles if role in user.role_names %}{{ role_labels[role] }}{% if not loop.last %}, {% endif %}{% else %}{{ _("none left") }}{% endfor %}</td>
         <td data-label="{{ _('Expires') }}">{{ utc(token.expires) }}{% if token.expires <= now %} ({{ _("expired") }}){% endif %}</td>
         <td data-label="{{ _('Last used') }}">{{ utc(token.last_used) if token.last_used else _("never") }}</td>
         <td data-label="{{ _('Actions') }}">
@@ -163,6 +172,18 @@
       <label for="token-days">{{ _("Lifetime in days") }}</label>
       <input id="token-days" name="days" type="number" min="1" max="365" value="90" required>
     </div>
+    <fieldset class="field">
+      <legend>{{ _("What the token may do") }}</legend>
+      {%- for value, label, summary in token_roles %}
+      <div class="check">
+        <input id="token-role-{{ value }}" name="roles" type="checkbox" value="{{ value }}" aria-describedby="token-role-{{ value }}-hint">
+        <label for="token-role-{{ value }}">{{ label }}</label>
+        <p id="token-role-{{ value }}-hint" class="hint">{{ summary }}</p>
+      </div>
+      {%- else %}
+      <p class="hint">{{ _("No role yet: ask an administrator.") }}</p>
+      {%- endfor %}
+    </fieldset>
     <div class="field field--button">
       <button type="submit" class="button">{{ _("Create a token") }}</button>
     </div>
@@ -200,8 +221,17 @@
 
 <section class="panel" aria-labelledby="sessions-heading">
   <h2 id="sessions-heading">{{ _("Sessions") }}</h2>
+  <p>{{ _("Signing out ends a session on the server: a copy of its cookie no longer works.") }}</p>
   <form method="post" action="{{ url_for('account.end_other_sessions') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {%- if user.tokens %}
+    <div class="field">
+      <div class="check">
+        <input id="sessions-revoke-tokens" name="revoke_tokens" type="checkbox" value="1">
+        <label for="sessions-revoke-tokens">{{ _("Revoke my API tokens too") }}</label>
+      </div>
+    </div>
+    {%- endif %}
     <button type="submit" class="button button--secondary">{{ _("Sign out everywhere else") }}</button>
   </form>
 </section>

@@ -138,6 +138,8 @@ def worker(live_server: str) -> Iterator[None]:
         "AINECA_SECRET_KEY": TEST_SECRET,
         "AINECA_DATABASE_URL": os.environ["TEST_DATABASE_URL"],
         "AINECA_REDIS_URL": os.environ["TEST_REDIS_URL"],
+        # Like the live server: the worker runs the demo job in demo mode only.
+        "AINECA_DEMO_MODE": "true",
     }
     process = subprocess.Popen([executable], env=env)
     yield

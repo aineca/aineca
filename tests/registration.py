@@ -112,7 +112,9 @@ def allow(app: Flask, username: str, profiles: Iterable[str]) -> None:
     with app.app_context():
         user = accounts.find(get_session(), username)
         assert user is not None
-        subscribers.set_profiles(get_session(), user, actor="tests", names=profiles)
+        subscribers.set_profiles(
+            get_session(), user, actor="tests", names=profiles, officer=subscribers.UNLIMITED
+        )
         get_session().commit()
 
 

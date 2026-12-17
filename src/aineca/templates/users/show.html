@@ -55,7 +55,7 @@
   <h2 id="tokens-heading">{{ _("API tokens") }}</h2>
   <ul class="plain-list">
     {%- for token in user.tokens %}
-    <li>{{ token.name }} ({{ _("until %(time)s", time=utc(token.expires)) }})
+    <li>{{ token.name }} ({{ _("until %(time)s", time=utc(token.expires)) }}; {{ _("roles:") }} {% for role in token.roles if role in user.role_names %}{{ role_labels[role] }}{% if not loop.last %}, {% endif %}{% else %}{{ _("none left") }}{% endfor %})
       {%- if manage %}
       <form class="inline-form" method="post" action="{{ url_for('users.revoke_token', username=user.username, token_id=token.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

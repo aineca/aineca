@@ -11,8 +11,12 @@ from aineca.config import (
     ConfigError,
     describe,
     load_settings,
+    owner_database_url,
+    owner_role,
+    shared_roles,
     signer_database_url,
     signer_role,
+    web_role,
 )
 
 
@@ -251,3 +255,50 @@ def test_validation_url_is_plain_http() -> None:
             load(VALIDATION_URL=url)
     with pytest.raises(ConfigError, match="OCSP keys only"):
         load(OCSP_KEYSTORE="audit", AUDIT_KEYSTORE="audit")
+
+
+@pytest.mark.parametrize(
+    ("web", "web_name", "owner_name", "shared"),
+    [
+        ("postgresql+psycopg://aineca@/aineca", "aineca", "aineca-owner", []),
+        # No user name: PostgreSQL takes the system user's, aineca for the web tier.
+        ("postgresql+psycopg:///aineca", "aineca", "aineca-owner", []),
+        ("postgresql+psycopg://a:b@db/x", "a", None, ["owner", "signer"]),
+    ],
+)
+def test_owner_database_login(
+    web: str, web_name: str, owner_name: str | None, shared: list[str]
+) -> None:
+    settings = load_settings({"SECRET_KEY": "x", "DATABASE_URL": web}, environ={})
+    assert web_role(settings) == web_name
+    assert owner_role(settings) == owner_name
+    assert shared_roles(settings) == shared
+
+
+@pytest.mark.parametrize("where", ["file", "environment"])
+def test_logins_are_read_only_by_who_uses_them(tmp_path: Path, where: str) -> None:
+    """The web tier starts without reading the owner's and the signer's logins."""
+    secret = tmp_path / "owner-url"
+    secret.write_text("postgresql+psycopg://aineca-owner:pw@db/aineca\n")
+    missing = tmp_path / "signer-url"  # unreadable here: not there at all
+    base = {"SECRET_KEY": "x", "DATABASE_URL": "postgresql+psycopg://aineca:pw@db/aineca"}
+    if where == "file":
+        toml = tmp_path / "aineca.toml"
+        toml.write_text(
+            f'owner_database_url_file = "{secret}"\nsigner_database_url_file = "{missing}"\n'
+        )
+        settings = load_settings(base, environ={"AINECA_CONFIG": str(toml)})
+    else:
+        settings = load_settings(
+            base,
+            environ={
+                "AINECA_OWNER_DATABASE_URL_FILE": str(secret),
+                "AINECA_SIGNER_DATABASE_URL_FILE": str(missing),
+            },
+        )
+    assert "aineca-owner:pw" not in repr(dict(settings))
+    assert owner_database_url(settings) == "postgresql+psycopg://aineca-owner:pw@db/aineca"
+    assert owner_role(settings) == "aineca-owner"
+    with pytest.raises(ConfigError, match="signer_database_url_file"):
+        signer_database_url(settings)
+    assert shared_roles(settings) == []  # the signer's is not known here

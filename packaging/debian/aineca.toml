@@ -13,8 +13,22 @@ secret_key_file = "/etc/aineca/secret_key"
 #   aineca-manage db upgrade
 database_url = "postgresql+psycopg://aineca@/aineca"
 
-# Valkey (or Redis). Protect it: anyone who can write to it can queue jobs.
-redis_url = "redis://127.0.0.1:6379/0"
+# Valkey (or Redis). Anyone who can write to it can queue jobs, so AINECA
+# refuses to start while it runs commands for anyone without a password.
+# Here, its Unix socket, which only its group may open. The package puts
+# aineca and aineca-signer in the valkey group. In /etc/valkey/valkey.conf
+# set these four lines, then restart valkey-server:
+#   port 0
+#   tls-port 0
+#   unixsocket /run/valkey/valkey-server.sock
+#   unixsocketperm 770
+# (Redis: /etc/redis/redis.conf, /run/redis/redis-server.sock, and the redis
+# group, which aineca and aineca-signer must then join.)
+# Or give Valkey a password (requirepass) and write
+#   redis://:<password>@127.0.0.1:6379/0
+# in a file readable by root and the aineca group only, named here instead:
+#   redis_url_file = "/etc/aineca/redis_url"
+redis_url = "unix:///run/valkey/valkey-server.sock?db=0"
 
 # The reverse proxies whose X-Forwarded-For and X-Forwarded-Proto headers are
 # believed: addresses or networks. Here, Nginx, Apache or HAProxy on this
@@ -83,8 +97,16 @@ demo_mode = false
 # database_url on the local socket, as above, that role is aineca-signer: the
 # package creates it, and nothing needs to be set here. For a PostgreSQL on
 # another machine, create a role, run "aineca-manage db grant-signer <role>"
-# and give its address:
-# signer_database_url = "postgresql+psycopg://aineca-signer@/aineca"
+# and give its address, with its password, in a file only aineca-signer may
+# read (the signer alone reads it):
+# signer_database_url_file = "/etc/aineca/signer-url"
+
+# The tables belong to a third role, which "aineca-manage db" uses, so that the
+# web tier owns nothing (ADR 0042). With database_url on the local socket, it is
+# aineca-owner, which the package creates. For a PostgreSQL on another machine,
+# make that role the database's owner and give its address, with its password,
+# in a file only aineca-owner may read ("aineca-manage db" alone reads it):
+# owner_database_url_file = "/etc/aineca/owner-url"
 
 # The key that signs audit checkpoints, in a store of the online signer (see
 # the administration help page), then:
