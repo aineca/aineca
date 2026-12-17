@@ -31,6 +31,18 @@ http:
       service: aineca
       tls:
         certResolver: letsencrypt
+    # CRLs made in a ceremony may be up to 16 MiB (AINECA allows 17 MiB here).
+    aineca-crl-import:
+      rule: >-
+        Host(`pki.example.org`)
+        && PathRegexp(`^/(ca|api/v1)/authorities/[a-z0-9][a-z0-9._-]{0,63}/crl$`)
+        && (Method(`POST`) || Method(`PUT`))
+      priority: 1000
+      entryPoints: [websecure]
+      middlewares: [aineca-crl-limits]
+      service: aineca
+      tls:
+        certResolver: letsencrypt
     aineca-validation:
       rule: "Host(`pki.example.org`) && PathPrefix(`/pki/`)"
       entryPoints: [web]
@@ -60,6 +72,9 @@ http:
     aineca-limits:
       buffering:
         maxRequestBodyBytes: 1048576
+    aineca-crl-limits:
+      buffering:
+        maxRequestBodyBytes: 17825792
     aineca-nobody:
       ipAllowList:
         sourceRange: ["127.0.0.1/32"]
