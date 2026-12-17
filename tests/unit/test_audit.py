@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import io
 import itertools
+import json
 import socket
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -15,17 +18,18 @@ from flask import Flask
 from flask.testing import FlaskClient
 from redis import Redis
 from rq import Queue
-from sqlalchemy import create_engine, make_url, text
+from sqlalchemy import create_engine, make_url, select, text
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from aineca import audit
 from aineca.audit import syslog
+from aineca.audit.chain import entry_hash
 from aineca.db import get_engine, get_session
 from aineca.jobs import SERIALIZER
 from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
-from aineca.models.audit import AuditCheckpoint
+from aineca.models.audit import AuditCheckpoint, AuditEntry
 from aineca.models.status import OCSPResponse
 from aineca.signer import jobs, service
 from aineca.signer.audit import AuditUnavailableError, DatabaseAudit, JsonLinesAudit
@@ -162,15 +166,19 @@ def test_signer_signs_checkpoints(
     app, store = signer
     _configure(app, store, algorithm)
     _add(app, 3)
+    head = _head_hash(app)
     with app.app_context():
-        assert jobs.sign_audit_checkpoint() == {"seq": 3, "hash": _head_hash(app)}
-        assert jobs.sign_audit_checkpoint() is None  # nothing new
+        assert jobs.sign_audit_checkpoint() == {"seq": 3, "hash": head}
+        # Its own note on the checkpoint (entry 4) is nothing new to sign.
+        assert jobs.sign_audit_checkpoint() is None
+    note = _last_entry(app)
+    assert (note.seq, note.action, note.details["seq"]) == (4, "audit.checkpoint", 3)
     _add(app, 2)
     with app.app_context():
-        assert jobs.sign_audit_checkpoint()["seq"] == 5  # type: ignore[index]
+        assert jobs.sign_audit_checkpoint()["seq"] == 6  # type: ignore[index]
     report = _verify(app)
     assert report.ok
-    assert (report.checkpoints, report.signed_up_to) == (2, 5)
+    assert (report.checkpoints, report.signed_up_to) == (2, 6)
     assert len(report.key_fingerprints) == 1
     with app.app_context():
         checkpoint = get_session().get(AuditCheckpoint, 1)
@@ -181,6 +189,38 @@ def test_signer_signs_checkpoints(
 def _head_hash(app: Flask) -> str:
     with app.app_context():
         return audit.list_entries(get_session(), audit.EntryFilter(), 1)[0].hash.hex()
+
+
+def _rewrite(app: Flask, seq: int, actor: str) -> bytes:
+    """Change one entry and recompute every hash after it, as someone who owns
+    the database would: the chain still links. Returns the new head's hash."""
+    with app.app_context(), Session(get_engine()) as session:
+        for table in ("audit_entries", "audit_head"):
+            session.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER USER"))
+        previous = session.get(AuditEntry, seq - 1)
+        prev = previous.hash if previous else bytes(32)
+        entries = session.scalars(
+            select(AuditEntry).where(AuditEntry.seq >= seq).order_by(AuditEntry.seq)
+        ).all()
+        for entry in entries:
+            if entry.seq == seq:
+                entry.actor = actor
+            entry.prev_hash = prev
+            entry.hash = entry_hash(audit.entry_fields(entry))
+            prev = entry.hash
+        session.execute(
+            text("UPDATE audit_head SET seq = :seq, hash = :hash"),
+            {"seq": entries[-1].seq, "hash": prev},
+        )
+        for table in ("audit_entries", "audit_head"):
+            session.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER USER"))
+        session.commit()
+        return prev
+
+
+def _last_entry(app: Flask) -> AuditEntry:
+    with app.app_context():
+        return audit.list_entries(get_session(), audit.EntryFilter(), 1)[0]
 
 
 def test_signer_refuses_to_sign_a_changed_chain(signer: tuple[Flask, SoftwareKeyStore]) -> None:
@@ -225,23 +265,119 @@ def test_rewritten_and_resigned_chain_shows_another_key(
     assert len(_verify(app).key_fingerprints) == 2
 
 
+def test_signer_refuses_checkpoints_that_went_back(
+    signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whoever owns the database removes checkpoints and rewrites the chain;
+    the signer, which wrote down its last checkpoint elsewhere, signs nothing."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    for _ in range(2):
+        _add(app, 1)
+        with app.app_context():
+            jobs.sign_audit_checkpoint()
+    state = json.loads((tmp_path / f"audit-checkpoint-{store.name}.json").read_text())
+    assert state["seq"] == 3
+    _sql(app, "DELETE FROM audit_checkpoints")
+    _rewrite(app, 1, "forger")
+    _add(app, 1)
+    with (
+        app.app_context(),
+        pytest.raises(jobs.CheckpointError, match="up to entry 3, is no longer the latest"),
+    ):
+        jobs.sign_audit_checkpoint()
+    with app.app_context():
+        last = audit.list_entries(get_session(), audit.EntryFilter(action="audit.checkpoint"), 1)
+        assert last[0].outcome == "refused"
+
+
+def test_signer_starts_from_what_it_signed(
+    signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rewritten chain, with the latest checkpoint's hash column made to match:
+    its signed statement still names the old hash."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    _add(app, 2)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    _rewrite(app, 1, "forger")
+    with app.app_context(), get_engine().begin() as connection:
+        new = connection.scalar(text("SELECT hash FROM audit_entries WHERE seq = 2"))
+        connection.execute(text("ALTER TABLE audit_checkpoints DISABLE TRIGGER USER"))
+        connection.execute(text("UPDATE audit_checkpoints SET entry_hash = :h"), {"h": new})
+        connection.execute(text("ALTER TABLE audit_checkpoints ENABLE TRIGGER USER"))
+    _add(app, 1)
+    with (
+        app.app_context(),
+        pytest.raises(jobs.CheckpointError, match="checkpoint 2 does not match what was signed"),
+    ):
+        jobs.sign_audit_checkpoint()
+
+
+def test_nothing_waits_after_a_checkpoint(
+    signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The signer's note is not an entry to sign: the timer has nothing to do."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    _add(app, 2)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+        assert audit.status(get_session()).unsigned == 0
+    # A note written by someone else is an entry like any other.
+    _add(app, 1, action="audit.checkpoint")
+    with app.app_context():
+        assert audit.status(get_session()).unsigned == 1
+
+
+def test_signer_goes_on_after_stopping_before_writing_down(
+    signer: tuple[Flask, SoftwareKeyStore], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stopped after the commit, before its note: the next checkpoint is its own."""
+    app, store = signer
+    _configure(app, store, KeyAlgorithm.EC_P384)
+    monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    state_file = tmp_path / f"audit-checkpoint-{store.name}.json"
+    _add(app, 1)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    first = state_file.read_bytes()
+    _add(app, 1)
+    with app.app_context():
+        jobs.sign_audit_checkpoint()
+    state_file.write_bytes(first)
+    _add(app, 1)
+    with app.app_context():
+        assert jobs.sign_audit_checkpoint() is not None
+    state_file.write_text("{}")
+    _add(app, 1)
+    with app.app_context(), pytest.raises(jobs.CheckpointError, match="cannot be read"):
+        jobs.sign_audit_checkpoint()
+
+
 def test_forged_or_removed_checkpoints_are_detected(signer: tuple[Flask, SoftwareKeyStore]) -> None:
     app, store = signer
     _configure(app, store, KeyAlgorithm.EC_P384)
+    # Each round adds an entry, signs it, and the signer's note follows: the
+    # checkpoints cover entries 1, 3 and 5.
     for _ in range(3):
         _add(app, 1)
         with app.app_context():
             jobs.sign_audit_checkpoint()
-    _sql(app, "UPDATE audit_checkpoints SET signature = signature || '\\x00'::bytea WHERE seq = 2")
+    _sql(app, "UPDATE audit_checkpoints SET signature = signature || '\\x00'::bytea WHERE seq = 3")
     problems = _verify(app).problems
     assert [(p.kind, p.seq, p.message) for p in problems] == [
-        ("checkpoint", 2, "the checkpoint's signature is not valid")
+        ("checkpoint", 3, "the checkpoint's signature is not valid")
     ]
-    assert _verify(app).signed_up_to == 3
-    _sql(app, "DELETE FROM audit_checkpoints WHERE seq = 2")
+    assert _verify(app).signed_up_to == 5
+    _sql(app, "DELETE FROM audit_checkpoints WHERE seq = 3")
     problems = _verify(app).problems
     assert [(p.seq, p.message) for p in problems] == [
-        (3, "the checkpoint does not follow the previous one")
+        (5, "the checkpoint does not follow the previous one")
     ]
 
 
@@ -323,6 +459,114 @@ def test_syslog_outage_never_blocks_and_is_recorded(audit_app: Flask, tmp_path: 
         assert (last.action, last.details) == ("audit.syslog.restored", {"lost": 3})
     finally:
         syslog.disable()
+
+
+def test_a_frozen_receiver_never_holds_aineca_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A local receiver that stops reading costs no wait, and no busy loop."""
+    monkeypatch.setattr(syslog, "_TIMEOUT", 0.5)
+    recorded: list[tuple[str, str, dict[str, object]]] = []
+    path = tmp_path / "frozen.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as server:
+        server.bind(str(path))  # and never reads
+        syslog._copier.target = syslog.parse_target(f"unix:{path}", "authpriv", "a@1")
+        entry = {
+            "time": "2026-12-17T00:00:00.000000Z",
+            "actor": "tester",
+            "action": "key.generate",
+            "outcome": "done",
+            "target": "key:s/0",
+            "details": {},
+            "prev": "00" * 32,
+            "hash": "11" * 32,
+        }
+        entries = [{**entry, "seq": n} for n in range(1, 5001)]
+        sender = threading.Thread(
+            target=syslog._copier.deliver,
+            args=(entries, lambda *call: recorded.append(call)),
+            daemon=True,
+        )
+        try:
+            started, busy = time.monotonic(), time.process_time()
+            sender.start()
+            sender.join(10)
+            assert not sender.is_alive(), "the copy blocks its caller"
+            assert time.monotonic() - started < syslog._TIMEOUT
+            assert time.process_time() - busy < syslog._TIMEOUT
+            assert [call[0] for call in recorded] == ["audit.syslog.failed"]
+            # What the receiver took is sent; the rest of the batch is counted lost.
+            assert 0 < syslog._copier.lost < len(entries)
+        finally:
+            syslog.disable()
+
+
+def _entries(count: int) -> list[dict[str, object]]:
+    entry = {"time": "2026-12-17T00:00:00.000000Z", "actor": "t", "action": "key.generate"}
+    return [{**entry, "seq": n} for n in range(1, count + 1)]
+
+
+def test_a_receiver_that_keeps_aineca_waiting_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After one wait, copies are given up for a while, and counted lost."""
+    calls: list[object] = []
+
+    def slow(entry: object, target: object) -> None:
+        calls.append(entry)
+        raise TimeoutError
+
+    monkeypatch.setattr(syslog, "send", slow)
+    syslog._copier.target = syslog.parse_target("tcp:192.0.2.1:6514", "authpriv", "a@1")
+    try:
+        syslog._copier.deliver(_entries(3), lambda *call: None)
+        syslog._copier.deliver(_entries(2), lambda *call: None)
+        assert (len(calls), syslog._copier.lost) == (1, 5)
+        syslog._copier.paused_until = 0.0
+        syslog._copier.deliver(_entries(1), lambda *call: None)
+        assert len(calls) == 2
+    finally:
+        syslog.disable()
+
+
+def test_one_copy_that_fails_loses_only_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A message the receiver refuses (too long, say) is not a frozen receiver."""
+    sent: list[object] = []
+
+    def picky(entry: dict[str, object], target: object) -> None:
+        if entry["seq"] == 2:
+            raise OSError(90, "Message too long")
+        sent.append(entry["seq"])
+
+    monkeypatch.setattr(syslog, "send", picky)
+    syslog._copier.target = syslog.parse_target("udp:192.0.2.1:514", "authpriv", "a@1")
+    recorded: list[tuple[object, ...]] = []
+    try:
+        syslog._copier.deliver(_entries(3), lambda *call: recorded.append(call))
+        assert sent == [1, 3]
+        assert [(c[0], c[2].get("lost")) for c in recorded] == [  # type: ignore[attr-defined]
+            ("audit.syslog.failed", None),
+            ("audit.syslog.restored", 1),
+        ]
+    finally:
+        syslog.disable()
+
+
+def test_verify_sees_one_moment(audit_app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Entries written while the chain is read are not reported as tampering."""
+    _add(audit_app, 3)
+    entries = audit._entries
+
+    def busy(session: Session) -> Iterator[object]:
+        yield from entries(session)
+        _add(audit_app, 1)  # written meanwhile, in another transaction
+
+    monkeypatch.setattr(audit, "_entries", busy)
+    report = _verify(audit_app)
+    assert report.problems == []
+    assert report.entries == 3
+    monkeypatch.undo()
+    assert _verify(audit_app).entries == 4
 
 
 # Web pages -------------------------------------------------------------------
@@ -545,13 +789,16 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("ocsp_responses", "UPDATE"),
         ("ocsp_responses", "DELETE"),
     }
+    # It never moves the head of the chain itself: it locks it through
+    # the owner's function, and the owner's trigger moves it.
     assert {tuple(row) for row in columns} == {
-        ("audit_head", "seq"),
-        ("audit_head", "hash"),
         ("certificate_requests", "status"),
         ("certificate_requests", "failure"),
         *(("ocsp_responses", column.name) for column in OCSPResponse.__table__.columns),
     }
+    with audit_app.app_context(), Session(get_engine()) as session:
+        lock = text("SELECT has_function_privilege(:role, 'aineca_audit_lock_head()', 'EXECUTE')")
+        assert session.execute(lock, {"role": signer_role}).scalar_one() is True
     assert runner.invoke(args=["db", "grant-signer", "x; DROP"]).exit_code != 0
 
 
@@ -569,7 +816,8 @@ def test_these_rights_are_enough_for_the_signer(
     )
     with as_signer.app_context():
         DatabaseAudit(get_engine(), "aineca-signer").write("signer.start")
-        assert jobs.sign_audit_checkpoint() == {"seq": 1, "hash": _head_hash(app)}
+        head = _head_hash(app)
+        assert jobs.sign_audit_checkpoint() == {"seq": 1, "hash": head}
         for statement in ("SELECT * FROM users", "DELETE FROM audit_entries"):
             with (
                 pytest.raises(ProgrammingError, match="permission denied"),

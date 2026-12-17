@@ -43,20 +43,30 @@ votre clé de sécurité ou avec un code de votre application. Chaque code ne
 sert qu'une fois ; si l'un est refusé, attendez le suivant, et vérifiez que
 l'horloge de votre téléphone est juste.
 
-Après cinq échecs consécutifs, le compte est verrouillé un moment : une
-minute, puis deux, quatre, et jusqu'à une heure. Les échecs trop nombreux
-depuis une même adresse sont aussi freinés pendant un quart d'heure.
+Après cinq échecs consécutifs depuis un même endroit, le compte y est
+verrouillé un moment : une minute, puis deux, quatre, et jusqu'à une heure.
+Pendant ce temps, même le bon mot de passe y est refusé, avec le même message ;
+depuis un autre endroit, vous pouvez encore vous connecter. Après trois codes
+ou réponses de clé de sécurité faux, redonnez votre mot de passe. Après dix
+seconds facteurs faux pour votre compte, d'où qu'ils viennent, votre second
+facteur est verrouillé un moment : quelqu'un a peut-être votre mot de passe,
+changez-le une fois connecté. Donnez le second facteur depuis l'endroit où
+vous avez donné le mot de passe : si votre adresse change entre les deux,
+reconnectez-vous. Les échecs trop nombreux depuis une même adresse sont aussi
+freinés pendant un quart d'heure.
 
 Vous êtes déconnecté après 30 minutes d'inactivité, et après 12 heures dans
 tous les cas. **Se déconnecter**, en haut à droite, met fin à la session
-immédiatement.
+immédiatement, sur le serveur aussi : une copie de son cookie n'ouvre plus
+rien.
 
 ## La page de votre compte
 
 Votre nom, en haut à droite, ouvre la page de votre compte. Elle indique vos
 rôles et vous permet de :
 
-- **changer votre mot de passe**. Vos autres sessions prennent fin ;
+- **changer votre mot de passe**. Vos autres sessions prennent fin, ainsi
+  que vos jetons d'API sauf si vous décochez la case ;
 - **changer votre adresse e-mail**, ou confirmer l'adresse actuelle. AINECA envoie
   un lien à l'adresse ; ouvrez-le en étant connecté, puis confirmez. Votre ancienne
   adresse est prévenue du changement ;
@@ -64,11 +74,14 @@ rôles et vous permet de :
   sécurité en secours, ou remplacer votre application d'authentification.
   Vous ne pouvez pas retirer le dernier ;
 - **vous déconnecter partout ailleurs**, si vous avez laissé une session
-  ouverte sur un autre ordinateur ;
+  ouverte sur un autre ordinateur ; vous pouvez révoquer vos jetons d'API en
+  même temps. Comme les autres changements, cela demande une connexion de
+  moins de 15 minutes, et votre session garde l'âge de cette connexion ;
 - **créer des jetons d'API** pour vos scripts (voir [API REST](api)). Un
   jeton n'est affiché qu'une fois, à sa création : copiez-le à ce moment-là.
-  Il agit avec vos rôles jusqu'à son expiration (365 jours au plus) ou sa
-  révocation ;
+  Il agit avec les rôles que vous lui avez choisis parmi les vôtres, jusqu'à
+  son expiration (365 jours au plus) ou sa révocation. Si vous perdez un
+  rôle, vos jetons le perdent aussi, jusqu'à ce que vous le retrouviez ;
 - **enregistrer un certificat client** (un fichier PEM), si votre
   organisation en utilise pour ses programmes. Il authentifie à lui seul les
   appels à l'API REST sur l'adresse mTLS d'AINECA ; il ne sert pas à se

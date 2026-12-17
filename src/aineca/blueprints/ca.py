@@ -150,7 +150,7 @@ def import_ca() -> str | tuple[str, int] | BaseResponse:
     Returns:
         The form, or a redirect to the CA.
     """
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("ca/import.html", form={})
     form, data = _submitted()
     if not data:
@@ -216,7 +216,7 @@ def update(name: str) -> str | tuple[str, int] | BaseResponse:
         The form, or a redirect to the CA.
     """
     ca = _load(name)
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("ca/update.html", ca=ca, form={})
     form, data = _submitted()
     if not data:
@@ -283,7 +283,7 @@ def import_crl(name: str) -> str | tuple[str, int] | BaseResponse:
         The form, or a redirect to the CA.
     """
     ca = _load(name)
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("ca/crl.html", ca=ca)
     data = inputs.upload("crl", revocation.MAX_CRL)
     if not data:

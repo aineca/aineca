@@ -252,11 +252,11 @@ msgid "A signer serves the key of this CA, and makes its CRLs."
 msgstr "Un service de signature détient la clé de cette AC et fait ses CRL."
 
 msgid ""
-"A token lets a script use the REST API with your roles. Keep it secret, "
-"like a password."
+"A token lets a script use the REST API with the roles you choose among "
+"yours. Keep it secret, like a password."
 msgstr ""
-"Un jeton permet à un script d'utiliser l'API REST avec vos rôles. Gardez-"
-"le secret, comme un mot de passe."
+"Un jeton permet à un script d'utiliser l'API REST avec les rôles que vous"
+" choisissez parmi les vôtres. Gardez-le secret, comme un mot de passe."
 
 msgid "A user name and password are never sent without encryption."
 msgstr ""
@@ -492,6 +492,9 @@ msgstr "Autoriser ou refuser la connexion."
 msgid "Allow self-registration"
 msgstr "Autoriser l'auto-enregistrement"
 
+msgid "Allow the aineca role:"
+msgstr "Autoriser le rôle aineca :"
+
 msgid "Allow the aineca-signer role:"
 msgstr "Autoriser le rôle aineca-signer :"
 
@@ -516,6 +519,16 @@ msgid ""
 msgstr ""
 "Un administrateur n'a pas autorisé l'auto-enregistrement : votre choix "
 "ci-dessous reste sans effet d'ici là."
+
+#, python-format
+msgid ""
+"An administrator or a registration officer removed the password and "
+"second factors of the account %(name)s, and gave a setup link to whoever "
+"asked for it."
+msgstr ""
+"Un administrateur ou un opérateur d'enregistrement a retiré le mot de "
+"passe et les seconds facteurs du compte %(name)s, et a donné un lien de "
+"configuration à qui l'a demandé."
 
 msgid "An e-mail address."
 msgstr "Une adresse électronique."
@@ -919,6 +932,12 @@ msgstr "Choisissez un motif."
 
 msgid "Choose a request file, or paste the request."
 msgstr "Choisissez un fichier de demande, ou collez la demande."
+
+msgid "Choose at least one of your profiles."
+msgstr "Choisissez au moins un de vos profils."
+
+msgid "Choose at least one of your roles for the token."
+msgstr "Choisissez au moins un de vos rôles pour le jeton."
 
 msgid "Choose at least one purpose."
 msgstr "Choisissez au moins un usage."
@@ -1360,6 +1379,16 @@ msgstr ""
 msgid "Give the token a name, and a lifetime from 1 to %(num)d days."
 msgstr "Donnez un nom au jeton, et une durée de vie de 1 à %(num)d jours."
 
+msgid ""
+"Give the web tier's database ROLE its rights: read and write AINECA's "
+"tables, but only append to the audit chain. The package and 'db upgrade' "
+"do it for a local PostgreSQL; otherwise, run it once the role exists."
+msgstr ""
+"Donner ses droits au RÔLE de base du service web : lire et écrire les "
+"tables d'AINECA, mais seulement ajouter à la chaîne d'audit. Le paquet et"
+" « db upgrade » le font pour un PostgreSQL local ; sinon, lancez-la une "
+"fois le rôle créé."
+
 #, python-format
 msgid ""
 "Give this link to %(name)s through a channel you trust, such as in person"
@@ -1462,6 +1491,14 @@ msgid "If you did not ask for this, ignore this message: nothing happens."
 msgstr ""
 "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : il "
 "ne se passera rien."
+
+msgid ""
+"If you did not ask for this, tell your organisation's administrators at "
+"once: someone else may be taking your account."
+msgstr ""
+"Si vous ne l'avez pas demandé, prévenez tout de suite les administrateurs"
+" de votre organisation : quelqu'un d'autre est peut-être en train de "
+"prendre votre compte."
 
 msgid ""
 "If you did not make this change, tell your organisation's administrators "
@@ -2157,6 +2194,23 @@ msgstr "Entrée précédente"
 msgid "Previous hash"
 msgstr "Empreinte précédente"
 
+msgid "Print the SQL for this installation:"
+msgstr "Afficher le SQL pour cette installation :"
+
+msgid ""
+"Print the SQL that hands AINECA's tables from the web tier's role to the "
+"owner's role, for an installation made when the web tier owned them. Give"
+" it to psql as a PostgreSQL superuser, in AINECA's database (aineca-"
+"manage db handover | sudo -u postgres psql -X -d aineca), then run "
+"'aineca-manage db upgrade'. The package does it for a local PostgreSQL."
+msgstr ""
+"Afficher le SQL qui transmet les tables d'AINECA du rôle du service web "
+"au rôle du propriétaire, pour une installation faite quand le service web"
+" les possédait. Donnez-le à psql en superutilisateur PostgreSQL, dans la "
+"base d'AINECA (aineca-manage db handover | sudo -u postgres psql -X -d "
+"aineca), puis lancez « aineca-manage db upgrade ». Le paquet le fait pour"
+" un PostgreSQL local."
+
 msgid "Problems"
 msgstr "Problèmes"
 
@@ -2400,6 +2454,9 @@ msgstr "Révoquer"
 #, python-format
 msgid "Revoke %(name)s"
 msgstr "Révoquer %(name)s"
+
+msgid "Revoke my API tokens too"
+msgstr "Révoquer aussi mes jetons d'API"
 
 msgid "Revoke the certificate"
 msgstr "Révoquer le certificat"
@@ -2667,6 +2724,13 @@ msgid "Signing in as %(name)s. Confirm with one of your second factors."
 msgstr ""
 "Connexion en tant que %(name)s. Confirmez avec l'un de vos seconds "
 "facteurs."
+
+msgid ""
+"Signing out ends a session on the server: a copy of its cookie no longer "
+"works."
+msgstr ""
+"Se déconnecter met fin à la session sur le serveur : une copie de son "
+"cookie ne sert plus à rien."
 
 msgid "Signing programs and scripts."
 msgstr "Signer des programmes et des scripts."
@@ -3407,10 +3471,12 @@ msgstr ""
 "Ce compte a d'autres rôles : seul un administrateur peut le modifier ou "
 "le réinitialiser."
 
-msgid "This account is locked after too many failed sign-ins. Try again later."
+msgid ""
+"This account has profiles that are not yours: an administrator, or an "
+"officer of all its profiles, changes or resets it."
 msgstr ""
-"Ce compte est verrouillé après trop d'échecs de connexion. Réessayez plus"
-" tard."
+"Ce compte a des profils qui ne sont pas les vôtres : un administrateur, "
+"ou un opérateur de tous ses profils, le modifie ou le réinitialise."
 
 msgid "This account is not a registration officer."
 msgstr "Ce compte n'est pas celui d'un opérateur d'AE."
@@ -3695,6 +3761,12 @@ msgstr ""
 msgid "Too many requests from your address. Try again in an hour."
 msgstr "Trop de demandes depuis votre adresse réseau. Réessayez dans une heure."
 
+msgid "Too many wrong answers. Give your password again."
+msgstr "Trop de réponses fausses. Redonnez votre mot de passe."
+
+msgid "Too many wrong second factors for this account. Try again later."
+msgstr "Trop de seconds facteurs faux pour ce compte. Réessayez plus tard."
+
 #, python-format
 msgid "Try %(call)s"
 msgstr "Essayer %(call)s"
@@ -3844,6 +3916,9 @@ msgstr "Ce que dira le certificat"
 
 msgid "What the token is for"
 msgstr "Usage du jeton"
+
+msgid "What the token may do"
+msgstr "Ce que le jeton peut faire"
 
 msgid "What this profile accepts"
 msgstr "Ce que ce profil accepte"
@@ -4016,6 +4091,9 @@ msgstr ""
 "Votre compte ne peut pas demander de certificat : un administrateur peut "
 "lui donner le rôle d'abonné."
 
+msgid "Your account was reset"
+msgstr "Votre compte a été réinitialisé"
+
 msgid "Your address"
 msgstr "Votre adresse"
 
@@ -4042,6 +4120,11 @@ msgstr "Votre nom complet aide les opérateurs qui décident de vos demandes."
 #, python-format
 msgid "Your last request was refused on %(time)s."
 msgstr "Votre dernière demande a été refusée le %(time)s."
+
+msgid "Your network address changed during the sign-in. Sign in again from here."
+msgstr ""
+"Votre adresse réseau a changé pendant la connexion. Reconnectez-vous "
+"depuis ici."
 
 msgid "Your other sessions have ended."
 msgstr "Vos autres sessions sont closes."
@@ -4189,6 +4272,9 @@ msgstr "aucune AC émettrice"
 msgid "none"
 msgstr "aucun"
 
+msgid "none left"
+msgstr "plus aucun"
+
 msgid "none yet"
 msgstr "aucun pour l'instant"
 
@@ -4245,6 +4331,9 @@ msgstr "obligatoire"
 
 msgid "revoked"
 msgstr "révoqué"
+
+msgid "roles:"
+msgstr "rôles :"
 
 msgid "self-registration and outgoing e-mail"
 msgstr "auto-enregistrement et envoi d'e-mails"

@@ -8,7 +8,7 @@ import hashlib
 from collections.abc import Callable
 from typing import Any
 
-from flask import Flask, current_app, jsonify, render_template, request
+from flask import Flask, current_app, g, jsonify, render_template, request
 from flask_babel import gettext as _
 from flask_babel import lazy_gettext as _l
 from flask_wtf.csrf import CSRFError
@@ -72,6 +72,10 @@ def _error_handler(api_errors: ApiErrorHandler) -> Callable[[HTTPException], Any
 
     def handle(error: HTTPException) -> tuple[str, int] | tuple[Response, int, dict[str, str]]:
         code = error.code or 500
+        if "db_session" in g:
+            # A failed statement leaves the transaction unusable: the page
+            # below reads the account again, so the request's work is undone.
+            g.db_session.rollback()
         if isinstance(error, BadHost) or not inputs.is_host(request.host):
             # Without a host, Flask makes no address, and no page can be shown.
             return Response(f"{code} {error.name}\n", mimetype="text/plain"), code, {}

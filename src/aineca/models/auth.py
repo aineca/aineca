@@ -23,7 +23,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import DateTime
 
@@ -48,14 +48,15 @@ class User(Base):
     email: Mapped[str] = mapped_column(Text, default="")
     # When the owner proved they read this address; None: nobody checked it.
     email_verified: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last address the owner proved to read, kept when someone else types
+    # another one: a reset is told there.
+    confirmed_email: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Argon2id, PHC string; empty until the account is set up.
     password_hash: Mapped[str] = mapped_column(Text, default="")
     # SHA-256 of the one-time setup link's secret, and when it expires.
     setup_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), unique=True)
     setup_expires: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
-    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
-    locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     # Bumped to end every session of the account at once.
     session_epoch: Mapped[int] = mapped_column(Integer, default=0)
     created: Mapped[datetime.datetime] = _now_column()
@@ -146,6 +147,24 @@ class WebAuthnCredential(Base):
     last_used: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SigninFailures(Base):
+    """Failed sign-ins of one account from one client address (ADR 0038)."""
+
+    __tablename__ = "signin_failures"
+
+    # The name as typed, or "-": unknown names are counted alike.
+    account: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The client, or its /64 network for IPv6.
+    address: Mapped[str] = mapped_column(Text, primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer)
+    # Wrong second factors since the password was last given right.
+    second_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_failure: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # The WebAuthn challenge sent to the pair, taken once.
+    challenge_sha256: Mapped[bytes | None] = mapped_column(LargeBinary(32))
+
+
 class TotpSecret(Base):
     """A TOTP application's seed, encrypted (RFC 6238)."""
 
@@ -161,7 +180,11 @@ class TotpSecret(Base):
 
 
 class ApiToken(Base):
-    """A bearer token for the REST API; it acts with its owner's roles."""
+    """A bearer token for the REST API.
+
+    It acts with the roles chosen when it was made, among those its owner
+    still holds.
+    """
 
     __tablename__ = "api_tokens"
 
@@ -172,6 +195,22 @@ class ApiToken(Base):
     created: Mapped[datetime.datetime] = _now_column()
     expires: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
     last_used: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    roles: Mapped[list[str]] = mapped_column(ARRAY(Text))
+
+
+class WebSession(Base):
+    """A signed-in session of the web pages; signing out deletes it.
+
+    The cookie holds the session's secret; only its SHA-256 is stored.
+    """
+
+    __tablename__ = "web_sessions"
+
+    id_hash: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    started: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class ClientCertificate(Base):

@@ -8,7 +8,9 @@ from typing import Any, NoReturn
 
 import marshmallow as ma
 from flask import abort as http_abort
+from flask import g
 from flask.views import MethodView
+from flask_babel import get_locale
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 
@@ -267,8 +269,16 @@ class RevocationRequestSchema(ma.Schema):
     )
 
 
+def _my_profile_ids() -> set[int]:
+    """The caller's profiles, read once per request."""
+    if "my_profile_ids" not in g:
+        g.my_profile_ids = {p.id for p in officers.profiles_of(get_session(), _caller())}
+    found: set[int] = g.my_profile_ids
+    return found
+
+
 def _shown_profiles(user: User) -> list[str]:
-    mine = {p.id for p in officers.profiles_of(get_session(), _caller())}
+    mine = _my_profile_ids()
     return [p.name for p in subscribers.profiles_of(get_session(), user) if p.id in mine]
 
 
@@ -285,7 +295,11 @@ class SubscriberSchema(ma.Schema):
     )
     active = ma.fields.Boolean(required=True)
     lookalikes = _lookalikes(lookalikes.in_account)
-    manageable = computed("boolean", subscribers.manageable, "False if the account has other roles")
+    manageable = computed(
+        "boolean",
+        lambda user: subscribers.in_charge(get_session(), _caller(), user),
+        "False if the account has other roles, no profile, or profiles that are not yours",
+    )
     profiles = computed("array", _shown_profiles, "Only those you are attached to")
 
 
@@ -671,7 +685,7 @@ class SelfRegistration(MethodView):
 
 
 def _subscriber(username: str) -> User:
-    user = subscribers.find(get_session(), username)
+    user = subscribers.find(get_session(), username, _caller())
     if user is None:
         abort(404, message="no such subscriber")
     return user  # type: ignore[return-value]
@@ -679,7 +693,7 @@ def _subscriber(username: str) -> User:
 
 def _account_error(error: accounts.AccountError) -> NoReturn:
     get_session().rollback()
-    message = str(error) if error.code == "profile" else ERRORS[error.code]
+    message = str(error) if error.code in {"profile", "no-profile"} else ERRORS[error.code]
     abort(409 if error.code in {"exists", "self"} else 422, message=message)
     raise AssertionError  # abort() raised
 
@@ -691,7 +705,7 @@ class Subscribers(MethodView):
     @people.response(200, SubscriberSchema(many=True))  # type: ignore[untyped-decorator]
     def get(self) -> list[User]:
         """List the subscribers."""
-        return subscribers.list_all(get_session())
+        return subscribers.list_all(get_session(), _caller())
 
     @people.arguments(NewSubscriberSchema)  # type: ignore[untyped-decorator]
     @people.response(201, SubscriberSetupSchema)  # type: ignore[untyped-decorator]
@@ -725,13 +739,14 @@ class SubscriberItem(MethodView):
         user = _subscriber(username)
         names = data.pop("profiles", None)
         try:
+            # Changes first, decided on the profiles the subscriber had before.
+            if data:
+                subscribers.update(
+                    session, user, actor=current_actor(), acting_user=_caller(), **data
+                )
             if names is not None:
                 subscribers.set_profiles(
                     session, user, actor=current_actor(), officer=_caller(), names=names
-                )
-            if data:
-                subscribers.update(
-                    session, user, actor=current_actor(), acting_user=current_user(), **data
                 )
         except accounts.AccountError as exc:
             _account_error(exc)
@@ -752,9 +767,10 @@ class SubscriberReset(MethodView):
         session = get_session()
         user = _subscriber(username)
         try:
-            secret = subscribers.reset(session, user, actor=current_actor())
+            secret = subscribers.reset(session, user, actor=current_actor(), officer=_caller())
         except subscribers.NotManageableError as exc:
             session.rollback()
             abort(403, message=str(exc))
         session.commit()
+        signup.tell_reset(session, user, language=str(get_locale()))
         return {"subscriber": user, "setup_link": flows.setup_link(secret)}

@@ -43,7 +43,8 @@ pre-commit install
 
 export AINECA_SECRET_KEY=dev-only-not-secret
 export AINECA_DATABASE_URL=postgresql+psycopg://aineca@localhost/aineca
-export AINECA_REDIS_URL=redis://localhost:6379/0
+# Valkey with a password: aineca-worker refuses one that lets anyone in
+export AINECA_REDIS_URL=redis://:dev-only-password@localhost:6379/0
 flask --app aineca db upgrade
 flask --app aineca run --debug     # web
 aineca-worker                       # job worker, in another shell
@@ -55,14 +56,18 @@ Checks, as CI runs them:
 ruff check . && ruff format --check .
 mypy
 pytest                              # unit tests
-bandit -c pyproject.toml -r src
+bandit -c pyproject.toml -r src migrations scripts
 pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt
+semgrep scan --error --metrics=off --config p/python --config p/flask \
+  --config p/owasp-top-ten .          # own environment: requirements/semgrep.txt
+gitleaks git -c .gitleaks.toml .    # https://github.com/gitleaks/gitleaks
 python scripts/i18n_check.py
 pytest tests/e2e tests/a11y         # Playwright: python -m playwright install chromium
 ```
 
 Tests that need PostgreSQL and Valkey read `TEST_DATABASE_URL` and
-`TEST_REDIS_URL`, and are skipped without them. The certificate lint tests run the
+`TEST_REDIS_URL`, and are skipped without them. That Valkey needs a password,
+as in CI. The certificate lint tests run the
 [zlint](https://github.com/zmap/zlint) program named by `TEST_ZLINT`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and conventions.
@@ -76,10 +81,11 @@ the web server come from Debian. Sample reverse-proxy configurations for Apache,
 Nginx and HAProxy are in [deploy/](deploy/).
 
 ```sh
-# PostgreSQL first: the package creates the signer's database role
+# PostgreSQL first: the package creates the owner's and the signer's roles
 apt install postgresql valkey-server nginx
 sudo -u postgres createuser aineca
-sudo -u postgres createdb -O aineca aineca
+sudo -u postgres createuser aineca-owner
+sudo -u postgres createdb -O aineca-owner aineca
 apt install ./aineca_<version>_amd64.deb
 aineca-manage db upgrade
 systemctl enable --now aineca-web aineca-worker

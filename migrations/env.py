@@ -8,7 +8,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from aineca.config import load_settings
+from aineca.config import load_settings, owner_database_url
 from aineca.models import Base
 
 config = context.config
@@ -16,7 +16,8 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 if not config.get_main_option("sqlalchemy.url"):
-    url = load_settings()["DATABASE_URL"]
+    # Migrations run as the tables' owner, never as the web tier (ADR 0042).
+    url = owner_database_url(load_settings())
     config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 
 target_metadata = Base.metadata

@@ -37,6 +37,7 @@ from aineca.gunicorn_conf import (
     loglevel,
     max_requests,
     max_requests_jitter,
+    refuse_open_valkey,
     secure_scheme_headers,
     timeout,
 )
@@ -61,6 +62,7 @@ __all__ = [
     "loglevel",
     "max_requests",
     "max_requests_jitter",
+    "on_starting",
     "proc_name",
     "secure_scheme_headers",
     "ssl_context",
@@ -90,6 +92,15 @@ worker_class = "gthread"
 workers = int(_env("MTLS_WORKERS", "2"))
 threads = int(_env("MTLS_THREADS", "8"))
 proc_name = "aineca-mtls"
+
+
+def on_starting(_server: Any) -> None:
+    """Check Valkey before the listener serves.
+
+    Args:
+        _server: The gunicorn arbiter.
+    """
+    refuse_open_valkey(proc_name)
 
 
 def ssl_context(_conf: Any, default_ssl_context_factory: Any) -> ssl.SSLContext:
