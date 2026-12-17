@@ -2958,6 +2958,11 @@ msgid ""
 "from the last one (--previous)."
 msgstr ""
 
+msgid ""
+"This CRL revokes a CA but leaves out other certificates of its key. List "
+"them all (repeat --revoke)."
+msgstr ""
+
 msgid "This CRL suspends a certificate: AINECA only knows revocations for good."
 msgstr ""
 

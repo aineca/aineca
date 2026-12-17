@@ -58,7 +58,8 @@ de l'AC qui l'a émis.
 
 AINECA refuse un certificat fait pour une autre clé, un autre nom ou un autre
 identifiant de clé, un certificat plus ancien que celui en place, et un certificat
-qui interdit les AC placées en dessous. Une AC avec une nouvelle clé est une autre
+qui interdit les AC placées en dessous. Il vérifie le chemin au-dessus de l'AC
+comme pour un import. Une AC avec une nouvelle clé est une autre
 AC : importez-la sous un autre nom, puis choisissez-la dans les profils.
 
 ## Profils d'AC
@@ -373,9 +374,14 @@ n'émet plus rien, et les programmes refusent tous les certificats qu'elle a ém
 
 Ses anciens certificats, ceux qu'une mise à jour a remplacés, sont révoqués avec
 elle. Si l'un d'eux a été émis par une autre AC, la prochaine CRL de cette AC le
-liste aussi ; si cette AC est hors ligne, sa CRL faite en cérémonie doit le lister,
-sinon l'import est refusé. Une autre AC ayant la même clé, importée avant
-qu'AINECA ne le refuse, est révoquée avec elle.
+liste aussi. Une CRL faite en cérémonie qui révoque une AC pour `ca_compromise`
+ou `key_compromise` doit lister tous les certificats de sa clé (répétez
+`--revoke`), sinon l'import est refusé. Une autre AC
+ayant la même clé, importée avant qu'AINECA ne le refuse, est révoquée avec elle
+pour ces deux motifs.
+
+Révoquer seulement un ancien certificat, par exemple pour `superseded`, laisse
+l'AC en service.
 
 Une racine ne se révoque pas : retirez-la des machines qui lui font confiance.
 

@@ -56,7 +56,7 @@ it.
 
 AINECA refuses a certificate for another key, another name or another key
 identifier, one older than the certificate in place, and one that forbids the CAs
-below it. A CA with a new key is another CA: import it under another name, then
+below it. It checks the path above the CA as for an import. A CA with a new key is another CA: import it under another name, then
 choose it in the profiles.
 
 ## CA profiles
@@ -356,10 +356,14 @@ issues nothing any more, and programs refuse every certificate it issued.
 - If a signer serves its issuer's key, use **Revoke this CA** on the page of the CA.
 
 Its earlier certificates, those that an update replaced, are revoked with it. If
-one was issued by another CA, that CA's next CRL lists it too; when that CA is
-offline, its CRL made in a ceremony must list it, or the import is refused.
+one was issued by another CA, that CA's next CRL lists it too. A CRL made in a
+ceremony that revokes a CA for `ca_compromise` or `key_compromise` must list
+every certificate of its key (repeat `--revoke`), or the import is refused.
 Another CA with the same key, imported before AINECA refused that, is revoked
-with it.
+with it for these two reasons.
+
+Revoking only an earlier certificate, for instance as `superseded`, leaves the
+CA in service.
 
 A root cannot be revoked: remove it from the machines that trust it.
 

@@ -194,7 +194,7 @@ class Authorities(MethodView):
             )
         except cas.AuthorityError as exc:
             session.rollback()
-            abort(409 if exc.code in {"exists", "known"} else 422, message=str(exc))
+            abort(409 if exc.code in {"exists", "known", "known-key"} else 422, message=str(exc))
         session.commit()
         return ca
 

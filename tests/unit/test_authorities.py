@@ -366,6 +366,61 @@ def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(
         )
 
 
+def test_the_upgrade_revokes_a_key_condemned_under_another_name(
+    app: Flask, with_cas: FlaskClient
+) -> None:
+    with app.app_context():
+        session = get_session()
+        session.execute(
+            text(
+                "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
+                " public_key_sha256, subject, serial, algorithm, path_length, not_before,"
+                " not_after) SELECT 'twin', parent_id, certificate, :fingerprint,"
+                " public_key_sha256, subject, 'abc', algorithm, path_length, not_before,"
+                " not_after FROM certificate_authorities WHERE name = 'issuing'"
+            ),
+            {"fingerprint": b"\x01" * 32},
+        )
+        session.execute(
+            text(
+                "UPDATE certificate_authorities SET revoked_at = now(),"
+                " revocation_reason = 'ca_compromise' WHERE name = 'issuing'"
+            )
+        )
+        for statement in (
+            "DROP TABLE earlier_ca_certificates",
+            "DROP INDEX ix_certificate_authorities_public_key_sha256",
+            "UPDATE alembic_version SET version_num = '0010'",
+        ):
+            session.execute(text(statement))
+        session.commit()
+    result = app.test_cli_runner().invoke(args=["db", "upgrade"])
+    assert result.exit_code == 0, result.output
+    with app.app_context():
+        twin = authorities.find(get_session(), "twin")
+        assert twin is not None
+        assert twin.revocation_reason == "ca_compromise"
+
+
+def test_the_former_issuer_of_a_ca_stays(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    other_root = make_ca("Root")
+    assert _import(with_cas, "root-2", other_root).status_code == 303
+    moved = make_ca("Issuing", other_root, key=issuing.key, path_length=0, days=700, age=0)
+    assert _update(with_cas, "issuing", moved).status_code == 303
+    assert _refused_removal(app, "root") == "in-use"
+
+
+def _refused_removal(app: Flask, name: str) -> str:
+    with app.app_context():
+        ca = authorities.find(get_session(), name)
+        assert ca is not None
+        with pytest.raises(authorities.AuthorityError) as caught:
+            authorities.remove(get_session(), ca, actor="t")
+    return caught.value.code
+
+
 def test_an_update_keeps_the_hierarchy(
     app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
 ) -> None:

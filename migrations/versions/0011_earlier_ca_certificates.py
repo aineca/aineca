@@ -17,6 +17,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 
 revision: str = "0011"
@@ -56,6 +57,7 @@ def upgrade() -> None:
         ["public_key_sha256"],
     )
     _recover()
+    _revoke_twins()
 
 
 def _recover() -> None:
@@ -64,7 +66,10 @@ def _recover() -> None:
     authorities = {
         row.name: row
         for row in bind.execute(
-            sa.text("SELECT id, name, public_key_sha256, fingerprint FROM certificate_authorities")
+            sa.text(
+                "SELECT id, name, public_key_sha256, fingerprint, certificate"
+                " FROM certificate_authorities"
+            )
         )
     }
     known = {bytes(row.fingerprint) for row in authorities.values()}
@@ -75,9 +80,9 @@ def _recover() -> None:
         )
     )
     for time, details in updates:
-        before = details.get("before") or {}
-        ca = authorities.get(details.get("name"))
         try:
+            before = details["before"]
+            ca = authorities.get(details["name"])
             certificate = x509.load_pem_x509_certificate(before["certificate"].encode("ascii"))
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
@@ -93,6 +98,9 @@ def _recover() -> None:
             continue
         known.add(fingerprint)
         issuer = authorities.get(before.get("issuer") or "")
+        # A name may have been given again since: the signature tells.
+        if issuer is not None and not _issued_by(certificate, bytes(issuer.certificate)):
+            issuer = None
         bind.execute(
             sa.text(
                 "INSERT INTO earlier_ca_certificates"
@@ -109,6 +117,27 @@ def _recover() -> None:
                 "replaced": time,
             },
         )
+
+
+def _issued_by(certificate: x509.Certificate, issuer_der: bytes) -> bool:
+    try:
+        certificate.verify_directly_issued_by(x509.load_der_x509_certificate(issuer_der))
+    except (ValueError, TypeError, InvalidSignature):
+        return False
+    return True
+
+
+def _revoke_twins() -> None:
+    """Revoke the CAs that share a key revoked as compromised under another name."""
+    op.execute(
+        "UPDATE certificate_authorities AS twin"
+        " SET revoked_at = condemned.revoked_at,"
+        " revocation_reason = condemned.revocation_reason"
+        " FROM certificate_authorities AS condemned"
+        " WHERE twin.public_key_sha256 = condemned.public_key_sha256"
+        " AND twin.id <> condemned.id AND twin.revoked_at IS NULL"
+        " AND condemned.revocation_reason IN ('key_compromise', 'ca_compromise')"
+    )
 
 
 def downgrade() -> None:

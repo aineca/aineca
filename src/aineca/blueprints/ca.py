@@ -95,6 +95,10 @@ def _refusal(error: revocation.RevocationError) -> str:
             "This CRL leaves out a certificate that is revoked already. Make it again from the "
             "last one (--previous)."
         ),
+        "same-key": _(
+            "This CRL revokes a CA but leaves out other certificates of its key. List them all "
+            "(repeat --revoke)."
+        ),
         "hold": _("This CRL suspends a certificate: AINECA only knows revocations for good."),
         "served": _("A signer serves the key of this CA, and makes its CRLs."),
         "reason": _("Choose a reason."),

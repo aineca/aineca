@@ -589,7 +589,9 @@ def remove(session: Session, ca: CertificateAuthority, *, actor: str) -> None:
     named = select(ProfileVersion.id).where(
         ProfileVersion.content["authorities"][ca.hierarchy].astext == ca.name
     )
-    if session.scalars(child.limit(1)).first() or session.scalars(named.limit(1)).first():
+    # The certificates it issued before an update stay listed in its CRLs.
+    signed = select(EarlierCACertificate.id).where(EarlierCACertificate.issuer_id == ca.id)
+    if any(session.scalars(query.limit(1)).first() for query in (child, named, signed)):
         raise AuthorityError("in-use", "a CA or a profile version uses it")
     audit.record(
         session,

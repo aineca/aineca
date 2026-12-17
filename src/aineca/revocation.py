@@ -53,6 +53,9 @@ REASONS: Final[dict[str, x509.ReasonFlags]] = {
     for reason in x509.ReasonFlags
     if reason not in {x509.ReasonFlags.certificate_hold, x509.ReasonFlags.remove_from_crl}
 }
+# Reasons that condemn the key itself, so every certificate of it: an
+# earlier certificate superseded, say, leaves its CA in service.
+KEY_REASONS: Final = frozenset({"key_compromise", "ca_compromise"})
 # RFC 5280, 5.3.1, for a CA's certificate.
 CA_REASONS: Final = (
     "unspecified",
@@ -388,12 +391,21 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
     ):
         mine = child.parent_id == ca.id and child.serial in by_serial
         serial = child.serial if mine else earlier.get(child.id)
-        if serial is not None:
-            child.revoked_at = by_serial[serial].date
-            child.revocation_reason = by_serial[serial].reason
-            revoked.append(child.name)
-            revoked.extend(_revoke_twins(session, child))
+        if serial is None or not (mine or by_serial[serial].reason in KEY_REASONS):
+            continue
+        child.revoked_at = by_serial[serial].date
+        child.revocation_reason = by_serial[serial].reason
+        revoked.append(child.name)
+        revoked.extend(_revoke_twins(session, child))
     session.flush()
+    # What it revoked brings in their other certificates: listed too, or refused.
+    left_out = sorted(e.serial for e in entries(session, ca, last) if e.serial not in kept)
+    if left_out:
+        raise RevocationError(
+            "same-key",
+            "this CRL leaves out other certificates of a key it revokes: "
+            + ", ".join(f"{serial:x}" for serial in left_out),
+        )
     audit.record(
         session,
         actor=actor,
@@ -419,7 +431,7 @@ def _twins(ca: CertificateAuthority) -> Any:
 
 
 def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[str]:
-    """Revoke the other CAs with a revoked CA's key: the key is what is revoked.
+    """Revoke the other CAs with a revoked CA's key, when the key itself is condemned.
 
     Args:
         session: The database session.
@@ -428,13 +440,15 @@ def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[str]:
     Returns:
         Their names.
     """
+    names: list[str] = []
+    if ca.revocation_reason not in KEY_REASONS:
+        return names
     found = session.scalars(
         _twins(ca)
         .where(CertificateAuthority.revoked_at.is_(None))
         .order_by(CertificateAuthority.id)
         .with_for_update()
     )
-    names = []
     for twin in found:
         twin.revoked_at, twin.revocation_reason = ca.revoked_at, ca.revocation_reason
         names.append(twin.name)

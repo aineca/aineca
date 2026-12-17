@@ -916,7 +916,10 @@ def test_a_key_imported_twice_before_is_revoked_under_both_names(
         )
         session.commit()
     _offline(app, "root-classical")
-    _import(app, _root_crl(keys, issuing.serial_number))
+    with pytest.raises(revocation.RevocationError) as caught:
+        _import(app, _root_crl(keys, issuing.serial_number))
+    assert caught.value.code == "same-key"
+    _import(app, _root_crl(keys, issuing.serial_number, 0xABC))
     with app.app_context():
         session = get_session()
         both = [authorities.find(session, name) for name in ("issuing-classical", "twin")]
@@ -925,3 +928,85 @@ def test_a_key_imported_twice_before_is_revoked_under_both_names(
         assert root is not None
         listed = {entry.serial for entry in revocation.entries(session, root, None)}
         assert {issuing.serial_number, 0xABC} <= listed
+
+
+def _renewed_issuing(app: Flask, keys: SignerStore) -> tuple[int, int]:
+    """Renew issuing-classical with the same key; give both serial numbers."""
+    root_key = next(k for k in keys.store.list_keys() if k.label == "root classical")
+    key = next(k for k in keys.store.list_keys() if k.label == "issuing classical")
+    before = keys.hierarchies["classical"].issuing
+    request = certs.create_request(keys.store, key, before.subject)
+    renewed = certs.sign_subordinate(
+        keys.store, root_key, keys.hierarchies["classical"].root, request, 10
+    )
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        authorities.update_certificate(
+            session, ca, actor="cora", data=renewed.public_bytes(Encoding.PEM)
+        )
+        session.commit()
+    return before.serial_number, renewed.serial_number
+
+
+def _revoked(app: Flask, name: str) -> str | None:
+    with app.app_context():
+        ca = authorities.find(get_session(), name)
+        assert ca is not None
+        return ca.revocation_reason
+
+
+def test_a_ceremony_crl_revokes_every_certificate_of_the_key(app: Flask, keys: SignerStore) -> None:
+    earlier, current = _renewed_issuing(app, keys)
+    _offline(app, "root-classical")
+
+    def crl(*listed: tuple[int, str], number: int) -> bytes:
+        key = next(k for k in keys.store.list_keys() if k.label == "root classical")
+        made = status.make_crl(
+            keys.store,
+            key,
+            keys.hierarchies["classical"].root,
+            [revocation.Entry(serial, NOW, reason) for serial, reason in listed],
+            number=number,
+            this_update=NOW,
+            next_update=NOW + 9 * DAY,
+        )
+        return made.public_bytes(Encoding.PEM)
+
+    # The current one alone for a compromise: its earlier one must be listed too.
+    with pytest.raises(revocation.RevocationError) as caught:
+        _import(app, crl((current, "ca_compromise"), number=1))
+    assert caught.value.code == "same-key"
+    assert _revoked(app, "issuing-classical") is None
+    # The earlier certificate superseded: the CA goes on.
+    _import(app, crl((earlier, "superseded"), number=1))
+    assert _revoked(app, "issuing-classical") is None
+    _import(app, crl((earlier, "superseded"), (current, "ca_compromise"), number=2))
+    assert _revoked(app, "issuing-classical") == "ca_compromise"
+
+
+def test_the_signer_refuses_a_key_revoked_under_another_name(app: Flask, keys: SignerStore) -> None:
+    number = file_request(app, "sam", CSR)
+    assert approve(app, number, "rita")
+    with app.app_context():
+        session = get_session()
+        session.execute(
+            text(
+                "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
+                " public_key_sha256, subject, serial, algorithm, path_length, not_before,"
+                " not_after, revoked_at, revocation_reason) SELECT 'twin', parent_id,"
+                " certificate, :fingerprint, public_key_sha256, subject, 'abc', algorithm,"
+                " path_length, not_before, not_after, now(), 'key_compromise'"
+                " FROM certificate_authorities WHERE name = 'issuing-classical'"
+            ),
+            {"fingerprint": b"\x01" * 32},
+        )
+        session.commit()
+    run_signer(app)
+    with app.app_context():
+        from aineca.models.ra import CertificateRequest
+
+        request = get_session().get(CertificateRequest, number)
+        assert request is not None
+        assert (request.status, request.failure) == ("failed", "the CA's key is revoked")

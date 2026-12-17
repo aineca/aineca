@@ -3385,6 +3385,13 @@ msgstr ""
 "Cette CRL oublie un certificat déjà révoqué. Refaites-la à partir de la "
 "dernière (--previous)."
 
+msgid ""
+"This CRL revokes a CA but leaves out other certificates of its key. List "
+"them all (repeat --revoke)."
+msgstr ""
+"Cette CRL révoque une AC mais oublie d'autres certificats de sa clé. "
+"Listez-les tous (répétez --revoke)."
+
 msgid "This CRL suspends a certificate: AINECA only knows revocations for good."
 msgstr ""
 "Cette CRL suspend un certificat : AINECA ne connaît que les révocations "
