@@ -7,6 +7,7 @@ import base64
 import datetime
 import hashlib
 import io
+import time
 import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
@@ -893,6 +894,54 @@ def test_a_revoked_client_certificate_opens_nothing(app: Flask) -> None:
     assert client.get("/api/v1/me", environ_base=presented).status_code == 200
     _revoke(app, row.id)
     assert client.get("/api/v1/me", environ_base=presented).status_code == 401
+
+
+def test_a_large_crl_is_made_quickly_and_imported(app: Flask, keys: SignerStore) -> None:
+    """More entries than a list of parameters holds, in a file over a megabyte."""
+    _offline(app, "root-classical")
+    serials = range(10**6, 10**6 + 70_000)
+    started = time.monotonic()
+    first = _root_crl(keys, *serials)
+    # Some 0.5 s here; adding entries one by one took 14 s.
+    assert time.monotonic() - started < 3
+    assert len(first) > 2 * 1024 * 1024
+    cora = _client(app, "cora", "ca")
+    path = "/ca/authorities/root-classical/crl"
+    for number, data in ((1, first), (2, _root_crl(keys, *serials, number=2))):
+        sent = {"crl": (io.BytesIO(data), "root.crl")}
+        response = cora.post("/ca/authorities/root-classical/crl", data=sent)
+        assert (number, response.status_code) == (number, 303)
+    # The API takes the same, in PEM.
+    third = _root_crl(keys, *serials, number=3).decode()
+    sent_json = {"json": {"crl": third}, "headers": api_headers(app, "cora", ("ca",))}
+    assert (
+        app.test_client().put("/api/v1/authorities/root-classical/crl", **sent_json).status_code
+        == 200
+    )
+    # Larger than a CRL may be: refused, not cut.
+    big = {"crl": (io.BytesIO(first + b"\n" * (revocation.MAX_CRL - len(first) + 1)), "root.crl")}
+    assert cora.post(path, data=big).status_code == 400
+    # Only the import itself may be that large.
+    assert (
+        cora.get("/ca/authorities/root-classical/crl", data=b"x" * (2 * 1024 * 1024)).status_code
+        == 413
+    )
+    # The size is allowed before the form is read, so the token check still answers.
+    app.config["WTF_CSRF_ENABLED"] = True
+    sent = {"crl": (io.BytesIO(first), "root.crl")}
+    response = cora.post("/ca/authorities/root-classical/crl", data=sent)
+    assert response.status_code == 400
+
+
+def test_larger_requests_name_real_routes(app: Flask) -> None:
+    from aineca.security import LARGER_REQUESTS
+
+    routes = {
+        (rule.endpoint, method)
+        for rule in app.url_map.iter_rules()
+        for method in rule.methods or ()
+    }
+    assert set(LARGER_REQUESTS) <= routes
 
 
 def test_a_key_imported_twice_before_is_revoked_under_both_names(

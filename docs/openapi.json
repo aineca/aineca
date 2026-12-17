@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev28"
+    "version": "0.1.0.dev29"
   },
   "security": [
     {
@@ -1218,7 +1218,7 @@
         "properties": {
           "crl": {
             "type": "string",
-            "maxLength": 1048576,
+            "maxLength": 16777216,
             "description": "PEM"
           }
         },
