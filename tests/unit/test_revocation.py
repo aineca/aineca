@@ -20,9 +20,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from cryptography.x509 import ocsp
 from cryptography.x509.oid import AuthorityInformationAccessOID, ExtendedKeyUsageOID
-from flask import Flask
+from flask import Flask, render_template
 from flask.testing import FlaskClient
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.engine import make_url
 
 from aineca import audit, authorities, registration, revocation
@@ -303,6 +303,60 @@ def test_certificates_say_where_to_check_them(
     certificate = x509.load_der_x509_certificate(_issue(app).certificate)
     with pytest.raises(x509.ExtensionNotFound):
         certificate.extensions.get_extension_for_class(x509.CRLDistributionPoints)
+
+
+def test_the_revocation_text_says_what_the_certificate_names(
+    app: Flask, keys: SignerStore, ocsp_store: SoftwareKeyStore
+) -> None:
+    rita = _client(app, "rita", "ra")
+
+    def said(number: int) -> str:
+        return rita.get(f"/ra/certificates/{number}").get_data(as_text=True)
+
+    app.config["VALIDATION_URL"] = ""
+    bare = _issue(app).id
+    assert "names no place where its revocation is published" in said(bare)
+    assert "(CRL and OCSP)" not in said(bare)
+    app.config["VALIDATION_URL"] = BASE
+    crl_only = _issue(app).id
+    assert "published within minutes in the CRL" in said(crl_only)
+    _publish(app, keys, ocsp_store)
+    both = _issue(app).id
+    assert "(CRL and OCSP)" in said(both)
+    # What is set later is not in the certificates issued before.
+    assert "names no place where its revocation is published" in said(bare)
+    _revoke(app, bare, "superseded")
+    sam = _client(app, "sam", "subscriber")
+    page = sam.get(f"/my/certificates/{bare}").get_data(as_text=True)
+    assert "names no place where its revocation is published" in page
+    assert "AINECA publishes it" not in page
+    # A signer away for an hour makes the CRL when it is back.
+    with app.app_context():
+        session = get_session()
+        session.execute(update(SignerKey).values(registered=NOW - datetime.timedelta(hours=1)))
+        session.commit()
+    assert "(CRL and OCSP)" in said(both)
+    # No signer any more: the CRL comes from a ceremony.
+    _offline(app, "issuing-classical")
+    assert "through OCSP, and in the CRL when the next one is made in a ceremony" in said(both)
+    assert "only when the next one is made in a ceremony" in said(crl_only)
+    _revoke(app, crl_only, "superseded")
+    page = sam.get(f"/my/certificates/{crl_only}").get_data(as_text=True)
+    assert "Its revocation reaches the CRL when the next one is made" in page
+
+
+def test_every_revocation_text_can_be_shown(app: Flask) -> None:
+    expected = {
+        revocation.Reach("soon", True): "(CRL and OCSP)",
+        revocation.Reach("soon", False): "within minutes in the CRL",
+        revocation.Reach("ceremony", True): "through OCSP, and in the CRL when",
+        revocation.Reach("", True): "within minutes through OCSP, but",
+        revocation.Reach("ceremony", False): "reaches the CRL only when",
+        revocation.Reach("", False): "names no place",
+    }
+    with app.test_request_context():
+        for reach, words in expected.items():
+            assert words in render_template("registration/_reach.html", reach=reach), reach
 
 
 def test_public_files_are_cached_and_need_no_account(app: Flask, keys: SignerStore) -> None:

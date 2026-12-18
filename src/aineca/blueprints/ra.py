@@ -218,6 +218,7 @@ def _certificate_page(number: int, error: str = "") -> str:
         error=error,
         reasons=registration.REVOCATION_REASONS,
         compromised=compromised,
+        reach=revocation.reach(session, certificate),
         same_key=registration.same_key_valid(session, certificate, _officer())
         if compromised
         else [],

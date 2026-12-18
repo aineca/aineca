@@ -140,7 +140,8 @@ def test_the_whole_way_through_the_pages(app: Flask, sam: FlaskClient, rita: Fla
     assert response.status_code == 303
     page = sam.get("/my/certificates/1").get_data(as_text=True)
     assert "This certificate is revoked" in page
-    assert "AINECA publishes it" in page
+    # Issued with no validation address set: it names nowhere to check it.
+    assert "names no place where its revocation is published" in page
 
 
 def test_subscribers_only_see_their_own(app: Flask, sam: FlaskClient, rita: FlaskClient) -> None:

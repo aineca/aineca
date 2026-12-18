@@ -173,7 +173,15 @@ le motif de révocation devient une compromission de clé, à la même date, et 
 clé est inscrite. Faites de même pour les autres certificats de la clé révoqués
 pour un autre motif.
 
-AINECA publie la révocation en quelques minutes, dans la CRL de l'AC et par OCSP.
+Les programmes n'apprennent une révocation que par les adresses que le
+certificat indique, et la page du certificat dit lesquelles valent :
+
+- sa CRL et OCSP : AINECA publie la révocation en quelques minutes, y compris
+  quand le signataire revient après une absence ;
+- une CRL faite en cérémonie : la révocation y entre à la cérémonie suivante ;
+- aucune, pour un certificat émis avant que l'adresse de validation soit
+  réglée : rien n'apprend sa révocation aux programmes.
+
 Les programmes peuvent garder l'ancienne réponse un moment : un jour au plus avec
 OCSP, une semaine avec une CRL. En cas d'urgence, retirez aussi le certificat des
 endroits où il est accepté.

@@ -53,12 +53,16 @@ facteur est verrouillé un moment : quelqu'un a peut-être votre mot de passe,
 changez-le une fois connecté. Donnez le second facteur depuis l'endroit où
 vous avez donné le mot de passe : si votre adresse change entre les deux,
 reconnectez-vous. Les échecs trop nombreux depuis une même adresse sont aussi
-freinés pendant un quart d'heure.
+freinés pendant un quart d'heure. Donnez le second facteur dans les cinq
+minutes qui suivent le mot de passe ; quand la connexion doit recommencer, la
+page dit pourquoi.
 
 Vous êtes déconnecté après 30 minutes d'inactivité, et après 12 heures dans
 tous les cas. **Se déconnecter**, en haut à droite, met fin à la session
 immédiatement, sur le serveur aussi : une copie de son cookie n'ouvre plus
-rien.
+rien. Un formulaire envoyé après la fin de la session n'est pas enregistré : la
+page le dit. Revenez en arrière avec votre navigateur pour copier ce que vous
+aviez saisi, connectez-vous, rouvrez le formulaire et collez-le.
 
 ## La page de votre compte
 

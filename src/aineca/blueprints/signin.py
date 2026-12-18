@@ -168,20 +168,20 @@ def _pending_user() -> _Waiting | None:
     it may not go on, ``g.restart_reason`` may say why.
     """
     pending = session.get("pending")
-    if (
-        not isinstance(pending, dict)
-        or int(time.time()) - int(pending.get("at", 0)) > flows.PENDING_SECONDS
-    ):
+    if not isinstance(pending, dict):
+        return None
+    db = get_session()
+    user = db.get(User, pending.get("uid"))
+    expired = int(time.time()) - int(pending.get("at", 0)) > flows.PENDING_SECONDS
+    if expired or user is None or not user.active:
+        # A disabled account learns no more than a slow sign-in.
+        g.restart_reason = _("The sign-in took too long. Start again.")
         return None
     address = flows.client_key()
     if pending.get("address") != address:
         g.restart_reason = _(
             "Your network address changed during the sign-in. Sign in again from here."
         )
-        return None
-    db = get_session()
-    user = db.get(User, pending.get("uid"))
-    if user is None or not user.active:
         return None
     # Always in this order, the account's row first, so that no two wait on each other.
     everywhere = locks.hold(db, user.username, locks.EVERYWHERE)
@@ -424,7 +424,11 @@ def _setup_ready(secret: str) -> User:
         or int(time.time()) - int(kept.get("at", 0)) > SETUP_STEP_SECONDS
         or not user.password_hash
     ):
-        abort(403)
+        hint = _(
+            "This step of the setup took too long, or was opened in another browser. "
+            "Open the setup link again."
+        )
+        abort(make_response(render_template("error.html", code=403, hint=hint), 403))
     return user
 
 

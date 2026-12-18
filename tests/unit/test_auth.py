@@ -370,6 +370,79 @@ def test_next_after_sign_in(app: Flask, ready: bytes) -> None:
     assert response.location == "/account/"
 
 
+# What the pages say when they cannot go on -------------------------------------------
+
+
+def test_an_ended_session_and_a_missing_role_say_so(app: Flask, ready: bytes) -> None:
+    app.config["WTF_CSRF_ENABLED"] = False
+    ended = app.test_client().post("/account/tokens", data={"name": "ci", "days": "30"})
+    assert ended.status_code == 401
+    page = ended.get_data(as_text=True)
+    assert "Your session ended, or you are not signed in" in page
+    assert 'href="/login"' in page
+    sam = app.test_client()
+    sign_in(app, sam, "sam", ("subscriber",))
+    refused = sam.get("/admin/users/")
+    assert refused.status_code == 403
+    assert "Your account may not open this page" in refused.get_data(as_text=True)
+
+
+def test_a_setup_step_that_took_too_long_says_so(app: Flask) -> None:
+    secret, client = _create(app), app.test_client()
+    client.post(f"/setup/{secret}", data={"password": PASSWORD, "confirm": PASSWORD})
+    with client.session_transaction() as cookie:
+        kept = dict(cookie["setup"])
+        kept["at"] = 0
+        cookie["setup"] = kept
+    late = client.get(f"/setup/{secret}/factor")
+    assert late.status_code == 403
+    page = late.get_data(as_text=True)
+    assert "Open the setup link again" in page
+    assert "Your account may not open this page" not in page
+
+
+def test_a_sign_in_that_cannot_go_on_says_why(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+
+    def too_slow() -> None:
+        assert _password(client) == 302
+        with client.session_transaction() as cookie:
+            pending = dict(cookie["pending"])
+            pending["at"] -= flows.PENDING_SECONDS + 1
+            cookie["pending"] = pending
+
+    for send in (
+        lambda: client.get("/login/verify", environ_base=HERE),
+        lambda: client.post("/login/verify/totp", data={"code": "123456"}, environ_base=HERE),
+    ):
+        too_slow()
+        answer = send()
+        assert answer.status_code == 200
+        assert "The sign-in took too long" in answer.get_data(as_text=True)
+    assert _password(client) == 302
+    with app.app_context():
+        session = get_session()
+        found = accounts.find(session, "max")
+        assert found is not None
+        found.active = False
+        session.commit()
+    answer = client.get("/login/verify", environ_base=HERE)
+    assert "The sign-in took too long" in answer.get_data(as_text=True)
+    with client.session_transaction() as cookie:
+        assert "pending" not in cookie
+    # An account deleted meanwhile is told the same.
+    _set_up_with_totp(app, app.test_client(), _create(app, "ann", ("subscriber",)))
+    assert _password(client, username="ann") == 302
+    with app.app_context():
+        session = get_session()
+        found = accounts.find(session, "ann")
+        assert found is not None
+        session.delete(found)
+        session.commit()
+    answer = client.get("/login/verify", environ_base=HERE)
+    assert "The sign-in took too long" in answer.get_data(as_text=True)
+
+
 # Sessions ---------------------------------------------------------------------------------
 
 
