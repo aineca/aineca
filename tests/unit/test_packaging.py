@@ -473,12 +473,19 @@ def _restart(  # noqa: PLR0917
         (etc / f"{store}.toml").write_text("")
     log = tmp_path / "systemctl"
     log.write_text("")
+    # When each unit last stopped: 100, or what a test wrote in since/<unit>.
+    (tmp_path / "since").mkdir(exist_ok=True)
     _stub(
         bin_ / "systemctl",
-        f'echo "$*" >>{log}\n'
+        f'[ "$1" = show ] || echo "$*" >>{log}\n'
         f'[ "$1" = list-units ] && for unit in {units}; do '
         'echo "$unit loaded active running x"; done\n'
-        f'if [ "$1" = is-active ]; then case " {active} " in *" $3 "*) exit 0 ;; esac; exit 3; fi\n'
+        'if [ "$1" = show ] && [ "$3" = ActiveState ]; then\n'
+        f'  case " {active} " in *" $5 "*) echo active ;; *) echo inactive ;; esac; exit 0\n'
+        "fi\n"
+        'if [ "$1" = show ]; then\n'
+        f'  cat "{tmp_path}/since/$5" 2>/dev/null || echo 100; exit 0\n'
+        "fi\n"
         "exit 0\n",
     )
     _stub(bin_ / "runuser", 'shift 3\nexec "$@"\n')
@@ -490,7 +497,9 @@ def _restart(  # noqa: PLR0917
     names = (
         "say",
         "schema_status",
+        "stopped_since",
         "remembered",
+        "startable",
         "stop_for_schema",
         "restart_or_wait_for_migrations",
     )
@@ -572,13 +581,13 @@ def test_postinst_starts_again_what_it_stopped(tmp_path: Path) -> None:
     """Even when another installation comes between: nothing runs any more then."""
     _restart(tmp_path, 3)
     assert (tmp_path / "run" / "stopped-for-schema").read_text() == (
-        "aineca-web.service aineca-signer@issuing.service\n"
+        "aineca-web.service=100\naineca-signer@issuing.service=100\n"
     )
     calls, said = _restart(tmp_path, 3, units="")
     assert "stop" not in calls
     assert "systemctl start aineca-web.service aineca-signer@issuing.service\n" in said
     calls, said = _restart(tmp_path, 0, units="")
-    assert "start aineca-web.service aineca-signer@issuing.service\n" in calls
+    assert "start aineca-web.service\nstart aineca-signer@issuing.service\n" in calls
     assert "services started again: aineca-web.service aineca-signer@issuing.service" in said
     assert not (tmp_path / "run" / "stopped-for-schema").exists()
     calls, said = _restart(tmp_path, 0)
@@ -590,7 +599,7 @@ def test_postinst_starts_them_again_with_the_later_version(tmp_path: Path) -> No
     _calls, said = _restart(tmp_path, 4)
     assert "Install that version again: it starts aineca-web.service" in said
     calls, _said = _restart(tmp_path, 0, units="")
-    assert "start aineca-web.service aineca-signer@issuing.service\n" in calls
+    assert "start aineca-web.service\nstart aineca-signer@issuing.service\n" in calls
 
 
 def test_postinst_names_a_signer_without_settings(tmp_path: Path) -> None:
@@ -642,7 +651,8 @@ def test_postinst_trusts_only_its_own_note(tmp_path: Path) -> None:
     run = tmp_path / "run"
     run.mkdir()
     (run / "stopped-for-schema").write_text(
-        "debug-shell.service aineca-web.service poweroff.target aineca-signer@../x.service\n"
+        "debug-shell.service=100 aineca-web.service=100 poweroff.target=100\n"
+        "aineca-signer@../x.service=100 aineca-mtls.service=1;reboot\n"
     )
     calls, said = _restart(tmp_path, 0, units="")
     assert "start aineca-web.service\n" in calls
@@ -651,17 +661,17 @@ def test_postinst_trusts_only_its_own_note(tmp_path: Path) -> None:
     assert not run.exists()
     # A link, or a directory where the note should be, is not followed.
     victim = tmp_path / "victim"
-    victim.write_text("aineca-mtls.service\n")
+    victim.write_text("aineca-mtls.service=100\n")
     run.mkdir()
     (run / "stopped-for-schema").symlink_to(victim)
     calls, _said = _restart(tmp_path, 0, units="")
     assert "\nstart " not in calls
-    assert victim.read_text() == "aineca-mtls.service\n"
+    assert victim.read_text() == "aineca-mtls.service=100\n"
     run.mkdir()
     (run / "stopped-for-schema").mkdir()
     _restart(tmp_path, 3)
     assert (run / "stopped-for-schema").read_text() == (
-        "aineca-web.service aineca-signer@issuing.service\n"
+        "aineca-web.service=100\naineca-signer@issuing.service=100\n"
     )
 
 
@@ -684,3 +694,65 @@ def test_postinst_knows_the_environment_in_service_behind_a_link(tmp_path: Path)
     assert failed.returncode != 0
     assert (venv / "bin" / "python").exists()
     assert str(venv.readlink()) == in_service
+
+
+@pytest.mark.parametrize("status", [0, 3])
+def test_postinst_forgets_a_note_on_units_touched_since(tmp_path: Path, status: int) -> None:
+    """Started, then stopped again on purpose: no longer the package's to start."""
+    _restart(tmp_path, 3)
+    (tmp_path / "since" / "aineca-signer@issuing.service").write_text("250\n")
+    calls, said = _restart(tmp_path, status, units="")
+    assert "start" not in calls.replace("try-restart", "")
+    assert "aineca-signer@issuing.service" not in said
+    if status == 0:
+        assert not (tmp_path / "run").exists()
+
+
+def test_postinst_checks_noted_signers_again(tmp_path: Path) -> None:
+    _restart(tmp_path, 3)
+    calls, said = _restart(tmp_path, 0, units="", unreadable="issuing")
+    assert "start aineca-web.service\n" in calls
+    assert "start aineca-signer@issuing.service" not in calls
+    assert "aineca-signer@issuing.service is stopped: " in said
+
+
+def test_postinst_names_what_stays_stopped_when_it_cannot_check(tmp_path: Path) -> None:
+    _restart(tmp_path, 3)
+    _calls, said = _restart(tmp_path, 1, units="")
+    assert (
+        "still stopped since an earlier upgrade: aineca-web.service "
+        "aineca-signer@issuing.service" in said
+    )
+
+
+@pytest.mark.parametrize(("answer", "said"), [(0, False), (1, True)])
+def test_postinst_says_when_a_signer_cannot_read_the_schema(
+    tmp_path: Path, answer: int, said: bool
+) -> None:
+    """A role made by hand may lack the right: the signer would refuse to start."""
+    bin_, venv, etc = tmp_path / "bin", tmp_path / "venv", tmp_path / "etc"
+    for folder in (bin_, venv / "bin", etc):
+        folder.mkdir(parents=True)
+    (etc / "issuing.toml").write_text("")
+    _stub(bin_ / "runuser", 'shift 3\nexec "$@"\n')
+    _stub(
+        venv / "bin" / "python",
+        f'[ {answer} -eq 0 ] || echo "permission denied for table alembic_version"\n'
+        f"exit {answer}\n",
+    )
+    function = _functions("say", "check_signers_read_schema").replace(
+        "/etc/aineca-signer/", f"{etc}/"
+    )
+    run = subprocess.run(
+        ["/bin/sh", "-c", f"set -e\nRUN={venv}\n{function}check_signers_read_schema\necho done"],
+        env={"PATH": f"{bin_}:{os.environ['PATH']}", "LANGUAGE": "en"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert run.stdout == "done\n"
+    message = (
+        "aineca-signer@issuing cannot read the schema's version (permission denied for table "
+        "alembic_version) and will refuse to start. Run: sudo aineca-manage db upgrade"
+    )
+    assert (message in run.stderr) is said

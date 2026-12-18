@@ -530,8 +530,8 @@ checkpoint, if there are any.
 
 The signer connects to PostgreSQL as its own role, `aineca-signer`, without a
 password. It may append audit entries and checkpoints, read the approved requests
-with their profile and CA, and add certificates. It cannot read the accounts, nor
-approve a request. The package creates this role when
+with their profile and CA, add certificates, and read the schema's version, which
+it checks as it starts. It cannot read the accounts, nor approve a request. The package creates this role when
 PostgreSQL runs on the same machine, and `aineca-manage db upgrade` renews
 its rights. For a database on another machine, create a role there, run
 `sudo aineca-manage db grant-signer <role>` and set `signer_database_url_file`
@@ -759,15 +759,18 @@ cannot read its settings file is left out of it, and named apart. Migrate while
 the services are stopped: code of the version before must not write to the new
 schema. Until the machine restarts, the package remembers what it stopped: once
 the schema is right, `sudo dpkg-reconfigure aineca` or the next upgrade starts
-them again, unless someone started some of them since.
+them again. If someone started one of them since, even to stop it again, the
+package forgets the whole list and starts none.
 
 If they start before the migrations, for example at a reboot, the web pages,
 the mTLS listener, the job worker, the audit checkpoint and the signers refuse
 to run on a schema other than their own, and say why in the journal. A signer
-checks before it opens its keys. The enabled services keep trying, and run once
+checks before it opens its keys: a signer role made by hand needs
+`sudo aineca-manage db upgrade` once, or `db grant-signer <role>`, to read the
+schema's version, and the package says when it cannot. The enabled services keep trying, and run once
 the schema is right. They start unchecked only when the database is out of
 reach as they start: they wait for it 5 seconds, unless `connect_timeout` in
-its address or `PGCONNECT_TIMEOUT` says otherwise.
+its address or a positive `PGCONNECT_TIMEOUT` says otherwise.
 
 `aineca-manage db status` says at any time whether the schema is the one this
 version needs: exit status 0 when it is, 3 when migrations wait, 4 when the

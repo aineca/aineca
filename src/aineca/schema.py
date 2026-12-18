@@ -85,7 +85,10 @@ def connect(database_url: str) -> Engine:
     Returns:
         A new engine; the caller disposes of it.
     """
-    chosen = "connect_timeout" in make_url(database_url).query or "PGCONNECT_TIMEOUT" in os.environ
+    # Only a positive number of seconds: libpq waits without end for 0.
+    environment = os.environ.get("PGCONNECT_TIMEOUT", "")
+    positive = environment.isdigit() and int(environment) > 0
+    chosen = "connect_timeout" in make_url(database_url).query or positive
     timeout = {} if chosen else {"connect_timeout": CONNECT_TIMEOUT}
     return create_engine(database_url, connect_args=timeout)
 

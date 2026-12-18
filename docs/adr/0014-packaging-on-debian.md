@@ -54,7 +54,7 @@ for PostgreSQL, Valkey or Redis, SoftHSM and the web server.
   checkpoint and the signers also refuse to start on another schema, unless
   the database is out of reach (5 seconds); a signer checks before it opens
   its keys. For that the signer's role may read `alembic_version` (decided on
-  2026-12-18), and nothing else more.
+  2026-12-18), and nothing more.
 - Sample Apache, Nginx and HAProxy configurations ship under
   `/usr/share/doc/aineca/examples/`.
 - Each build also produces a CycloneDX SBOM of exactly the environment that

@@ -92,7 +92,8 @@ in_use() {
     # A process runs from $1: its interpreter or its libraries. The command
     # line, which anyone may read, names the real directory: a process that
     # ends during the search, or a file that cannot be read, changes nothing.
-    grep -qsaF "$1/" /proc/[0-9]*/maps /proc/[0-9]*/cmdline
+    # Through a linked /opt, the mapped files show the resolved path.
+    grep -qsaF -e "$1/" -e "$(readlink -f "$1")/" /proc/[0-9]*/maps /proc/[0-9]*/cmdline
 }
 
 build_venv() {
@@ -283,7 +284,7 @@ SERVICES="aineca-web.service aineca-mtls.service aineca-worker.service"
 # enabled services start by themselves and wait for the schema.
 STOPPED_DIR=/run/aineca-package
 STOPPED=$STOPPED_DIR/stopped-for-schema
-UNIT_NAME='^(aineca-(web|mtls|worker)\.service|aineca-audit-checkpoint\.timer|aineca-signer@[a-z0-9][a-z0-9-]{0,62}\.service)$'
+UNIT='(aineca-(web|mtls|worker)\.service|aineca-audit-checkpoint\.timer|aineca-signer@[a-z0-9][a-z0-9-]{0,62}\.service)'
 SCHEMA_STATUS=0
 START=
 
@@ -293,28 +294,38 @@ schema_status() {
         || SCHEMA_STATUS=$?
 }
 
-remembered() {
-    # Only names of AINECA's units, from a file root wrote.
-    if [ -d "$STOPPED_DIR" ] && [ ! -L "$STOPPED_DIR" ] && [ -f "$STOPPED" ] \
-            && [ ! -L "$STOPPED" ]; then
-        tr ' ' '\n' < "$STOPPED" | grep -E "$UNIT_NAME" | paste -sd' ' - || true
-    fi
+stopped_since() {
+    # When the unit last stopped, in the monotonic clock: it changes when
+    # anyone starts it and stops it again.
+    systemctl show -p InactiveEnterTimestampMonotonic --value "$1" 2>/dev/null || true
 }
 
-stop_for_schema() {
-    # Starting, or restarting after a failure, counts as running.
-    # shellcheck disable=SC2086
-    running=$(systemctl list-units --plain --no-legend --state=active,activating,reloading \
-        $SERVICES 'aineca-signer@*.service' aineca-audit-checkpoint.timer \
-        aineca-audit-checkpoint.service 2>/dev/null | awk '{print $1}' | paste -sd' ' -)
-    if [ -n "$running" ]; then
-        # shellcheck disable=SC2086
-        systemctl stop $running >/dev/null || true
+remembered() {
+    # The units this package stopped, from a note root wrote: only names of
+    # AINECA's units, each with when it stopped. If anyone started one of
+    # them since, the note is no longer this package's to act on.
+    if [ ! -d "$STOPPED_DIR" ] || [ -L "$STOPPED_DIR" ] || [ ! -f "$STOPPED" ] \
+            || [ -L "$STOPPED" ]; then
+        return 0
     fi
-    # Signers that cannot read their settings would not start: said apart.
-    # The one-shot checkpoint is left to its timer.
+    units=
+    for entry in $(tr ' ' '\n' < "$STOPPED" | grep -E "^$UNIT=[0-9]+\$" || true); do
+        unit=${entry%=*}
+        if [ "$(systemctl show -p ActiveState --value "$unit" 2>/dev/null || true)" != inactive ] \
+                || [ "$(stopped_since "$unit")" != "${entry##*=}" ]; then
+            return 0
+        fi
+        units="$units $unit"
+    done
+    echo "${units# }"
+}
+
+startable() {
+    # Of the units $@, those that can start: a signer that cannot read its
+    # settings would not, and is named apart. The one-shot checkpoint is
+    # left to its timer.
     START=
-    for unit in $running $(remembered); do
+    for unit in "$@"; do
         case " $START " in *" $unit "*) continue ;; esac
         case $unit in
             aineca-audit-checkpoint.service) ;;
@@ -336,12 +347,30 @@ stop_for_schema() {
             *) START="$START $unit" ;;
         esac
     done
-    # Remembered, so that the package starts them again once the schema is
-    # right, even after another installation in between.
+}
+
+stop_for_schema() {
+    # Starting, or restarting after a failure, counts as running.
+    # shellcheck disable=SC2086
+    running=$(systemctl list-units --plain --no-legend --state=active,activating,reloading \
+        $SERVICES 'aineca-signer@*.service' aineca-audit-checkpoint.timer \
+        aineca-audit-checkpoint.service 2>/dev/null | awk '{print $1}' | paste -sd' ' -)
+    before=$(remembered)
+    if [ -n "$running" ]; then
+        # shellcheck disable=SC2086
+        systemctl stop $running >/dev/null || true
+    fi
+    # shellcheck disable=SC2086
+    startable $running $before
+    # Remembered with when each stopped, so that the package starts them
+    # again once the schema is right, even after another installation in
+    # between, unless someone touched them since.
+    rm -rf "$STOPPED_DIR"
     if [ -n "$START" ]; then
-        rm -rf "$STOPPED_DIR"
         install -d -o root -g root -m 0700 "$STOPPED_DIR"
-        printf '%s\n' "${START# }" > "$STOPPED_DIR/.next"
+        for unit in $START; do
+            printf '%s=%s\n' "$unit" "$(stopped_since "$unit")"
+        done > "$STOPPED_DIR/.next"
         mv -f "$STOPPED_DIR/.next" "$STOPPED"
     fi
 }
@@ -353,28 +382,23 @@ restart_or_wait_for_migrations() {
             # shellcheck disable=SC2086
             systemctl try-restart $SERVICES >/dev/null || true
             restart_signers
-            # Those this package stopped while migrations waited, unless
-            # someone started some of them since: then the rest is theirs.
-            stopped=$(remembered)
-            if [ -n "$stopped" ]; then
-                active=
-                for unit in $stopped; do
-                    if systemctl is-active --quiet "$unit"; then
-                        active=yes
-                    fi
+            # Those this package stopped while migrations waited.
+            # shellcheck disable=SC2046
+            startable $(remembered)
+            rm -rf "$STOPPED_DIR"
+            if [ -n "$START" ]; then
+                failed=
+                for unit in $START; do
+                    systemctl start "$unit" >/dev/null 2>&1 || failed="$failed $unit"
                 done
-                if [ -z "$active" ]; then
-                    # shellcheck disable=SC2086
-                    if systemctl start $stopped >/dev/null; then
-                        say "la base de données est à jour : services redémarrés : $stopped" \
-                            "the database is up to date: services started again: $stopped"
-                    else
-                        say "la base de données est à jour, mais ces services n'ont pas redémarré : $stopped. Voir : journalctl -xe" \
-                            "the database is up to date, but these services did not start again: $stopped. See: journalctl -xe"
-                    fi
+                if [ -z "$failed" ]; then
+                    say "la base de données est à jour : services redémarrés :$START" \
+                        "the database is up to date: services started again:$START"
+                else
+                    say "la base de données est à jour, mais ces services n'ont pas redémarré :$failed. Voir : journalctl -xe" \
+                        "the database is up to date, but these services did not start again:$failed. See: journalctl -xe"
                 fi
             fi
-            rm -rf "$STOPPED_DIR"
             return 0 ;;
         3|4) ;;
         *)
@@ -384,6 +408,11 @@ restart_or_wait_for_migrations() {
             if [ -n "$1" ]; then
                 say "le schéma de la base n'a pas pu être vérifié. Vérifiez avec : sudo aineca-manage db status" \
                     "the database's schema could not be checked. Check with: sudo aineca-manage db status"
+            fi
+            still=$(remembered)
+            if [ -n "$still" ]; then
+                say "restent arrêtés depuis une mise à jour précédente : $still. Quand aineca-manage db status répond 0 : sudo systemctl start $still" \
+                    "still stopped since an earlier upgrade: $still. Once aineca-manage db status says 0: sudo systemctl start $still"
             fi
             # shellcheck disable=SC2086
             systemctl try-restart $SERVICES >/dev/null || true
@@ -565,6 +594,39 @@ except SQLAlchemyError as exc:
     sys.exit(1)
 '
 
+# As a signer: can its role read the schema's version, which it checks as it
+# starts? A role made by hand may lack that right; "db upgrade" gives it.
+SIGNER_READS_SCHEMA='
+import sys
+from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
+from aineca import schema
+from aineca.config import load_settings, signer_database_url
+settings = load_settings(require_secret_key=False)
+url = signer_database_url(settings) or settings["DATABASE_URL"]
+if url:
+    engine = schema.connect(url)
+    try:
+        schema.read(engine)
+    except (InterfaceError, OperationalError):
+        pass
+    except SQLAlchemyError as exc:
+        print(schema.first_line(exc))
+        sys.exit(1)
+    finally:
+        engine.dispose()
+'
+
+check_signers_read_schema() {
+    for settings in /etc/aineca-signer/*.toml; do
+        [ -f "$settings" ] || continue
+        store=${settings##*/}
+        store=${store%.toml}
+        if ! error=$(cd / && runuser -u aineca-signer -- env AINECA_CONFIG="$settings"                 "$RUN/bin/python" -c "$SIGNER_READS_SCHEMA" 2>/dev/null); then
+            say "aineca-signer@$store ne peut pas lire la version du schéma (${error:-erreur}) et refusera de démarrer. Lancez : sudo aineca-manage db upgrade"                 "aineca-signer@$store cannot read the schema's version (${error:-error}) and will refuse to start. Run: sudo aineca-manage db upgrade"
+        fi
+    done
+}
+
 refused() {
     say "PostgreSQL refuse le service de signature : $1 (réglages : $2). Vérifiez ce fichier, les lignes « local » de pg_hba.conf, et pg_ident.conf si elles ont un map=" \
         "PostgreSQL refuses the signer: $1 (settings: $2). Check that file, the 'local' lines of pg_hba.conf, and pg_ident.conf if they have a map="
@@ -578,6 +640,7 @@ case "$1" in
         split_signer_settings
         setup_owner_role
         setup_signer_role
+        check_signers_read_schema
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
             # Asked with the new code, and stopped before the link moves.

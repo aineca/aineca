@@ -191,10 +191,16 @@ def test_the_schema_check_does_not_wait_long(monkeypatch: pytest.MonkeyPatch) ->
     schema.connect("postgresql+psycopg://aineca@192.0.2.1/aineca?connect_timeout=30")
     monkeypatch.setenv("PGCONNECT_TIMEOUT", "20")
     schema.connect("postgresql+psycopg://aineca@192.0.2.1/aineca")
+    # Not without end, nor a word that would refuse the service.
+    for value in ("0", "soon"):
+        monkeypatch.setenv("PGCONNECT_TIMEOUT", value)
+        schema.connect("postgresql+psycopg://aineca@192.0.2.1/aineca")
     assert made == [
         {"connect_args": {"connect_timeout": 5}},
         {"connect_args": {}},
         {"connect_args": {}},
+        {"connect_args": {"connect_timeout": 5}},
+        {"connect_args": {"connect_timeout": 5}},
     ]
 
 

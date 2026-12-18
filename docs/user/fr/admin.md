@@ -569,9 +569,9 @@ de contrôle, s'il y en a.
 
 Le service de signature se connecte à PostgreSQL sous son propre rôle,
 `aineca-signer`, sans mot de passe. Il peut ajouter des entrées d'audit et des
-points de contrôle, lire les demandes approuvées avec leur profil et leur AC, et
-ajouter des certificats. Il ne peut ni lire les comptes, ni approuver une
-demande. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
+points de contrôle, lire les demandes approuvées avec leur profil et leur AC,
+ajouter des certificats, et lire la version du schéma, qu'il vérifie à son
+démarrage. Il ne peut ni lire les comptes, ni approuver une demande. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
 et `aineca-manage db upgrade` renouvelle ses droits. Pour une base sur une
 autre machine, créez-y un rôle, lancez
 `sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url_file`
@@ -811,16 +811,20 @@ pas, et il est nommé à part. Migrez pendant que les services sont arrêtés : 
 code de la version d'avant ne doit pas écrire dans le nouveau schéma. Jusqu'au
 redémarrage de la machine, le paquet retient ce qu'il a arrêté : une fois le
 schéma à jour, `sudo dpkg-reconfigure aineca` ou la mise à jour suivante les
-redémarre, sauf si quelqu'un en a démarré certains entre-temps.
+redémarre. Si quelqu'un en a démarré un entre-temps, même pour l'arrêter
+ensuite, le paquet oublie toute la liste et n'en démarre aucun.
 
 S'ils démarrent avant les migrations, par exemple au redémarrage de la
 machine, les pages web, l'écoute mTLS, le traitement des tâches, le point de
 contrôle d'audit et les services de signature refusent de tourner sur un autre
 schéma que le leur, et disent pourquoi dans le journal. Un service de
-signature vérifie avant d'ouvrir ses clés. Les services activés réessaient, et
+signature vérifie avant d'ouvrir ses clés : un rôle de signature créé à la main
+a besoin une fois de `sudo aineca-manage db upgrade`, ou de
+`db grant-signer <rôle>`, pour lire la version du schéma, et le paquet dit quand
+il ne le peut pas. Les services activés réessaient, et
 tournent dès que le schéma est le bon. Ils ne démarrent sans vérifier que si la
 base est injoignable à leur démarrage : ils l'attendent 5 secondes, sauf si
-`connect_timeout` dans son adresse ou `PGCONNECT_TIMEOUT` dit autrement.
+`connect_timeout` dans son adresse ou un `PGCONNECT_TIMEOUT` positif dit autrement.
 
 `aineca-manage db status` dit à tout moment si le schéma est celui qu'il faut à
 cette version : code de sortie 0 s'il l'est, 3 quand des migrations attendent, 4
