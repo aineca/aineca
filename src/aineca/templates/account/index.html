@@ -208,14 +208,48 @@
     {%- endfor %}
   </ul>
   {%- endif %}
-  <form method="post" enctype="multipart/form-data" action="{{ url_for('account.certificate_add') }}">
+  {%- if proof_code %}
+  <section id="certificate-proof" aria-labelledby="proof-heading">
+    <h3 id="proof-heading">{{ _("Prove that you hold the certificate's key") }}</h3>
+    <p>{{ _("This code is good until %(time)s, for this account only. Use it in one of the two ways below.", time=utc(proof_expires)) }}</p>
+    <p><code class="break">{{ proof_code }}</code></p>
+    {%- if mtls_ready %}
+    <h4>{{ _("Over the mTLS address") }}</h4>
+    <p>{{ _("Send the code with the certificate and its key: the connection itself proves the key. MTLS_URL is AINECA's mTLS address, such as https://mtls.pki.example.org.") }}</p>
+    <pre class="code-block" tabindex="0" role="region" aria-label="{{ _("Command over the mTLS address") }}"><code>curl --cert certificate.pem --key key.pem \
+  -H "Content-Type: application/json" -d '{"code": "{{ proof_code }}"}' \
+  "$MTLS_URL/api/v1/certificate-registrations"</code></pre>
+    <p>{{ _("Then the certificate shows on your account page.") }} <a href="{{ url_for('account.index') }}">{{ _("Back to your account") }}</a></p>
+    {%- endif %}
+    <h4>{{ _("With a signature, on this page") }}</h4>
+    <p>{{ _("Sign this text with the certificate's key, exactly as it is, without a line end:") }}</p>
+    <pre class="code-block" tabindex="0" role="region" aria-label="{{ _("Text to sign") }}"><code>{{ proof_statement }}</code></pre>
+    <p>{{ _("With an EC or RSA key:") }}</p>
+    <pre class="code-block" tabindex="0" role="region" aria-label="{{ _("Command for an EC or RSA key") }}"><code>printf '%s' '{{ proof_statement }}' | openssl dgst -sha256 -sign key.pem -out signature.bin</code></pre>
+    <p>{{ _("With an Ed25519, Ed448 or ML-DSA key (ML-DSA needs OpenSSL 3.5 or later):") }}</p>
+    <pre class="code-block" tabindex="0" role="region" aria-label="{{ _("Commands for an Ed25519, Ed448 or ML-DSA key") }}"><code>printf '%s' '{{ proof_statement }}' &gt; statement.txt
+openssl pkeyutl -sign -rawin -inkey key.pem -in statement.txt -out signature.bin</code></pre>
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('account.certificate_add') }}#certificate-proof">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="code" value="{{ proof_code }}">
+      <div class="field">
+        <label for="certificate-file">{{ _("Certificate file (PEM)") }}</label>
+        <input id="certificate-file" name="certificate" type="file" accept=".pem,.crt,.cer" required>
+      </div>
+      <div class="field">
+        <label for="signature-file">{{ _("Signature file") }}</label>
+        <input id="signature-file" name="signature" type="file" accept=".bin,.sig" required>
+      </div>
+      <button type="submit" class="button">{{ _("Register the certificate") }}</button>
+    </form>
+  </section>
+  {%- else %}
+  <p>{{ _("To register a certificate, prove that you hold its key: AINECA gives you a code for that.") }}</p>
+  <form method="post" action="{{ url_for('account.certificate_proof') }}#certificate-proof">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="field">
-      <label for="certificate-file">{{ _("Certificate file (PEM)") }}</label>
-      <input id="certificate-file" name="certificate" type="file" accept=".pem,.crt,.cer" required>
-    </div>
-    <button type="submit" class="button">{{ _("Register the certificate") }}</button>
+    <button type="submit" class="button">{{ _("Register a certificate") }}</button>
   </form>
+  {%- endif %}
 </section>
 {%- endif %}
 

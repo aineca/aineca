@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import datetime
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
 from flask import current_app, request
 
@@ -35,6 +36,7 @@ class ClientCert:
     issuer: str
     not_before: datetime.datetime
     not_after: datetime.datetime
+    certificate: x509.Certificate = field(compare=False, repr=False)
 
     def valid_now(self) -> bool:
         """Whether the current time is within the validity period."""
@@ -67,6 +69,7 @@ def parse(data: bytes) -> ClientCert:
         issuer=certificate.issuer.rfc4514_string(),
         not_before=certificate.not_valid_before_utc,
         not_after=certificate.not_valid_after_utc,
+        certificate=certificate,
     )
 
 

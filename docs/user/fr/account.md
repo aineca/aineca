@@ -82,10 +82,17 @@ rôles et vous permet de :
   Il agit avec les rôles que vous lui avez choisis parmi les vôtres, jusqu'à
   son expiration (365 jours au plus) ou sa révocation. Si vous perdez un
   rôle, vos jetons le perdent aussi, jusqu'à ce que vous le retrouviez ;
-- **enregistrer un certificat client** (un fichier PEM), si votre
-  organisation en utilise pour ses programmes. Il authentifie à lui seul les
-  appels à l'API REST sur l'adresse mTLS d'AINECA ; il ne sert pas à se
-  connecter à ces pages.
+- **enregistrer un certificat client**, si votre organisation en utilise
+  pour ses programmes. Il authentifie à lui seul les appels à l'API REST sur
+  l'adresse mTLS d'AINECA ; il ne sert pas à se connecter à ces pages. Vous
+  prouvez que vous détenez sa clé : **Enregistrer un certificat** donne un
+  code, valable dix minutes, et affiche les commandes. Soit vous envoyez le
+  code sur l'adresse mTLS avec le certificat et sa clé
+  (`curl --cert … --key …`), et il apparaît sur la page de votre compte ;
+  soit vous signez le texte affiché avec la clé du certificat (`openssl`) et
+  vous déposez le certificat (PEM) avec le fichier de signature. Un nouveau
+  code remplace le précédent, se déconnecter partout ou changer de mot de
+  passe y met fin, et un code enregistre un seul certificat ;
 
 Pour ces modifications, AINECA vous demande de vous reconnecter si votre
 dernière connexion date de plus de 15 minutes.

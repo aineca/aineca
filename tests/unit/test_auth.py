@@ -6,7 +6,6 @@ from __future__ import annotations
 import base64
 import contextlib
 import datetime
-import io
 import json
 import re
 import threading
@@ -31,7 +30,7 @@ from aineca.auth import accounts, flows, locks, tokens, totp
 from aineca.db import get_session
 from aineca.jobs import get_redis
 from aineca.models.auth import ApiToken, SigninFailures, User
-from tests.conftest import FakeTlsSocket, api_headers, sign_in
+from tests.conftest import FakeTlsSocket, api_headers, proof_code, register_certificate, sign_in
 from tests.webauthn_soft import SoftAuthenticator
 
 pytestmark = pytest.mark.services
@@ -812,7 +811,7 @@ def _forget_last_code(app: Flask) -> None:
         get_session().commit()
 
 
-def _certificate() -> tuple[bytes, bytes]:
+def _certificate() -> tuple[bytes, bytes, ec.EllipticCurvePrivateKey]:
     key = ec.generate_private_key(ec.SECP384R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "max")])
     now = datetime.datetime.now(datetime.UTC)
@@ -826,28 +825,26 @@ def _certificate() -> tuple[bytes, bytes]:
         .not_valid_after(now + datetime.timedelta(days=30))
         .sign(key, hashes.SHA384())
     )
-    return cert.public_bytes(serialization.Encoding.DER), cert.public_bytes(
-        serialization.Encoding.PEM
+    return (
+        cert.public_bytes(serialization.Encoding.DER),
+        cert.public_bytes(serialization.Encoding.PEM),
+        key,
     )
 
 
 def test_a_page_of_another_site_cannot_write_with_a_certificate(app: Flask, ready: bytes) -> None:
     """A browser presents its client certificate by itself: whatever page asks."""
     app.config.update(MTLS_BIND="[::]:8443", PUBLIC_URL="https://pki.example.org")
-    der, pem = _certificate()
+    der, pem, key = _certificate()
     on_mtls = {"gunicorn.socket": FakeTlsSocket(der)}
     owner = app.test_client()
     _sign_in(owner, ready)
-    sent = owner.post(
-        "/account/certificates",
-        data={"certificate": (io.BytesIO(pem), "max.pem")},
-        content_type="multipart/form-data",
-    )
-    assert sent.status_code == 303
+    assert register_certificate(owner, pem, key).status_code == 303
     api = app.test_client()
     json = "application/json"
     calls = [
         ("post", "/api/v1/audit/verifications"),
+        ("post", "/api/v1/certificate-registrations"),
         ("delete", "/api/v1/me/tokens/999"),
         ("patch", "/api/v1/users/nobody"),
     ]
@@ -872,7 +869,7 @@ def test_a_page_of_another_site_cannot_write_with_a_certificate(app: Flask, read
 
 def test_client_certificate_on_the_mtls_listener(app: Flask, ready: bytes) -> None:
     app.config["MTLS_BIND"] = "[::]:8443"
-    der, pem = _certificate()
+    der, pem, _key = _certificate()
     on_mtls = {"gunicorn.socket": FakeTlsSocket(der)}
     api = app.test_client()
     # Not registered yet: refused.
@@ -880,12 +877,19 @@ def test_client_certificate_on_the_mtls_listener(app: Flask, ready: bytes) -> No
     owner = app.test_client()
     _sign_in(owner, ready)
     assert "Client certificates" in owner.get("/account/").get_data(as_text=True)
-    response = owner.post(
-        "/account/certificates",
-        data={"certificate": (io.BytesIO(pem), "max.pem")},
-        content_type="multipart/form-data",
+    # Registered over the listener itself: the handshake proves the key.
+    code = proof_code(owner)
+    registration = {"code": code}
+    response = api.post(
+        "/api/v1/certificate-registrations", environ_base=on_mtls, json=registration
     )
-    assert response.status_code == 303
+    assert response.status_code == 201
+    assert response.get_json()["username"] == "max"
+    # Once only, and never off the listener.
+    again = api.post("/api/v1/certificate-registrations", environ_base=on_mtls, json=registration)
+    assert again.status_code == 409
+    off = api.post("/api/v1/certificate-registrations", json={"code": proof_code(owner)})
+    assert off.status_code == 404
     me = api.get("/api/v1/me", environ_base=on_mtls).get_json()
     assert me["via"] == "certificate"
     assert (

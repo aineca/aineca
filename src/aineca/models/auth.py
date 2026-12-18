@@ -242,6 +242,22 @@ class ClientCertificate(Base):
     created: Mapped[datetime.datetime] = _now_column()
 
 
+class CertificateChallenge(Base):
+    """A pending proof that an account holds a client certificate's key.
+
+    One per account at most; the code it gives is shown once and stored as
+    a SHA-256 only. It ends when used, replaced or expired.
+    """
+
+    __tablename__ = "certificate_challenges"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+    expires: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    created: Mapped[datetime.datetime] = _now_column()
+
+
 def describe(user: User) -> dict[str, Any]:
     """The account's public fields, for the audit log and the API.
 

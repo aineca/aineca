@@ -22,7 +22,14 @@ from aineca import audit, inputs, mail
 from aineca.audit import chain
 from aineca.auth import locks, passwords
 from aineca.auth.roles import ADMIN, RA, ROLES
-from aineca.models.auth import AccountOpening, User, UserRole, WebSession, describe
+from aineca.models.auth import (
+    AccountOpening,
+    CertificateChallenge,
+    User,
+    UserRole,
+    WebSession,
+    describe,
+)
 
 USERNAME: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 SETUP_HOURS: Final = 72
@@ -142,6 +149,8 @@ def end_sessions(session: Session, user: User) -> None:
     """
     user.session_epoch += 1
     session.execute(delete(WebSession).where(WebSession.user_id == user.id))
+    # A proof started in one of them ends with it.
+    session.execute(delete(CertificateChallenge).where(CertificateChallenge.user_id == user.id))
 
 
 def new_setup_secret(user: User) -> str:

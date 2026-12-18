@@ -55,7 +55,7 @@ from aineca.signer import ALLOWED_FUNCTIONS, jobs, queue_name, service
 from aineca.signer import main as signer_main
 from aineca.signer.certificates import CertificateError
 from tests import fuzzing
-from tests.conftest import api_headers, sign_in
+from tests.conftest import api_headers, register_certificate, sign_in
 from tests.pki import make_ca
 from tests.registration import (
     STORE,
@@ -126,6 +126,7 @@ NAMES = (
     "csr", "crl", "certificate", "ca-profile-file", "profile", "ca-name", "offline-log",
     "passkey", "syslog-settings", "settings-file", "forwarded-headers", "syslog-message",
     "key-file", "key-store", "markdown", "texts", "job-data", "origin",
+    "proof-signature",
 )  # fmt: skip
 
 
@@ -199,6 +200,7 @@ def _client(app: Flask) -> FlaskClient:
 
 @services
 def test_files_sent_to_the_pages(app: Flask, failures: list[str]) -> None:
+    app.config["MTLS_BIND"] = "[::]:8443"  # the account page then offers certificates
     client, headers = _client(app), api_headers(app, "robot", ROLES)
     root = make_ca("Offline", key=KEY)
     der = root.certificate.public_bytes(Encoding.DER)
@@ -221,7 +223,7 @@ def test_files_sent_to_the_pages(app: Flask, failures: list[str]) -> None:
     ways = [
         (csr, api_request),
         (csr, web_request),
-        (der, upload("/account/certificates", "certificate")),
+        (der, lambda data: register_certificate(client, data, KEY)),
         (crl, upload("/ca/authorities/offline/crl", "crl")),
     ]
     answers = set()

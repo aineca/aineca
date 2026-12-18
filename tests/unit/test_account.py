@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import base64
 import datetime
-import io
 import re
 import time
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding
 from flask import Flask
 from flask.testing import FlaskClient
@@ -29,7 +29,7 @@ from aineca.models.auth import (
     WebAuthnCredential,
     WebSession,
 )
-from tests.conftest import FakeTlsSocket, sign_in
+from tests.conftest import FakeTlsSocket, register_certificate, sign_in
 from tests.pki import make_ca
 from tests.webauthn_soft import SoftAuthenticator
 
@@ -146,6 +146,7 @@ def _id_of(app: Flask, model: Any) -> int:
         ("POST", "/account/webauthn"),
         ("POST", "/account/webauthn/1/remove"),
         ("POST", "/account/tokens"),
+        ("POST", "/account/certificates/proof"),
         ("POST", "/account/certificates"),
     ],
 )
@@ -416,12 +417,11 @@ def test_an_administrator_revokes_a_token(app: Flask, client: FlaskClient) -> No
 # Client certificates ------------------------------------------------------------------
 
 
-def _upload(client: FlaskClient, data: bytes) -> TestResponse:
-    return client.post(
-        "/account/certificates",
-        data={"certificate": (io.BytesIO(data), "max.pem")},
-        content_type="multipart/form-data",
+def _upload(client: FlaskClient, data: bytes, key: Any = None) -> TestResponse:
+    response: TestResponse = register_certificate(
+        client, data, key or ec.generate_private_key(ec.SECP384R1())
     )
+    return response
 
 
 def test_remove_a_client_certificate(app: Flask, client: FlaskClient) -> None:
@@ -432,7 +432,7 @@ def test_remove_a_client_certificate(app: Flask, client: FlaskClient) -> None:
     def opens() -> int:
         return app.test_client().get("/api/v1/me", environ_base=tls).status_code
 
-    assert _upload(client, robot.pem).status_code == 303
+    assert _upload(client, robot.pem, robot.key).status_code == 303
     assert opens() == 200
     removed = client.post(f"/account/certificates/{_id_of(app, ClientCertificate)}/remove")
     assert removed.location == "/account/?done=removed"
@@ -445,7 +445,7 @@ def test_refused_client_certificates(app: Flask, client: FlaskClient) -> None:
     good, old = make_ca("Robot", ca=False), make_ca("Old", ca=False, days=1, age=10)
     other = app.test_client()
     sign_in(app, other, "olga", ("ra",))
-    assert _upload(other, good.pem).status_code == 303
+    assert _upload(other, good.pem, good.key).status_code == 303
     for data, message in (
         (b"", "No readable certificate"),
         (b"nothing", "No readable certificate"),
@@ -453,7 +453,7 @@ def test_refused_client_certificates(app: Flask, client: FlaskClient) -> None:
         # Another account has it: the API would not know who calls.
         (good.pem, "already registered"),
     ):
-        refused = _upload(client, data)
+        refused = _upload(client, data, good.key if data == good.pem else old.key)
         assert refused.status_code == 400
         assert message in refused.get_data(as_text=True)
     with app.app_context():
@@ -468,7 +468,8 @@ def test_nobody_touches_another_account(app: Flask, client: FlaskClient) -> None
     app.config["MTLS_BIND"] = "[::]:8443"
     _add_key(client, "YubiKey")
     headers = _token(client)
-    _upload(client, make_ca("Robot", ca=False).pem)
+    robot = make_ca("Robot", ca=False)
+    _upload(client, robot.pem, robot.key)
     paths = [
         f"/account/webauthn/{_id_of(app, WebAuthnCredential)}/remove",
         f"/account/tokens/{_id_of(app, ApiToken)}/revoke",

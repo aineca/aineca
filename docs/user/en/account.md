@@ -72,9 +72,16 @@ lets you:
   once, when it is created: copy it then. It acts with the roles you chose for
   it, among yours, until it expires (at most 365 days) or you revoke it. If
   you lose a role, your tokens lose it too, until you get it back;
-- **register a client certificate** (a PEM file), if your organisation
-  uses them for programs. It authenticates calls to the REST API on
-  AINECA's mTLS address, on its own; it does not sign in to these pages.
+- **register a client certificate**, if your organisation uses them for
+  programs. It authenticates calls to the REST API on AINECA's mTLS address,
+  on its own; it does not sign in to these pages. You prove that you hold its
+  key: **Register a certificate** gives a code, good for ten minutes, and
+  shows the commands. Either send the code over the mTLS address with the
+  certificate and its key (`curl --cert … --key …`), and it then shows on
+  your account page; or sign the text shown with the certificate's key
+  (`openssl`) and upload the certificate (PEM) with the signature file. A new
+  code replaces the previous one, signing out everywhere or changing the
+  password ends it, and a code registers one certificate;
 
 For these changes AINECA asks you to sign in again if your last sign-in is
 more than 15 minutes old.

@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev39"
+    "version": "0.1.0.dev40"
   },
   "security": [
     {
@@ -2293,6 +2293,39 @@
           "lines",
           "sha256",
           "unchained"
+        ],
+        "additionalProperties": false
+      },
+      "CertificateCode": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "RegisteredCertificate": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256",
+          "subject",
+          "username"
         ],
         "additionalProperties": false
       }
@@ -4980,6 +5013,55 @@
           "audit-log"
         ]
       }
+    },
+    "/api/v1/certificate-registrations": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "429": {
+            "description": "Too many wrong codes from this address"
+          },
+          "409": {
+            "description": "Unknown code, or certificate not usable"
+          },
+          "404": {
+            "description": "Not the mTLS listener"
+          },
+          "400": {
+            "description": "No client certificate was presented"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredCertificate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateCode"
+              }
+            }
+          }
+        },
+        "summary": "Register the certificate of this connection to the account that asked for the code.",
+        "tags": [
+          "certificate-registration-api"
+        ],
+        "security": []
+      }
     }
   },
   "tags": [
@@ -5034,6 +5116,10 @@
     {
       "name": "audit-log",
       "description": "The audit chain: entries, signed checkpoints, verification and import."
+    },
+    {
+      "name": "certificate-registration-api",
+      "description": "Registering a client certificate, on the mTLS listener only: start a proof on your account page, then send its code with the certificate."
     }
   ],
   "openapi": "3.1.0"

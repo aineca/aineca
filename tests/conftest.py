@@ -190,3 +190,45 @@ class FakeTlsSocket:
     def getpeercert(self, binary_form: bool = False) -> Any:
         """Return the certificate as ``ssl.SSLSocket.getpeercert`` does."""
         return self.der if binary_form else {}
+
+
+def sign_statement(key: Any, data: bytes) -> bytes:
+    """Sign as the account page asks: ``openssl dgst -sha256`` or ``pkeyutl -rawin``."""
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+
+    if isinstance(key, ec.EllipticCurvePrivateKey):
+        return key.sign(data, ec.ECDSA(hashes.SHA256()))
+    if isinstance(key, rsa.RSAPrivateKey):
+        return key.sign(data, padding.PKCS1v15(), hashes.SHA256())
+    signed: bytes = key.sign(data)
+    return signed
+
+
+def proof_code(client: FlaskClient) -> str:
+    """Start a proof on the account page, and read its code there."""
+    import re
+
+    page = client.post("/account/certificates/proof").get_data(as_text=True)
+    found = re.search(r'name="code" value="([^"]+)"', page)
+    assert found is not None, "no proof started"
+    return found.group(1)
+
+
+def register_certificate(client: FlaskClient, data: bytes, key: Any) -> Any:
+    """Register a client certificate on the account page, with a signature made with ``key``."""
+    import io
+
+    from aineca.auth import certproof
+
+    code = proof_code(client)
+    signature = sign_statement(key, certproof.statement(code))
+    return client.post(
+        "/account/certificates",
+        data={
+            "code": code,
+            "certificate": (io.BytesIO(data), "certificate.pem"),
+            "signature": (io.BytesIO(signature), "signature.bin"),
+        },
+        content_type="multipart/form-data",
+    )

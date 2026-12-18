@@ -30,7 +30,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from aineca import authorities, inputs, markdown, readx509, revocation, security
 from aineca.audit import LogImportError, _offline_lines, syslog
 from aineca.audit.chain import AuditFormatError, canonical
-from aineca.auth import mtls, webauthn
+from aineca.auth import certproof, mtls, webauthn
 from aineca.config import ConfigError, load_settings
 from aineca.keystore import KeyAlgorithm, KeyStoreError
 from aineca.keystore.software import METADATA, SoftwareKeyStore
@@ -481,6 +481,17 @@ def targets(  # noqa: PLR0915
         name.public_bytes()
         return True
 
+    proof_key = ec.generate_private_key(ec.SECP384R1())
+    proof_cert = make_ca("Proof", key=proof_key, ca=False).certificate
+    proof_statement = certproof.statement("p" * certproof.CODE_LENGTH)
+
+    def proof_signature(data: bytes) -> bool:
+        try:
+            certproof._verify(proof_cert, data, proof_statement)
+        except certproof.ProofError:
+            return False
+        return True
+
     def origin(data: bytes) -> bool:
         try:
             text = data.decode()
@@ -727,6 +738,9 @@ def targets(  # noqa: PLR0915
         ),
         "ca-name": Target([b"CN=Root CA,O=Org,C=FR", rb"CN=a\,b+OU=\23x"], subject),
         "origin": Target([b"https://pki.example.org", b"https://[::1]:8443", b"null"], origin),
+        "proof-signature": Target(
+            [proof_key.sign(proof_statement, ec.ECDSA(hashes.SHA256()))], proof_signature
+        ),
         "offline-log": Target([log_lines], log, change_log),
         "passkey": Target([created, answered], passkey, change_passkey),
         "syslog-settings": Target(

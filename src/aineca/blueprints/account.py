@@ -9,9 +9,10 @@ that a session left open cannot be used to add a factor or a token for later.
 
 from __future__ import annotations
 
+import datetime
 from collections.abc import Callable
 from functools import wraps
-from typing import Any, cast
+from typing import Any, Final, cast
 
 from flask import (
     Blueprint,
@@ -26,17 +27,18 @@ from flask import (
 )
 from flask_babel import get_locale
 from flask_babel import gettext as _
+from flask_babel import lazy_gettext as _l
 from werkzeug.wrappers import Response
 
 from aineca import audit, authorities, mail, signup
 from aineca.audit import chain
 from aineca.auth import (
     accounts,
+    certproof,
     current_user,
     end_session,
     flows,
     locks,
-    mtls,
     passwords,
     principal,
     start_session,
@@ -47,7 +49,7 @@ from aineca.auth import webauthn as wa
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, permissions_of
 from aineca.blueprints import _inputs as inputs
 from aineca.db import get_session
-from aineca.models.auth import ApiToken, ClientCertificate, TotpSecret, User
+from aineca.models.auth import ApiToken, TotpSecret, User
 
 bp = Blueprint("account", __name__, url_prefix="/account")
 
@@ -477,43 +479,76 @@ def token_revoke(token_id: int) -> Response:
 # Client certificates -----------------------------------------------------------------
 
 
+CERTIFICATE_ERRORS: Final = {
+    "code": _l("This proof has expired or was replaced: start again."),
+    "signature": _l(
+        "The signature does not match this certificate and this proof: sign the text "
+        "shown with the certificate's key."
+    ),
+    "unreadable": _l("No readable certificate was given."),
+    "not-valid": _l("This certificate is not valid now."),
+    "taken": _l("This certificate is already registered."),
+}
+
+
+def _proof_page(code: str, expires: datetime.datetime, error: str = "") -> str:
+    return _page(
+        proof_code=code,
+        proof_statement=certproof.statement(code).decode(),
+        proof_expires=expires,
+        certificate_error=error,
+    )
+
+
+@bp.post("/certificates/proof")
+@needs_fresh_sign_in
+def certificate_proof() -> str:
+    """Start proving that the account holds a client certificate's key.
+
+    Returns:
+        The page with the code and the two ways to use it.
+    """
+    code = certproof.start(get_session(), _user())
+    get_session().commit()
+    return _proof_page(code, chain.now() + certproof.LIFETIME)
+
+
 @bp.post("/certificates")
 @needs_fresh_sign_in
 def certificate_add() -> Response | tuple[str, int]:
-    """Bind a client certificate, from an uploaded PEM file, to the account.
+    """Register a client certificate uploaded with a signature made with its key.
 
     Returns:
         A redirect to the account page, or the page with an error.
     """
-    user = _user()
+    code = inputs.line("code", certproof.CODE_LENGTH)
+    session = get_session()
+    # Only a code still good for this account is ever shown again.
+    expires = certproof.pending(session, _user(), code)
+    if expires is None:
+        return _page(certificate_error=str(CERTIFICATE_ERRORS["code"])), 400
     data = inputs.upload("certificate", authorities.MAX_CERTIFICATE)
+    signature = inputs.upload("signature", certproof.MAX_SIGNATURE)
     try:
-        cert = mtls.parse(data) if data else None
-    except mtls.CertificateError:
-        cert = None
-    if cert is None:
-        return _page(certificate_error=_("No readable certificate was given.")), 400
-    if not cert.valid_now():
-        return _page(certificate_error=_("This certificate is not valid now.")), 400
-    taken = get_session().query(ClientCertificate).filter_by(fingerprint=cert.fingerprint).first()
-    if taken is not None:
-        return _page(certificate_error=_("This certificate is already registered.")), 400
-    user.certificates.append(
-        ClientCertificate(
-            user_id=user.id,
-            fingerprint=cert.fingerprint,
-            subject=cert.subject,
-            issuer=cert.issuer,
-            not_after=cert.not_after,
+        if not data:
+            raise certproof.ProofError("unreadable")
+        if not signature:
+            raise certproof.ProofError("signature")
+        certproof.register_signed(
+            session,
+            _user(),
+            code=code,
+            data=data,
+            signature=signature,
+            actor=_user().username,
         )
-    )
-    _record(
-        "auth.certificate.add",
-        subject=cert.subject,
-        issuer=cert.issuer,
-        sha256=cert.fingerprint.hex(),
-    )
-    get_session().commit()
+    except certproof.ProofError as exc:
+        session.rollback()
+        message = str(CERTIFICATE_ERRORS[exc.code])
+        if exc.code == "code":
+            return _page(certificate_error=message), 400
+        return _proof_page(code, expires, message), 400
+    session.commit()
     return redirect(url_for("account.index", done="certificate"), code=303)
 
 

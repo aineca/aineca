@@ -86,6 +86,9 @@ def test_every_api_call_is_exempt_from_csrf(app: Flask) -> None:
     for rule in app.url_map.iter_rules():
         if rule.rule.startswith("/api/v1/") and rule.methods and "POST" in rule.methods:
             path = re.sub(r"<[^>]+>", "1", rule.rule)
-            assert client.post(path).status_code == 401, path
+            # Registering a certificate needs no account: the empty body is refused.
+            expected = 422 if path == "/api/v1/certificate-registrations" else 401
+            sent = client.post(path, content_type="application/json")
+            assert sent.status_code == expected, path
             checked += 1
     assert checked > 12
