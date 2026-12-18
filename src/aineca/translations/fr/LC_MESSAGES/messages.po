@@ -334,6 +334,13 @@ msgstr "Un certificat de serveur a besoin d'un nom DNS ou d'une adresse IP."
 msgid "A server's common name must also be one of its alternative names."
 msgstr "Le nom commun d'un serveur doit aussi figurer parmi ses noms alternatifs."
 
+msgid ""
+"A signer holds or held the key of this CA: it was not imported by "
+"mistake, and AINECA keeps it."
+msgstr ""
+"Un service de signature détient ou a détenu la clé de cette AC : elle n'a"
+" pas été importée par erreur, et AINECA la garde."
+
 msgid "A signer serves the key of this CA, and makes its CRLs."
 msgstr "Un service de signature détient la clé de cette AC et fait ses CRL."
 
@@ -676,6 +683,11 @@ msgstr ""
 "Une autre AC possède déjà cette clé. Un nouveau certificat pour la même "
 "clé met à jour cette AC : ouvrez sa page."
 
+msgid "Another issuer needs a second CA administrator: it is proposed."
+msgstr ""
+"Une autre émettrice demande un second administrateur d'AC : elle est "
+"proposée."
+
 msgid "Answer"
 msgstr "Réponse"
 
@@ -720,6 +732,10 @@ msgstr "Approuver et émettre"
 #, python-format
 msgid "Approve the exception of %(name)s"
 msgstr "Approuver l'exception de %(name)s"
+
+#, python-format
+msgid "Approve: give %(name)s its new issuer"
+msgstr "Approuver : donner à %(name)s sa nouvelle émettrice"
 
 #, python-format
 msgid "Approve: revoke %(name)s"
@@ -1508,11 +1524,12 @@ msgstr "Pour"
 #, python-format
 msgid ""
 "For good: the CA issues nothing any more, and programs refuse every "
-"certificate it issued. The signer of %(name)s publishes it in its CRL."
+"certificate it issued. The signers of these issuers publish it in their "
+"CRLs: %(names)s."
 msgstr ""
 "C'est définitif : l'AC n'émet plus rien, et les programmes refusent tous "
-"les certificats qu'elle a émis. Le service de signature de %(name)s le "
-"publie dans sa CRL."
+"les certificats qu'elle a émis. Les services de signature de ces "
+"émettrices la publient dans leurs CRL : %(names)s."
 
 msgid ""
 "For this change, sign in again: your last sign-in is more than 15 minutes"
@@ -1752,6 +1769,9 @@ msgstr "Inviter un abonné"
 
 msgid "Issued by"
 msgstr "Émise par"
+
+msgid "Issuer now"
+msgstr "Émettrice actuelle"
 
 msgid "Issuing CA"
 msgstr "AC émettrice"
@@ -2049,6 +2069,16 @@ msgstr ""
 " la clé qui l'a signé, comme pour une racine hors ligne : si le fichier a"
 " été remplacé en chemin, il est refusé. La cérémonie l'a affichée sous le"
 " nom « certificate sha256 »."
+
+msgid "New certificate SHA-256"
+msgstr "SHA-256 du nouveau certificat"
+
+msgid "New issuer"
+msgstr "Nouvelle émettrice"
+
+#, python-format
+msgid "New issuer for %(name)s proposed"
+msgstr "Nouvelle émettrice proposée pour %(name)s"
 
 msgid "New password"
 msgstr "Nouveau mot de passe"
@@ -2618,6 +2648,13 @@ msgstr "Proposée par"
 
 msgid ""
 "Proposed. A second CA administrator approves it on this page, or under "
+"Second approvals."
+msgstr ""
+"Proposé. Un second administrateur d'AC l'approuve sur cette page, ou sous"
+" Secondes approbations."
+
+msgid ""
+"Proposed. A second CA administrator approves it on this page, or under "
 "Second approvals: nothing changes until then."
 msgstr ""
 "Proposé. Un second administrateur d'AC l'approuve sur cette page, ou sous"
@@ -2848,13 +2885,6 @@ msgstr "Liste de révocation (CRL) de l'AC qui signe"
 #, python-format
 msgid "Revocation of %(name)s proposed"
 msgstr "Révocation de %(name)s proposée"
-
-msgid ""
-"Revocation proposed. A second CA administrator approves it on this page, "
-"or under Second approvals."
-msgstr ""
-"Révocation proposée. Un second administrateur d'AC l'approuve sur cette "
-"page, ou sous Secondes approbations."
 
 msgid "Revocation refused: the certificate stays valid."
 msgstr "Révocation refusée : le certificat reste valide."
@@ -3347,6 +3377,15 @@ msgstr "L'AC de ce type de clé a expiré : elle n'émet plus rien."
 msgid "The CA for this kind of key is revoked: it issues nothing any more."
 msgstr "L'AC de ce type de clé est révoquée : elle n'émet plus rien."
 
+msgid ""
+"The CA or its new issuer changed since it was proposed, and the "
+"certificate is refused now. Nothing was done: the one who proposed it "
+"withdraws it."
+msgstr ""
+"L'AC ou sa nouvelle émettrice a changé depuis la proposition, et le "
+"certificat est maintenant refusé. Rien n'a été fait : celui qui l'a "
+"proposé la retire."
+
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr "L'AC qui a certifié celle-ci est hors ligne : faites sa CRL en cérémonie."
 
@@ -3359,6 +3398,16 @@ msgstr ""
 
 msgid "The CA's key leaked, or may have leaked"
 msgstr "La clé de l'AC a fuité, ou a pu fuiter"
+
+#, python-format
+msgid ""
+"The CRL of %(name)s, imported from a ceremony, revoked it: only that CRL "
+"lists it. To have the CRLs of its other issuers list it too, two CA "
+"administrators revoke it below."
+msgstr ""
+"La CRL de %(name)s, importée d'une cérémonie, l'a révoquée : seule cette "
+"CRL la liste. Pour que les CRL de ses autres émettrices la listent aussi,"
+" deux administrateurs d'AC la révoquent ci-dessous."
 
 msgid "The CRL's signature does not verify with the key of this CA."
 msgstr "La signature de la CRL ne se vérifie pas avec la clé de cette AC."
@@ -4137,6 +4186,9 @@ msgstr "Ce certificat est signé par une AC que celle-ci a certifiée."
 msgid "This certificate is valid: revoke it, for a key compromise."
 msgstr "Ce certificat est valide : révoquez-le, pour compromission de clé."
 
+msgid "This certificate keeps the CA's issuer: no second is needed."
+msgstr "Ce certificat garde l'émettrice de l'AC : pas besoin d'un second."
+
 msgid ""
 "This certificate names no place where its revocation is published: "
 "programs that check it do not learn of it. Remove it from where it is "
@@ -4609,10 +4661,12 @@ msgstr "Ce que vous avez demandé"
 
 msgid ""
 "When a ceremony renews this certificate with the same key, replace it "
-"here."
+"here. A certificate from another issuer changes the chain of trust: two "
+"CA administrators decide it."
 msgstr ""
 "Quand une cérémonie renouvelle ce certificat avec la même clé, remplacez-"
-"le ici."
+"le ici. Un certificat d'une autre émettrice change la chaîne de confiance"
+" : deux administrateurs d'AC en décident."
 
 msgid ""
 "When the owner lost a security key or phone, or a credential may have "
@@ -5248,100 +5302,4 @@ msgstr[2] "{value!r} n'est pas l'un de {choices}."
 #, python-format
 msgid "“%(letter)s” (%(code)s, %(name)s) looks like “%(other)s”"
 msgstr "« %(letter)s » (%(code)s, %(name)s) ressemble à « %(other)s »"
-
-msgid "Another issuer needs a second CA administrator: it is proposed."
-msgstr ""
-"Une autre émettrice demande un second administrateur d'AC : elle est "
-"proposée."
-
-#, python-format
-msgid "Approve: give %(name)s its new issuer"
-msgstr "Approuver : donner à %(name)s sa nouvelle émettrice"
-
-#, python-format
-msgid ""
-"For good: the CA issues nothing any more, and programs refuse every "
-"certificate it issued. The signers of these issuers publish it in their "
-"CRLs: %(names)s."
-msgstr ""
-"C'est définitif : l'AC n'émet plus rien, et les programmes refusent tous "
-"les certificats qu'elle a émis. Les services de signature de ces "
-"émettrices la publient dans leurs CRL : %(names)s."
-
-msgid "Issuer now"
-msgstr "Émettrice actuelle"
-
-msgid "New certificate SHA-256"
-msgstr "SHA-256 du nouveau certificat"
-
-msgid "New issuer"
-msgstr "Nouvelle émettrice"
-
-#, python-format
-msgid "New issuer for %(name)s proposed"
-msgstr "Nouvelle émettrice proposée pour %(name)s"
-
-msgid ""
-"Optional, but recommended: if the file was replaced on the way, the "
-"import is refused. The ceremony printed it as “certificate sha256”."
-msgstr ""
-"Facultative mais recommandée : si le fichier a été remplacé en chemin, "
-"l'import est refusé. La cérémonie l'a affichée sous le nom « certificate "
-"sha256 »."
-
-msgid ""
-"Proposed. A second CA administrator approves it on this page, or under "
-"Second approvals."
-msgstr ""
-"Proposé. Un second administrateur d'AC l'approuve sur cette page, ou sous"
-" Secondes approbations."
-
-msgid ""
-"The CA or its new issuer changed since it was proposed, and the "
-"certificate is refused now. Nothing was done: propose it again."
-msgstr ""
-"L'AC ou sa nouvelle émettrice a changé depuis la proposition, et le "
-"certificat est maintenant refusé. Rien n'a été fait : proposez-le de "
-"nouveau."
-
-#, python-format
-msgid ""
-"The CRL of %(name)s, imported from a ceremony, revoked it: only that CRL "
-"lists it. To have the CRLs of its other issuers list it too, two CA "
-"administrators revoke it below."
-msgstr ""
-"La CRL de %(name)s, importée d'une cérémonie, l'a révoquée : seule cette "
-"CRL la liste. Pour que les CRL de ses autres émettrices la listent aussi,"
-" deux administrateurs d'AC la révoquent ci-dessous."
-
-msgid "This certificate keeps the CA's issuer: no second is needed."
-msgstr "Ce certificat garde l'émettrice de l'AC : pas besoin d'un second."
-
-msgid ""
-"When a ceremony renews this certificate with the same key, replace it "
-"here. A certificate from another issuer changes the chain of trust: two "
-"CA administrators decide it."
-msgstr ""
-"Quand une cérémonie renouvelle ce certificat avec la même clé, remplacez-"
-"le ici. Un certificat d'une autre émettrice change la chaîne de confiance"
-" : deux administrateurs d'AC en décident."
-
-msgid "none (a root)"
-msgstr "aucune (une racine)"
-
-msgid ""
-"A signer holds or held the key of this CA: it was not imported by "
-"mistake, and AINECA keeps it."
-msgstr ""
-"Un service de signature détient ou a détenu la clé de cette AC : elle n'a"
-" pas été importée par erreur, et AINECA la garde."
-
-msgid ""
-"The CA or its new issuer changed since it was proposed, and the "
-"certificate is refused now. Nothing was done: the one who proposed it "
-"withdraws it."
-msgstr ""
-"L'AC ou sa nouvelle émettrice a changé depuis la proposition, et le "
-"certificat est maintenant refusé. Rien n'a été fait : celui qui l'a "
-"proposé la retire."
 

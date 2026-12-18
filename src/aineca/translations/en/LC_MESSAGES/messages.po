@@ -258,6 +258,11 @@ msgstr ""
 msgid "A server's common name must also be one of its alternative names."
 msgstr ""
 
+msgid ""
+"A signer holds or held the key of this CA: it was not imported by "
+"mistake, and AINECA keeps it."
+msgstr ""
+
 msgid "A signer serves the key of this CA, and makes its CRLs."
 msgstr ""
 
@@ -544,6 +549,9 @@ msgid ""
 "updates that CA: open its page."
 msgstr ""
 
+msgid "Another issuer needs a second CA administrator: it is proposed."
+msgstr ""
+
 msgid "Answer"
 msgstr ""
 
@@ -585,6 +593,10 @@ msgstr ""
 
 #, python-format
 msgid "Approve the exception of %(name)s"
+msgstr ""
+
+#, python-format
+msgid "Approve: give %(name)s its new issuer"
 msgstr ""
 
 #, python-format
@@ -1318,7 +1330,8 @@ msgstr ""
 #, python-format
 msgid ""
 "For good: the CA issues nothing any more, and programs refuse every "
-"certificate it issued. The signer of %(name)s publishes it in its CRL."
+"certificate it issued. The signers of these issuers publish it in their "
+"CRLs: %(names)s."
 msgstr ""
 
 msgid ""
@@ -1514,6 +1527,9 @@ msgid "Invite a subscriber"
 msgstr ""
 
 msgid "Issued by"
+msgstr ""
+
+msgid "Issuer now"
 msgstr ""
 
 msgid "Issuing CA"
@@ -1772,6 +1788,16 @@ msgid ""
 "Needed when no signer of this instance holds the key that signed it, as "
 "for an offline root: if the file was replaced on the way, it is refused. "
 "The ceremony printed it as “certificate sha256”."
+msgstr ""
+
+msgid "New certificate SHA-256"
+msgstr ""
+
+msgid "New issuer"
+msgstr ""
+
+#, python-format
+msgid "New issuer for %(name)s proposed"
 msgstr ""
 
 msgid "New password"
@@ -2252,6 +2278,11 @@ msgstr ""
 
 msgid ""
 "Proposed. A second CA administrator approves it on this page, or under "
+"Second approvals."
+msgstr ""
+
+msgid ""
+"Proposed. A second CA administrator approves it on this page, or under "
 "Second approvals: nothing changes until then."
 msgstr ""
 
@@ -2462,11 +2493,6 @@ msgstr ""
 
 #, python-format
 msgid "Revocation of %(name)s proposed"
-msgstr ""
-
-msgid ""
-"Revocation proposed. A second CA administrator approves it on this page, "
-"or under Second approvals."
 msgstr ""
 
 msgid "Revocation refused: the certificate stays valid."
@@ -2914,6 +2940,12 @@ msgstr ""
 msgid "The CA for this kind of key is revoked: it issues nothing any more."
 msgstr ""
 
+msgid ""
+"The CA or its new issuer changed since it was proposed, and the "
+"certificate is refused now. Nothing was done: the one who proposed it "
+"withdraws it."
+msgstr ""
+
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr ""
 
@@ -2923,6 +2955,13 @@ msgid ""
 msgstr ""
 
 msgid "The CA's key leaked, or may have leaked"
+msgstr ""
+
+#, python-format
+msgid ""
+"The CRL of %(name)s, imported from a ceremony, revoked it: only that CRL "
+"lists it. To have the CRLs of its other issuers list it too, two CA "
+"administrators revoke it below."
 msgstr ""
 
 msgid "The CRL's signature does not verify with the key of this CA."
@@ -3540,6 +3579,9 @@ msgstr ""
 msgid "This certificate is valid: revoke it, for a key compromise."
 msgstr ""
 
+msgid "This certificate keeps the CA's issuer: no second is needed."
+msgstr ""
+
 msgid ""
 "This certificate names no place where its revocation is published: "
 "programs that check it do not learn of it. Remove it from where it is "
@@ -3948,7 +3990,8 @@ msgstr ""
 
 msgid ""
 "When a ceremony renews this certificate with the same key, replace it "
-"here."
+"here. A certificate from another issuer changes the chain of trust: two "
+"CA administrators decide it."
 msgstr ""
 
 msgid ""
@@ -4507,77 +4550,5 @@ msgstr[1] ""
 
 #, python-format
 msgid "“%(letter)s” (%(code)s, %(name)s) looks like “%(other)s”"
-msgstr ""
-
-msgid "Another issuer needs a second CA administrator: it is proposed."
-msgstr ""
-
-#, python-format
-msgid "Approve: give %(name)s its new issuer"
-msgstr ""
-
-#, python-format
-msgid ""
-"For good: the CA issues nothing any more, and programs refuse every "
-"certificate it issued. The signers of these issuers publish it in their "
-"CRLs: %(names)s."
-msgstr ""
-
-msgid "Issuer now"
-msgstr ""
-
-msgid "New certificate SHA-256"
-msgstr ""
-
-msgid "New issuer"
-msgstr ""
-
-#, python-format
-msgid "New issuer for %(name)s proposed"
-msgstr ""
-
-msgid ""
-"Optional, but recommended: if the file was replaced on the way, the "
-"import is refused. The ceremony printed it as “certificate sha256”."
-msgstr ""
-
-msgid ""
-"Proposed. A second CA administrator approves it on this page, or under "
-"Second approvals."
-msgstr ""
-
-msgid ""
-"The CA or its new issuer changed since it was proposed, and the "
-"certificate is refused now. Nothing was done: propose it again."
-msgstr ""
-
-#, python-format
-msgid ""
-"The CRL of %(name)s, imported from a ceremony, revoked it: only that CRL "
-"lists it. To have the CRLs of its other issuers list it too, two CA "
-"administrators revoke it below."
-msgstr ""
-
-msgid "This certificate keeps the CA's issuer: no second is needed."
-msgstr ""
-
-msgid ""
-"When a ceremony renews this certificate with the same key, replace it "
-"here. A certificate from another issuer changes the chain of trust: two "
-"CA administrators decide it."
-msgstr ""
-
-msgid "none (a root)"
-msgstr ""
-
-msgid ""
-"A signer holds or held the key of this CA: it was not imported by "
-"mistake, and AINECA keeps it."
-msgstr ""
-
-msgid ""
-"The CA or its new issuer changed since it was proposed, and the "
-"certificate is refused now. Nothing was done: the one who proposed it "
-"withdraws it."
 msgstr ""
 
