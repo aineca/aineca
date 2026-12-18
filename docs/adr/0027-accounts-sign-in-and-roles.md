@@ -122,7 +122,8 @@ settles the details and states what is left for later.
 - **Audit.** Sign-in (successful, failed or refused), sign-out, account setup,
   factor and certificate changes, password changes, ending sessions, tokens,
   and the creation, changes and reset of accounts are all recorded in the audit
-  chain. Account changes record each changed field before and after. Every
+  chain. Account changes record each changed field before and after; the
+  e-mail address and the display name only through a reference (ADR 0019). Every
   entry names the actor: the user, `<user> (API token <name>)`,
   `<user> (client certificate)`, `anonymous@<address>`, or
   `<system user> via aineca-manage`.

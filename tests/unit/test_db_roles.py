@@ -107,6 +107,7 @@ def test_the_web_tier_only_appends_to_the_audit_chain(
         "DELETE FROM account_openings",
         "DELETE FROM compromised_keys",
         "UPDATE compromised_keys SET reported_by = 'x'",
+        "UPDATE audit_personal_values SET value = 'x'",
     )
 
 

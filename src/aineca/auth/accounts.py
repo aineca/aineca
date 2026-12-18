@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aineca import audit, inputs, mail
-from aineca.audit import chain
+from aineca.audit import chain, personal
 from aineca.auth import locks, passwords
 from aineca.auth.roles import ADMIN, CA, RA, ROLES
 from aineca.models.auth import (
@@ -36,6 +36,9 @@ SETUP_HOURS: Final = 72
 MAX_SECRET_LENGTH: Final = 100
 # An empty hash: no password is set, and none can match.
 NO_PASSWORD: Final = ""
+#: Account fields the audit chain holds only through a reference: the values
+#: themselves can be erased (ADR 0019). The user name stays, to tell who did what.
+PERSONAL: Final = ("display_name", "email")
 
 
 class AccountError(ValueError):
@@ -257,7 +260,11 @@ def create(
         raise AccountError("exists", "this user name is taken") from None
     _opened(session, user, opened_by)
     audit.record(
-        session, actor=actor, action="user.create", target=target(user), details=describe(user)
+        session,
+        actor=actor,
+        action="user.create",
+        target=target(user),
+        details=_personal_apart(session, user, describe(user)),
     )
     return user, secret
 
@@ -336,9 +343,40 @@ def update(
     changes.update(_leave_duties(session, user, was, actor=actor))
     if changes:
         audit.record(
-            session, actor=actor, action="user.update", target=target(user), details=changes
+            session,
+            actor=actor,
+            action="user.update",
+            target=target(user),
+            details=_personal_apart(session, user, changes),
         )
     return changes
+
+
+def _personal_apart(session: Session, user: User, details: dict[str, Any]) -> dict[str, Any]:
+    """The details of an entry, with the e-mail address and display name apart.
+
+    Args:
+        session: The database session.
+        user: The account the values belong to.
+        details: Fields, each a value or ``{"before": ..., "after": ...}``.
+
+    Returns:
+        A copy for the audit chain, where :data:`PERSONAL` fields hold a
+        reference to an erasable value (ADR 0019).
+    """
+    kept = dict(details)
+    for name in PERSONAL:
+        if name not in kept:
+            continue
+        value = kept[name]
+        if isinstance(value, dict) and set(value) == {"before", "after"}:
+            kept[name] = {
+                when: personal.hide(session, value[when], user_id=user.id)
+                for when in ("before", "after")
+            }
+        else:
+            kept[name] = personal.hide(session, value, user_id=user.id)
+    return kept
 
 
 def _lock(session: Session, user: User) -> None:
@@ -486,11 +524,15 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
         actor=actor,
         action="user.email.confirm",
         target=target(user),
-        details={
-            name: {"before": before[name], "after": after[name]}
-            for name in ("email", "email_verified")
-            if before[name] != after[name]
-        },
+        details=_personal_apart(
+            session,
+            user,
+            {
+                name: {"before": before[name], "after": after[name]}
+                for name in ("email", "email_verified")
+                if before[name] != after[name]
+            },
+        ),
     )
 
 

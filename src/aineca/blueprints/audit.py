@@ -14,6 +14,7 @@ from flask_babel import gettext as _
 from werkzeug.wrappers import Response
 
 from aineca import audit
+from aineca.audit import personal
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, configured, request_checkpoint
 from aineca.auth import current_actor, require
 from aineca.blueprints import _inputs as inputs
@@ -88,7 +89,12 @@ def entry(seq: int) -> str:
     found = session.get(audit.AuditEntry, seq)
     if found is None:
         abort(404)
-    return render_template("audit/entry.html", entry=found, checkpoint=audit.checkpoint_for(found))
+    return render_template(
+        "audit/entry.html",
+        entry=found,
+        checkpoint=audit.checkpoint_for(found),
+        personal=personal.reveal(session, found.details),
+    )
 
 
 @bp.get("/checkpoints")

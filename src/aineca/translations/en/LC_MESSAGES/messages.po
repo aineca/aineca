@@ -2201,6 +2201,12 @@ msgstr ""
 msgid "People, devices or programs that prove who they are to a server."
 msgstr ""
 
+msgid "Personal values"
+msgstr ""
+
+msgid "Personal values this entry refers to"
+msgstr ""
+
 msgid "Place in the hierarchy"
 msgstr ""
 
@@ -2360,6 +2366,9 @@ msgid "Received from"
 msgstr ""
 
 msgid "Recompute the chain and check every checkpoint; exit 1 on a problem."
+msgstr ""
+
+msgid "Reference"
 msgstr ""
 
 msgid "Refresh"
@@ -3094,6 +3103,11 @@ msgstr ""
 msgid ""
 "The encrypted connection to %(host)s on port %(port)s failed. If the port"
 " expects STARTTLS, choose STARTTLS instead of TLS."
+msgstr ""
+
+msgid ""
+"The entry holds only a reference to each e-mail address or name, so that "
+"it can be erased."
 msgstr ""
 
 #, python-format
@@ -3938,6 +3952,9 @@ msgstr ""
 msgid "Validity, in days"
 msgstr ""
 
+msgid "Value"
+msgstr ""
+
 msgid "Value, if fixed"
 msgstr ""
 
@@ -4271,6 +4288,9 @@ msgstr ""
 msgid "all"
 msgstr ""
 
+msgid "altered: no longer the value recorded"
+msgstr ""
+
 #, python-format
 msgid "ambiguous option: %(option)s could match %(matches)s"
 msgstr ""
@@ -4327,6 +4347,9 @@ msgstr ""
 
 #, python-format
 msgid "entry %(seq)s, signed %(time)s"
+msgstr ""
+
+msgid "erased"
 msgstr ""
 
 msgid "every action on a key or a CA, chained and signed"

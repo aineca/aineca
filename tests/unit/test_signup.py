@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 import ssl
 from collections.abc import Iterator
 from pathlib import Path
@@ -17,6 +18,7 @@ from rq import Queue
 from sqlalchemy import select, update
 
 from aineca import audit, mail, settings, signup
+from aineca.audit import personal
 from aineca.auth import accounts
 from aineca.config import ConfigError, load_settings
 from aineca.db import get_session
@@ -515,16 +517,17 @@ def test_change_of_address(app: Flask, mailbox: Mailbox) -> None:
     to, _subject, text = mailbox.last()
     assert to == "old@example.org"
     assert "new@example.org" not in text
-    assert _audit(app, "user.email") == [
-        (
-            "user.email.confirm",
-            "user:sam",
-            {
-                "email": {"before": "old@example.org", "after": "new@example.org"},
-                "email_verified": {"before": False, "after": True},
-            },
-        )
-    ]
+    ((action, target, details),) = _audit(app, "user.email")
+    assert (action, target) == ("user.email.confirm", "user:sam")
+    assert details["email_verified"] == {"before": False, "after": True}
+    # The addresses can be erased: the chain holds only references to them.
+    assert "example.org" not in json.dumps(details)
+    with app.app_context():
+        shown = personal.reveal(get_session(), details)
+    assert {(item.ref, item.state, item.value) for item in shown} == {
+        (details["email"]["before"]["personal"], "present", "old@example.org"),
+        (details["email"]["after"]["personal"], "present", "new@example.org"),
+    }
     again = client.post("/account/email", data={"email": "new@example.org"})
     assert again.status_code == 400
     assert "confirmed already" in again.get_data(as_text=True)

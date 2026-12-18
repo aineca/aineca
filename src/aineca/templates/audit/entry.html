@@ -23,6 +23,31 @@
 {%- else %}
 <p>{{ _("None.") }}</p>
 {%- endif %}
+{%- if personal %}
+<h2>{{ _("Personal values") }}</h2>
+<p>{{ _("The entry holds only a reference to each e-mail address or name, so that it can be erased.") }}</p>
+<table class="data-table">
+  <caption class="visually-hidden">{{ _("Personal values this entry refers to") }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Reference") }}</th>
+      <th scope="col">{{ _("Value") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for item in personal %}
+    <tr>
+      <td data-label="{{ _("Reference") }}"><code>{{ item.ref }}</code></td>
+      <td data-label="{{ _("Value") }}" class="break">
+        {%- if item.state == "present" %}{{ item.value }}
+        {%- elif item.state == "erased" %}<em>{{ _("erased") }}</em>
+        {%- else %}<strong class="outcome outcome--failed">{{ _("altered: no longer the value recorded") }}</strong>{% endif -%}
+      </td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- endif %}
 <p class="pager">
   {%- if entry.seq > 1 %}<a href="{{ url_for('audit.entry', seq=entry.seq - 1) }}">{{ _("Previous entry") }}</a>{% endif %}
   <a href="{{ url_for('audit.entry', seq=entry.seq + 1) }}">{{ _("Next entry") }}</a>

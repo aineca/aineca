@@ -535,6 +535,18 @@ qui se termine avec le code 1 quand la chaîne ne se vérifie pas. La
 vérification lit la chaîne telle qu'elle était à son début : les entrées
 écrites entre-temps attendent la suivante.
 
+### Adresses e-mail et noms
+
+Une entrée ne peut pas être modifiée, alors que les données d'une personne
+doivent pouvoir être effacées. Les entrées sur les comptes gardent donc le nom
+d'utilisateur, qui dit qui a fait quoi, mais ni l'adresse e-mail ni le nom
+affiché. À leur place, une entrée garde une référence et un HMAC de la valeur ;
+la valeur elle-même est conservée à côté de la chaîne, sous **Valeurs
+personnelles** sur la page de l'entrée, et dans le champ `personal` de l'API.
+Une fois une valeur effacée, l'entrée ne la dit plus, et la chaîne se vérifie
+toujours. Une valeur modifiée après coup apparaît comme *modifiée*. Les entrées
+écrites par les versions antérieures gardent les valeurs qu'elles contenaient.
+
 ### Mettre en place la clé d'audit et les points de contrôle
 
 Aucun point de contrôle n'est signé tant que ce n'est pas fait :

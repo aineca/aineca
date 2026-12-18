@@ -305,6 +305,9 @@ def _grant_web(engine: Engine, role: str) -> None:
             statements.append(f"REVOKE UPDATE, DELETE ON account_openings FROM {quoted}")
         if connection.scalar(text("SELECT to_regclass('public.compromised_keys')")):
             statements.append(f"REVOKE UPDATE, DELETE ON compromised_keys FROM {quoted}")
+        # Personal values the audit chain refers to: erased, never changed.
+        if connection.scalar(text("SELECT to_regclass('public.audit_personal_values')")):
+            statements.append(f"REVOKE UPDATE ON audit_personal_values FROM {quoted}")
         _run_grants(connection, statements)
         _grant_lock(connection, quoted, "UPDATE")
 

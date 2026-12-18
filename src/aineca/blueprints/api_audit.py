@@ -13,6 +13,7 @@ from flask_smorest import abort
 from flask_smorest.fields import Upload
 
 from aineca import audit
+from aineca.audit import personal as personal_values
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, request_checkpoint
 from aineca.auth import current_actor, require
 from aineca.blueprints import _inputs as inputs
@@ -46,7 +47,22 @@ class EntrySchema(ma.Schema):
         required=True, metadata={"description": "done, requested, failed or refused"}
     )
     target = ma.fields.String(required=True)
-    details = ma.fields.Dict(required=True)
+    details = ma.fields.Dict(
+        required=True,
+        metadata={
+            "description": "As in the chain. An e-mail address or name is a reference: "
+            '{"personal": ref, "hmac_sha256": hex}'
+        },
+    )
+    personal = computed(
+        "array",
+        lambda entry: [
+            {"ref": item.ref, "state": item.state, "value": item.value}
+            for item in personal_values.reveal(get_session(), entry.details)
+        ],
+        "The values the references stand for: state present, erased or altered, "
+        "and the value when present",
+    )
     hash = computed("string", lambda entry: entry.hash.hex(), "SHA-256, hex")
     prev_hash = computed("string", lambda entry: entry.prev_hash.hex())
 
