@@ -67,6 +67,7 @@ class UnsupportedKeyError(ValueError):
 _FLOOR_CURVES = frozenset({"secp384r1", "secp521r1"})
 _RSA_FLOOR_BITS = 3072
 _RSA_MIN_EXPONENT = 65537
+_RSA_EXPONENT_LIMIT = 2**256
 _CURVES: dict[str, KeyAlgorithm] = {
     "secp384r1": KeyAlgorithm.EC_P384,
     "secp521r1": KeyAlgorithm.EC_P521,
@@ -104,10 +105,10 @@ def check_floor(public_key: PublicKeyTypes) -> None:
 
 
 def _check_exponent(public_key: rsa.RSAPublicKey) -> None:
-    """Refuse a small RSA public exponent, such as 3: 65537 or more only."""
+    """Take RSA public exponents from 65537 to 2**256 - 1 only, as FIPS 186-5 does."""
     exponent = public_key.public_numbers().e
-    if exponent < _RSA_MIN_EXPONENT:
-        raise BelowFloorError(f"an RSA public exponent of {exponent} is below the floor")
+    if not _RSA_MIN_EXPONENT <= exponent < _RSA_EXPONENT_LIMIT:
+        raise BelowFloorError("an RSA public exponent outside 65537 to 2**256 - 1 is refused")
 
 
 def key_algorithm(public_key: PublicKeyTypes) -> KeyAlgorithm:

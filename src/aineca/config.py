@@ -119,7 +119,7 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     "TESTING": False,
 }
 
-# A shorter one could be guessed: it signs the sessions and seals the TOTP secrets.
+# The shortest secret key accepted.
 SECRET_KEY_BYTES: Final = 32
 SECRET_KEYS: Final = frozenset(
     {
@@ -356,7 +356,7 @@ def load_settings(
         settings.update(overrides)
     if require_secret_key and not settings["SECRET_KEY"]:
         raise ConfigError("SECRET_KEY is required (set AINECA_SECRET_KEY_FILE)")
-    if settings["SECRET_KEY"] and len(str(settings["SECRET_KEY"]).encode()) < SECRET_KEY_BYTES:
+    if require_secret_key and len(str(settings["SECRET_KEY"]).encode()) < SECRET_KEY_BYTES:
         raise ConfigError(f"SECRET_KEY must have at least {SECRET_KEY_BYTES} bytes")
     _check_public_url(settings["PUBLIC_URL"])
     _check_validation(settings)

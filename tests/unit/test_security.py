@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 import pytest
-from flask import Flask, render_template_string
+from flask import Flask, jsonify, render_template_string
 from flask.testing import FlaskClient
 from flask_wtf.csrf import CSRFError
 
@@ -29,6 +29,15 @@ def test_api_answers_are_kept_by_no_cache(client: FlaskClient) -> None:
         response = client.get(path)
         assert response.mimetype == "application/json", path
         assert response.headers["Cache-Control"] == "no-store", path
+
+
+def test_json_answer_keeps_its_own_cache_rule() -> None:
+    app = make_app()
+    with app.test_request_context("/"):
+        response = jsonify({"public": True})
+        response.headers["Cache-Control"] = "max-age=60"
+        assert app.process_response(response).headers["Cache-Control"] == "max-age=60"
+        assert app.process_response(jsonify({})).headers["Cache-Control"] == "no-store"
 
 
 def test_csp_nonce_matches_script_tags(client: FlaskClient) -> None:

@@ -61,7 +61,7 @@ def test_below_the_floor(make: Callable[[], Any]) -> None:
         key_algorithm(public)
 
 
-@pytest.mark.parametrize("exponent", [3, 17, 65535])
+@pytest.mark.parametrize("exponent", [3, 17, 65535, 2**256 + 1])
 @pytest.mark.parametrize("bits", [3072, 2048])
 def test_small_rsa_exponent_is_below_the_floor(bits: int, exponent: int) -> None:
     modulus = _rsa(bits)().public_key().public_numbers().n
@@ -70,6 +70,11 @@ def test_small_rsa_exponent_is_below_the_floor(bits: int, exponent: int) -> None
         check_floor(public)
     with pytest.raises(BelowFloorError, match="exponent"):
         end_entity_key_type(public)
+
+
+def test_largest_rsa_exponent_meets_the_floor() -> None:
+    modulus = _rsa(3072)().public_key().public_numbers().n
+    check_floor(rsa.RSAPublicNumbers(2**256 - 1, modulus).public_key())
 
 
 def test_large_rsa_meets_the_floor_but_is_not_held() -> None:

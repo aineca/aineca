@@ -335,7 +335,7 @@ def test_serve_refuses_to_start_without_its_secret(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
 ) -> None:
     _setup(tmp_path, monkeypatch, '[keystores.ca]\nbackend = "software"\ndirectory = "{dir}/ca"\n')
-    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    monkeypatch.setenv("AINECA_SECRET_KEY", "a-test-secret-of-at-least-32-bytes")
     status, _, err = run("serve", "ca")
     assert status == 1
     assert "keystore-secret credential" in err
@@ -344,7 +344,7 @@ def test_serve_refuses_to_start_without_its_secret(
 def test_serve_refuses_a_damaged_store(
     tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
 ) -> None:
-    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    monkeypatch.setenv("AINECA_SECRET_KEY", "a-test-secret-of-at-least-32-bytes")
     monkeypatch.setattr(signer_main, "check_closed", lambda _url: None)
     key_file = next((tmp_path / "ca").glob("*.key"))
     document = json.loads(key_file.read_text())
@@ -360,7 +360,7 @@ def test_serve_refuses_an_open_valkey(
 ) -> None:
     from redis import Redis
 
-    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    monkeypatch.setenv("AINECA_SECRET_KEY", "a-test-secret-of-at-least-32-bytes")
     monkeypatch.setattr(Redis, "ping", lambda self: True)
     # An open Valkey without depending on one running here.
     monkeypatch.setattr(Redis, "set", lambda self, *_a, **_k: True)
@@ -373,7 +373,7 @@ def test_serve_refuses_an_open_valkey(
 def test_serve_attaches_the_open_store(
     tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
 ) -> None:
-    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    monkeypatch.setenv("AINECA_SECRET_KEY", "a-test-secret-of-at-least-32-bytes")
     seen: list[str] = []
 
     class Worker:
@@ -406,7 +406,7 @@ def test_serve_says_when_the_audit_signer_has_no_state_directory(  # noqa: PLR09
     audit: str,
     warned: int,
 ) -> None:
-    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    monkeypatch.setenv("AINECA_SECRET_KEY", "a-test-secret-of-at-least-32-bytes")
     monkeypatch.setenv("AINECA_AUDIT_KEYSTORE", audit)
     if state:
         monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))

@@ -31,6 +31,11 @@ def test_short_secret_key_refused(secret: str) -> None:
         load_settings({"SECRET_KEY": secret}, environ={})
 
 
+def test_short_secret_key_left_to_those_who_need_it() -> None:
+    settings = load_settings({"SECRET_KEY": "s"}, environ={}, require_secret_key=False)
+    assert settings["SECRET_KEY"] == "s"
+
+
 def test_secret_key_of_32_bytes() -> None:
     assert load_settings({"SECRET_KEY": "é" * 16}, environ={})["SECRET_KEY"] == "é" * 16
 

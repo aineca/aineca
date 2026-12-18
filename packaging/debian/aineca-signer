@@ -6,8 +6,9 @@
 #           aineca-signer --help
 set -eu
 if [ "$(id -u)" -eq 0 ]; then
-    # A terminal of its own: the service account cannot type into root's.
-    if [ -t 0 ]; then
+    # In a session at a terminal, the command gets a terminal of its own.
+    # Shell completion and redirected output keep the plain switch.
+    if [ "${1:-}" != __complete ] && [ -t 0 ] && [ -t 1 ] && [ -t 2 ]; then
         exec runuser --pty -u aineca-signer -- "$0" "$@"
     fi
     exec runuser -u aineca-signer -- "$0" "$@"

@@ -611,7 +611,7 @@ def test_raw_bytes_sent_to_gunicorn(
         port = free.getsockname()[1]
     env = {k: v for k, v in os.environ.items() if not k.startswith("AINECA_")}
     env |= {
-        "AINECA_SECRET_KEY": "a-test-secret-of-at-least-32-bytes" * 40,
+        "AINECA_SECRET_KEY": "x" * 40,
         "AINECA_DATABASE_URL": database_url,
         "AINECA_REDIS_URL": redis_url,
         "AINECA_AUDIT_SYSLOG": "off",
