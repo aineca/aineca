@@ -19,6 +19,12 @@ from aineca.models.ra import Proposal
 bp = Blueprint("ca", __name__, url_prefix="/ca")
 
 
+@bp.app_template_global("proposal_changes")
+def _proposal_changes(proposal: Proposal) -> list[tuple[str, str, str]]:
+    """What a proposal changes in its profile, for the pages that show it."""
+    return dual.changes(get_session(), proposal)
+
+
 def _message(error: authorities.AuthorityError) -> str:
     messages = {
         "name": _(

@@ -237,18 +237,25 @@ administrateur d'AC l'approuve sur la page du profil ou sous **Secondes
 approbations** ; la nouvelle version est créée à ce moment. Il en va de même pour
 activer un profil qui a une exception, y compris un nouveau : un tel profil est
 créé désactivé. Seul celui qui a proposé peut retirer sa proposition ; tout autre
-changement du profil y met fin. Restreindre ou fermer une exception, ou
-désactiver le profil, demande un seul administrateur d'AC.
+changement du profil, sa désactivation comprise, y met fin, de même que la
+désactivation ou la réinitialisation du compte de l'auteur, ou le retrait de
+son rôle. Restreindre ou fermer une exception, ou désactiver le profil, demande
+un seul administrateur d'AC.
 
 Le second administrateur d'AC doit avoir eu ce rôle avant la proposition, donné
-par un autre compte que celui de l'auteur. Vérifiez la proposition avec son
-auteur par un autre moyen qu'AINECA avant de l'approuver. Le service de signature
+par un autre compte que celui de l'auteur, et son compte ne doit pas avoir été
+réinitialisé depuis la proposition, ni jamais par l'auteur. La proposition
+montre chaque réglage qui change, avant et après. Vérifiez-la avec son auteur
+par un autre moyen qu'AINECA avant de l'approuver. Le service de signature
 ne signe un certificat pour une clé sous le plancher que si le journal d'audit
 contient les deux étapes, par deux comptes différents, pour la version en
 vigueur ou une version antérieure que les suivantes n'ont fait que restreindre,
 et si le profil n'a pas été réactivé depuis. Après la mise à jour qui a apporté
 cette règle, une exception déjà en place attend sa seconde approbation : la page
-de son profil propose **Proposer cette exception**.
+de son profil propose **Proposer cette exception** (dans l'API,
+`POST /api/v1/profiles/<nom>/exception`). Tant qu'un second administrateur d'AC
+ne l'a pas approuvée, le profil ne délivre aucun certificat pour une clé sous le
+plancher : prévoyez les deux étapes juste après la mise à jour.
 
 ## Magasins de clés
 

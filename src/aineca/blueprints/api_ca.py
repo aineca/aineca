@@ -669,6 +669,22 @@ class ProfileItem(MethodView):
         return profile
 
 
+@profiles.route("/<name>/exception")
+class ProfileException(MethodView):
+    """The exception to the floor in force, for a second CA administrator."""
+
+    @profiles.response(202, ProposalSchema)  # type: ignore[untyped-decorator]
+    def post(self, name: str) -> Response:
+        """Propose the exception in force, as it is, for a second CA administrator.
+
+        Until one approves it, the signer signs no key below the floor under
+        the profile; a disabled profile is enabled with it once approved.
+        """
+        profile = _profile(name)
+        why = "" if profile.active else "enable"
+        return _propose(profile, profile.version, dict(profile.current.content), why)
+
+
 def _propose(profile: Profile, base: int, content: dict[str, Any], why: str) -> Response:
     session = get_session()
     try:

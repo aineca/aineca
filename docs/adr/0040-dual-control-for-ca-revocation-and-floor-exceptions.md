@@ -59,7 +59,14 @@ roadmap asks for dual control on such actions.
 - A profile created with an exception is created disabled; enabling it is a
   proposal. Proposing the content in force approves its exception as it is:
   after the upgrade that brought this rule, an exception already in place waits
-  for that second approval before the signer signs with a key below the floor.
+  for that second approval before the signer signs with a key below the floor
+  (Max's choice, 2026-12-18, over keeping the exceptions in place working).
+- An account reset since the proposal, or ever by the proposer, does not
+  approve. A proposal ends when its profile changes or is disabled, and when
+  its author's account is disabled, reset or loses the role.
 - The signer looks for both entries when it signs a certificate for a key
-  below the floor, and when a CRL would list a CA for the first time; a CA
-  that an earlier CRL lists stays listed.
+  below the floor, and when a CRL would list for the first time the serial
+  number of a certificate it gave a CA. A CA with the same key revoked with
+  it, named in the approval, and a CA that the imported CRL of a ceremony
+  revokes, count too. Serials listed by its last CRL, whose signature it
+  checks, stay listed.

@@ -427,7 +427,7 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
     )
     session.add(found)
     by_serial = {f"{entry.serial:x}": entry for entry in listed}
-    revoked = []
+    revoked: list[CertificateAuthority] = []
     # A CA is revoked as soon as one of its certificates is: they share its key.
     earlier: dict[int, str] = dict(
         session.execute(
@@ -454,8 +454,7 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
             continue
         child.revoked_at = by_serial[serial].date
         child.revocation_reason = by_serial[serial].reason
-        revoked.append(child.name)
-        revoked.extend(_revoke_twins(session, child))
+        revoked.extend([child, *_revoke_twins(session, child)])
     session.flush()
     # What it revoked brings in their other certificates: listed too, or refused.
     left_out = sorted(e.serial for e in entries(session, ca, last) if e.serial not in kept)
@@ -475,7 +474,9 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
             "sha256": found.fingerprint.hex(),
             "entries": found.entries,
             "next_update": next_update.isoformat(),
-            "revoked": revoked,
+            "revoked": [found_ca.name for found_ca in revoked],
+            # The signers of their other issuers list them on this ground.
+            "revoked_ids": [found_ca.id for found_ca in revoked],
         },
     )
     return found
@@ -489,7 +490,7 @@ def _twins(ca: CertificateAuthority) -> Any:
     )
 
 
-def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[str]:
+def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[CertificateAuthority]:
     """Revoke the other CAs with a revoked CA's key, when the key itself is condemned.
 
     Args:
@@ -497,9 +498,9 @@ def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[str]:
         ca: The CA just revoked.
 
     Returns:
-        Their names.
+        Them.
     """
-    names: list[str] = []
+    names: list[CertificateAuthority] = []
     if ca.revocation_reason not in KEY_REASONS:
         return names
     found = session.scalars(
@@ -510,7 +511,7 @@ def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[str]:
     )
     for twin in found:
         twin.revoked_at, twin.revocation_reason = ca.revoked_at, ca.revocation_reason
-        names.append(twin.name)
+        names.append(twin)
     return names
 
 
@@ -567,7 +568,7 @@ def revoke_authority(
     actor: str,
     reason: str,
     approval: Mapping[str, Any],
-) -> None:
+) -> list[CertificateAuthority]:
     """Revoke a CA whose issuer's key a signer serves, as two CA administrators decided.
 
     Only :func:`aineca.dual.approve` calls it (ADR 0040).
@@ -579,6 +580,9 @@ def revoke_authority(
         actor: Who approved it.
         reason: One of :data:`CA_REASONS`.
         approval: The proposal's number and who made it, for the audit chain.
+
+    Returns:
+        The other CAs with its key, revoked with it.
 
     Raises:
         RevocationError: If it cannot be revoked here.
@@ -598,10 +602,11 @@ def revoke_authority(
             "serial": ca.serial,
             "reason": reason,
             "issuer": ca.parent.name if ca.parent else None,
-            "same_key": twins,
+            "same_key": [twin.name for twin in twins],
             **approval,
         },
     )
+    return twins
 
 
 # Asking the signers -------------------------------------------------------------------

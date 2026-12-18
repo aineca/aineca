@@ -287,6 +287,8 @@ def set_active(
         return
     if active and not approved and spec_of(profile.current).legacy_key_types:
         raise NeedsSecondError("a second CA administrator approves enabling it")
+    # A proposal was made on the state it had: it ends, as for a new version.
+    _end_proposals(session, profile, actor)
     profile.active = active
     audit.record(
         session,

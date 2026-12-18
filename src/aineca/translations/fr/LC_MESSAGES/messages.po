@@ -538,6 +538,9 @@ msgstr ""
 "Les administrateurs gèrent les comptes, les rôles et les réglages, et "
 "consultent le journal d'audit."
 
+msgid "After"
+msgstr "Après"
+
 msgid "After installing or upgrading the package:"
 msgstr "Après l'installation ou la mise à jour du paquet :"
 
@@ -711,8 +714,9 @@ msgstr "Approuver"
 msgid "Approve and issue"
 msgstr "Approuver et émettre"
 
-msgid "Approve the exception"
-msgstr "Approuver l'exception"
+#, python-format
+msgid "Approve the exception of %(name)s"
+msgstr "Approuver l'exception de %(name)s"
 
 #, python-format
 msgid "Approve: revoke %(name)s"
@@ -839,6 +843,9 @@ msgstr "Retour à l'abonné"
 
 msgid "Back to your account"
 msgstr "Retour à votre compte"
+
+msgid "Before"
+msgstr "Avant"
 
 msgid ""
 "Before you trust a root, compare its SHA-256 fingerprint with the one "
@@ -1385,10 +1392,6 @@ msgstr ""
 
 msgid "Enable"
 msgstr "Activer"
-
-#, python-format
-msgid "Enabling profile %(name)s with its exception proposed"
-msgstr "Activation du profil %(name)s avec son exception proposée"
 
 msgid "Encryption"
 msgstr "Chiffrement"
@@ -2309,6 +2312,9 @@ msgstr "Rien n'a été révoqué : tapez le nom de l'AC pour confirmer."
 msgid "Nothing was saved. Please correct:"
 msgstr "Rien n'a été enregistré. À corriger :"
 
+msgid "Nothing: its content stays as it is."
+msgstr "Rien : son contenu reste tel quel."
+
 msgid "Number"
 msgstr "Numéro"
 
@@ -2613,6 +2619,10 @@ msgid ""
 msgstr ""
 "Proposé. Un second administrateur d'AC l'approuve sur cette page, ou sous"
 " Secondes approbations : rien ne change d'ici là."
+
+#, python-format
+msgid "Proposed: enabling profile %(name)s, with its exception"
+msgstr "Activation proposée du profil %(name)s, avec son exception"
 
 msgid "Protocols"
 msgstr "Protocoles"
@@ -3084,6 +3094,9 @@ msgstr ""
 msgid "Set up your account"
 msgstr "Configurer votre compte"
 
+msgid "Setting"
+msgstr "Réglage"
+
 msgid "Settings"
 msgstr "Réglages"
 
@@ -3406,6 +3419,14 @@ msgstr "La chaîne d'audit se vérifie"
 
 msgid "The audit chain: status, verification, checkpoints."
 msgstr "La chaîne d'audit : état, vérification, points de contrôle."
+
+msgid "The audit log does not hold this approval. Nothing was done."
+msgstr "Le journal d'audit ne contient pas cette approbation. Rien n'a été fait."
+
+msgid "The audit log does not hold this proposal as it should. Nothing was done."
+msgstr ""
+"Le journal d'audit ne contient pas cette proposition comme il le devrait."
+" Rien n'a été fait."
 
 msgid "The call could not be sent."
 msgstr "L'appel n'a pas pu être envoyé."
@@ -4537,6 +4558,10 @@ msgstr ""
 "À quoi serviront les certificats ? Le modèle préremplit le formulaire ; "
 "vous pouvez ensuite tout modifier."
 
+#, python-format
+msgid "What changes from version %(number)s"
+msgstr "Ce qui change depuis la version %(number)s"
+
 msgid "What is the certificate for?"
 msgstr "À quoi servira le certificat ?"
 
@@ -4813,6 +4838,13 @@ msgstr ""
 
 msgid "Your account was reset"
 msgstr "Votre compte a été réinitialisé"
+
+msgid ""
+"Your account was reset since it was proposed, or by the one who proposed "
+"it: another CA administrator approves it."
+msgstr ""
+"Votre compte a été réinitialisé depuis la proposition, ou par son auteur "
+": un autre administrateur d'AC l'approuve."
 
 msgid "Your address"
 msgstr "Votre adresse"

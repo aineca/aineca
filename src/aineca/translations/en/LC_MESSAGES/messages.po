@@ -428,6 +428,9 @@ msgid ""
 "audit log."
 msgstr ""
 
+msgid "After"
+msgstr ""
+
 msgid "After installing or upgrading the package:"
 msgstr ""
 
@@ -577,7 +580,8 @@ msgstr ""
 msgid "Approve and issue"
 msgstr ""
 
-msgid "Approve the exception"
+#, python-format
+msgid "Approve the exception of %(name)s"
 msgstr ""
 
 #, python-format
@@ -691,6 +695,9 @@ msgid "Back to the subscriber"
 msgstr ""
 
 msgid "Back to your account"
+msgstr ""
+
+msgid "Before"
 msgstr ""
 
 msgid ""
@@ -1197,10 +1204,6 @@ msgid ""
 msgstr ""
 
 msgid "Enable"
-msgstr ""
-
-#, python-format
-msgid "Enabling profile %(name)s with its exception proposed"
 msgstr ""
 
 msgid "Encryption"
@@ -1984,6 +1987,9 @@ msgstr ""
 msgid "Nothing was saved. Please correct:"
 msgstr ""
 
+msgid "Nothing: its content stays as it is."
+msgstr ""
+
 msgid "Number"
 msgstr ""
 
@@ -2244,6 +2250,10 @@ msgstr ""
 msgid ""
 "Proposed. A second CA administrator approves it on this page, or under "
 "Second approvals: nothing changes until then."
+msgstr ""
+
+#, python-format
+msgid "Proposed: enabling profile %(name)s, with its exception"
 msgstr ""
 
 msgid "Protocols"
@@ -2677,6 +2687,9 @@ msgstr ""
 msgid "Set up your account"
 msgstr ""
 
+msgid "Setting"
+msgstr ""
+
 msgid "Settings"
 msgstr ""
 
@@ -2957,6 +2970,12 @@ msgid "The audit chain verifies"
 msgstr ""
 
 msgid "The audit chain: status, verification, checkpoints."
+msgstr ""
+
+msgid "The audit log does not hold this approval. Nothing was done."
+msgstr ""
+
+msgid "The audit log does not hold this proposal as it should. Nothing was done."
 msgstr ""
 
 msgid "The call could not be sent."
@@ -3885,6 +3904,10 @@ msgid ""
 "change everything afterwards."
 msgstr ""
 
+#, python-format
+msgid "What changes from version %(number)s"
+msgstr ""
+
 msgid "What is the certificate for?"
 msgstr ""
 
@@ -4101,6 +4124,11 @@ msgid ""
 msgstr ""
 
 msgid "Your account was reset"
+msgstr ""
+
+msgid ""
+"Your account was reset since it was proposed, or by the one who proposed "
+"it: another CA administrator approves it."
 msgstr ""
 
 msgid "Your address"

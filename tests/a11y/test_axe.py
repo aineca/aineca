@@ -211,7 +211,14 @@ def test_authority_and_legacy_profile_pages(
             session, actor="a11y", username=f"p-{tag}", roles=["ca"]
         )
         dual.propose_exception(
-            session, profile, user=proposer, actor="a11y", base=1, content=content, why="enable"
+            session,
+            profile,
+            user=proposer,
+            actor="a11y",
+            base=1,
+            # Wider, so that the page shows what changes.
+            content={**content, "legacy_key_types": ["ec-p256", "rsa-2048"]},
+            why="enable",
         )
         session.commit()
     for path in (

@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from aineca import audit, authorities, revocation
@@ -30,11 +30,12 @@ from aineca.models.audit import AuditEntry
 from aineca.models.auth import User
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
 from aineca.models.ra import Proposal
-from aineca.profiles import ProfileSpec, parse, store
+from aineca.profiles import parse, store
 
 PROPOSE: Final = "dual.propose"
 APPROVE: Final = "dual.approve"
 WITHDRAW: Final = "dual.withdraw"
+END: Final = "dual.end"
 REVOKE_CA: Final = "ca.revoke"
 EXCEPTION: Final = "profile.exception"
 
@@ -64,21 +65,6 @@ def content_sha256(content: Mapping[str, Any]) -> bytes:
     """
     text = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode()).digest()
-
-
-def widens(before: ProfileSpec | None, after: ProfileSpec) -> bool:
-    """Whether a profile's new content opens or widens its exception to the floor.
-
-    Args:
-        before: The content in force, if any.
-        after: The new content.
-
-    Returns:
-        True when the new content allows a key type below the floor that the
-        content in force did not.
-    """
-    allowed = set(before.legacy_key_types) if before else set()
-    return not set(after.legacy_key_types) <= allowed
 
 
 def open_for(
@@ -259,6 +245,39 @@ def propose_exception(
     return proposal
 
 
+def changes(session: Session, proposal: Proposal) -> list[tuple[str, str, str]]:
+    """What a proposal changes in its profile's content, for the one who approves.
+
+    Args:
+        session: The database session.
+        proposal: A proposal about a profile.
+
+    Returns:
+        Each setting that changes, with its value before and after, as JSON.
+    """
+    if proposal.profile is None or proposal.content is None:
+        return []
+    base = session.scalars(
+        select(ProfileVersion).where(
+            ProfileVersion.profile_id == proposal.profile.id,
+            ProfileVersion.number == proposal.base_version,
+        )
+    ).first()
+    before = parse(base.content).content() if base is not None else {}
+    after = proposal.content
+
+    def shown(name: str, values: Mapping[str, Any]) -> str:
+        if name not in values:
+            return "—"
+        return json.dumps(values[name], ensure_ascii=False, sort_keys=True)
+
+    return [
+        (name, shown(name, before), shown(name, after))
+        for name in sorted(set(before) | set(after))
+        if before.get(name) != after.get(name)
+    ]
+
+
 def _proposed_entry(session: Session, proposal: Proposal) -> AuditEntry | None:
     return session.scalars(
         select(AuditEntry)
@@ -307,16 +326,32 @@ def _check_second(session: Session, proposal: Proposal, user: User) -> None:
         raise DualError("own", "a second CA administrator approves it, not the one who proposed")
     _proposer(user)
     proposed = _proposed_entry(session, proposal)
+    if proposed is None:
+        raise DualError("entry", "the audit chain does not hold this proposal")
     given = _given_by(session, user)
-    if proposed is None or given is None or given.seq > proposed.seq:
+    if given is None or given.seq > proposed.seq:
         raise DualError(
             "too-new", "you became a CA administrator after it was proposed: another one approves"
         )
-    if _account_name(given.actor) == proposal.proposed_by.username:
+    proposer = proposal.proposed_by.username
+    if _account_name(given.actor) == proposer:
         raise DualError(
             "given-by-proposer",
             "the one who proposed it gave you your role: another CA administrator approves",
         )
+    for reset in session.scalars(
+        select(AuditEntry).where(
+            AuditEntry.target == accounts.target(user),
+            AuditEntry.action == "user.reset",
+            AuditEntry.outcome == "done",
+        )
+    ):
+        if reset.seq > proposed.seq or _account_name(reset.actor) == proposer:
+            raise DualError(
+                "reset",
+                "your account was reset since it was proposed, or by the one who proposed it: "
+                "another CA administrator approves",
+            )
 
 
 def _lock(session: Session, proposal: Proposal) -> None:
@@ -340,18 +375,23 @@ def approve(session: Session, proposal: Proposal, *, user: User, actor: str) -> 
         revocation.RevocationError: If the CA can no longer be revoked here.
         ProfileError: If the profile's content is now refused.
     """
-    # The account first, as a change of the account takes it first.
+    # The account first, as a change of the account takes it first; then
+    # what the proposal is about, then the proposal, as their changes do.
     session.refresh(user, with_for_update={"read": True, "key_share": True})
+    ca, profile, content = proposal.authority, proposal.profile, proposal.content
+    if ca is not None:
+        session.refresh(ca, with_for_update=True)
+    elif profile is not None and content is not None:
+        session.refresh(profile, with_for_update=True)
+    else:
+        raise DualError("entry", "a proposal names a CA or a profile")
     _lock(session, proposal)
     _check_second(session, proposal, user)
     proposal.status, proposal.decided_by_id, proposal.closed_at = "done", user.id, now()
     session.flush()
-    if proposal.kind == REVOKE_CA:
-        ca = proposal.authority
-        if ca is None:
-            raise DualError("entry", "a proposal names a CA or a profile")
+    if ca is not None:
         approval = {"proposal": proposal.id, "proposed_by": proposal.proposed_by_id}
-        revocation.revoke_authority(
+        twins = revocation.revoke_authority(
             session, ca, actor=actor, reason=proposal.reason, approval=approval
         )
         _record(
@@ -363,16 +403,19 @@ def approve(session: Session, proposal: Proposal, *, user: User, actor: str) -> 
             authority=ca.id,
             name=ca.name,
             reason=proposal.reason,
+            same_key=[twin.id for twin in twins],
         )
         return
-    profile, content = proposal.profile, proposal.content
-    if profile is None or content is None:
+    if profile is None or content is None:  # for the type checker: settled above
         raise DualError("entry", "a proposal names a CA or a profile")
-    session.refresh(profile, with_for_update=True)
     if profile.version != proposal.base_version:
         raise DualError("changed", "the profile changed since: propose it again")
-    if content == profile.current.content:
-        store.set_active(session, profile, actor=actor, active=True, approved=True)
+    if parse(content).content() == parse(profile.current.content).content():
+        # Its exception as it is: kept, or the profile enabled with it.
+        if not profile.active and proposal.reason != "enable":
+            raise DualError("changed", "the profile changed since: propose it again")
+        if not profile.active:
+            store.set_active(session, profile, actor=actor, active=True, approved=True)
     else:
         store.update(
             session,
@@ -382,6 +425,8 @@ def approve(session: Session, proposal: Proposal, *, user: User, actor: str) -> 
             content=content,
             approved=True,
         )
+        if proposal.reason == "enable":
+            store.set_active(session, profile, actor=actor, active=True, approved=True)
     _record(
         session,
         proposal,
@@ -411,6 +456,32 @@ def withdraw(session: Session, proposal: Proposal, *, user: User, actor: str) ->
         raise DualError("not-own", "only the one who proposed it may withdraw it")
     proposal.status, proposal.closed_at = "withdrawn", now()
     _record(session, proposal, actor=actor, action=WITHDRAW)
+
+
+def end_for(session: Session, user: User, *, actor: str) -> list[int]:
+    """End the open proposals of an account that no longer stands for them.
+
+    For an account disabled, reset, or no longer a CA administrator.
+
+    Args:
+        session: The database session; the caller commits.
+        user: The account, locked.
+        actor: Who changed it.
+
+    Returns:
+        The numbers of the proposals ended.
+    """
+    ended = []
+    for proposal in session.scalars(
+        select(Proposal)
+        .where(Proposal.proposed_by_id == user.id, Proposal.status == "open")
+        .order_by(Proposal.id)
+        .with_for_update()
+    ):
+        proposal.status, proposal.closed_at = "ended", now()
+        _record(session, proposal, actor=actor, action=END)
+        ended.append(proposal.id)
+    return ended
 
 
 # What the signer checks ---------------------------------------------------------------
@@ -469,23 +540,52 @@ def _approvals(session: Session, target: str) -> list[AuditEntry]:
     )
 
 
-def revocation_approval(session: Session, ca: CertificateAuthority) -> Approval:
-    """The entries by which two CA administrators revoked a CA.
+def revocation_record(session: Session, ca: CertificateAuthority) -> list[int]:
+    """The audit entries on which a CA was revoked.
+
+    Two CA administrators revoked it, or another CA with its key; or the
+    CRL of a ceremony that revokes it, or another CA with its key, was
+    imported, its signature checked.
 
     Args:
         session: The database session.
         ca: The revoked CA.
 
     Returns:
-        The two entries, whose hashes the signer then checks.
+        The entries' numbers, whose hashes the signer then checks.
 
     Raises:
-        DualError: If the audit chain has no such pair.
+        DualError: If the audit chain has no such entry.
     """
-    for entry in _approvals(session, authorities.target(ca)):
-        details = entry.details if isinstance(entry.details, dict) else {}
-        if details.get("kind") == REVOKE_CA and details.get("authority") == ca.id:
-            return _pair(session, entry, REVOKE_CA)
+    approved = session.scalars(
+        select(AuditEntry)
+        .where(
+            AuditEntry.action == APPROVE,
+            AuditEntry.outcome == "done",
+            AuditEntry.details["kind"].astext == REVOKE_CA,
+            or_(
+                AuditEntry.details["authority"] == func.to_jsonb(ca.id),
+                AuditEntry.details["same_key"].contains([ca.id]),
+            ),
+        )
+        .order_by(AuditEntry.seq.desc())
+        .limit(1)
+    ).first()
+    if approved is not None:
+        pair = _pair(session, approved, REVOKE_CA)
+        return [pair.proposed, pair.approved]
+    imported = session.scalar(
+        select(AuditEntry.seq)
+        .where(
+            AuditEntry.action == "crl.import",
+            AuditEntry.outcome == "done",
+            AuditEntry.details["revoked_ids"].contains([ca.id]),
+        )
+        .order_by(AuditEntry.seq.desc())
+        .limit(1)
+    )
+    if imported is not None:
+        return [imported]
     raise DualError("missing", f"no second CA administrator approved revoking CA {ca.name}")
 
 
@@ -550,8 +650,8 @@ def exception_approval(session: Session, profile: Profile, version: ProfileVersi
     if enabled is not None:
         raise DualError(
             "enabled",
-            f"profile {profile.name} was enabled again with its exception, without a second "
-            "CA administrator",
+            f"profile {profile.name} was enabled again after its exception was approved: "
+            "a second CA administrator approves enabling it",
         )
     return _pair(session, found, EXCEPTION)
 

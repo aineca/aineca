@@ -223,17 +223,23 @@ yet: it is proposed, and a second CA administrator approves it on the profile's
 page or under **Second approvals**; the new version is made then. The same goes
 for enabling a profile that has an exception, a new one included: such a profile
 is created disabled. Only the one who proposed may withdraw it; any other change
-to the profile ends the proposal. Narrowing or closing an exception, or
-disabling the profile, takes one CA administrator.
+to the profile, disabling it included, ends the proposal, and so does disabling
+or resetting the proposer's account, or taking its role away. Narrowing or
+closing an exception, or disabling the profile, takes one CA administrator.
 
 The second CA administrator must have held the role before the proposal, given
-by another account than the proposer's. Check the proposal with its author by
-other means than AINECA before approving it. The signer signs a certificate for
+by another account than the proposer's, and their account must not have been
+reset since the proposal, nor ever by the proposer. The proposal shows each
+setting that changes, before and after. Check it with its author by other means
+than AINECA before approving it. The signer signs a certificate for
 a key below the floor only when the audit log holds both steps, by two different
 accounts, for the version in force or an earlier one that later versions only
 narrowed, and the profile was not enabled again since. After the upgrade that
 brought this rule, an exception already in place waits for its second approval:
-its profile's page offers **Propose this exception**.
+its profile's page offers **Propose this exception** (on the API,
+`POST /api/v1/profiles/<name>/exception`). Until a second CA administrator
+approves it, the profile issues no certificate for a key below the floor: plan
+both steps right after the upgrade.
 
 ## Key stores
 

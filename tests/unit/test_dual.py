@@ -440,3 +440,218 @@ def test_api(app: Flask) -> None:
         "/api/v1/profiles/old", json={"base_version": base, "content": wider}, headers=headers
     )
     assert (put.status_code, put.get_json()["key_types"]) == (202, ["ec-p256", "rsa-2048"])
+
+
+# What the review of the first version found ----------------------------------------------
+
+
+def test_a_ca_with_the_same_key_is_listed_with_it(app: Flask, keys: SignerStore) -> None:
+    """Revoked with it for a compromised key, a CA of the same key blocks no CRL."""
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
+                " public_key_sha256, subject, serial, algorithm, path_length, not_before,"
+                " not_after) SELECT 'twin', parent_id, certificate, :fingerprint,"
+                " public_key_sha256, subject, 'abc', algorithm, path_length, not_before,"
+                " not_after FROM certificate_authorities WHERE name = 'issuing-classical'"
+            ),
+            {"fingerprint": b"\x01" * 32},
+        )
+    assert _approve(app, _propose_revocation(app), SECOND) == "done"
+    (approved,) = [d for a, _actor, d in _actions(app, dual.APPROVE)]
+    with app.app_context():
+        twin = authorities.find(get_session(), "twin")
+        assert twin is not None
+        assert twin.revoked_at is not None
+        assert approved["same_key"] == [twin.id]
+    publish(app, keys.store)  # type: ignore[arg-type]
+    assert _crl_lists(app, "root-classical", "issuing-classical")
+
+
+def test_rows_the_signer_cannot_trust_list_no_ca(app: Flask, keys: SignerStore) -> None:
+    """A CA's serial number listed through another row still needs its two approvals."""
+    _sql(
+        app,
+        "UPDATE certificate_authorities SET revoked_at = now(), revocation_reason = 'superseded'"
+        " WHERE name = 'root-ml-dsa'",
+    )
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO earlier_ca_certificates (authority_id, issuer_id, certificate,"
+                " fingerprint, serial, not_after) SELECT"
+                " (SELECT id FROM certificate_authorities WHERE name = 'root-ml-dsa'),"
+                " (SELECT id FROM certificate_authorities WHERE name = 'root-classical'),"
+                " certificate, :fingerprint, serial, not_after"
+                " FROM certificate_authorities WHERE name = 'issuing-classical'"
+            ),
+            {"fingerprint": b"\x02" * 32},
+        )
+    publish(app, keys.store)  # type: ignore[arg-type]
+    assert not _crl_lists(app, "root-classical", "issuing-classical")
+
+
+def test_a_last_crl_counts_only_signed_by_the_ca(app: Flask) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from cryptography.hazmat.primitives import hashes, serialization
+
+    from aineca.signer.publication import _listed_before
+
+    with app.app_context():
+        ca = authorities.find(get_session(), "root-classical")
+        assert ca is not None
+        subject = x509.load_der_x509_certificate(ca.certificate).subject
+        moment = datetime.now(UTC)
+        forged = (
+            x509.CertificateRevocationListBuilder()
+            .issuer_name(subject)
+            .last_update(moment)
+            .next_update(moment + timedelta(days=1))
+            .add_revoked_certificate(
+                x509.RevokedCertificateBuilder().serial_number(7).revocation_date(moment).build()
+            )
+            .sign(ec.generate_private_key(ec.SECP384R1()), hashes.SHA384())
+        )
+        der = forged.public_bytes(serialization.Encoding.DER)
+        assert _listed_before(ca, CRL(crl=der, entries=1)) == set()
+
+
+def test_an_exception_saved_by_an_earlier_release_is_approved(app: Flask) -> None:
+    add_profile(app, "old", **LEGACY)
+    _sql(
+        app,
+        "INSERT INTO profile_versions (profile_id, number, content, author) SELECT profile_id, 2,"
+        " content || '{\"self_approval\": false}'::jsonb, 'old-release' FROM profile_versions"
+        " WHERE number = 1 AND profile_id = (SELECT id FROM profiles WHERE name = 'old')",
+    )
+    _sql(app, "UPDATE profiles SET version = 2 WHERE name = 'old'")
+    allow_exception(app, "old")
+    with app.app_context():
+        profile = store.find(get_session(), "old")
+        assert profile is not None
+        assert (profile.active, profile.version) == (True, 2)
+
+
+def _keep(app: Flask) -> int:
+    """Propose to keep the exception of the enabled profile ``old`` as it is."""
+    with app.app_context():
+        session = get_session()
+        profile = store.find(session, "old")
+        assert profile is not None
+        proposal = dual.propose_exception(
+            session,
+            profile,
+            user=_user(FIRST),
+            actor=FIRST,
+            base=profile.version,
+            content=dict(profile.current.content),
+        )
+        session.commit()
+        return proposal.id
+
+
+def test_disabling_the_profile_ends_its_proposal(app: Flask) -> None:
+    _old_profile(app)
+    allow_exception(app, "old")
+    number = _keep(app)
+    with app.app_context():
+        session = get_session()
+        profile = store.find(session, "old")
+        assert profile is not None
+        store.set_active(session, profile, actor="third", active=False)
+        session.commit()
+    assert _approve(app, number, SECOND) == "closed"
+    with app.app_context():
+        profile = store.find(get_session(), "old")
+        assert profile is not None
+        assert not profile.active
+
+
+def test_a_reset_account_does_not_approve(app: Flask) -> None:
+    ca_administrator(app, "third")
+    with app.app_context():
+        session = get_session()
+        # Reset by the proposer, before the proposal: they could hold it.
+        accounts.reset(session, _user(SECOND), actor=FIRST)
+        session.commit()
+    number = _propose_revocation(app)
+    assert _approve(app, number, SECOND) == "reset"
+    with app.app_context():
+        session = get_session()
+        # Reset by someone else, after the proposal.
+        accounts.reset(session, _user("third"), actor="admin")
+        session.commit()
+    assert _approve(app, number, "third") == "reset"
+
+
+def test_a_role_given_by_a_change_counts(app: Flask) -> None:
+    with app.app_context():
+        session = get_session()
+        accounts.create(session, actor="admin", username="changed", roles=["ra"])
+        session.commit()
+        accounts.update(session, _user("changed"), actor="admin", acting_user=None, roles=["ca"])
+        session.commit()
+    assert _approve(app, _propose_revocation(app), "changed") == "done"
+
+
+@pytest.mark.parametrize(
+    "change", [{"active": False}, {"roles": ["ra"]}, "reset"], ids=["off", "role", "reset"]
+)
+def test_proposals_end_with_their_author(app: Flask, change: dict[str, Any] | str) -> None:
+    number = _propose_revocation(app)
+    with app.app_context():
+        session = get_session()
+        if change == "reset":
+            accounts.reset(session, _user(FIRST), actor="admin")
+        else:
+            assert isinstance(change, dict)
+            accounts.update(session, _user(FIRST), actor="admin", acting_user=None, **change)
+        session.commit()
+        proposal = session.get(Proposal, number)
+        assert proposal is not None
+        assert proposal.status == "ended"
+    assert _approve(app, number, SECOND) == "closed"
+    assert [a for a, _actor, _d in _actions(app, "dual.")] == [dual.PROPOSE, dual.END]
+
+
+def test_the_second_sees_what_changes(app: Flask) -> None:
+    _old_profile(app)
+    allow_exception(app, "old")
+    base, wider = _content(app, legacy_key_types=["ec-p256", "rsa-2048"])
+    first, second = _client(app, FIRST), _client(app, SECOND)
+    assert first.post("/ca/profiles/old/edit", data=_form(wider, base)).status_code == 303
+    page = second.get("/ca/profiles/old").get_data(as_text=True)
+    assert f"What changes from version {base}" in page
+    assert "<code>legacy_key_types</code>" in page
+    assert "[&#34;ec-p256&#34;, &#34;rsa-2048&#34;]" in page
+
+
+def test_the_exception_in_force_is_proposed_on_the_api(app: Flask) -> None:
+    _old_profile(app)
+    headers = api_headers(app, FIRST, ("ca",))
+    client = app.test_client()
+    made = client.post("/api/v1/profiles/old/exception", json={}, headers=headers)
+    assert (made.status_code, made.get_json()["reason"]) == (202, "enable")
+    again = client.post("/api/v1/profiles/old/exception", json={}, headers=headers)
+    assert again.status_code == 409
+
+
+def test_enabling_with_a_wider_content_does_both(app: Flask) -> None:
+    _old_profile(app)
+    base, wider = _content(app, legacy_key_types=["ec-p256", "rsa-2048"])
+    with app.app_context():
+        session = get_session()
+        profile = store.find(session, "old")
+        assert profile is not None
+        proposal = dual.propose_exception(
+            session, profile, user=_user(FIRST), actor=FIRST, base=base, content=wider, why="enable"
+        )
+        session.commit()
+        number = proposal.id
+    assert _approve(app, number, SECOND) == "done"
+    with app.app_context():
+        profile = store.find(get_session(), "old")
+        assert profile is not None
+        assert (profile.active, profile.version) == (True, base + 1)

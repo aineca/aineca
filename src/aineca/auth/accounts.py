@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from aineca import audit, inputs, mail
 from aineca.audit import chain
 from aineca.auth import locks, passwords
-from aineca.auth.roles import ADMIN, RA, ROLES
+from aineca.auth.roles import ADMIN, CA, RA, ROLES
 from aineca.models.auth import (
     AccountOpening,
     CertificateChallenge,
@@ -301,7 +301,7 @@ def update(
     # Locked, so that no one attaches it to a profile while it loses the role.
     _lock(session, user)
     before = describe(user)
-    was = (user.active, RA in user.role_names)
+    was = (user.active, RA in user.role_names, CA in user.role_names)
     if roles is not None:
         chosen = _check_roles(roles)
         losing_admin = ADMIN in user.role_names and ADMIN not in chosen
@@ -355,19 +355,20 @@ def _lock(session: Session, user: User) -> None:
 
 
 def _leave_duties(
-    session: Session, user: User, was: tuple[bool, bool], *, actor: str
+    session: Session, user: User, was: tuple[bool, bool, bool], *, actor: str
 ) -> dict[str, Any]:
     """Undo what an account stood for, once disabled or no longer an officer.
 
     Args:
         session: The database session; the caller commits.
         user: The account, changed.
-        was: Whether it was active, and an officer, before.
+        was: Whether it was active, an officer, and a CA administrator, before.
         actor: Who changed it.
 
     Returns:
         What changed, for the audit log: the profiles it no longer decides
-        on, and the requests that go back for approval.
+        on, the requests that go back for approval, and the proposals to
+        two CA administrators it made that end.
     """
     found: dict[str, Any] = {}
     no_longer_officer = was[1] and RA not in user.role_names
@@ -381,7 +382,17 @@ def _leave_duties(
         sent_back = registration.start_over(session, user, actor=actor)
         if sent_back:
             found["requests_sent_back"] = sent_back
+    if (was[0] and not user.active) or (was[2] and CA not in user.role_names):
+        found.update(_end_proposals(session, user, actor=actor))
     return found
+
+
+def _end_proposals(session: Session, user: User, *, actor: str) -> dict[str, Any]:
+    """End the account's open proposals to two CA administrators (ADR 0040)."""
+    from aineca import dual  # noqa: PLC0415  (it builds on accounts)
+
+    ended = dual.end_for(session, user, actor=actor)
+    return {"proposals_ended": ended} if ended else {}
 
 
 def _detach(session: Session, user: User) -> dict[str, Any]:
@@ -520,6 +531,7 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
         sent_back = registration.start_over(session, user, actor=actor, reset=True)
         if sent_back:
             details["requests_sent_back"] = sent_back
+    details.update(_end_proposals(session, user, actor=actor))
     audit.record(session, actor=actor, action="user.reset", target=target(user), details=details)
     return secret
 

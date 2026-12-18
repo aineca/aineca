@@ -6,7 +6,7 @@
 <section class="notice" aria-labelledby="proposal-{{ proposal.id }}-heading">
   <h{{ h }} id="proposal-{{ proposal.id }}-heading">
     {%- if proposal.authority %}{{ _("Revocation of %(name)s proposed", name=proposal.authority.name) }}
-    {%- elif proposal.reason == "enable" %}{{ _("Enabling profile %(name)s with its exception proposed", name=proposal.profile.name) }}
+    {%- elif proposal.reason == "enable" %}{{ _("Proposed: enabling profile %(name)s, with its exception", name=proposal.profile.name) }}
     {%- else %}{{ _("Exception to the floor in profile %(name)s proposed", name=proposal.profile.name) }}{% endif -%}
   </h{{ h }}>
   <dl class="facts">
@@ -21,6 +21,32 @@
     <dt>{{ _("Content SHA-256") }}</dt><dd><code class="hash">{{ proposal.content_sha256.hex() }}</code></dd>
     {%- endif %}
   </dl>
+  {%- if proposal.profile %}
+  {%- set changed = proposal_changes(proposal) %}
+  <h{{ h + 1 }} id="proposal-{{ proposal.id }}-changes">{{ _("What changes from version %(number)s", number=proposal.base_version) }}</h{{ h + 1 }}>
+  {%- if changed %}
+  <table class="data-table" aria-labelledby="proposal-{{ proposal.id }}-changes">
+    <thead>
+      <tr>
+        <th scope="col">{{ _("Setting") }}</th>
+        <th scope="col">{{ _("Before") }}</th>
+        <th scope="col">{{ _("After") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for name, before, after in changed %}
+      <tr>
+        <th scope="row"><code>{{ name }}</code></th>
+        <td><code>{{ before }}</code></td>
+        <td><code>{{ after }}</code></td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  {%- else %}
+  <p>{{ _("Nothing: its content stays as it is.") }}</p>
+  {%- endif %}
+  {%- endif %}
   {%- if me and me.id == proposal.proposed_by_id %}
   <p>{{ _("It waits for a second CA administrator. Nothing changes until one approves it.") }}</p>
   <form method="post" action="{{ url_for('ca.withdraw', number=proposal.id) }}">
@@ -38,7 +64,7 @@
     </div>
     <button type="submit" class="button">{{ _("Approve: revoke %(name)s", name=proposal.authority.name) }}</button>
     {%- else %}
-    <button type="submit" class="button">{{ _("Approve the exception") }}</button>
+    <button type="submit" class="button">{{ _("Approve the exception of %(name)s", name=proposal.profile.name) }}</button>
     {%- endif %}
   </form>
   {%- endif %}

@@ -31,5 +31,11 @@ def refusal(error: DualError) -> str:
         "not-own": _("Only the one who proposed it may withdraw it."),
         "changed": _("The profile changed since it was proposed: propose it again."),
         "no-exception": _("This content allows no key type below the floor."),
+        "reset": _(
+            "Your account was reset since it was proposed, or by the one who proposed it: "
+            "another CA administrator approves it."
+        ),
+        "entry": _("The audit log does not hold this proposal as it should. Nothing was done."),
+        "missing": _("The audit log does not hold this approval. Nothing was done."),
     }
     return str(messages.get(error.code, str(error)))

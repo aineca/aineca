@@ -20,6 +20,7 @@ from collections.abc import Iterator
 from typing import Any, Final
 
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
 from rq.job import JobStatus
@@ -35,7 +36,7 @@ from aineca.cryptofloor import hierarchy, key_algorithm
 from aineca.db import get_engine
 from aineca.jobs import get_queue
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
-from aineca.models.pki import CertificateAuthority
+from aineca.models.pki import CertificateAuthority, EarlierCACertificate
 from aineca.models.ra import Certificate
 from aineca.models.status import CRL, OCSPResponder, OCSPResponse
 from aineca.revocation import Entry
@@ -91,7 +92,7 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
         number, moment = (last.number + 1 if last else 1), now().replace(microsecond=0)
         details: dict[str, Any] = {"number": number, "entries": len(listed)}
         try:
-            _check_revoked_below(session, ca, last)
+            _check_revoked_below(session, ca, last, listed)
             crl = status.make_crl(
                 store,
                 key_of(store, ca),
@@ -135,35 +136,74 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
         return {"number": number}
 
 
-def _check_revoked_below(session: Session, ca: CertificateAuthority, last: CRL | None) -> None:
-    """List a CA newly revoked only as two CA administrators decided (ADR 0040).
+def _check_revoked_below(
+    session: Session, ca: CertificateAuthority, last: CRL | None, listed: list[Entry]
+) -> None:
+    """List a CA certificate newly revoked only on the grounds the audit chain holds.
 
-    A CA that the last CRL lists already stays listed: no revocation is
-    taken back.
+    Every serial number of a certificate this CA gave a CA, read from the
+    certificates themselves, that the CRL lists and its last CRL, signed by
+    this CA, did not: two CA administrators revoked that CA, or a CA with its
+    key, or a ceremony's CRL that revokes it was imported (ADR 0040). No
+    revocation is taken back.
 
     Raises:
         IssuanceError: If the audit chain does not show it.
     """
-    before = (
-        {entry.serial for entry in revocation.read_entries(x509.load_der_x509_crl(last.crl))}
-        if last is not None and last.entries
-        else set()
-    )
-    below = session.scalars(
-        select(CertificateAuthority).where(
-            CertificateAuthority.parent_id == ca.id, CertificateAuthority.revoked_at.is_not(None)
-        )
-    )
-    for child in below:
-        if int(child.serial, 16) in before:
+    before = _listed_before(ca, last)
+    given = _given_to_cas(session, ca)
+    for entry in listed:
+        if entry.serial in before:
             continue
         try:
-            approval = dual.revocation_approval(session, child)
-            check_recorded(session, [approval.proposed, approval.approved])
+            # A serial number given twice: each CA that holds it is revoked.
+            for child in given.get(entry.serial, []):
+                check_recorded(session, dual.revocation_record(session, child))
         except dual.DualError as exc:
             raise IssuanceError(str(exc)) from exc
         except CheckpointError as exc:
             raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
+
+
+def _listed_before(ca: CertificateAuthority, last: CRL | None) -> set[int]:
+    """The serial numbers of the CA's last CRL, if this CA signed it."""
+    if last is None or not last.entries:
+        return set()
+    crl = x509.load_der_x509_crl(last.crl)
+    issuer = x509.load_der_x509_certificate(ca.certificate)
+    try:
+        signed = crl.issuer == issuer.subject and crl.is_signature_valid(
+            issuer.public_key()  # type: ignore[arg-type]
+        )
+    except (TypeError, ValueError, UnsupportedAlgorithm):
+        signed = False
+    return {entry.serial for entry in revocation.read_entries(crl)} if signed else set()
+
+
+def _given_to_cas(
+    session: Session, ca: CertificateAuthority
+) -> dict[int, list[CertificateAuthority]]:
+    """The CAs this CA certified, current and earlier certificates, by serial number."""
+    held: list[tuple[bytes, CertificateAuthority]] = [
+        (child.certificate, child)
+        for child in session.scalars(
+            select(CertificateAuthority).where(CertificateAuthority.parent_id == ca.id)
+        )
+    ]
+    for earlier, holder in session.execute(
+        select(EarlierCACertificate.certificate, CertificateAuthority)
+        .join(CertificateAuthority, CertificateAuthority.id == EarlierCACertificate.authority_id)
+        .where(EarlierCACertificate.issuer_id == ca.id)
+    ):
+        held.append((earlier, holder))
+    found: dict[int, list[CertificateAuthority]] = {}
+    for der, holder in held:
+        try:
+            serial = x509.load_der_x509_certificate(der).serial_number
+        except ValueError as exc:
+            raise IssuanceError(f"a certificate of CA {holder.name} does not read") from exc
+        found.setdefault(serial, []).append(holder)
+    return found
 
 
 def _failed(

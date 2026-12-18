@@ -97,5 +97,5 @@ def test_revoke_a_ca(
     page.goto(f"{live_server}/ca/authorities/{name}?lang=en")
     page.get_by_label("Reason").select_option("superseded")
     page.get_by_label(re.compile("Type the name of the CA")).fill("another")
-    page.get_by_role("button", name=f"Revoke {name}").click()
-    expect(page.get_by_role("alert")).to_contain_text("Nothing was revoked")
+    page.get_by_role("button", name=f"Propose to revoke {name}").click()
+    expect(page.get_by_role("alert")).to_contain_text("Nothing was proposed")

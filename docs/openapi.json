@@ -4444,6 +4444,41 @@
         }
       ]
     },
+    "/api/v1/profiles/{name}/exception": {
+      "post": {
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Propose the exception in force, as it is, for a second CA administrator.",
+        "description": "Until one approves it, the signer signs no key below the floor under\nthe profile; a disabled profile is enabled with it once approved.",
+        "tags": [
+          "profiles-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
     "/api/v1/profiles/{name}/versions": {
       "get": {
         "responses": {
