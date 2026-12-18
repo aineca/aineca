@@ -263,3 +263,4 @@ Trust boundaries:
 | 2026-12-17 | The last administrator kept under concurrent changes; a name taken meanwhile answered as taken. |
 | 2026-12-17 | One CA per key, earlier CA certificates revoked with it, whole path checked at import and update. |
 | 2026-12-17 | Large CRLs built and imported in bounded time and size. |
+| 2026-12-17 | The signer runs its jobs in its own process, each in a context of its own, with the key store it opened; a job stuck past its time limit restarts the signer. |
