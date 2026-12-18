@@ -3,7 +3,7 @@
 
 An entry cannot be changed, and GDPR asks that a person's data can be
 pseudonymised (ADR 0019). So an account's e-mail address and display name,
-and the subject of a person's client certificate, do not go into the chain:
+and the subject and issuer of a client certificate, do not go into the chain:
 the entry holds a reference and an HMAC of the value under a random key, and
 the value and its key go into ``audit_personal_values``. Once that row is
 erased, the entry tells nothing of the value; while it is there, the HMAC
@@ -148,7 +148,7 @@ def _refs(action: str, details: Mapping[str, Any]) -> list[tuple[str, str, str, 
     return list(_markers(details)) if action in ACTIONS else []
 
 
-def load(session: Session, entries: Iterable[Any]) -> dict[str, PersonalValue]:
+def load(session: Session, entries: Iterable[Any]) -> dict[str, PersonalValue | None]:
     """The values that entries refer to, in one query.
 
     Args:
@@ -156,20 +156,22 @@ def load(session: Session, entries: Iterable[Any]) -> dict[str, PersonalValue]:
         entries: Audit entries, with ``action`` and ``details``.
 
     Returns:
-        The rows found, by reference: to give :func:`reveal` as ``rows``.
+        Each reference the entries hold, with its row, or None once erased:
+        to give :func:`reveal` as ``rows``.
     """
     refs = {item[2] for entry in entries for item in _refs(entry.action, entry.details)}
     if not refs:
         return {}
     found = session.scalars(select(PersonalValue).where(PersonalValue.ref.in_(refs)))
-    return {row.ref: row for row in found}
+    rows = {row.ref: row for row in found}
+    return {ref: rows.get(ref) for ref in refs}
 
 
 def reveal(
     session: Session,
     action: str,
     details: Mapping[str, Any],
-    rows: Mapping[str, PersonalValue] | None = None,
+    rows: Mapping[str, PersonalValue | None] | None = None,
 ) -> list[Shown]:
     """The personal values an entry refers to, in the order of :data:`FIELDS`.
 
@@ -179,8 +181,8 @@ def reveal(
         session: The database session.
         action: The entry's action; only :data:`ACTIONS` hold such values.
         details: The entry's details.
-        rows: What :func:`load` found for entries including this one, if
-            already read.
+        rows: What :func:`load` gave, if already read; the references it
+            was not asked for are read here.
 
     Returns:
         One item per reference.
@@ -188,8 +190,9 @@ def reveal(
     found = _refs(action, details)
     if not found:
         return []
-    if rows is None:
-        rows = load(session, [_Entry(action, details)])
+    rows = dict(rows or {})
+    if any(item[2] not in rows for item in found):
+        rows.update(load(session, [_Entry(action, details)]))
     shown = []
     for name, when, ref, mac in found:
         row = rows.get(ref)

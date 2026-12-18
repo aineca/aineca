@@ -79,7 +79,10 @@ class PersonalValue(Base):
     """
 
     __tablename__ = "audit_personal_values"
-    __table_args__ = (CheckConstraint("length(key) = 32", name="key_length"),)
+    __table_args__ = (
+        CheckConstraint("length(key) = 32", name="key_length"),
+        CheckConstraint("field IN ('display_name', 'email', 'subject', 'issuer')", name="field"),
+    )
 
     ref: Mapped[str] = mapped_column(Text, primary_key=True)
     key: Mapped[bytes] = mapped_column(LargeBinary(32))
@@ -89,6 +92,7 @@ class PersonalValue(Base):
     value: Mapped[str] = mapped_column(Text)
     # The account it belongs to, so that it can be found and erased with the
     # account's data: an account is not deleted while values point to it.
+    # Without one (a certificate shown with an unknown code), erased by age.
     user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )

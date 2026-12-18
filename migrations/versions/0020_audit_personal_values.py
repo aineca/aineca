@@ -39,6 +39,10 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("ref", name=op.f("pk_audit_personal_values")),
         sa.CheckConstraint("length(key) = 32", name=op.f("ck_audit_personal_values_key_length")),
+        sa.CheckConstraint(
+            "field IN ('display_name', 'email', 'subject', 'issuer')",
+            name=op.f("ck_audit_personal_values_field"),
+        ),
     )
     op.create_index(op.f("ix_audit_personal_values_user_id"), "audit_personal_values", ["user_id"])
 

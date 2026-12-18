@@ -236,3 +236,17 @@ def test_going_back_does_not_erase_values(db_app: Flask) -> None:
             connection.execute(text("DELETE FROM audit_personal_values"))
         command.downgrade(alembic_config(), "0019")
         command.upgrade(alembic_config(), "head")
+
+
+def test_a_list_read_before_does_not_hide_values(db_app: Flask) -> None:
+    """What a list read is not taken as all there is, for a later entry."""
+    with db_app.app_context():
+        session = get_session()
+        accounts.create(
+            session, actor="max", username="sam", roles=["subscriber"], email="sam@example.org"
+        )
+        session.commit()
+        entry = _entry("user.create")
+        assert personal.reveal(session, entry.action, entry.details, {})[0].state == "present"
+        erased = {entry.details["email"]["personal"]: None}
+        assert personal.reveal(session, entry.action, entry.details, erased)[0].state == "erased"
