@@ -16,6 +16,9 @@ from aineca import audit
 from aineca.models.settings import Setting
 
 SELF_REGISTRATION: Final = "self_registration"
+# The administrators' switch over the profiles that let officers approve their
+# own requests: off, no profile does.
+SELF_APPROVAL: Final = "self_approval"
 # The SMTP server, when the configuration file names none: see aineca.mail.
 MAIL_SERVER: Final = "mail_server"
 # Written by the job worker, not by administrators: how the last message went.
@@ -25,6 +28,7 @@ MAIL_TRIAL: Final = "mail_trial"
 
 DEFAULTS: Final[dict[str, Any]] = {
     SELF_REGISTRATION: False,
+    SELF_APPROVAL: False,
     MAIL_SERVER: None,
     MAIL_STATUS: None,
     MAIL_TRIAL: None,
@@ -43,6 +47,18 @@ def get(session: Session, key: str) -> Any:
     """
     found = session.get(Setting, key, populate_existing=True)
     return DEFAULTS[key] if found is None else found.value
+
+
+def self_approval(session: Session) -> bool:
+    """Whether administrators let profiles allow officers to approve their own requests.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        The administrators' switch; a profile's own choice counts only when on.
+    """
+    return bool(get(session, SELF_APPROVAL))
 
 
 def put(session: Session, key: str, value: Any) -> None:

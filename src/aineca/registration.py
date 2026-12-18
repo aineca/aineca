@@ -27,7 +27,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.sql.elements import ColumnElement
 
-from aineca import audit, authorities, officers, openings, subscribers
+from aineca import audit, authorities, officers, openings, settings, subscribers
 from aineca.audit.chain import now
 from aineca.auth.roles import RA
 from aineca.cryptofloor import hierarchy
@@ -283,7 +283,7 @@ def file_request(
     session.refresh(chosen, with_for_update={"read": True})
     problems = []
     deciders = officers.attached(session, chosen)
-    alone = chosen.approvals == 1 and store.spec_of(chosen.current).self_approval
+    alone = chosen.approvals == 1 and chosen.self_approval and settings.self_approval(session)
     if sum(alone or officer.id != user.id for officer in deciders) < chosen.approvals:
         problems.append(
             Problem("profile", "no-officers", "too few registration officers can approve it")
@@ -423,7 +423,11 @@ def _own(
     """
     opened = opened_by(session, request, officer)
     own = officer.id == request.requester_id or opened
-    if own and (request.approvals_required > 1 or not spec.self_approval):
+    if own and (
+        request.approvals_required > 1
+        or not request.profile.self_approval
+        or not settings.self_approval(session)
+    ):
         if officer.id != request.requester_id:
             raise RegistrationError(
                 "opened-account", "you opened this account lately: another officer must approve"

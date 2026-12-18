@@ -20,7 +20,7 @@ from flask import current_app
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from aineca import audit, openings, revocation
+from aineca import audit, openings, revocation, settings
 from aineca.audit.chain import (
     checkpoint_statement,
     entry_hash,
@@ -344,7 +344,9 @@ def _approvers(session: Session, request: CertificateRequest) -> set[int]:
     )
 
 
-def _check_approvals(session: Session, request: CertificateRequest, *, self_approval: bool) -> None:
+def _check_approvals(
+    session: Session, request: CertificateRequest, *, self_approval: bool, switched_off: bool
+) -> None:
     """Count the approvals again, one per officer who could give one.
 
     Raises:
@@ -362,6 +364,11 @@ def _check_approvals(session: Session, request: CertificateRequest, *, self_appr
     if ({owner, *opened} & {*given, request.decided_by_id}) and (
         request.approvals_required > 1 or not self_approval
     ):
+        if switched_off:
+            raise IssuanceError(
+                "administrators no longer allow officers to approve their own requests: "
+                "another officer must approve it"
+            )
         raise IssuanceError("the requester approved their own request")
     active = set(session.scalars(select(User.id).where(User.id.in_({owner, *given}), User.active)))
     if owner not in active:
@@ -498,7 +505,13 @@ def _issue(
     spec = parse(version.content)
     if request.decided_by_id is None:
         raise IssuanceError("nobody approved the request")
-    _check_approvals(session, request, self_approval=spec.self_approval)
+    allowed = settings.self_approval(session)
+    _check_approvals(
+        session,
+        request,
+        self_approval=profile.self_approval and allowed,
+        switched_off=profile.self_approval and not allowed,
+    )
     csr = load_csr(request.csr)
     identity, key_type = check(spec, csr, request.names)
     key_digest = hashlib.sha256(

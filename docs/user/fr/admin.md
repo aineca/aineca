@@ -213,6 +213,20 @@ existants restent.
 Le journal d'audit inscrit `settings.change`, `profile.self-registration.allow`
 et `withdraw`, et `user.email.confirm`.
 
+## Auto-approbation
+
+Les opérateurs d'AE rattachés à un profil peuvent se permettre d'approuver leurs
+propres demandes dans ce profil, quand une seule approbation suffit (voir les
+[profils](ca)). Ce choix ne compte que si la case **Permettre l'auto-approbation
+dans les profils qui le disent** est cochée ici ; elle ne l'est pas à
+l'installation d'AINECA. Décochez-la et plus aucun opérateur n'approuve sa propre
+demande, quoi que disent les profils : les demandes déposées entre-temps
+demandent un autre opérateur rattaché à leur profil (rattachez-en un, ou
+recochez la case), et le service de signature refuse celles déjà approuvées
+ainsi ; approuvez-les de nouveau quand un autre opérateur le peut. Le journal d'audit inscrit `settings.change` avec
+`setting:self_approval`. L'API le lit et le change sous le nom `self_approval`
+dans `/api/v1/settings`.
+
 ## La file des tâches (Valkey)
 
 Les pages web déposent des tâches dans Valkey ; `aineca-worker` envoie les

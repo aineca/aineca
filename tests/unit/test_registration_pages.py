@@ -14,7 +14,7 @@ from cryptography import x509
 from flask import Flask
 from flask.testing import FlaskClient
 
-from aineca import registration
+from aineca import registration, settings
 from aineca.auth import accounts
 from aineca.blueprints import _certificates
 from aineca.blueprints import _pki_labels as labels
@@ -266,17 +266,34 @@ def test_own_request_needs_another_officer(app: Flask) -> None:
     assert "The requester approved" in both.get(f"/ra/requests/{lax}").get_data(as_text=True)
 
 
-def test_the_profile_form_sets_self_approval(app: Flask) -> None:
-    client = _client(app, "carole", "ca")
-    html = client.get("/ca/profiles/web/edit").get_data(as_text=True)
-    box = re.search(r'<div class="notice">(.*?)</section>', html, re.DOTALL)
-    assert box is not None
-    assert 'name="self_approval"' in box[1]
-    assert "checked" not in box[1]
-    add_profile(app, "lax", self_approval=True)
-    assert "Officers may approve their own requests under this profile" in client.get(
-        "/ca/profiles/lax"
-    ).get_data(as_text=True)
+def test_officers_choose_self_approval(app: Flask, rita: FlaskClient) -> None:
+    carole = _client(app, "carole", "ca")
+    assert 'name="self_approval"' not in carole.get("/ca/profiles/web/edit").get_data(as_text=True)
+    page = rita.get("/ra/subscribers/").get_data(as_text=True)
+    assert 'id="own-web"' in page
+    assert "has not allowed self-approval" in page
+    path = "/ra/subscribers/-/self-approval"
+    assert rita.post(path, data={"profiles": ["nope"]}).status_code == 400
+    assert rita.post(path, data={"profiles": ["web"]}).status_code == 303
+    assert "would let themselves approve" in carole.get("/ca/profiles/web").get_data(as_text=True)
+    with app.app_context():
+        settings.put(get_session(), settings.SELF_APPROVAL, True)
+        get_session().commit()
+    shown = carole.get("/ca/profiles/web").get_data(as_text=True)
+    assert "let themselves approve their own requests under this profile" in shown
+    two = {"approvals": "2", "officers": ["olga", "rita"]}
+    assert carole.post("/ca/profiles/web/approval", data=two).status_code == 409
+    assert rita.post(path, data={}).status_code == 303
+    assert carole.post("/ca/profiles/web/approval", data=two).status_code == 303
+    refused = rita.post(path, data={"profiles": ["web"]})
+    assert refused.status_code == 400
+    assert "asks for several approvals" in refused.get_data(as_text=True)
+    headers = _officer_headers(app)
+    client = app.test_client()
+    api = "/api/v1/registration/self-approval-profiles"
+    assert client.get(api, headers=headers).json == {"profiles": []}
+    answer = client.put(api, json={"profiles": ["web"]}, headers=headers)
+    assert answer.status_code == 409
 
 
 def test_certificate_search(app: Flask, sam: FlaskClient, rita: FlaskClient) -> None:

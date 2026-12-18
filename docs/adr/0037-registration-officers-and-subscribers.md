@@ -44,8 +44,8 @@ to approve their own request.
     change it, it is shown in yellow and every change is audited.
   The administrators' switch wins over the profile. The signer checks both
   again before it signs, whatever the web tier says. This is the decision of
-  15 December; phase 1 had built the setting inside the versioned profile, set
-  by a CA administrator.
+  15 December; phase 1 had first built the setting inside the versioned
+  profile, set by a CA administrator, and moved it out before its end.
 - **An account an officer opened is not theirs to approve.** An officer who
   created a subscriber, or reset it, in the last 14 days counts as its
   requester: approving that subscriber's request alone is self-approval, under

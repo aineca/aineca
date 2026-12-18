@@ -349,10 +349,6 @@ class ProfileContentSchema(ma.Schema):
         metadata={"description": "Domains that DNS names and e-mail addresses must be in"},
     )
     wildcards = ma.fields.Boolean(load_default=False)
-    self_approval = ma.fields.Boolean(
-        load_default=False,
-        metadata={"description": "Whether an officer may approve their own requests"},
-    )
     max_days = whole_number()
     default_days = whole_number()
 
@@ -431,7 +427,14 @@ class ProfileSchema(ma.Schema):
         lambda p: bool(p.current.content["legacy_key_types"]),
         "Whether it allows keys below the crypto floor",
     )
-    content = computed("object", lambda p: p.current.content)
+    content = computed("object", lambda p: store.spec_of(p.current).content())
+    self_approval = ma.fields.Boolean(
+        required=True,
+        metadata={
+            "description": "Whether its officers may approve their own requests, set by "
+            "them; it counts only while administrators allow self-approval"
+        },
+    )
     created = ma.fields.AwareDateTime(required=True)
 
 

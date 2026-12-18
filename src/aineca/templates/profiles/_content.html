@@ -6,9 +6,6 @@
   <p class="reason">{{ _("Reason: %(reason)s", reason=spec.legacy_reason) }}</p>
 </section>
 {%- endif %}
-{%- if spec.self_approval %}
-<div class="notice"><p>{{ _("Officers may approve their own requests under this profile.") }}</p></div>
-{%- endif %}
 {%- if spec.description %}
 <p class="reason">{{ spec.description }}</p>
 {%- endif %}

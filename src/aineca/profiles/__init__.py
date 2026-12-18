@@ -104,7 +104,6 @@ class ProfileSpec:
         wildcards: Whether DNS names such as ``*.example.org`` are allowed.
         max_days: The longest validity.
         default_days: The validity given when the request asks for none.
-        self_approval: Whether an officer may approve their own requests.
     """
 
     title: str
@@ -121,7 +120,6 @@ class ProfileSpec:
     san: dict[str, str] = field(default_factory=dict)
     domains: tuple[str, ...] = ()
     wildcards: bool = False
-    self_approval: bool = False
 
     def content(self) -> dict[str, Any]:
         """The profile as JSON, for the database, the API and the audit log."""
@@ -225,7 +223,6 @@ def load(data: Mapping[str, Any]) -> ProfileSpec:
         san={str(k): str(r) for k, r in (data.get("san") or {}).items() if r != "forbidden"},
         domains=tuple(sorted(domains - {""})),
         wildcards=bool(data.get("wildcards", False)),
-        self_approval=bool(data.get("self_approval", False)),
         max_days=whole_number(data.get("max_days")),
         default_days=whole_number(data.get("default_days")),
     )

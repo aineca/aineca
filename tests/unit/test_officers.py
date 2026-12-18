@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -414,12 +417,27 @@ def test_self_approval_excludes_several_approvals(app: Flask) -> None:
     assert _rule_refused(app, 2, ["ana", "bob"], "lax") == "self-approval"
     rule(app, "web", 2, ["ana", "bob"])
     with app.app_context():
+        session = get_session()
+        ana = accounts.find(session, "ana")
+        assert ana is not None
+        with pytest.raises(officers.OfficerError) as caught:
+            officers.set_self_approval(session, ana, actor="ana", names=["web"])
+        assert caught.value.code == "several-approvals"
+        with pytest.raises(officers.OfficerError) as caught:
+            officers.set_self_approval(session, ana, actor="ana", names=["lax"])
+        assert caught.value.code == "profile"
+        session.rollback()
+
+
+def test_the_profile_versions_no_longer_hold_self_approval(app: Flask) -> None:
+    with app.app_context():
         profile = profile_store.find(get_session(), "web")
         assert profile is not None
-        content = {**profile.current.content, "self_approval": True}
-        with pytest.raises(ProfileError) as caught:
-            profile_store.update(get_session(), profile, actor="t", base=1, content=content)
-    assert [p.code for p in caught.value.problems] == ["several-approvals"]
+        content = {**profile.current.content, "title": "Changed"}
+        profile_store.update(get_session(), profile, actor="t", base=1, content=content)
+        get_session().commit()
+        assert "self_approval" not in profile.current.content
+        assert profile.self_approval is False
 
 
 def test_ca_administrators_set_the_rule(app: Flask) -> None:
@@ -482,7 +500,8 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
     for statement in (
         "DROP TABLE request_approvals, request_officers, profile_officers, officers_everywhere",
         "ALTER TABLE certificate_requests DROP COLUMN approvals_required, DROP COLUMN round",
-        "ALTER TABLE profiles DROP COLUMN approvals, DROP COLUMN self_registration",
+        "ALTER TABLE profiles DROP COLUMN approvals, DROP COLUMN self_registration,"
+        " DROP COLUMN self_approval",
         "ALTER TABLE users DROP COLUMN email_verified, DROP COLUMN confirmed_email",
         "DROP TABLE crls, ocsp_responders, ocsp_responses, revocation_requests",
         "ALTER TABLE certificate_authorities DROP COLUMN revoked_at, DROP COLUMN revocation_reason",
@@ -545,3 +564,92 @@ def test_an_officer_gives_new_subscribers_one_of_their_profiles(app: Flask) -> N
     page = eve.post("/ra/subscribers/new", data={"username": "newbie", "display_name": "N"})
     assert page.status_code == 400
     assert "Choose at least one of your profiles." in page.get_data(as_text=True)
+
+
+def test_an_officer_and_a_ca_administrator_changing_profiles_at_once(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """They wait for each other, whatever order they reach the audit log in."""
+    rule(app, "other", 1, ["ana", "eve"])
+    both = threading.Barrier(2)
+    record = audit.record
+    seen: set[str] = set()
+
+    def record_after_both(session: Any, **entry: Any) -> Any:
+        name = threading.current_thread().name
+        if name not in seen:
+            seen.add(name)
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both.wait(2)
+            if name == "admin":
+                time.sleep(0.3)
+        return record(session, **entry)
+
+    monkeypatch.setattr(audit, "record", record_after_both)
+    errors: list[str] = []
+
+    def officer() -> None:
+        with app.app_context():
+            session = get_session()
+            try:
+                ana = accounts.find(session, "ana")
+                assert ana is not None
+                officers.set_self_approval(session, ana, actor="ana", names=["web", "other"])
+                session.commit()
+            except Exception as exc:  # noqa: BLE001 - what the test looks for
+                session.rollback()
+                errors.append(type(exc).__name__)
+
+    def admin() -> None:
+        with app.app_context():
+            session = get_session()
+            try:
+                found = profile_store.find(session, "other")
+                assert found is not None
+                officers.set_approval(
+                    session, found, actor="carl", approvals=1, names=["ana", "bob", "eve"]
+                )
+                session.commit()
+            except Exception as exc:  # noqa: BLE001 - what the test looks for
+                session.rollback()
+                errors.append(type(exc).__name__)
+
+    threads = [
+        threading.Thread(target=officer, name="officer"),
+        threading.Thread(target=admin, name="admin"),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert errors == []
+
+
+def test_officers_allow_and_withdraw_self_approval(app: Flask) -> None:
+    with app.app_context():
+        session = get_session()
+        ana = accounts.find(session, "ana")
+        assert ana is not None
+        officers.set_self_approval(session, ana, actor="ana", names=["web"])
+        officers.set_self_approval(session, ana, actor="ana", names=["web"])
+        officers.set_self_approval(session, ana, actor="ana", names=[])
+        session.commit()
+        found = profile_store.find(session, "web")
+        assert found is not None
+        assert found.self_approval is False
+        entries = audit.list_entries(session, audit.EntryFilter(), 500)
+        actions = [e.action for e in reversed(entries) if e.action.startswith("profile.self-")]
+    assert actions == ["profile.self-approval.allow", "profile.self-approval.withdraw"]
+
+
+def test_the_api_sets_self_approval(app: Flask) -> None:
+    client, path = app.test_client(), "/api/v1/registration/self-approval-profiles"
+    ana = api_headers(app, "ana", ("ra",))
+    answer = client.put(path, json={"profiles": ["web"]}, headers=ana)
+    assert answer.status_code == 200
+    assert answer.json == {"profiles": ["web"]}
+    assert client.put(path, json={"profiles": ["other"]}, headers=ana).status_code == 422
+    for roles in (("subscriber",), ("ca",)):
+        stranger = api_headers(app, "x-" + roles[0], roles)
+        assert client.get(path, headers=stranger).status_code == 403
+        assert client.put(path, json={"profiles": []}, headers=stranger).status_code == 403

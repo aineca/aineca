@@ -415,6 +415,9 @@ msgstr ""
 msgid "Allow or refuse sign-in."
 msgstr ""
 
+msgid "Allow self-approval in the profiles that say so"
+msgstr ""
+
 msgid "Allow self-registration"
 msgstr ""
 
@@ -437,6 +440,11 @@ msgid "An RA officer who is also an auditor, with a name:"
 msgstr ""
 
 msgid "An account has this address by now. Sign in to it."
+msgstr ""
+
+msgid ""
+"An administrator has not allowed self-approval: your choice below has no "
+"effect until they do."
 msgstr ""
 
 msgid ""
@@ -523,6 +531,9 @@ msgstr ""
 
 #, python-format
 msgid "Approved on %(time)s."
+msgstr ""
+
+msgid "Approving your own requests"
 msgstr ""
 
 msgid "Ask for a revocation"
@@ -1409,6 +1420,16 @@ msgid ""
 "ceremony, then import it on the page of %(name)s."
 msgstr ""
 
+msgid ""
+"Its registration officers let themselves approve their own requests under"
+" this profile."
+msgstr ""
+
+msgid ""
+"Its registration officers would let themselves approve their own "
+"requests, but administrators do not allow it: nobody does."
+msgstr ""
+
 #, python-format
 msgid "Job %(id)s"
 msgstr ""
@@ -1479,6 +1500,12 @@ msgid ""
 "confirming their e-mail address. They can then only request certificates "
 "under the profiles that registration officers open to them, and officers "
 "still approve every request."
+msgstr ""
+
+msgid ""
+"Lets the profiles that say so allow a registration officer to approve "
+"their own request, when one approval is enough. Off, no officer approves "
+"their own request, whatever the profile says; the signer checks it again."
 msgstr ""
 
 msgid "Levels of CAs allowed below"
@@ -1727,8 +1754,9 @@ msgid "Nobody can revoke a root: programs must stop trusting it."
 msgstr ""
 
 msgid ""
-"Nobody else then checks these requests. The profile shows this warning, "
-"and the audit log says who approved their own request."
+"Nobody else then checks these requests: only for a profile that asks for "
+"one approval, for example when it has one officer. The profile shows a "
+"warning, and the audit log says who approved their own request."
 msgstr ""
 
 msgid "None"
@@ -1807,12 +1835,6 @@ msgid "OCSP is not set up: programs rely on the CRL."
 msgstr ""
 
 msgid "OCSP key SHA-256"
-msgstr ""
-
-msgid "Officers may approve their own requests"
-msgstr ""
-
-msgid "Officers may approve their own requests under this profile."
 msgstr ""
 
 msgid ""
@@ -2020,6 +2042,9 @@ msgid "Profile enabled."
 msgstr ""
 
 msgid "Profiles that people who register by themselves may use"
+msgstr ""
+
+msgid "Profiles under which an officer may approve their own request"
 msgstr ""
 
 msgid "Programs can do what the web pages do, with the same roles."
@@ -2363,6 +2388,9 @@ msgid "See the certificate"
 msgstr ""
 
 msgid "See the request"
+msgstr ""
+
+msgid "Self-approval"
 msgstr ""
 
 msgid "Self-registration"
@@ -2874,6 +2902,12 @@ msgstr ""
 
 #, python-format
 msgid ""
+"The profile %(name)s asks for several approvals: officers cannot approve "
+"their own requests under it."
+msgstr ""
+
+#, python-format
+msgid ""
 "The profile %(name)s would need more approvals than it has active "
 "officers. Attach more officers, or ask for fewer approvals."
 msgstr ""
@@ -3295,11 +3329,6 @@ msgstr ""
 msgid "This profile accepts weak keys: %(keys)s."
 msgstr ""
 
-msgid ""
-"This profile asks for several approvals: officers cannot approve their "
-"own requests."
-msgstr ""
-
 msgid "This profile does not exist, or you are not attached to it."
 msgstr ""
 
@@ -3318,7 +3347,7 @@ msgstr ""
 
 msgid ""
 "This profile lets officers approve their own requests, so it can only ask"
-" for one approval. Change the profile first."
+" for one approval. Its officers must withdraw that first."
 msgstr ""
 
 msgid "This purpose needs the digital signature usage."
@@ -3942,6 +3971,9 @@ msgid "roles:"
 msgstr ""
 
 msgid "self-registration and outgoing e-mail"
+msgstr ""
+
+msgid "several approvals"
 msgstr ""
 
 msgid "show this help message and exit"

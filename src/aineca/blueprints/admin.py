@@ -90,6 +90,7 @@ def _settings(error: str = "", typed: Mapping[str, str] | None = None) -> str:
         forwarded_for=request.environ.get(proxies.CHAIN_KEY, ""),
         unlisted=request.environ.get(proxies.UNLISTED_KEY, ""),
         allowed=settings.get(session, settings.SELF_REGISTRATION),
+        self_approval=settings.self_approval(session),
         open_profiles=signup.open_profiles(session),
         mail_ready=mail.ready(session),
         server=server,
@@ -131,6 +132,25 @@ def settings_self_registration() -> Response | tuple[str, int]:
     except signup.SignupError:
         session.rollback()
         return _settings(_("Self-registration needs outgoing e-mail: set it up first.")), 409
+    session.commit()
+    return redirect(url_for("admin.settings_page", done="saved"), code=303)
+
+
+@bp.post("/settings/self-approval")
+@require("settings.manage")
+def settings_self_approval() -> Response:
+    """Let profiles allow officers to approve their own requests, or not.
+
+    Returns:
+        A redirect to the settings.
+    """
+    session = get_session()
+    settings.change(
+        session,
+        actor=current_actor(),
+        key=settings.SELF_APPROVAL,
+        value=inputs.ticked("self_approval"),
+    )
     session.commit()
     return redirect(url_for("admin.settings_page", done="saved"), code=303)
 

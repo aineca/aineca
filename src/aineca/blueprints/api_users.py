@@ -173,6 +173,12 @@ class SettingsSchema(ma.Schema):
     self_registration = ma.fields.Boolean(
         metadata={"description": "Whether people may create their own account"}
     )
+    self_approval = ma.fields.Boolean(
+        metadata={
+            "description": "Whether the profiles that say so let officers approve their "
+            "own requests"
+        }
+    )
     mail = ma.fields.Nested(
         MailServerSchema,
         allow_none=True,
@@ -188,6 +194,13 @@ class SettingsStateSchema(ma.Schema):
 
     self_registration = ma.fields.Boolean(
         required=True, metadata={"description": "Whether people may create their own account"}
+    )
+    self_approval = ma.fields.Boolean(
+        required=True,
+        metadata={
+            "description": "Whether the profiles that say so let officers approve their "
+            "own requests"
+        },
     )
     mail = ma.fields.Nested(
         MailServerSchema,
@@ -298,6 +311,7 @@ class Settings(MethodView):
         session = get_session()
         return {
             "self_registration": settings.get(session, settings.SELF_REGISTRATION),
+            "self_approval": settings.self_approval(session),
             "mail": mail.server(session),
             "mail_from_file": mail.from_file() is not None,
             "mail_ready": mail.ready(session),
@@ -316,6 +330,13 @@ class Settings(MethodView):
                 mail.configure(session, actor=current_actor(), value=server)
             if "self_registration" in data:
                 signup.allow(session, actor=current_actor(), value=data["self_registration"])
+            if "self_approval" in data:
+                settings.change(
+                    session,
+                    actor=current_actor(),
+                    key=settings.SELF_APPROVAL,
+                    value=data["self_approval"],
+                )
         except mail.MailSettingError as exc:
             session.rollback()
             abort(409 if exc.code == "file" else 422, message=str(exc))
