@@ -229,12 +229,12 @@ def test_going_back_does_not_erase_values(db_app: Flask) -> None:
         session.commit()
         session.close()
         with pytest.raises(RuntimeError, match="would erase them"):
-            command.downgrade(alembic_config(), "0019")
+            command.downgrade(alembic_config(), "0020")
         assert get_session().scalar(select(PersonalValue.value)) == "sam@example.org"
         get_session().close()
         with owner_engine().begin() as connection:
             connection.execute(text("DELETE FROM audit_personal_values"))
-        command.downgrade(alembic_config(), "0019")
+        command.downgrade(alembic_config(), "0020")
         command.upgrade(alembic_config(), "head")
 
 

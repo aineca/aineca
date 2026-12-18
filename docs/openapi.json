@@ -2173,7 +2173,13 @@
           },
           "details": {
             "type": "object",
+            "description": "As in the chain. An e-mail address, a name, or the subject or issuer of a client certificate is a reference: {\"personal\": ref, \"hmac_sha256\": hex}",
             "additionalProperties": {}
+          },
+          "personal": {
+            "readOnly": true,
+            "type": "array",
+            "description": "The values the references stand for: field (display_name, email, subject or issuer), when (before, after or empty), ref, state (present, erased or altered), and the value when present"
           },
           "hash": {
             "readOnly": true,
