@@ -505,6 +505,9 @@ msgstr "Autorisez au moins un champ du sujet ou un nom alternatif."
 msgid "Allow or refuse sign-in."
 msgstr "Autoriser ou refuser la connexion."
 
+msgid "Allow self-approval in the profiles that say so"
+msgstr "Permettre l'auto-approbation dans les profils qui le disent"
+
 msgid "Allow self-registration"
 msgstr "Autoriser l'auto-enregistrement"
 
@@ -1584,6 +1587,11 @@ msgstr "Émise par"
 msgid "Issuing CA"
 msgstr "AC émettrice"
 
+msgid "It counts only while administrators allow self-approval, in the settings."
+msgstr ""
+"Cela ne compte que si les administrateurs permettent l'auto-approbation, "
+"dans les réglages."
+
 msgid ""
 "It issues nothing any more, and programs that check its issuer's CRL "
 "refuse all its certificates. Make another CA, with a new key."
@@ -1698,6 +1706,16 @@ msgstr ""
 "avoir confirmé son adresse e-mail. Il ne peut ensuite demander des "
 "certificats que sous les profils que les opérateurs d'AE lui ouvrent, et "
 "les opérateurs approuvent toujours chaque demande."
+
+msgid ""
+"Lets the profiles that say so allow a registration officer to approve "
+"their own request, when one approval is enough. Off, no officer approves "
+"their own request, whatever the profile says; the signer checks it again."
+msgstr ""
+"Laisse les profils qui le disent permettre à un opérateur d'AE "
+"d'approuver sa propre demande, quand une seule approbation suffit. "
+"Coupée, aucun opérateur n'approuve sa propre demande, quoi que dise le "
+"profil ; le service de signature le vérifie aussi."
 
 msgid "Levels of CAs allowed below"
 msgstr "Niveaux d'AC autorisés en dessous"
@@ -2702,6 +2720,9 @@ msgstr "Voir le certificat"
 
 msgid "See the request"
 msgstr "Voir la demande"
+
+msgid "Self-approval"
+msgstr "Auto-approbation"
 
 msgid "Self-registration"
 msgstr "Auto-enregistrement"
@@ -3856,6 +3877,14 @@ msgid ""
 msgstr ""
 "Ce profil permet aux opérateurs d'approuver leurs propres demandes : il "
 "ne peut donc demander qu'une approbation. Modifiez d'abord le profil."
+
+msgid ""
+"This profile would let officers approve their own requests, but "
+"administrators do not allow it: nobody does."
+msgstr ""
+"Ce profil laisserait les opérateurs d'AE approuver leurs propres "
+"demandes, mais les administrateurs ne le permettent pas : personne ne le "
+"fait."
 
 msgid "This purpose needs the digital signature usage."
 msgstr "Cet usage nécessite la signature numérique."

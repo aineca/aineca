@@ -10,7 +10,7 @@ from flask_babel import gettext as _
 from sqlalchemy import select
 from werkzeug.wrappers import Response
 
-from aineca import authorities, officers, profiles, registration
+from aineca import authorities, officers, profiles, registration, settings
 from aineca.auth import current_actor
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _pki_labels as labels
@@ -178,6 +178,7 @@ def _page(name: str, error: str = "") -> str:
         profile=profile,
         version=profile.current,
         spec=store.spec_of(profile.current),
+        self_approval=settings.self_approval(session),
         versions=profile.versions,
         officers=officers.list_all(session),
         every=every,
@@ -229,7 +230,11 @@ def show_version(name: str, number: int) -> str:
     profile = _load(name)
     version = _version(profile, number)
     return render_template(
-        "profiles/version.html", profile=profile, version=version, spec=store.spec_of(version)
+        "profiles/version.html",
+        profile=profile,
+        version=version,
+        spec=store.spec_of(version),
+        self_approval=settings.self_approval(get_session()),
     )
 
 

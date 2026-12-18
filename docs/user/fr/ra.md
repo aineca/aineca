@@ -108,7 +108,8 @@ décident.
 
 Vous ne pouvez pas approuver votre propre demande, sauf si le profil le permet.
 Ce n'est possible que si une seule approbation suffit. Un administrateur d'AC en
-décide dans le profil, où un cadre jaune l'avertit. Le journal d'audit indique
+décide dans le profil, où un cadre jaune l'avertit, et seulement si un
+administrateur permet l'auto-approbation dans les réglages. Le journal d'audit indique
 alors que le demandeur a approuvé lui-même la demande.
 
 Il en va de même pour un compte que vous avez créé ou réinitialisé il y a moins

@@ -415,6 +415,9 @@ msgstr ""
 msgid "Allow or refuse sign-in."
 msgstr ""
 
+msgid "Allow self-approval in the profiles that say so"
+msgstr ""
+
 msgid "Allow self-registration"
 msgstr ""
 
@@ -1382,6 +1385,9 @@ msgstr ""
 msgid "Issuing CA"
 msgstr ""
 
+msgid "It counts only while administrators allow self-approval, in the settings."
+msgstr ""
+
 msgid ""
 "It issues nothing any more, and programs that check its issuer's CRL "
 "refuse all its certificates. Make another CA, with a new key."
@@ -1479,6 +1485,12 @@ msgid ""
 "confirming their e-mail address. They can then only request certificates "
 "under the profiles that registration officers open to them, and officers "
 "still approve every request."
+msgstr ""
+
+msgid ""
+"Lets the profiles that say so allow a registration officer to approve "
+"their own request, when one approval is enough. Off, no officer approves "
+"their own request, whatever the profile says; the signer checks it again."
 msgstr ""
 
 msgid "Levels of CAs allowed below"
@@ -2363,6 +2375,9 @@ msgid "See the certificate"
 msgstr ""
 
 msgid "See the request"
+msgstr ""
+
+msgid "Self-approval"
 msgstr ""
 
 msgid "Self-registration"
@@ -3319,6 +3334,11 @@ msgstr ""
 msgid ""
 "This profile lets officers approve their own requests, so it can only ask"
 " for one approval. Change the profile first."
+msgstr ""
+
+msgid ""
+"This profile would let officers approve their own requests, but "
+"administrators do not allow it: nobody does."
 msgstr ""
 
 msgid "This purpose needs the digital signature usage."

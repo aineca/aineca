@@ -135,7 +135,7 @@
         <input id="self_approval" name="self_approval" type="checkbox" value="1" aria-describedby="self_approval-hint"{% if content.self_approval %} checked{% endif %}>
         <label for="self_approval">{{ _("Officers may approve their own requests") }}</label>
       </div>
-      <p id="self_approval-hint">{{ _("Nobody else then checks these requests. The profile shows this warning, and the audit log says who approved their own request.") }}</p>
+      <p id="self_approval-hint">{{ _("Nobody else then checks these requests. The profile shows this warning, and the audit log says who approved their own request.") }} {{ _("It counts only while administrators allow self-approval, in the settings.") }}</p>
       {{- error("self_approval", "self_approval") }}
     </div>
   </section>

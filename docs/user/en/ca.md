@@ -190,6 +190,10 @@ one officer. It is only possible when one approval is enough. Nobody
 else then checks these requests, so the profile shows a yellow warning. The audit
 log records `profile.self-approval.allow` or `profile.self-approval.withdraw`.
 
+The box counts only while an administrator allows self-approval, in the
+[settings](admin): it is off when AINECA is installed. Off, no officer approves
+their own request, whatever the profile says, and the profile's page says so.
+
 ### Keys below the crypto floor
 
 By default a profile only accepts strong keys: elliptic curve P-384 or larger,

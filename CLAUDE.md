@@ -167,6 +167,13 @@ invent new `AINECA_*` variables without adding the setting.
 
 ## How to work
 
+- Answer Max in French, short messages and notifications included.
+- Phase 1 (the MVP) ends with the fixes of its audit. Write no phase 2 code,
+  even when a finding or a review points there: record it in the roadmap or an
+  ADR, and stop. A new audit comes before phase 2 starts.
+- Commits and pull requests that fix an audit finding cite only the finding's
+  id and what changes. Never describe the weakness, how to use it, or what it
+  allowed: the repository is public and deployed instances may run older code.
 - Small, focused commits with an imperative subject of at most 72 characters,
   and a body that says why. Push to `main` on the Forgejo remote only when asked
   or when the task says so.

@@ -20,7 +20,7 @@ from flask import current_app
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from aineca import audit, openings, revocation
+from aineca import audit, openings, revocation, settings
 from aineca.audit.chain import (
     checkpoint_statement,
     entry_hash,
@@ -498,7 +498,9 @@ def _issue(
     spec = parse(version.content)
     if request.decided_by_id is None:
         raise IssuanceError("nobody approved the request")
-    _check_approvals(session, request, self_approval=spec.self_approval)
+    _check_approvals(
+        session, request, self_approval=spec.self_approval and settings.self_approval(session)
+    )
     csr = load_csr(request.csr)
     identity, key_type = check(spec, csr, request.names)
     key_digest = hashlib.sha256(

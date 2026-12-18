@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from flask import Flask
 from rq import SimpleWorker
 
-from aineca import authorities, officers, registration, subscribers
+from aineca import authorities, officers, registration, settings, subscribers
 from aineca.auth import accounts
 from aineca.db import get_session
 from aineca.jobs import SERIALIZER, get_redis
@@ -95,7 +95,11 @@ def install(app: Flask, signer: SignerStore) -> None:
 def add_profile(
     app: Flask, name: str = "web", template: str = "tls-server", *, suffix: str = "", **changes: Any
 ) -> None:
-    """Create a profile issuing from both test CAs."""
+    """Create a profile issuing from both test CAs.
+
+    A profile letting officers approve their own requests turns the
+    administrators' switch on too, without which it would not count.
+    """
     content = {
         **templates.content(template, ("classical", "ml-dsa")),
         "title": f"Profile {name}",
@@ -104,6 +108,8 @@ def add_profile(
     }
     with app.app_context():
         profile_store.create(get_session(), actor="tests", name=name, content=content)
+        if changes.get("self_approval"):
+            settings.put(get_session(), settings.SELF_APPROVAL, True)
         get_session().commit()
 
 

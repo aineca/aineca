@@ -102,7 +102,8 @@ list, but the earlier officers decide.
 
 You cannot approve your own request, unless the profile allows it. This is only
 possible when one approval is enough. A CA administrator decides this in the
-profile, where a yellow box warns about it. The audit log then says that the
+profile, where a yellow box warns about it, and only while an administrator
+allows self-approval in the settings. The audit log then says that the
 requester approved the request.
 
 The same holds for an account you created or reset less than 14 days ago: you

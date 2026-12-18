@@ -197,6 +197,17 @@ Clearing the box closes registration at once; existing accounts stay.
 The audit log records `settings.change`, `profile.self-registration.allow` and
 `withdraw`, and `user.email.confirm`.
 
+## Self-approval
+
+A CA administrator may let registration officers approve their own requests
+under a profile, when one approval is enough (see [profiles](ca)). That choice
+counts only while the box **Allow self-approval in the profiles that say so** is
+ticked here; it is not when AINECA is installed. Untick it and no officer
+approves their own request any more, whatever the profiles say: requests filed
+meanwhile wait for another officer, and the signer refuses those approved before.
+The audit log records `settings.change` with `setting:self_approval`. The API
+reads and changes it as `self_approval` in `/api/v1/settings`.
+
 ## The job queue (Valkey)
 
 The web pages put jobs in Valkey; `aineca-worker` sends the e-mails and each

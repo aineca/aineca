@@ -267,3 +267,4 @@ Trust boundaries:
 | 2026-12-17 | An approval counts only from an active officer, for an active subscriber, and not from who opened the account in the last 14 days; a request can be withdrawn until signed. |
 | 2026-12-17 | Keys reported as compromised are listed, read by the signer too; a revoked certificate's reason can become a key compromise; the key's other certificates are offered for revocation. |
 | 2026-12-17 | What nobody can act on is shown: revocation requests without an active officer, profiles that cannot issue (refused at filing), requests refused by the signer. |
+| 2026-12-18 | Self-approval needs the administrators' switch, off by default, as well as the profile; the signer checks it again. |

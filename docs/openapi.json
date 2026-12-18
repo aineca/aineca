@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev33"
+    "version": "0.1.0.dev34"
   },
   "security": [
     {
@@ -1954,6 +1954,10 @@
             "type": "boolean",
             "description": "Whether people may create their own account"
           },
+          "self_approval": {
+            "type": "boolean",
+            "description": "Whether the profiles that say so let officers approve their own requests"
+          },
           "mail": {
             "description": "The mail server in use, or null",
             "anyOf": [
@@ -1986,6 +1990,7 @@
           "mail",
           "mail_from_file",
           "mail_ready",
+          "self_approval",
           "self_registration",
           "self_registration_open",
           "worker_running"
@@ -1998,6 +2003,10 @@
           "self_registration": {
             "type": "boolean",
             "description": "Whether people may create their own account"
+          },
+          "self_approval": {
+            "type": "boolean",
+            "description": "Whether the profiles that say so let officers approve their own requests"
           },
           "mail": {
             "description": "The mail server, or null to stop sending. Refused if the configuration file sets it",

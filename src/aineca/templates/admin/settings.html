@@ -31,6 +31,20 @@
   <p>{{ _("Open profiles: %(names)s.", names=open_profiles|map(attribute="name")|join(", ")) }}</p>
   {%- endif %}
 </section>
+<section class="panel" aria-labelledby="self-approval-heading">
+  <h2 id="self-approval-heading">{{ _("Self-approval") }}</h2>
+  <p>{{ _("Lets the profiles that say so allow a registration officer to approve their own request, when one approval is enough. Off, no officer approves their own request, whatever the profile says; the signer checks it again.") }}</p>
+  <form method="post" action="{{ url_for('admin.settings_self_approval') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <div class="check">
+        <input id="self_approval" name="self_approval" type="checkbox" value="1"{% if self_approval %} checked{% endif %}>
+        <label for="self_approval">{{ _("Allow self-approval in the profiles that say so") }}</label>
+      </div>
+    </div>
+    <button type="submit" class="button">{{ _("Save") }}</button>
+  </form>
+</section>
 <section class="panel" aria-labelledby="mail-heading">
   <h2 id="mail-heading">{{ _("Outgoing e-mail") }}</h2>
   {%- if not config.PUBLIC_URL %}

@@ -322,6 +322,8 @@ def _grant_signer(engine: Engine, role: str) -> None:
             f"GRANT SELECT, INSERT ON certificates TO {quoted}",
             f"GRANT USAGE ON SEQUENCE certificates_id_seq TO {quoted}",
             f"GRANT SELECT, INSERT, DELETE ON signer_keys TO {quoted}",
+            # The administrators' switch over self-approval, checked again.
+            f"GRANT SELECT ON settings TO {quoted}",
         ]
         if connection.scalar(text("SELECT to_regclass('public.request_approvals')")):
             statements.append(f"GRANT SELECT ON request_approvals, request_officers TO {quoted}")
