@@ -38,7 +38,9 @@ input (2.2.1) on the server (2.2.2), and encoded logs (16.4.1).
   file names. It is refused with 400, and the log names the field, never the value.
 - **Each field then has its own type and limit**: through
   `aineca.blueprints._inputs` in the pages, `Line`, `Prose` and `lines` in the API,
-  whose limits are published in the OpenAPI document.
+  whose limits are published in the OpenAPI document. The headers, cookies, raw
+  bodies and numbers of the address that a view needs are read there too, and a
+  test refuses such reads anywhere else in the Python code.
 - **The last check is where it matters.** Accounts check names and addresses
   themselves, and the signer refuses to sign a misleading name whatever the database
   says. Logs write what a line may not hold as `\uXXXX`.

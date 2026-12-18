@@ -127,6 +127,7 @@ NAMES = (
     "passkey", "syslog-settings", "settings-file", "forwarded-headers", "syslog-message",
     "key-file", "key-store", "markdown", "texts", "job-data", "origin",
     "proof-signature",
+    "headers",
 )  # fmt: skip
 
 

@@ -9,6 +9,7 @@ the code behind these checks is reached too.
 from __future__ import annotations
 
 import base64
+import contextlib
 import datetime
 import hashlib
 import ipaddress
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import cbor2
+import flask
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -31,6 +33,7 @@ from aineca import authorities, inputs, markdown, readx509, revocation, security
 from aineca.audit import LogImportError, _offline_lines, syslog
 from aineca.audit.chain import AuditFormatError, canonical
 from aineca.auth import certproof, mtls, webauthn
+from aineca.blueprints import _inputs
 from aineca.config import ConfigError, load_settings
 from aineca.keystore import KeyAlgorithm, KeyStoreError
 from aineca.keystore.software import METADATA, SoftwareKeyStore
@@ -506,6 +509,39 @@ def targets(  # noqa: PLR0915
         assert port is None or 0 <= port <= 65535
         return True
 
+    bare = flask.Flask("fuzz")
+
+    def headers(data: bytes) -> bool:
+        """The same bytes as each header, number and body the readers take."""
+        text = data.decode("latin-1")
+        try:
+            context = bare.test_request_context(
+                "/",
+                method="POST",
+                data=data,
+                query_string={"before": text},
+                headers={"Authorization": text, "Referer": text, "HX-Request": text},
+            )
+        except ValueError:
+            return False  # not a request a client can send
+        taken = 0
+        with context:
+            with contextlib.suppress(_inputs.RefusedInputError):
+                secret = _inputs.bearer()
+                assert secret is None or (len(secret) <= inputs.LINE and inputs.is_usable(secret))
+                taken += bool(secret)
+            with contextlib.suppress(_inputs.RefusedInputError):
+                address = _inputs.referrer()
+                assert address is None or inputs.is_usable(address)
+                taken += address is not None
+            number = _inputs.query_number("before", 2**31 - 1)
+            assert number is None or 0 <= number <= 2**31 - 1
+            taken += number is not None
+            with contextlib.suppress(_inputs.RefusedInputError):
+                assert inputs.is_usable(_inputs.json_text(webauthn.MAX_RESPONSE))
+            assert _inputs.is_htmx() is (text == "true")
+        return taken > 0
+
     def log(data: bytes) -> bool:
         try:
             _offline_lines(data)
@@ -741,6 +777,7 @@ def targets(  # noqa: PLR0915
         "proof-signature": Target(
             [proof_key.sign(proof_statement, ec.ECDSA(hashes.SHA256()))], proof_signature
         ),
+        "headers": Target([b"Bearer abc.def", b"https://pki.example.org/ra/?q=a", b"42"], headers),
         "offline-log": Target([log_lines], log, change_log),
         "passkey": Target([created, answered], passkey, change_passkey),
         "syslog-settings": Target(

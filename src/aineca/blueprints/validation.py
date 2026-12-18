@@ -19,6 +19,7 @@ from flask import Blueprint, Response, abort, request
 
 from aineca import authorities, revocation
 from aineca.audit.chain import now
+from aineca.blueprints import _inputs
 from aineca.db import get_session
 from aineca.models.pki import CertificateAuthority
 from aineca.security import csrf
@@ -113,10 +114,8 @@ def ocsp_post() -> Response:
     """
     if request.mimetype != _OCSP_REQUEST:
         abort(415)
-    if (request.content_length or 0) > revocation.MAX_REQUEST:
-        abort(413)
-    body = request.get_data(cache=False)
-    if len(body) > revocation.MAX_REQUEST:  # a chunked body does not say its length
+    body = _inputs.body(revocation.MAX_REQUEST)
+    if body is None:
         abort(413)
     return _answer(body)
 

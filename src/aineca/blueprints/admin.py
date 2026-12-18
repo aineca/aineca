@@ -306,7 +306,7 @@ def demo_job_start() -> Response | str:
     """
     _require_demo()
     job = get_queue().enqueue(demo_progress, 10, 0.5, result_ttl=600, ttl=600)
-    if request.headers.get("HX-Request") == "true":
+    if inputs.is_htmx():
         return render_template("admin/_job_status.html", **_status_context(job))
     return redirect(url_for("admin.demo_job", job=job.id), code=303)
 

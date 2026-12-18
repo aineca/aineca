@@ -25,6 +25,8 @@ _DEPTH: Final = 20
 # Any character goes in a password; it is hashed, never stored or shown.
 _SECRETS: Final = frozenset({"password", "confirm", "current"})
 _MAX_FILENAME: Final = 200
+# An address of AINECA's, as browsers send it in ``Referer``.
+_ADDRESS: Final = 8 * inputs.LINE
 
 
 class RefusedInputError(BadRequest):
@@ -165,6 +167,143 @@ def origin() -> str | None:
     if value is not None and (len(value) > inputs.LINE or not inputs.is_usable(value)):
         raise RefusedInputError("Origin", "not an origin")
     return value
+
+
+def referrer() -> str | None:
+    """Read ``Referer``, which browsers send in place of ``Origin`` at times.
+
+    Returns:
+        The header, or None when it is absent.
+
+    Raises:
+        RefusedInputError: If it is too long or holds unusable characters.
+    """
+    value = request.headers.get("Referer")
+    if value is not None and (len(value) > _ADDRESS or not inputs.is_usable(value)):
+        raise RefusedInputError("Referer", "not an address")
+    return value
+
+
+def bearer() -> str | None:
+    """Read the secret of an ``Authorization: Bearer`` header.
+
+    Returns:
+        None when there is no such header, an empty text when it is not a
+        bearer secret, else the secret.
+
+    Raises:
+        RefusedInputError: If the header is longer than a line or holds
+            unusable characters.
+    """
+    value = request.headers.get("Authorization")
+    if not value:
+        return None
+    if len(value) > inputs.LINE or not inputs.is_usable(value):
+        raise RefusedInputError("Authorization", "not a bearer secret")
+    scheme, _space, secret = value.partition(" ")
+    return secret.strip() if scheme.lower() == "bearer" else ""
+
+
+def is_htmx(target: str | None = None) -> bool:
+    """Tell whether htmx sent the request, for a part of the page.
+
+    Args:
+        target: The element it must be meant for, or None for any.
+
+    Returns:
+        Whether ``HX-Request`` is ``true`` (and ``HX-Target`` is the target).
+    """
+    sent = request.headers.get("HX-Request") == "true"
+    return sent and (target is None or request.headers.get("HX-Target") == target)
+
+
+def language(known: tuple[str, ...], cookie: str) -> tuple[str | None, str | None]:
+    """Read the language asked for in the address, and the one remembered.
+
+    Each is compared with the known languages; anything else counts as none.
+
+    Args:
+        known: The languages AINECA speaks.
+        cookie: The name of the cookie that remembers one.
+
+    Returns:
+        The language of ``?lang=``, and the cookie's.
+    """
+    asked, kept = request.args.get("lang"), request.cookies.get(cookie)
+    return (asked if asked in known else None, kept if kept in known else None)
+
+
+def browser_language(known: tuple[str, ...]) -> str | None:
+    """Pick the best of the known languages from ``Accept-Language``.
+
+    Args:
+        known: The languages AINECA speaks.
+
+    Returns:
+        One of them, or None.
+    """
+    return request.accept_languages.best_match(known)
+
+
+def body(limit: int) -> bytes | None:
+    """Read the body as it came, such as a DER request.
+
+    Args:
+        limit: The most bytes it may have.
+
+    Returns:
+        The body, or None if it is larger.
+    """
+    if (request.content_length or 0) > limit:
+        return None
+    found = request.get_data(cache=False)
+    return None if len(found) > limit else found  # a chunked body says no length
+
+
+def json_text(limit: int) -> str:
+    """Read a JSON body as text, for a library that parses it itself.
+
+    Args:
+        limit: The most bytes it may have.
+
+    Returns:
+        The text.
+
+    Raises:
+        RefusedInputError: If it is larger, or not UTF-8.
+    """
+    if (request.content_length or 0) > limit or len(request.get_data()) > limit:
+        raise RefusedInputError("body", "too large")
+    try:
+        text = request.get_data().decode("utf-8")
+    except UnicodeDecodeError:
+        raise RefusedInputError("body", "not UTF-8") from None
+    if not inputs.is_usable(text):
+        raise RefusedInputError("body", "characters that cannot be used")
+    return text
+
+
+# Digits beyond these are larger than any column holds.
+_LARGEST_DIGITS: Final = 19
+
+
+def query_number(name: str, largest: int) -> int | None:
+    """Read a number of the address that only says where a list starts.
+
+    A list whose address was changed by hand still opens, from its start.
+
+    Args:
+        name: The argument's name.
+        largest: The largest number it may give.
+
+    Returns:
+        The number, at most ``largest``; None without the argument, or when
+        it is not written with the digits 0 to 9 only.
+    """
+    text = request.args.get(name)
+    if text is None or not (text.isascii() and text.isdigit()):
+        return None
+    return largest if len(text) > _LARGEST_DIGITS else min(int(text), largest)
 
 
 def line(name: str, limit: int = inputs.LINE, default: str = "") -> str:

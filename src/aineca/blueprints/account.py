@@ -388,7 +388,7 @@ def webauthn_add() -> tuple[Response, int] | Response:
     if rp is None or challenge is None:
         return jsonify(error=_("This took too long. Start again.")), 400
     try:
-        new = wa.verify_registration(rp, challenge, request.get_data(as_text=True))
+        new = wa.verify_registration(rp, challenge, inputs.json_text(wa.MAX_RESPONSE))
     except wa.WebAuthnError:
         return jsonify(error=_("The security key could not be verified.")), 400
     name = inputs.query("name", tokens.MAX_NAME) or _("Security key")

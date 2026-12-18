@@ -14,7 +14,7 @@ import json
 import urllib.parse
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 from flask import current_app
 from webauthn import (
@@ -43,6 +43,11 @@ _TRANSPORTS = tuple(str(t.value) for t in AuthenticatorTransport)
 
 class WebAuthnError(ValueError):
     """Raised when a WebAuthn response does not verify."""
+
+
+# The most a browser's answer may weigh: attestations with certificates stay
+# well below it.
+MAX_RESPONSE: Final = 64 * 1024
 
 
 @dataclass(frozen=True)

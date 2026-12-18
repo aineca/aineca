@@ -256,8 +256,12 @@ def fetch(name: str, number: int, filename: str) -> Response:
     """
     if request.method == "HEAD":
         abort(405, valid_methods=["GET"])  # it would use the token up for nothing
-    scheme, _space, token = request.headers.get("Authorization", "").partition(" ")
-    allowed_by = handover.claim(token.strip(), name, number) if scheme.lower() == "bearer" else None
+    try:
+        token = inputs.bearer()
+    except inputs.RefusedInputError as error:
+        inputs.log_refusal(error)
+        token = None  # refused like a used or old command
+    allowed_by = handover.claim(token, name, number) if token else None
     if allowed_by is None:
         text = "This command was used already, or is too old: make another on the profile's page.\n"
         refused = Response(text, status=401, mimetype="text/plain")

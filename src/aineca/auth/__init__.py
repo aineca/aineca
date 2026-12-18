@@ -298,13 +298,18 @@ def _load_session() -> None:
 
 
 def _load_api() -> None:
-    authorization = request.headers.get("Authorization", "")
-    if authorization:
+    from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this package)
+
+    try:
+        presented = _inputs.bearer()
+    except _inputs.RefusedInputError as error:
+        _inputs.log_refusal(error)
+        presented = ""  # refused as a wrong token is, and counted with them
+    if presented is not None:
         from aineca.auth import flows  # noqa: PLC0415 (it needs this package loaded)
 
         db = get_session()
-        scheme, _, secret = authorization.partition(" ")
-        token = tokens.find(db, secret.strip()) if scheme.lower() == "bearer" else None
+        token = tokens.find(db, presented) if presented else None
         user = db.get(User, token.user_id) if token else None
         if token is None or user is None or not user.active:
             # Wrong tokens are tried like passwords: counted per address
@@ -389,7 +394,9 @@ def enforce() -> Response | None:
     if found is None:
         if is_api_request():
             abort(401)
-        if request.method in {"GET", "HEAD"} and request.headers.get("HX-Request") != "true":
+        from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this package)
+
+        if request.method in {"GET", "HEAD"} and not _inputs.is_htmx():
             return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
         abort(401)
     needed = BLUEPRINT_PERMISSIONS.get(request.blueprint or "")

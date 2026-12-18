@@ -274,3 +274,4 @@ Trust boundaries:
 | 2026-12-18 | Imported offline entries are marked `offline.`, limited to ceremony actions, chained lines and 2,000 lines; sending a request again, asking for a CRL and asking for a checkpoint are recorded before the job is queued. |
 | 2026-12-18 | API writes must declare JSON (or a form for files) and are refused when a browser sends them from another site. |
 | 2026-12-18 | A client certificate is registered only with proof of its key: a ten-minute code sent over the mTLS listener, or signed with the key. |
+| 2026-12-18 | Headers, cookies, raw bodies and numbers of the address are read only through the central checks. |

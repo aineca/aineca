@@ -343,7 +343,9 @@ def verify_webauthn() -> tuple[Response, int] | Response:
         return jsonify(error=_("The sign-in took too long. Start again.")), 400
     user, pending = found.user, found.pending
     try:
-        credential = wa.verify_authentication(rp, challenge, request.get_data(as_text=True), user)
+        credential = wa.verify_authentication(
+            rp, challenge, inputs.json_text(wa.MAX_RESPONSE), user
+        )
     except wa.WebAuthnError as exc:
         if _second_failed(user, "webauthn", str(exc)[:200]):
             return jsonify(error=_("Too many wrong answers. Give your password again.")), 401
@@ -538,7 +540,7 @@ def setup_webauthn(secret: str) -> tuple[Response, int] | Response:
     if rp is None or challenge is None:
         return jsonify(error=_("This took too long. Start again.")), 400
     try:
-        new = wa.verify_registration(rp, challenge, request.get_data(as_text=True))
+        new = wa.verify_registration(rp, challenge, inputs.json_text(wa.MAX_RESPONSE))
     except wa.WebAuthnError:
         return jsonify(error=_("The security key could not be verified.")), 400
     name = inputs.query("name", tokens.MAX_NAME) or _("Security key")

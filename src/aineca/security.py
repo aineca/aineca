@@ -142,7 +142,9 @@ def check_form_origin() -> None:
     expected = _own_origin()
     if expected is None:
         return
-    sent = request.headers.get("Origin") or request.referrer
+    from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this module)
+
+    sent = _inputs.origin() or _inputs.referrer()
     if not sent:
         raise CSRFError(ORIGIN_MISSING)
     if _origin(sent) != expected:

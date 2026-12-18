@@ -359,8 +359,16 @@ def test_a_command_is_for_one_file_and_a_short_time(made: Flask, client: FlaskCl
         assert token.encode() not in key + redis.get(key)
         redis.delete(key)  # as Valkey does when the time is over
     assert _fetch(made, path, token).status_code == 401
-    for header in ({}, {"Authorization": "Basic eDp4"}, {"Authorization": "Bearer "}):
-        assert made.test_client().get(path, headers=header).status_code == 401
+    odd = ("Bearer " + "a" * 2000, "Bearer a\u202eb")
+    for header in (
+        {},
+        {"Authorization": "Basic eDp4"},
+        {"Authorization": "Bearer "},
+        *({"Authorization": value} for value in odd),
+    ):
+        refused = made.test_client().get(path, headers=header)
+        assert refused.status_code == 401
+        assert refused.mimetype == "text/plain"
     # Being signed in does not replace the token.
     assert client.get(path).status_code == 401
 

@@ -38,10 +38,6 @@ def _filter() -> audit.EntryFilter:
     )
 
 
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
 @bp.get("/")
 def index() -> str:
     """Show the chain's status and the latest entries, filtered.
@@ -73,7 +69,7 @@ def index() -> str:
         "next_url": next_url,
         "checkpoints_configured": configured(),
     }
-    if _is_htmx() and request.headers.get("HX-Target") == "audit-entries":
+    if inputs.is_htmx("audit-entries"):
         return render_template("audit/_entries.html", **context)
     return render_template("audit/index.html", **context)
 
@@ -135,7 +131,7 @@ def verify() -> str:
     session.commit()
     if not report.ok:
         current_app.logger.error("audit chain verification found %d problems", len(report.problems))
-    if _is_htmx():
+    if inputs.is_htmx():
         return render_template("audit/_report.html", report=report)
     return render_template("audit/verify.html", report=report)
 
@@ -154,7 +150,7 @@ def checkpoint() -> Response | str:
         message, ok = _("No audit key is configured: see the administration help page."), False
     else:
         message, ok = _("Checkpoint requested. The signer adds it in a few seconds."), True
-    if _is_htmx():
+    if inputs.is_htmx():
         return render_template("audit/_message.html", message=message, ok=ok)
     return redirect(url_for("audit.index"), code=303)
 

@@ -9,8 +9,10 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-from flask import Flask, request
+from flask import Flask
 from werkzeug.routing import IntegerConverter, Map
+
+from aineca.blueprints import _inputs
 
 # The largest numbers PostgreSQL's integer and bigint columns hold.
 INTEGER: Final = 2**31 - 1
@@ -51,5 +53,4 @@ def before(largest: int = INTEGER) -> int | None:
     Returns:
         The number to list from, or None without a readable one.
     """
-    number = request.args.get("before", type=int)
-    return None if number is None else max(0, min(number, largest))
+    return _inputs.query_number("before", largest)
