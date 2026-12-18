@@ -17,8 +17,10 @@ from flask.testing import FlaskClient
 from sqlalchemy import select, update
 
 from aineca import audit
+from aineca.audit import personal
 from aineca.auth import accounts, certproof
 from aineca.db import get_session
+from aineca.models.audit import PersonalValue
 from aineca.models.auth import CertificateChallenge, ClientCertificate, User
 from tests.conftest import (
     FakeTlsSocket,
@@ -106,6 +108,10 @@ def test_a_signature_proves_the_key(db_app: Flask, max_client: FlaskClient, make
         entry = audit.list_entries(get_session(), audit.EntryFilter(), 1)[0]
         assert entry.action == "auth.certificate.add"
         assert entry.details["proof"] == "signature"
+        # The subject names a person, often: kept apart from the chain.
+        assert "robot" not in str(entry.details["subject"])
+        [shown] = personal.reveal(get_session(), entry.action, entry.details)
+        assert (shown.field, shown.value) == ("subject", "CN=robot")
         assert get_session().scalars(select(CertificateChallenge)).first() is None
     assert row.subject == "CN=robot"
 
@@ -262,6 +268,13 @@ def test_an_expired_code_and_wrong_codes_over_mtls(db_app: Flask, max_client: Fl
         ]
     # One entry per address and window, not one per try.
     assert len(failed) == 1
+    with db_app.app_context():
+        [shown] = personal.reveal(get_session(), failed[0].action, failed[0].details)
+        assert shown.field == "subject"
+        assert shown.value is not None
+        assert shown.value not in str(failed[0].details)
+        # Whoever's certificate it was: tied to no account.
+        assert get_session().get(PersonalValue, shown.ref).user_id is None  # type: ignore[union-attr]
     assert _registered(db_app) == []
 
 

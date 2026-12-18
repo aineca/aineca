@@ -36,9 +36,6 @@ SETUP_HOURS: Final = 72
 MAX_SECRET_LENGTH: Final = 100
 # An empty hash: no password is set, and none can match.
 NO_PASSWORD: Final = ""
-#: Account fields the audit chain holds only through a reference: the values
-#: themselves can be erased (ADR 0019). The user name stays, to tell who did what.
-PERSONAL: Final = ("display_name", "email")
 
 
 class AccountError(ValueError):
@@ -361,22 +358,9 @@ def _personal_apart(session: Session, user: User, details: dict[str, Any]) -> di
         details: Fields, each a value or ``{"before": ..., "after": ...}``.
 
     Returns:
-        A copy for the audit chain, where :data:`PERSONAL` fields hold a
-        reference to an erasable value (ADR 0019).
+        A copy for the audit chain (ADR 0019).
     """
-    kept = dict(details)
-    for name in PERSONAL:
-        if name not in kept:
-            continue
-        value = kept[name]
-        if isinstance(value, dict) and set(value) == {"before", "after"}:
-            kept[name] = {
-                when: personal.hide(session, value[when], user_id=user.id)
-                for when in ("before", "after")
-            }
-        else:
-            kept[name] = personal.hide(session, value, user_id=user.id)
-    return kept
+    return personal.apart(session, details, user_id=user.id)
 
 
 def _lock(session: Session, user: User) -> None:

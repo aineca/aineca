@@ -34,14 +34,24 @@ def upgrade() -> None:
             ["user_id"],
             ["users.id"],
             name=op.f("fk_audit_personal_values_user_id_users"),
-            ondelete="SET NULL",
+            ondelete="RESTRICT",
         ),
         sa.PrimaryKeyConstraint("ref", name=op.f("pk_audit_personal_values")),
+        sa.CheckConstraint("length(key) = 32", name=op.f("ck_audit_personal_values_key_length")),
     )
     op.create_index(op.f("ix_audit_personal_values_user_id"), "audit_personal_values", ["user_id"])
 
 
 def downgrade() -> None:
-    """Drop the table: the entries that point to it no longer show the values."""
+    """Drop the table, if empty: dropping values would erase them unrecorded.
+
+    Raises:
+        RuntimeError: If the table holds values.
+    """
+    if op.get_bind().execute(sa.text("SELECT 1 FROM audit_personal_values LIMIT 1")).first():
+        raise RuntimeError(
+            "audit_personal_values holds values the audit log refers to: going back "
+            "would erase them"
+        )
     op.drop_index(op.f("ix_audit_personal_values_user_id"), table_name="audit_personal_values")
     op.drop_table("audit_personal_values")

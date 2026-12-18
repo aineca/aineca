@@ -539,13 +539,20 @@ vérification lit la chaîne telle qu'elle était à son début : les entrées
 
 Une entrée ne peut pas être modifiée, alors que les données d'une personne
 doivent pouvoir être effacées. Les entrées sur les comptes gardent donc le nom
-d'utilisateur, qui dit qui a fait quoi, mais ni l'adresse e-mail ni le nom
-affiché. À leur place, une entrée garde une référence et un HMAC de la valeur ;
-la valeur elle-même est conservée à côté de la chaîne, sous **Valeurs
-personnelles** sur la page de l'entrée, et dans le champ `personal` de l'API.
-Une fois une valeur effacée, l'entrée ne la dit plus, et la chaîne se vérifie
-toujours. Une valeur modifiée après coup apparaît comme *modifiée*. Les entrées
-écrites par les versions antérieures gardent les valeurs qu'elles contenaient.
+d'utilisateur, qui dit qui a fait quoi, mais ni l'adresse e-mail, ni le nom
+affiché, ni le sujet d'un certificat client. À leur place, une entrée garde une
+référence et un HMAC de la valeur ; la valeur elle-même est conservée à côté de
+la chaîne, sous **Valeurs personnelles** sur la page de l'entrée, et dans le
+champ `personal` de l'API. Une fois une valeur effacée, l'entrée ne la dit
+plus, et la chaîne se vérifie toujours. Une valeur modifiée après coup apparaît
+comme *modifiée*.
+
+L'effacement viendra avec les règles de conservation d'une version ultérieure :
+AINECA n'efface pas encore ces valeurs, et les pages web ne le peuvent pas. Les
+entrées écrites par les versions antérieures gardent les valeurs qu'elles
+contenaient. La copie envoyée à syslog ne garde elle aussi que la référence,
+mais les copies antérieures, et les sauvegardes de la base, gardent ce qu'elles
+contenaient jusqu'à la fin de leur propre conservation.
 
 ### Mettre en place la clé d'audit et les points de contrôle
 

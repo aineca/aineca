@@ -25,7 +25,8 @@ every later entry.
   `aineca-owner`, every other command as `aineca`.
 - **The web role owns nothing.** It reads and writes AINECA's tables, but on the
   audit chain it may only read and add entries: no change, no deletion, no
-  checkpoint, no truncation, no schema change. `db upgrade` gives it these
+  checkpoint, no truncation, no schema change. The personal values the chain
+  refers to (ADR 0019) it may only read and add. `db upgrade` gives it these
   rights again each time, as it does for the signer.
 - **The head of the chain moves only with its entries.** A function of the
   owner locks the head; a trigger of the owner moves it when an entry that

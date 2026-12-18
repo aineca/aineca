@@ -819,6 +819,9 @@ msgstr ""
 msgid "Certificate revoked."
 msgstr ""
 
+msgid "Certificate subject"
+msgstr ""
+
 msgid "Certificate updated. Compare its fingerprint with the ceremony record."
 msgstr ""
 
@@ -1150,6 +1153,9 @@ msgstr ""
 msgid "Disabling an account does not revoke its certificates."
 msgstr ""
 
+msgid "Display name"
+msgstr ""
+
 msgid "Domains"
 msgstr ""
 
@@ -1289,6 +1295,9 @@ msgid "Factor"
 msgstr ""
 
 msgid "Failed"
+msgstr ""
+
+msgid "Field"
 msgstr ""
 
 msgid "File"
@@ -4282,6 +4291,9 @@ msgstr ""
 msgid "active"
 msgstr ""
 
+msgid "after"
+msgstr ""
+
 msgid "algorithm"
 msgstr ""
 
@@ -4306,6 +4318,9 @@ msgid "argument %(argument_name)s: %(message)s"
 msgstr ""
 
 msgid "attached to every profile already"
+msgstr ""
+
+msgid "before"
 msgstr ""
 
 msgid "below the crypto floor"

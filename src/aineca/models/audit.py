@@ -79,13 +79,15 @@ class PersonalValue(Base):
     """
 
     __tablename__ = "audit_personal_values"
+    __table_args__ = (CheckConstraint("length(key) = 32", name="key_length"),)
 
     ref: Mapped[str] = mapped_column(Text, primary_key=True)
     key: Mapped[bytes] = mapped_column(LargeBinary(32))
     value: Mapped[str] = mapped_column(Text)
-    # The account it belongs to, so that it can be erased with the account's data.
+    # The account it belongs to, so that it can be found and erased with the
+    # account's data: an account is not deleted while values point to it.
     user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), index=True
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
     created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

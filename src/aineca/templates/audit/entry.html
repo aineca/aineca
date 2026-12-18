@@ -26,10 +26,13 @@
 {%- if personal %}
 <h2>{{ _("Personal values") }}</h2>
 <p>{{ _("The entry holds only a reference to each e-mail address or name, so that it can be erased.") }}</p>
+{%- set field_labels = {"display_name": _("Display name"), "email": _("E-mail address"), "subject": _("Certificate subject")} %}
+{%- set when_labels = {"before": _("before"), "after": _("after")} %}
 <table class="data-table">
   <caption class="visually-hidden">{{ _("Personal values this entry refers to") }}</caption>
   <thead>
     <tr>
+      <th scope="col">{{ _("Field") }}</th>
       <th scope="col">{{ _("Reference") }}</th>
       <th scope="col">{{ _("Value") }}</th>
     </tr>
@@ -37,6 +40,7 @@
   <tbody>
     {%- for item in personal %}
     <tr>
+      <td data-label="{{ _("Field") }}">{{ field_labels[item.field] }}{% if item.when %} ({{ when_labels[item.when] }}){% endif %}</td>
       <td data-label="{{ _("Reference") }}"><code>{{ item.ref }}</code></td>
       <td data-label="{{ _("Value") }}" class="break">
         {%- if item.state == "present" %}{{ item.value }}

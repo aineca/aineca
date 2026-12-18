@@ -978,6 +978,9 @@ msgstr "Demande de certificat (PKCS#10)"
 msgid "Certificate revoked."
 msgstr "Certificat révoqué."
 
+msgid "Certificate subject"
+msgstr "Sujet du certificat"
+
 msgid "Certificate updated. Compare its fingerprint with the ceremony record."
 msgstr ""
 "Certificat mis à jour. Comparez son empreinte avec le procès-verbal de la"
@@ -1331,6 +1334,9 @@ msgstr "Désactiver"
 msgid "Disabling an account does not revoke its certificates."
 msgstr "Désactiver un compte ne révoque pas ses certificats."
 
+msgid "Display name"
+msgstr "Nom affiché"
+
 msgid "Domains"
 msgstr "Domaines"
 
@@ -1484,6 +1490,9 @@ msgstr "Facteur"
 
 msgid "Failed"
 msgstr "Échec"
+
+msgid "Field"
+msgstr "Champ"
 
 msgid "File"
 msgstr "Fichier"
@@ -5028,6 +5037,9 @@ msgstr "les comptes, leurs rôles et leurs liens de configuration"
 msgid "active"
 msgstr "actif"
 
+msgid "after"
+msgstr "après"
+
 msgid "algorithm"
 msgstr "algorithme"
 
@@ -5053,6 +5065,9 @@ msgstr "argument %(argument_name)s : %(message)s"
 
 msgid "attached to every profile already"
 msgstr "déjà rattaché à tous les profils"
+
+msgid "before"
+msgstr "avant"
 
 msgid "below the crypto floor"
 msgstr "sous le plancher cryptographique"

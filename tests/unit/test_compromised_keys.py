@@ -300,6 +300,7 @@ def test_the_upgrade_lists_the_keys_revoked_already(app: Flask) -> None:
             text("ALTER TABLE certificate_authorities DROP COLUMN revoked_through_id")
         )
         connection.execute(text("DROP TABLE certificate_challenges"))
+        connection.execute(text("DROP TABLE audit_personal_values"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0016'"))
     result = app.test_cli_runner().invoke(args=["db", "upgrade"])
     assert result.exit_code == 0, result.output

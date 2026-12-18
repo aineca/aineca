@@ -523,7 +523,7 @@ def test_change_of_address(app: Flask, mailbox: Mailbox) -> None:
     # The addresses can be erased: the chain holds only references to them.
     assert "example.org" not in json.dumps(details)
     with app.app_context():
-        shown = personal.reveal(get_session(), details)
+        shown = personal.reveal(get_session(), action, details)
     assert {(item.ref, item.state, item.value) for item in shown} == {
         (details["email"]["before"]["personal"], "present", "old@example.org"),
         (details["email"]["after"]["personal"], "present", "new@example.org"),

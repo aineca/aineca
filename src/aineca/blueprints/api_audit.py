@@ -57,11 +57,18 @@ class EntrySchema(ma.Schema):
     personal = computed(
         "array",
         lambda entry: [
-            {"ref": item.ref, "state": item.state, "value": item.value}
-            for item in personal_values.reveal(get_session(), entry.details)
+            {
+                "field": item.field,
+                "when": item.when,
+                "ref": item.ref,
+                "state": item.state,
+                "value": item.value,
+            }
+            for item in personal_values.reveal(get_session(), entry.action, entry.details)
         ],
-        "The values the references stand for: state present, erased or altered, "
-        "and the value when present",
+        "The values the references stand for: field (display_name, email or subject), "
+        "when (before, after or empty), ref, state (present, erased or altered), and the "
+        "value when present",
     )
     hash = computed("string", lambda entry: entry.hash.hex(), "SHA-256, hex")
     prev_hash = computed("string", lambda entry: entry.prev_hash.hex())

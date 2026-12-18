@@ -93,7 +93,7 @@ def entry(seq: int) -> str:
         "audit/entry.html",
         entry=found,
         checkpoint=audit.checkpoint_for(found),
-        personal=personal.reveal(session, found.details),
+        personal=personal.reveal(session, found.action, found.details),
     )
 
 

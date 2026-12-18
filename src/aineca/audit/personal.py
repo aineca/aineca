@@ -2,17 +2,19 @@
 """Personal values that audit entries speak of, kept where they can be erased.
 
 An entry cannot be changed, and GDPR asks that a person's data can be
-pseudonymised (ADR 0019). So an account's e-mail address and display name do
-not go into the chain: the entry holds a reference and an HMAC of the value
-under a random key, and the value and its key go into
-``audit_personal_values``. Once that row is erased, the entry tells nothing of
-the value; while it is there, the HMAC shows whether it is the value recorded.
+pseudonymised (ADR 0019). So an account's e-mail address and display name,
+and the subject of a person's client certificate, do not go into the chain:
+the entry holds a reference and an HMAC of the value under a random key, and
+the value and its key go into ``audit_personal_values``. Once that row is
+erased, the entry tells nothing of the value; while it is there, the HMAC
+shows whether it is the value recorded.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -25,10 +27,27 @@ from aineca.models.audit import PersonalValue
 
 REF: Final = "personal"
 MAC: Final = "hmac_sha256"
+#: The fields kept apart, at the top of an entry's details, each a value or
+#: ``{"before": ..., "after": ...}``.
+FIELDS: Final = ("display_name", "email", "subject")
+#: The actions whose entries hold them. Only these are looked into: the
+#: details of others, such as an imported log's lines, are not this code's.
+ACTIONS: Final = frozenset(
+    {
+        "user.create",
+        "user.update",
+        "user.email.confirm",
+        "auth.certificate.add",
+        "auth.certificate.remove",
+    }
+)
+_REF_FORM: Final = re.compile(r"[A-Za-z0-9_-]{22}")
+_MAC_FORM: Final = re.compile(r"[0-9a-f]{64}")
+_WHEN: Final = ("before", "after")
 
 
-def _mac(key: bytes, value: str) -> str:
-    return hmac.new(key, value.encode(), hashlib.sha256).hexdigest()
+def _mac(key: bytes, value: str) -> bytes:
+    return hmac.new(key, value.encode(), hashlib.sha256).digest()
 
 
 def hide(session: Session, value: Any, *, user_id: int | None) -> Any:
@@ -38,7 +57,7 @@ def hide(session: Session, value: Any, *, user_id: int | None) -> Any:
         session: The database session; the row goes with the entry's
             transaction.
         value: The value; anything but a non-empty string is kept as it is.
-        user_id: The account the value belongs to.
+        user_id: The account the value belongs to, if any.
 
     Returns:
         ``{"personal": <reference>, "hmac_sha256": <hex>}``, or ``value``.
@@ -48,26 +67,30 @@ def hide(session: Session, value: Any, *, user_id: int | None) -> Any:
     row = PersonalValue(ref=secrets.token_urlsafe(16), key=secrets.token_bytes(32), value=value)
     row.user_id = user_id
     session.add(row)
-    return {REF: row.ref, MAC: _mac(row.key, value)}
+    return {REF: row.ref, MAC: _mac(row.key, value).hex()}
 
 
-def _is_hidden(value: Any) -> bool:
-    return (
-        isinstance(value, Mapping)
-        and set(value) == {REF, MAC}
-        and all(isinstance(value[k], str) for k in (REF, MAC))
-    )
+def apart(session: Session, details: Mapping[str, Any], *, user_id: int | None) -> dict[str, Any]:
+    """An entry's details with the :data:`FIELDS` kept apart.
 
+    Args:
+        session: The database session.
+        details: The details, as the action would record them.
+        user_id: The account the values belong to, if any.
 
-def _hidden(value: Any) -> Iterator[Mapping[str, str]]:
-    if _is_hidden(value):
-        yield value
-    elif isinstance(value, Mapping):
-        for item in value.values():
-            yield from _hidden(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _hidden(item)
+    Returns:
+        A copy for the audit chain.
+    """
+    kept = dict(details)
+    for name in FIELDS:
+        if name not in kept:
+            continue
+        value = kept[name]
+        if isinstance(value, Mapping) and set(value) == set(_WHEN):
+            kept[name] = {when: hide(session, value[when], user_id=user_id) for when in _WHEN}
+        else:
+            kept[name] = hide(session, value, user_id=user_id)
+    return kept
 
 
 @dataclass(frozen=True)
@@ -75,44 +98,74 @@ class Shown:
     """A personal value an entry refers to, as its readers see it.
 
     Attributes:
+        field: Which value it is: one of :data:`FIELDS`.
+        when: ``before`` or ``after`` for a change, else empty.
         ref: The reference held in the entry.
         state: ``present``, ``erased`` (the row is gone) or ``altered`` (the
             row no longer holds the value recorded).
         value: The value when present, else ``None``.
     """
 
+    field: str
+    when: str
     ref: str
     state: str
     value: str | None
 
 
-def reveal(session: Session, details: Mapping[str, Any]) -> list[Shown]:
-    """The personal values an entry's details refer to, in order.
+def _marker(value: Any) -> tuple[str, bytes] | None:
+    if not isinstance(value, Mapping) or set(value) != {REF, MAC}:
+        return None
+    ref, mac = value[REF], value[MAC]
+    if not isinstance(ref, str) or not isinstance(mac, str):
+        return None
+    if not _REF_FORM.fullmatch(ref) or not _MAC_FORM.fullmatch(mac):
+        return None
+    return ref, bytes.fromhex(mac)
+
+
+def _markers(details: Mapping[str, Any]) -> Iterator[tuple[str, str, str, bytes]]:
+    for name in FIELDS:
+        value = details.get(name)
+        if (found := _marker(value)) is not None:
+            yield name, "", *found
+        elif isinstance(value, Mapping) and set(value) == set(_WHEN):
+            for when in _WHEN:
+                if (found := _marker(value[when])) is not None:
+                    yield name, when, *found
+
+
+def reveal(session: Session, action: str, details: Mapping[str, Any]) -> list[Shown]:
+    """The personal values an entry refers to, in the order of :data:`FIELDS`.
 
     The details themselves stay as stored: their hash is the chain's.
 
     Args:
         session: The database session.
+        action: The entry's action; only :data:`ACTIONS` hold such values.
         details: The entry's details.
 
     Returns:
         One item per reference.
     """
-    refs = [item[REF] for item in _hidden(details)]
-    if not refs:
+    if action not in ACTIONS:
         return []
-    macs = {item[REF]: item[MAC] for item in _hidden(details)}
+    found = list(_markers(details))
+    if not found:
+        return []
     rows = {
         row.ref: row
-        for row in session.scalars(select(PersonalValue).where(PersonalValue.ref.in_(refs)))
+        for row in session.scalars(
+            select(PersonalValue).where(PersonalValue.ref.in_({item[2] for item in found}))
+        )
     }
     shown = []
-    for ref in dict.fromkeys(refs):
+    for name, when, ref, mac in found:
         row = rows.get(ref)
         if row is None:
-            shown.append(Shown(ref, "erased", None))
-        elif not hmac.compare_digest(_mac(row.key, row.value), macs[ref]):
-            shown.append(Shown(ref, "altered", None))
+            shown.append(Shown(name, when, ref, "erased", None))
+        elif not hmac.compare_digest(_mac(row.key, row.value), mac):
+            shown.append(Shown(name, when, ref, "altered", None))
         else:
-            shown.append(Shown(ref, "present", row.value))
+            shown.append(Shown(name, when, ref, "present", row.value))
     return shown
