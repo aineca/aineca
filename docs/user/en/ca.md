@@ -375,6 +375,11 @@ with it for these two reasons.
 Revoking only an earlier certificate, for instance as `superseded`, leaves the
 CA in service.
 
+The CAs below a revoked one say *a CA above is revoked*, and every certificate
+they issued shows *CA revoked* instead of *valid*, on the pages and in the API
+(`ca_revoked`). Such a certificate no longer opens the API on the mTLS listener,
+even before the proxy learns of the revocation.
+
 A root cannot be revoked: remove it from the machines that trust it.
 
 ### Setting up OCSP

@@ -4344,6 +4344,9 @@ msgstr "Votre session a pris fin. Reconnectez-vous."
 msgid "[OPTIONS]"
 msgstr "[OPTIONS]"
 
+msgid "a CA above is revoked"
+msgstr "une AC au-dessus est révoquée"
+
 msgid "a CA certificate profile, downloaded from the web pages"
 msgstr "un profil de certificat d'AC, téléchargé depuis les pages web"
 

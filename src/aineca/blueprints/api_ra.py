@@ -140,7 +140,14 @@ class CertificateSchema(ma.Schema):
     serial = ma.fields.String(required=True, metadata={"description": "Hexadecimal"})
     subject = ma.fields.String(required=True)
     sha256 = computed("string", lambda c: c.fingerprint.hex())
-    state = ma.fields.String(required=True, metadata={"description": "valid, expired or revoked"})
+    state = ma.fields.String(
+        required=True,
+        metadata={"description": "Its own state: valid, expired or revoked; see also ca_revoked"},
+    )
+    ca_revoked = ma.fields.Boolean(
+        required=True,
+        metadata={"description": "Its CA, or one above, is revoked: nobody should trust it"},
+    )
     not_before = ma.fields.AwareDateTime(required=True)
     not_after = ma.fields.AwareDateTime(required=True)
     revoked_at = ma.fields.AwareDateTime(allow_none=True)

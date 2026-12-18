@@ -17,6 +17,8 @@ from typing import Any
 from gunicorn.glogging import Logger
 from prometheus_client import multiprocess
 
+from aineca.logsecrets import HideSecrets, hide_secrets
+
 
 def _env(name: str, default: str) -> str:
     """Read an AINECA_GUNICORN_* override.
@@ -69,6 +71,32 @@ class AccessLogger(Logger):  # type: ignore[misc]
         """
         if not str(environ.get("PATH_INFO", "")).startswith("/pki/ocsp"):
             super().access(resp, req, environ, request_time)
+
+    def setup(self, cfg: Any) -> None:
+        """Set the logs up, the error log hiding the secrets of one-time links.
+
+        Args:
+            cfg: Gunicorn's settings.
+        """
+        super().setup(cfg)
+        self.error_log.addFilter(HideSecrets())
+
+    def atoms(self, resp: Any, req: Any, environ: Any, request_time: Any) -> dict[str, Any]:
+        """The values of a log line, with the secrets of one-time links hidden.
+
+        Args:
+            resp: The response.
+            req: The request.
+            environ: The WSGI environment.
+            request_time: How long it took.
+
+        Returns:
+            The atoms, every text cleaned.
+        """
+        found: dict[str, Any] = super().atoms(resp, req, environ, request_time)
+        # Every value, not only those of the format: the request line, the
+        # path and the referrer are also there as headers and environment.
+        return {k: hide_secrets(v) if isinstance(v, str) else v for k, v in found.items()}
 
 
 logger_class = AccessLogger

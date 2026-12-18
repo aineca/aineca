@@ -28,6 +28,16 @@ def test_metrics_count_requests(client: FlaskClient) -> None:
     assert "aineca_http_request_duration_seconds_bucket" in body
 
 
+def test_invented_methods_make_no_new_series(client: FlaskClient) -> None:
+    from aineca.metrics import REQUESTS
+
+    for n in range(5):
+        client.open("/", method=f"X{n}INVENTED")
+    methods = {s.labels["method"] for m in REQUESTS.collect() for s in m.samples}
+    assert not any(m.endswith("INVENTED") for m in methods)
+    assert "other" in methods
+
+
 def test_metrics_multiprocess_mode(
     client: FlaskClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

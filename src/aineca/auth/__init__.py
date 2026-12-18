@@ -337,10 +337,10 @@ def _load_api() -> None:
     if cert is None:
         return
     db = get_session()
-    revoked = select(Certificate.id).where(
-        Certificate.fingerprint == cert.fingerprint, Certificate.revoked_at.is_not(None)
-    )
-    if db.scalars(revoked).first() is not None:
+    issued = db.scalars(select(Certificate).where(Certificate.fingerprint == cert.fingerprint))
+    known = issued.first()
+    # Revoked, or under a revoked CA: the proxy may not know it yet.
+    if known is not None and (known.revoked_at is not None or known.ca_revoked):
         return
     row = db.scalars(
         select(ClientCertificate).where(ClientCertificate.fingerprint == cert.fingerprint)

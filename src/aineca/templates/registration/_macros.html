@@ -14,7 +14,11 @@
 <span class="outcome{% if req.status in ('failed', 'rejected') %} outcome--refused{% endif %}">{{ labels.STATUS_LABELS[req.status] }}</span>
 {%- endmacro -%}
 {%- macro state(certificate, labels) -%}
+{%- if certificate.state == "valid" and certificate.ca_revoked %}
+<span class="badge badge--danger">{{ _("CA revoked") }}</span>
+{%- else %}
 <span class="badge{% if certificate.state == 'revoked' %} badge--danger{% endif %}">{{ labels.STATE_LABELS[certificate.state] }}</span>
+{%- endif %}
 {%- endmacro -%}
 {%- macro lookalike(found) -%}
 {%- if found %} <span class="badge badge--danger">{{ _("Lookalike letters") }}</span>{% endif -%}
