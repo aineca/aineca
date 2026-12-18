@@ -52,7 +52,7 @@ Statuses:
 | [0034](0034-mail-server-from-the-web-pages.md) | The mail server, from the file or from the web pages | Accepted |
 | [0035](0035-input-validation.md) | One place validates what comes from outside | Proposed |
 | [0036](0036-lookalike-letters.md) | Lookalike letters are shown, not refused | Proposed |
-| [0037](0037-registration-officers-and-subscribers.md) | Registration officers and subscribers | Proposed |
+| [0037](0037-registration-officers-and-subscribers.md) | Registration officers and subscribers | Accepted |
 | [0038](0038-sign-in-lock-per-account-and-address.md) | Sign-in locks per account and client address | Accepted |
 | [0039](0039-root-exchange-by-verified-fingerprint.md) | In phase 1, the offline root exchange is checked by fingerprint | Proposed |
 | [0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md) | Two CA administrators to revoke a CA or to open a floor exception | Proposed |
