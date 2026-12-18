@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import datetime
+import hashlib
 import json
 import re
 import threading
@@ -29,7 +30,7 @@ from aineca.audit import chain
 from aineca.auth import accounts, flows, locks, tokens, totp
 from aineca.db import get_session
 from aineca.jobs import get_redis
-from aineca.models.auth import ApiToken, SigninFailures, User
+from aineca.models.auth import ApiToken, ClientCertificate, SigninFailures, User
 from tests.conftest import FakeTlsSocket, api_headers, proof_code, register_certificate, sign_in
 from tests.webauthn_soft import SoftAuthenticator
 
@@ -1274,3 +1275,130 @@ def test_wrong_tokens_are_not_logged_when_valkey_cannot_tell(
         )
         assert response.status_code == 401
     assert "auth.token" not in [a for a, _o, _u in _actions(app)]
+
+
+# Each protection on its own: the others do not stand in for it ---------------------------
+
+
+def test_thirty_failures_from_one_address_slow_it_down(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    # Thirty names, so that no name and address pair is locked first.
+    for n in range(30):
+        assert _password(client, "wrong", username=f"nobody{n}") == 401
+    assert _password(client) == 429
+    other = app.test_client()
+    assert (
+        other.post(
+            "/login", data={"username": "max", "password": PASSWORD}, environ_base=THERE
+        ).status_code
+        == 302
+    )
+
+
+def test_a_session_ends_after_its_longest_time_however_active(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    _sign_in(client, ready)
+    assert client.get("/account/").status_code == 200
+    with client.session_transaction() as cookie:
+        cookie["auth"] = int(time.time()) - app.config["AUTH_SESSION_HOURS"] * 3600 - 1
+        cookie["seen"] = int(time.time())  # active a moment ago
+    assert client.get("/account/").status_code == 302
+
+
+def test_locks_grow_longer(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    for _ in range(locks.FREE_FAILURES):
+        _password(client, "wrong")
+
+    def lock() -> SigninFailures:
+        return (
+            get_session()
+            .scalars(
+                select(SigninFailures).where(
+                    SigninFailures.account == "max", SigninFailures.address != locks.EVERYWHERE
+                )
+            )
+            .one()
+        )
+
+    with app.app_context():
+        session = get_session()
+        first = lock()
+        assert first.locked_until is not None
+        assert first.locked_until - chain.now() <= datetime.timedelta(seconds=61)
+        first.locked_until = chain.now() - datetime.timedelta(seconds=1)  # it ran out
+        session.commit()
+    _password(client, "wrong")
+    with app.app_context():
+        until = lock().locked_until
+        assert until is not None
+    # The next lock is twice as long: two minutes, not one, and not more.
+    assert datetime.timedelta(seconds=90) < until - chain.now() <= datetime.timedelta(seconds=121)
+
+
+def _set_active(app: Flask, username: str, active: bool) -> None:
+    with app.app_context():
+        session = get_session()
+        found = accounts.find(session, username)
+        assert found is not None
+        accounts.update(session, found, actor="tests", acting_user=None, active=active)
+        session.commit()
+
+
+def _give_certificate(app: Flask, username: str, der: bytes) -> None:
+    """Register a client certificate for an account, as a proof would."""
+    found = x509.load_der_x509_certificate(der)
+    with app.app_context():
+        session = get_session()
+        user = accounts.find(session, username)
+        assert user is not None
+        session.add(
+            ClientCertificate(
+                user_id=user.id,
+                fingerprint=hashlib.sha256(der).digest(),
+                subject=found.subject.rfc4514_string(),
+                issuer=found.issuer.rfc4514_string(),
+                not_after=found.not_valid_after_utc,
+            )
+        )
+        session.commit()
+
+
+def test_a_disabled_account_opens_nothing(app: Flask, ready: bytes) -> None:
+    app.config["MTLS_BIND"] = "[::]:8443"
+    der, _pem, _key = _certificate()
+    headers = api_headers(app, "robot", ("ra",))
+    secret = _create(app, "newbie", ("subscriber",))
+    _give_certificate(app, "robot", der)
+    api, on_mtls = app.test_client(), {"gunicorn.socket": FakeTlsSocket(der)}
+    assert api.get("/api/v1/me", headers=headers).status_code == 200
+    assert api.get("/api/v1/me", environ_base=on_mtls).status_code == 200
+    assert api.get(f"/setup/{secret}").status_code == 200
+    _set_active(app, "robot", False)
+    _set_active(app, "newbie", False)
+    assert api.get("/api/v1/me", headers=headers).status_code == 401
+    assert api.get("/api/v1/me", environ_base=on_mtls).status_code == 401
+    assert api.get(f"/setup/{secret}").status_code == 404
+
+
+def test_disabling_ends_the_sessions_for_good(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    sign_in(app, client, "ann", ("subscriber",))
+    assert client.get("/account/").status_code == 200
+    _set_active(app, "ann", False)
+    _set_active(app, "ann", True)
+    # Enabled again, the account opens only new sessions.
+    assert client.get("/account/").status_code == 302
+
+
+def test_a_reset_removes_the_client_certificates(app: Flask, ready: bytes) -> None:
+    der, _pem, _key = _certificate()
+    _give_certificate(app, "max", der)
+    with app.app_context():
+        session = get_session()
+        found = accounts.find(session, "max")
+        assert found is not None
+        assert session.scalars(select(ClientCertificate)).all() != []
+        accounts.reset(session, found, actor="tests")
+        session.commit()
+        assert session.scalars(select(ClientCertificate)).all() == []

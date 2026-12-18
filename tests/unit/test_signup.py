@@ -21,6 +21,7 @@ from aineca.auth import accounts
 from aineca.config import ConfigError, load_settings
 from aineca.db import get_session
 from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, get_redis
+from aineca.jobs import mail as mail_jobs
 from aineca.models.auth import EmailConfirmation, User
 from aineca.subscribers import profiles_of
 from tests.conftest import api_headers, make_app, sign_in
@@ -370,6 +371,20 @@ def test_two_links_make_one_account(app: Flask, mailbox: Mailbox) -> None:
     refused = client.post(second, data={"username": "sam2"})
     assert refused.status_code == 400
     assert "An account has this address by now" in refused.get_data(as_text=True)
+
+
+def test_a_used_link_is_not_sent_again(app: Flask, mailbox: Mailbox) -> None:
+    """A message queued twice, or late, is not sent once the link served."""
+    _open(app)
+    client = _ask(app, "sam@example.org")
+    run_jobs(app)
+    assert client.post(mailbox.link(), data={"username": "sam"}).status_code == 303
+    with app.app_context():
+        (number,) = get_session().scalars(select(EmailConfirmation.id))
+    sent = len(mailbox.messages)
+    with app.app_context():
+        mail_jobs.deliver(number)
+    assert len(mailbox.messages) == sent
 
 
 def test_a_refused_message_is_retried_and_reported(app: Flask, mailbox: Mailbox) -> None:

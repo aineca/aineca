@@ -572,6 +572,27 @@ def test_a_new_ocsp_key_waits_for_its_signer_to_restart(
     assert new.responder_key_hash != old.responder_key_hash
 
 
+def test_responses_stop_at_the_time_budget_and_come_back(
+    app: Flask, keys: SignerStore, ocsp_store: SoftwareKeyStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Out of time, the job stops signing and queues itself again."""
+    _publish(app, keys, ocsp_store)
+    _issue(app)
+    asked: list[tuple[str, str, int]] = []
+    monkeypatch.setattr(publication, "_BUDGET", -1)
+    monkeypatch.setattr(revocation, "ask", lambda *a: asked.append(a) or True)
+    service.attach(ocsp_store)
+    with app.app_context():
+        session = get_session()
+        session.execute(delete(OCSPResponse))
+        session.commit()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        assert publication.sign_ocsp_responses(ca.id) == {"responses": 0}
+    service.attach(keys.store)
+    assert asked == [("ocsp", revocation.OCSP_JOB, ca.id)]
+
+
 def test_only_keys_of_the_ocsp_store_are_certified(app: Flask, keys: SignerStore) -> None:
     """Whoever writes to the database cannot have a key of theirs certified."""
     intruder = ec.generate_private_key(ec.SECP384R1()).public_key()
