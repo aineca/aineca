@@ -353,28 +353,48 @@ print(signer_role(load_settings(require_secret_key=False), peer_only=True) or ""
         return 0
     fi
     # A user map (map=) in pg_hba.conf can still keep the signer out. Each
-    # signer connects with its own settings.
+    # signer connects with its own settings; before there is one, with the
+    # database of aineca.toml, as the signers will.
+    found=
     for settings in /etc/aineca-signer/*.toml; do
         [ -f "$settings" ] || continue
+        found=1
         if ! error=$(cd / && runuser -u aineca-signer -- env AINECA_CONFIG="$settings" \
-                "$VENV/bin/python" -c '
+                "$VENV/bin/python" -c "$SIGNER_CONNECTS" 2>/dev/null); then
+            refused "$error" "$settings"
+        fi
+    done
+    if [ -z "$found" ] && url=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
+from aineca.config import load_settings, signer_database_url
+print(signer_database_url(load_settings(require_secret_key=False)))
+' 2>/dev/null) && ! error=$(cd / && runuser -u aineca-signer -- \
+            "$VENV/bin/python" -c "$SIGNER_CONNECTS" "$url" 2>/dev/null); then
+        refused "$error" /etc/aineca/aineca.toml
+    fi
+}
+
+# Connect as the signer: to the address given, or to that of its settings.
+SIGNER_CONNECTS='
 import sys
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from aineca.config import ConfigError, load_settings, signer_database_url
 try:
-    create_engine(signer_database_url(load_settings(require_secret_key=False))).connect().close()
+    url = sys.argv[1] if len(sys.argv) > 1 else signer_database_url(
+        load_settings(require_secret_key=False)
+    )
+    create_engine(url).connect().close()
 except ConfigError as exc:
     print(exc)
     sys.exit(2)
 except SQLAlchemyError as exc:
     print(str(getattr(exc, "orig", None) or exc).strip().splitlines()[0])
     sys.exit(1)
-' 2>/dev/null); then
-            say "le service de signature de $settings ne peut pas se connecter : $error. Vérifiez ce fichier, les lignes « local » de pg_hba.conf, et pg_ident.conf si elles ont un map=" \
-                "the signer of $settings cannot connect: $error. Check that file, the 'local' lines of pg_hba.conf, and pg_ident.conf if they have a map="
-        fi
-    done
+'
+
+refused() {
+    say "PostgreSQL refuse le service de signature : $1 (réglages : $2). Vérifiez ce fichier, les lignes « local » de pg_hba.conf, et pg_ident.conf si elles ont un map=" \
+        "PostgreSQL refuses the signer: $1 (settings: $2). Check that file, the 'local' lines of pg_hba.conf, and pg_ident.conf if they have a map="
 }
 
 case "$1" in
