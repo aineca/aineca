@@ -18,9 +18,11 @@ bp = Blueprint("officers", __name__, url_prefix="/ca/officers")
 
 def _page(error: str = "") -> str:
     session = get_session()
+    listed = officers.list_all(session)
+    profiles = officers.profiles_of_all(session, listed)
     return render_template(
         "ca/officers.html",
-        officers=[(o, officers.profiles_of(session, o)) for o in officers.list_all(session)],
+        officers=[(o, profiles[o.id]) for o in listed],
         every=officers.everywhere(session),
         error=error,
     )

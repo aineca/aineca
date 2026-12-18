@@ -7,13 +7,16 @@ from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_babel import get_locale
 from flask_babel import gettext as _
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from werkzeug.wrappers import Response
 
 from aineca import audit, signup
 from aineca.auth import accounts, current_actor, current_user, flows, require
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, ROLES
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._certificates import PAGE
 from aineca.db import get_session
+from aineca.inputs import NAME
 from aineca.models.auth import ApiToken, User
 
 bp = Blueprint("users", __name__, url_prefix="/admin/users")
@@ -53,8 +56,16 @@ def index() -> str:
     Returns:
         The page.
     """
-    users = get_session().scalars(select(User).order_by(User.username)).all()
-    return render_template("users/index.html", users=users, role_labels=ROLE_LABELS)
+    after = inputs.query("after", NAME)
+    query = select(User).options(selectinload(User.webauthn), selectinload(User.totp))
+    found = list(get_session().scalars(accounts.by_name(query, after=after, limit=PAGE + 1)))
+    return render_template(
+        "users/index.html",
+        users=found[:PAGE],
+        more=found[PAGE - 1].username if len(found) > PAGE else None,
+        after=after,
+        role_labels=ROLE_LABELS,
+    )
 
 
 @bp.route("/new", methods=["GET", "POST"])

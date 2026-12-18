@@ -45,17 +45,19 @@ class OfficerError(ValueError):
         self.profile = profile
 
 
-def list_all(session: Session) -> list[User]:
+def list_all(session: Session, *, after: str = "", limit: int | None = None) -> list[User]:
     """The registration officers, by user name.
 
     Args:
         session: The database session.
+        after: Only the names after this one.
+        limit: The most officers; all of them when None.
 
     Returns:
-        Every account with the RA role, the disabled ones included.
+        The accounts with the RA role, the disabled ones included.
     """
     query = select(User).join(UserRole).where(UserRole.role == RA)
-    return list(session.scalars(query.order_by(User.username)))
+    return list(session.scalars(accounts.by_name(query, after=after, limit=limit)))
 
 
 def everywhere(session: Session) -> set[int]:
@@ -117,6 +119,34 @@ def profiles_of(session: Session, user: User) -> list[Profile]:
         The profiles, by name, the disabled ones included.
     """
     return list(session.scalars(select(Profile).where(_profile_ids(user)).order_by(Profile.name)))
+
+
+def profiles_of_all(session: Session, users: Iterable[User]) -> dict[int, list[Profile]]:
+    """The profiles of these officers, in two queries whatever their number.
+
+    Args:
+        session: The database session.
+        users: The officers.
+
+    Returns:
+        Each one's profiles, as :func:`profiles_of` gives them, by user id.
+    """
+    found: dict[int, list[Profile]] = {u.id: [] for u in users}
+    every = everywhere(session) & found.keys()
+    if every:
+        every_profile = list(session.scalars(select(Profile).order_by(Profile.name)))
+        for user_id in every:
+            found[user_id] = list(every_profile)
+    rest = found.keys() - every
+    if rest:
+        query = (
+            select(ProfileOfficer.user_id, Profile)
+            .join(Profile, ProfileOfficer.profile_id == Profile.id)
+            .where(ProfileOfficer.user_id.in_(rest))
+        )
+        for user_id, profile in session.execute(query.order_by(Profile.name)):
+            found[user_id].append(profile)
+    return found
 
 
 def may_see(user: User, *, in_progress: bool = True) -> ColumnElement[bool]:

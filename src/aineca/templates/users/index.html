@@ -32,4 +32,13 @@
     {%- endfor %}
   </tbody>
 </table>
+{%- if not users %}
+<p>{{ _("No more accounts.") }}</p>
+{%- endif %}
+{%- if more %}
+<p><a href="{{ url_for('users.index', after=more) }}">{{ _("Next accounts") }}</a></p>
+{%- endif %}
+{%- if after %}
+<p><a href="{{ url_for('users.index') }}">{{ _("First accounts") }}</a></p>
+{%- endif %}
 {% endblock %}

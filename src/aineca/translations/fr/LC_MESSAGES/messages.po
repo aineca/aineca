@@ -1424,6 +1424,12 @@ msgstr "Terminez la création de votre compte"
 msgid "Finished"
 msgstr "Terminée"
 
+msgid "First accounts"
+msgstr "Premiers comptes"
+
+msgid "First subscribers"
+msgstr "Premiers abonnés"
+
 msgid "Fixed value"
 msgstr "Valeur fixe"
 
@@ -1969,8 +1975,14 @@ msgstr "Nouveau mot de passe"
 msgid "New password again"
 msgstr "Nouveau mot de passe, à nouveau"
 
+msgid "Next accounts"
+msgstr "Comptes suivants"
+
 msgid "Next entry"
 msgstr "Entrée suivante"
+
+msgid "Next subscribers"
+msgstr "Abonnés suivants"
 
 msgid "No CA yet."
 msgstr "Aucune AC pour l'instant."
@@ -2037,6 +2049,12 @@ msgstr "Sans limite"
 
 msgid "No longer used"
 msgstr "Plus utilisé"
+
+msgid "No more accounts."
+msgstr "Plus aucun compte."
+
+msgid "No more subscribers."
+msgstr "Plus aucun abonné."
 
 msgid "No other valid certificate under your profiles has this key."
 msgstr "Aucun autre certificat valide de vos profils n'a cette clé."

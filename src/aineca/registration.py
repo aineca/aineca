@@ -24,7 +24,7 @@ from flask import current_app
 from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
 from aineca import audit, authorities, officers, openings, settings, subscribers
@@ -1101,12 +1101,16 @@ def refuse_revocation(
     )
 
 
-def revocation_requests(session: Session, officer: User) -> list[RevocationRequest]:
+def revocation_requests(
+    session: Session, officer: User, *, after: int = 0, limit: int | None = None
+) -> list[RevocationRequest]:
     """The revocation requests an officer can decide on, the oldest first.
 
     Args:
         session: The database session.
         officer: The officer.
+        after: Only the requests with a larger number.
+        limit: The most requests; all of them when None.
 
     Returns:
         Those waiting, for certificates of their profiles that are still valid.
@@ -1115,13 +1119,19 @@ def revocation_requests(session: Session, officer: User) -> list[RevocationReque
         select(RevocationRequest)
         .join(Certificate, RevocationRequest.certificate_id == Certificate.id)
         .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        # Loaded with the list, not row by row.
+        .options(
+            contains_eager(RevocationRequest.certificate).contains_eager(Certificate.request),
+            contains_eager(RevocationRequest.certificate).joinedload(Certificate.owner),
+        )
         .where(
             RevocationRequest.status == "pending",
             Certificate.not_after > now(),
             officers.may_see(officer, in_progress=False),
+            RevocationRequest.id > after,
         )
     )
-    return list(session.scalars(query.order_by(RevocationRequest.id)))
+    return list(session.scalars(query.order_by(RevocationRequest.id).limit(limit)))
 
 
 def same_key(
@@ -1168,7 +1178,10 @@ def requests(
     Returns:
         The requests.
     """
-    query: Any = select(CertificateRequest)
+    # Loaded with the list, not row by row.
+    query: Any = select(CertificateRequest).options(
+        selectinload(CertificateRequest.approvals), selectinload(CertificateRequest.certificate)
+    )
     if requester is not None:
         query = query.where(CertificateRequest.requester_id == requester.id)
     if officer is not None:
@@ -1256,7 +1269,7 @@ def certificates(
     Returns:
         The certificates.
     """
-    query: Any = select(Certificate)
+    query: Any = select(Certificate).options(selectinload(Certificate.request))
     if owner is not None:
         query = query.where(Certificate.owner_id == owner.id)
     if officer is not None:

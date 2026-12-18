@@ -12,11 +12,12 @@ from flask_babel import get_locale
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from aineca import audit, inputs, mail, settings, signup
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
 from aineca.auth.roles import ROLES
-from aineca.blueprints._api_fields import Line, computed
+from aineca.blueprints._api_fields import Line, NamePageSchema, computed
 from aineca.config import SMTP_SECURITY
 from aineca.db import get_session
 from aineca.jobs import worker_state
@@ -237,10 +238,12 @@ def _load(username: str) -> User:
 class Users(MethodView):
     """Accounts."""
 
+    @blp.arguments(NamePageSchema, location="query")  # type: ignore[untyped-decorator]
     @blp.response(200, UserSchema(many=True))  # type: ignore[untyped-decorator]
-    def get(self) -> list[User]:
-        """List the accounts."""
-        return list(get_session().scalars(select(User).order_by(User.username)))
+    def get(self, page: dict[str, Any]) -> list[User]:
+        """List the accounts by user name, a page at a time."""
+        query = select(User).options(selectinload(User.webauthn), selectinload(User.totp))
+        return list(get_session().scalars(accounts.by_name(query, **page)))
 
     @require("users.manage")
     @blp.arguments(NewUserSchema)  # type: ignore[untyped-decorator]

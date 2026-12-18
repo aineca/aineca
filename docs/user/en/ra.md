@@ -25,7 +25,8 @@ disable the account, or reset it when a factor is lost (tick the box to
 confirm; a disabled account's link opens once it is enabled). Disabling an account does not revoke
 its certificates.
 
-You see the subscribers that have one of your profiles. You change, disable
+You see the subscribers that have one of your profiles, 50 at a time by user
+name (**Next subscribers**). You change, disable
 or reset only those whose every profile is yours; for the others, ask an
 administrator or an officer of all their profiles. A subscriber with no
 profile is reached only by an administrator or an officer attached to every

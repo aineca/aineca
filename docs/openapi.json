@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev42"
+    "version": "0.1.0.dev43"
   },
   "security": [
     {
@@ -3278,7 +3278,35 @@
     },
     "/api/v1/registration/revocation-requests": {
       "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "description": "Only ids larger than this one",
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
         "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -3296,7 +3324,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List those waiting for your decision, the oldest first.",
+        "summary": "List those waiting for your decision, the oldest first, a page at a time.",
         "description": "To accept one, revoke its certificate.",
         "tags": [
           "registration-api"
@@ -3470,7 +3498,34 @@
     },
     "/api/v1/subscribers": {
       "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "description": "Only the names after this one",
+            "schema": {
+              "type": "string",
+              "default": "",
+              "maxLength": 64
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
         "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -3488,7 +3543,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List the subscribers.",
+        "summary": "List the subscribers by user name, a page at a time.",
         "tags": [
           "subscribers-api"
         ]
@@ -4422,7 +4477,34 @@
     },
     "/api/v1/officers": {
       "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "description": "Only the names after this one",
+            "schema": {
+              "type": "string",
+              "default": "",
+              "maxLength": 64
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
         "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -4440,7 +4522,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List the registration officers.",
+        "summary": "List the registration officers by user name, a page at a time.",
         "tags": [
           "officers-api"
         ]
@@ -4495,7 +4577,34 @@
     },
     "/api/v1/users": {
       "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "description": "Only the names after this one",
+            "schema": {
+              "type": "string",
+              "default": "",
+              "maxLength": 64
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
         "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -4513,7 +4622,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "List the accounts.",
+        "summary": "List the accounts by user name, a page at a time.",
         "tags": [
           "users-api"
         ]

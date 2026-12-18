@@ -29,7 +29,8 @@ facteur (cochez la case pour confirmer ; le lien d'un compte désactivé ne s'ou
 qu'une fois le compte réactivé).
 Désactiver un compte ne révoque pas ses certificats.
 
-Vous voyez les abonnés qui ont un de vos profils. Vous ne modifiez,
+Vous voyez les abonnés qui ont un de vos profils, 50 à la fois par nom
+d'utilisateur (**Abonnés suivants**). Vous ne modifiez,
 désactivez ou réinitialisez que ceux dont tous les profils sont les vôtres ;
 pour les autres, demandez à un administrateur ou à un opérateur de tous leurs
 profils. Un abonné sans profil n'est atteint que par un administrateur ou un
