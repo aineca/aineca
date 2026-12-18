@@ -20,6 +20,7 @@ from collections.abc import Iterator
 from typing import Any, Final
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
 from rq.job import JobStatus
@@ -29,19 +30,19 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
 
-from aineca import audit, authorities, registration, revocation
+from aineca import audit, authorities, dual, registration, revocation
 from aineca.audit.chain import now
 from aineca.cryptofloor import hierarchy, key_algorithm
 from aineca.db import get_engine
 from aineca.jobs import get_queue
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
-from aineca.models.pki import CertificateAuthority
+from aineca.models.pki import CertificateAuthority, EarlierCACertificate
 from aineca.models.ra import Certificate
 from aineca.models.status import CRL, OCSPResponder, OCSPResponse
 from aineca.revocation import Entry
 from aineca.signer import service, status
 from aineca.signer.certificates import CertificateError
-from aineca.signer.jobs import IssuanceError, key_of
+from aineca.signer.jobs import CheckpointError, IssuanceError, check_recorded, key_of
 from aineca.signer.stores import StoreConfigError, build, parse
 
 log = logging.getLogger("aineca.signer")
@@ -91,6 +92,7 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
         number, moment = (last.number + 1 if last else 1), now().replace(microsecond=0)
         details: dict[str, Any] = {"number": number, "entries": len(listed)}
         try:
+            _check_revoked_below(session, ca, last, listed)
             crl = status.make_crl(
                 store,
                 key_of(store, ca),
@@ -132,6 +134,102 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
         session.commit()
         log.info("CRL %d of CA %s signed, %d entries", number, ca.name, len(listed))
         return {"number": number}
+
+
+def _check_revoked_below(
+    session: Session, ca: CertificateAuthority, last: CRL | None, listed: list[Entry]
+) -> None:
+    """List only CA certificates this CA issued, newly revoked by two people.
+
+    Every CA certificate filed under this CA must be one it issued, with the
+    serial number filed. Each such serial number that the CRL lists and its
+    last CRL, signed by this CA, did not: two CA administrators revoked that
+    CA, or a CA with its key (ADR 0040). No revocation is taken back.
+
+    Raises:
+        IssuanceError: If a certificate is not this CA's, or the audit
+            chain does not show the revocation.
+    """
+    before = _listed_before(ca, last)
+    given = _given_to_cas(session, ca)
+    for entry in listed:
+        if entry.serial in before:
+            continue
+        try:
+            # A serial number given twice: each CA that holds it is revoked.
+            for child in given.get(entry.serial, []):
+                check_recorded(session, dual.revocation_record(session, child))
+        except dual.DualError as exc:
+            raise IssuanceError(str(exc)) from exc
+        except CheckpointError as exc:
+            raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
+
+
+def _listed_before(ca: CertificateAuthority, last: CRL | None) -> set[int]:
+    """The serial numbers of the CA's last CRL, if this CA signed it."""
+    if last is None or not last.entries:
+        return set()
+    try:
+        crl = x509.load_der_x509_crl(last.crl)
+        issuer = x509.load_der_x509_certificate(ca.certificate)
+        signed = crl.issuer == issuer.subject and crl.is_signature_valid(
+            issuer.public_key()  # type: ignore[arg-type]
+        )
+    except (TypeError, ValueError, UnsupportedAlgorithm):
+        return set()
+    return {entry.serial for entry in revocation.read_entries(crl)} if signed else set()
+
+
+def _given_to_cas(
+    session: Session, ca: CertificateAuthority
+) -> dict[int, list[CertificateAuthority]]:
+    """The CAs this CA certified, current and earlier certificates, by serial number."""
+    held: list[tuple[bytes, str, CertificateAuthority]] = [
+        (child.certificate, child.serial, child)
+        for child in session.scalars(
+            select(CertificateAuthority).where(CertificateAuthority.parent_id == ca.id)
+        )
+    ]
+    for der, serial, holder in session.execute(
+        select(EarlierCACertificate.certificate, EarlierCACertificate.serial, CertificateAuthority)
+        .join(CertificateAuthority, CertificateAuthority.id == EarlierCACertificate.authority_id)
+        .where(EarlierCACertificate.issuer_id == ca.id)
+    ):
+        held.append((der, serial, holder))
+    # Its own certificates, current and earlier: the same key, and the name
+    # as each one wrote it, which the certificates it issued then repeat.
+    issuers = [
+        x509.load_der_x509_certificate(der)
+        for der in [
+            ca.certificate,
+            *session.scalars(
+                select(EarlierCACertificate.certificate).where(
+                    EarlierCACertificate.authority_id == ca.id
+                )
+            ),
+        ]
+    ]
+    found: dict[int, list[CertificateAuthority]] = {}
+    for der, filed, holder in held:
+        try:
+            certificate = x509.load_der_x509_certificate(der)
+            mine = int(filed, 16) == certificate.serial_number and any(
+                _issued_by(certificate, issuer) for issuer in issuers
+            )
+        except (ValueError, TypeError):
+            mine = False
+        if not mine:
+            raise IssuanceError(f"CA {holder.name} holds a certificate this CA did not issue")
+        found.setdefault(certificate.serial_number, []).append(holder)
+    return found
+
+
+def _issued_by(certificate: x509.Certificate, issuer: x509.Certificate) -> bool:
+    try:
+        certificate.verify_directly_issued_by(issuer)
+    except (ValueError, TypeError, InvalidSignature, UnsupportedAlgorithm):
+        return False
+    return True
 
 
 def _failed(

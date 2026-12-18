@@ -10,8 +10,9 @@ from flask_babel import gettext as _
 from sqlalchemy import select
 from werkzeug.wrappers import Response
 
-from aineca import authorities, officers, profiles, registration, settings
-from aineca.auth import current_actor
+from aineca import authorities, dual, officers, profiles, registration, settings
+from aineca.auth import current_actor, current_user
+from aineca.blueprints import _dual
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _pki_labels as labels
 from aineca.db import get_session
@@ -135,7 +136,8 @@ def create() -> str | tuple[str, int] | Response:
             session.rollback()
             return _form_page(content, name=name, problems=exc.problems), 400
         session.commit()
-        return redirect(url_for("profiles.show", name=profile.name, done="created"), code=303)
+        done = "created" if profile.active else "created-disabled"
+        return redirect(url_for("profiles.show", name=profile.name, done=done), code=303)
     template = inputs.query("template")
     if not template:
         return render_template("profiles/new.html")
@@ -186,6 +188,8 @@ def _page(name: str, error: str = "") -> str:
         own=own,
         enough=len(officers.attached(session, profile)) >= profile.approvals,
         unready=registration.unready(session, profile),
+        proposal=dual.open_for(session, profile=profile),
+        exception_approved=dual.exception_approved(session, profile),
         error=error,
     )
 
@@ -268,12 +272,61 @@ def edit(name: str) -> str | tuple[str, int] | Response:
     except store.UnchangedError:
         session.rollback()
         return redirect(url_for("profiles.show", name=name, done="unchanged"), code=303)
+    except store.NeedsSecondError:
+        session.rollback()
+        return _propose(profile, base, content, "")
     session.commit()
     return redirect(url_for("profiles.show", name=name, done="saved"), code=303)
 
 
+def _propose(
+    profile: Profile, base: int, content: dict[str, Any], why: str
+) -> Response | tuple[str, int]:
+    """Propose a content whose exception to the floor a second CA administrator approves."""
+    session, user = get_session(), current_user()
+    if user is None:  # the blueprint needs an account
+        abort(401)
+    try:
+        dual.propose_exception(
+            session,
+            _load(profile.name),
+            user=user,
+            actor=current_actor(),
+            base=base,
+            content=content,
+            why=why,
+        )
+    except dual.DualError as exc:
+        session.rollback()
+        return _page(profile.name, _dual.refusal(exc)), 409
+    except store.StaleVersionError:
+        session.rollback()
+        message = _("Someone else changed this profile meanwhile. Nothing was proposed.")
+        return _page(profile.name, message), 409
+    except profiles.ProfileError:
+        session.rollback()
+        return _page(profile.name, _("This content is refused now. Nothing was proposed.")), 409
+    session.commit()
+    return redirect(url_for("profiles.show", name=profile.name, done="proposed"), code=303)
+
+
+@bp.post("/<name>/exception")
+def propose_exception(name: str) -> Response | tuple[str, int]:
+    """Ask a second CA administrator to approve the exception in force.
+
+    Args:
+        name: The profile's name.
+
+    Returns:
+        A redirect to the profile, or its page with the refusal.
+    """
+    profile = _load(name)
+    content = dict(profile.current.content)
+    return _propose(profile, profile.version, content, "" if profile.active else "enable")
+
+
 @bp.post("/<name>/state")
-def set_state(name: str) -> Response:
+def set_state(name: str) -> Response | tuple[str, int]:
     """Enable or disable a profile.
 
     Args:
@@ -283,8 +336,12 @@ def set_state(name: str) -> Response:
         A redirect to the profile.
     """
     session = get_session()
-    active = inputs.ticked("active")
-    store.set_active(session, _load(name), actor=current_actor(), active=active)
+    active, profile = inputs.ticked("active"), _load(name)
+    try:
+        store.set_active(session, profile, actor=current_actor(), active=active)
+    except store.NeedsSecondError:
+        session.rollback()
+        return _propose(profile, profile.version, dict(profile.current.content), "enable")
     session.commit()
     done = "enabled" if active else "disabled"
     return redirect(url_for("profiles.show", name=name, done=done), code=303)

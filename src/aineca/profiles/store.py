@@ -15,12 +15,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from aineca import audit
+from aineca.audit.chain import now
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
+from aineca.models.ra import Proposal
 from aineca.profiles import NAME, Problem, ProfileError, ProfileSpec, load, parse
 
 
 class StaleVersionError(ValueError):
     """Raised when the profile changed since the caller read it."""
+
+
+class NeedsSecondError(ValueError):
+    """The change opens or widens an exception to the floor: two CA administrators take it."""
 
 
 class UnchangedError(ValueError):
@@ -87,7 +93,20 @@ def _check_authorities(session: Session, spec: ProfileSpec) -> list[Problem]:
     return problems
 
 
-def _checked(session: Session, data: Mapping[str, Any], *extra: Problem) -> ProfileSpec:
+def checked(session: Session, data: Mapping[str, Any], *extra: Problem) -> ProfileSpec:
+    """Parse a profile's content and check the CAs it names.
+
+    Args:
+        session: The database session.
+        data: The content.
+        *extra: Problems found already, such as with the name.
+
+    Returns:
+        The profile's rules.
+
+    Raises:
+        ProfileError: If anything is wrong.
+    """
     problems = list(extra)
     spec = None
     try:
@@ -153,8 +172,10 @@ def create(session: Session, *, actor: str, name: str, content: Mapping[str, Any
         extra.append(Problem("name", "name", "invalid profile name"))
     elif find(session, name) is not None:
         extra.append(Problem("name", "exists", "this name is taken"))
-    spec = _checked(session, content, *extra)
-    profile = Profile(name=name, active=True, version=1)
+    spec = checked(session, content, *extra)
+    # With an exception to the floor, it waits for two CA administrators to
+    # enable it (ADR 0040).
+    profile = Profile(name=name, active=not spec.legacy_key_types, version=1)
     session.add(profile)
     session.flush()
     _add_version(session, profile, spec, actor)
@@ -169,8 +190,31 @@ def create(session: Session, *, actor: str, name: str, content: Mapping[str, Any
     return profile
 
 
+def _end_proposals(session: Session, profile: Profile, actor: str) -> None:
+    """End the open proposal about the profile: what it was made on changed."""
+    for proposal in session.scalars(
+        select(Proposal)
+        .where(Proposal.profile_id == profile.id, Proposal.status == "open")
+        .with_for_update()
+    ):
+        proposal.status, proposal.closed_at = "ended", now()
+        audit.record(
+            session,
+            actor=actor,
+            action="dual.end",
+            target=target(profile),
+            details={"proposal": proposal.id, "kind": proposal.kind, "version": profile.version},
+        )
+
+
 def update(
-    session: Session, profile: Profile, *, actor: str, base: int, content: Mapping[str, Any]
+    session: Session,
+    profile: Profile,
+    *,
+    actor: str,
+    base: int,
+    content: Mapping[str, Any],
+    approved: bool = False,
 ) -> Profile:
     """Change a profile's content, as a new version.
 
@@ -180,11 +224,14 @@ def update(
         actor: Who changes it.
         base: The version the change starts from.
         content: The whole new content.
+        approved: Whether a second CA administrator approved it, when it
+            opens or widens the exception to the floor.
 
     Returns:
         The profile.
 
     Raises:
+        NeedsSecondError: If it opens or widens the exception, unapproved.
         ProfileError: If the content is refused.
         StaleVersionError: If ``base`` is no longer the version in force.
         UnchangedError: If the content is the same.
@@ -192,11 +239,13 @@ def update(
     session.refresh(profile, with_for_update=True)
     if profile.version != base:
         raise StaleVersionError(f"the profile is now at version {profile.version}")
-    spec = _checked(session, content)
+    spec = checked(session, content)
     before = spec_of(profile.current)
     old, new = before.content(), spec.content()
     if old == new:
         raise UnchangedError("nothing changed")
+    if not approved and not set(spec.legacy_key_types) <= set(before.legacy_key_types):
+        raise NeedsSecondError("a second CA administrator approves a wider exception")
     profile.version += 1
     session.flush()
     _add_version(session, profile, spec, actor)
@@ -213,10 +262,13 @@ def update(
         },
     )
     _record_legacy(session, profile, spec, before, actor)
+    _end_proposals(session, profile, actor)
     return profile
 
 
-def set_active(session: Session, profile: Profile, *, actor: str, active: bool) -> None:
+def set_active(
+    session: Session, profile: Profile, *, actor: str, active: bool, approved: bool = False
+) -> None:
     """Enable a profile, or disable it so that nothing is issued under it.
 
     Args:
@@ -224,10 +276,19 @@ def set_active(session: Session, profile: Profile, *, actor: str, active: bool) 
         profile: The profile.
         actor: Who does it.
         active: The state wanted.
+        approved: Whether a second CA administrator approved enabling it
+            with its exception to the floor.
+
+    Raises:
+        NeedsSecondError: If it would be enabled with an exception, unapproved.
     """
     session.refresh(profile, with_for_update=True)
     if profile.active == active:
         return
+    if active and not approved and spec_of(profile.current).legacy_key_types:
+        raise NeedsSecondError("a second CA administrator approves enabling it")
+    # A proposal was made on the state it had: it ends, as for a new version.
+    _end_proposals(session, profile, actor)
     profile.active = active
     audit.record(
         session,

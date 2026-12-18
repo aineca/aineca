@@ -32,6 +32,7 @@ GROUPS: Final[dict[str, LazyString]] = {
     "ca-profiles-api": _l("CA profiles"),
     "profiles-api": _l("Certificate profiles"),
     "officers-api": _l("Registration officers"),
+    "proposals-api": _l("Second approvals"),
     "users-api": _l("Users and roles"),
     "settings-api": _l("Settings"),
     "audit-log": _l("Audit log"),

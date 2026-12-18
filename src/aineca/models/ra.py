@@ -317,3 +317,70 @@ def key_lock(public_key_sha256: bytes) -> int:
         The lock's number, for ``pg_advisory_xact_lock``.
     """
     return int.from_bytes(_KEY_LOCK_PREFIX + public_key_sha256[:6], "big", signed=True)
+
+
+class Proposal(Base):
+    """An action one CA administrator proposes and another approves (ADR 0040).
+
+    Revoking a CA, giving a CA another issuer, or opening or widening a
+    profile's exception to the floor. Nothing changes until a second CA administrator approves; only
+    the one who proposed may withdraw it. A change to the profile meanwhile
+    ends it.
+    """
+
+    __tablename__ = "proposals"
+    __table_args__ = (
+        CheckConstraint("kind IN ('ca.revoke', 'ca.update', 'profile.exception')", name="kind"),
+        CheckConstraint("status IN ('open', 'done', 'withdrawn', 'ended')", name="status"),
+        CheckConstraint(
+            "(kind = 'ca.revoke' AND authority_id IS NOT NULL AND profile_id IS NULL "
+            "AND reason <> '') OR (kind = 'ca.update' AND authority_id IS NOT NULL "
+            "AND profile_id IS NULL AND content IS NOT NULL AND content_sha256 IS NOT NULL) "
+            "OR (kind = 'profile.exception' AND profile_id IS NOT NULL "
+            "AND authority_id IS NULL AND base_version IS NOT NULL AND content IS NOT NULL "
+            "AND content_sha256 IS NOT NULL)",
+            name="what",
+        ),
+        CheckConstraint("(status = 'done') = (decided_by_id IS NOT NULL)", name="decided"),
+        # One open proposal at a time of each kind for a CA, and one for a profile.
+        Index(
+            "uq_proposals_open_authority",
+            "authority_id",
+            "kind",
+            unique=True,
+            postgresql_where=text("status = 'open' AND authority_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_proposals_open_profile",
+            "profile_id",
+            unique=True,
+            postgresql_where=text("status = 'open' AND profile_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text)
+    authority_id: Mapped[int | None] = mapped_column(
+        ForeignKey("certificate_authorities.id", ondelete="CASCADE")
+    )
+    profile_id: Mapped[int | None] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    # For a profile: the version it starts from, and the whole content proposed
+    # (the same as that version's to approve its exception as it is).
+    base_version: Mapped[int | None] = mapped_column(Integer)
+    content: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    content_sha256: Mapped[bytes | None] = mapped_column(LargeBinary(32))
+    # For a CA's new certificate: its DER, in base64, and its SHA-256.
+    # For a CA: the revocation reason.
+    reason: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(Text, default="open")
+    proposed_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    proposed_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    closed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    authority: Mapped[CertificateAuthority | None] = relationship()
+    profile: Mapped[Profile | None] = relationship()
+    proposed_by: Mapped[User] = relationship(foreign_keys=[proposed_by_id])
+    decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])

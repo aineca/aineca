@@ -161,12 +161,13 @@ def test_lost_session_cookie_is_explained(caplog: pytest.LogCaptureFixture) -> N
     assert "session token is missing" in record.getMessage()
 
 
-def test_refusal_log_hides_the_path() -> None:
+def test_refusal_log_hides_the_path(monkeypatch: pytest.MonkeyPatch) -> None:
     # A setup link's path holds its secret: the log names the endpoint.
     app = make_app(PUBLIC_URL=PUBLIC)
     with app.test_request_context("/setup/s3cret", method="POST"):
         logged: list[str] = []
-        app.logger.warning = lambda msg, *args: logged.append(msg % args)  # type: ignore[method-assign]
+        # The logger is every application's: put back after the test.
+        monkeypatch.setattr(app.logger, "warning", lambda msg, *args: logged.append(msg % args))
         _refused_form(CSRFError("The CSRF token is missing."))
     assert logged
     assert "s3cret" not in logged[0]

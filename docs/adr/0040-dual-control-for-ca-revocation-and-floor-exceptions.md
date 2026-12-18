@@ -1,6 +1,7 @@
 # ADR 0040: Two CA administrators to revoke a CA or to open a floor exception
 
-- Status: Proposed (decided by Max on 2026-12-17)
+- Status: Accepted (decided by Max on 2026-12-17; to apply as written, he
+  confirmed on 2026-12-18)
 - Date: 2026-12-17
 - Amends: "dual control left for later" in
   [ADR 0027](0027-accounts-sign-in-and-roles.md), and who sets the exception of
@@ -44,3 +45,58 @@ roadmap asks for dual control on such actions.
 - An installation needs two active CA administrators to revoke a CA. The help
   says so, so that the second is named before an emergency.
 - Per-CA rights and the key custodian role stay postponed, as ADR 0027 said.
+
+## Implementation (2026-12-18)
+
+- The proposals have their own page, **Second approvals**, beside the page of
+  the CA or the profile, and their own audit entries: `dual.propose`,
+  `dual.approve`, `dual.withdraw`, and `dual.end` when a change of the profile
+  ends one. The rules are those of the requests: never twice, never by the one
+  who proposed.
+- The second CA administrator's role is read from the audit chain: the last
+  entry that gave it must come before the proposal, written by another account
+  than the proposer's.
+- A profile created with an exception is created disabled; enabling it is a
+  proposal. Proposing the content in force approves its exception as it is:
+  after the upgrade that brought this rule, an exception already in place waits
+  for that second approval before the signer signs with a key below the floor
+  (Max's choice, 2026-12-18, over keeping the exceptions in place working).
+- An account opened or last reset by the proposer, or reset since the
+  proposal, does not approve: whoever did it had its setup link. A proposal
+  ends when its profile changes or is disabled, and when its author's account
+  is disabled, reset or loses the role.
+- The signer looks for both entries when it signs a certificate for a key
+  below the floor, and when a CRL would list for the first time the serial
+  number of a certificate it gave a CA. A CA with the same key revoked with
+  it, named in the approval, counts too. Serials listed by its last CRL, whose
+  signature it checks, stay listed.
+
+## Amendment (2026-12-18): what each CRL lists, and another issuer
+
+Decided by Max on 2026-12-18.
+
+- **A signer lists only what its CA issued.** Every certificate filed as given
+  by a CA to another CA must verify under the first CA's key, with the serial
+  number filed; otherwise the signer makes no CRL and records why.
+- **An imported CRL revokes only its own issuer's certificates.** A CA that the
+  CRL of a ceremony revokes, and the CAs with the same key revoked with it for
+  a compromised key, are listed by that CRL alone. The CRLs that signers make
+  for the CA's other issuers list it once two CA administrators revoke it
+  there; the CA's page offers it. The ordinary ceremony does not change.
+- **Another issuer takes two CA administrators.** A new certificate for the
+  same key and name, from the same issuer, still needs one. From another
+  issuer, it changes the CA's chain of trust: it becomes a proposal,
+  `ca.update`, with the certificate's SHA-256, carried out when a second CA
+  administrator approves it, after the same checks as at the start. The API
+  answers 202 with the proposal. Revoking the CA ends that proposal; a
+  proposal to revoke may be open at the same time.
+- After the upgrade, a CA already revoked by an imported CRL keeps its
+  revocation, and every issuer's CRL still lists it, as before: the signer
+  accepts the import, or the revocation by one CA administrator, recorded
+  then. A revoked CA whose revocation the signers find no record of can be
+  revoked again by two CA administrators.
+- Revoked again by two CA administrators, a CA revoked by a ceremony for its
+  key keeps that reason. A renewal keeps the CA's name encoded byte for byte,
+  and the signer checks what its CA issued under each of its certificates. A
+  CA whose key a signer holds or held, or that has earlier certificates, is
+  never removed, so that importing it again cannot give it another issuer.

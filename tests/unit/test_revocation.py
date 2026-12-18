@@ -25,7 +25,7 @@ from flask.testing import FlaskClient
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.engine import make_url
 
-from aineca import audit, authorities, registration, revocation
+from aineca import audit, authorities, dual, registration, revocation
 from aineca.audit.chain import verify_signature
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
@@ -38,6 +38,7 @@ from aineca.profiles import ProfileError
 from aineca.signer import certificates as certs
 from aineca.signer import publication, service, status
 from tests.conftest import FakeTlsSocket, api_headers, fingerprint_of, make_app, sign_in
+from tests.dual import ca_administrator
 from tests.registration import (
     SECRET,
     SignerStore,
@@ -819,14 +820,27 @@ def test_every_refusal_has_a_message(app: Flask) -> None:
 
 
 def test_revoking_a_ca_whose_issuer_is_online(app: Flask, keys: SignerStore) -> None:
+    ca_administrator(app, "cora")
+    ca_administrator(app, "carl")
     cora = _client(app, "cora", "ca")
     path = "/ca/authorities/issuing-classical/revoke"
     data = {"reason": "superseded", "confirm": "root-classical"}
     assert cora.post(path, data=data).status_code == 400
     data["confirm"] = "issuing-classical"
     assert cora.post(path, data={**data, "reason": ""}).status_code == 409
-    assert cora.post(path, data=data).status_code == 303
-    assert cora.post(path, data=data).status_code == 409
+    proposed = cora.post(path, data=data)
+    assert proposed.headers["Location"].endswith("issuing-classical?done=proposed")
+    assert cora.post(path, data=data).status_code == 409  # proposed already
+    page = cora.get("/ca/authorities/issuing-classical").get_data(as_text=True)
+    assert "Withdraw my proposal" in page
+    assert "This CA is revoked" not in page
+    # Its proposer cannot approve it; a second CA administrator does.
+    assert cora.post("/ca/proposals/1/approve", data=data).status_code == 409
+    carl = _client(app, "carl", "ca")
+    wrong = carl.post("/ca/proposals/1/approve", data={"confirm": "root-classical"})
+    assert wrong.status_code == 400
+    approved = carl.post("/ca/proposals/1/approve", data={"confirm": "issuing-classical"})
+    assert approved.headers["Location"].endswith("issuing-classical?done=approved")
     publish(app, keys.store, plan=False)  # type: ignore[arg-type]
     serial = keys.hierarchies["classical"].issuing.serial_number
     assert _crl(app, "root-classical").get_revoked_certificate_by_serial_number(serial)
@@ -841,6 +855,7 @@ def test_revoking_a_ca_whose_issuer_is_online(app: Flask, keys: SignerStore) -> 
 
 
 def test_ca_revocation_api(app: Flask, keys: SignerStore) -> None:
+    ca_administrator(app, "carl")  # before the proposal
     headers, client = api_headers(app, "robot", ("ca",)), app.test_client()
     base = "/api/v1/authorities"
     assert client.get(f"{base}/root-classical/crl", headers=headers).status_code == 404
@@ -857,8 +872,21 @@ def test_ca_revocation_api(app: Flask, keys: SignerStore) -> None:
     response = client.post(f"{base}/issuing-classical/revocation", json=revoke, headers=headers)
     assert response.status_code == 409  # its issuer is offline
     response = client.post(f"{base}/issuing-ml-dsa/revocation", json=revoke, headers=headers)
-    assert response.status_code == 200
-    assert response.get_json()["revocation_reason"] == "superseded"
+    assert response.status_code == 202
+    proposal = response.get_json()
+    assert (proposal["kind"], proposal["authority"], proposal["status"]) == (
+        "ca.revoke",
+        "issuing-ml-dsa",
+        "open",
+    )
+    assert client.get(f"{base}/issuing-ml-dsa", headers=headers).get_json()["revoked_at"] is None
+    approval = f"/api/v1/proposals/{proposal['id']}/approval"
+    assert client.post(approval, json={}, headers=headers).status_code == 409  # its proposer
+    second = api_headers(app, "carl", ("ca",))
+    done = client.post(approval, json={}, headers=second)
+    assert (done.status_code, done.get_json()["status"]) == (200, "done")
+    revoked = client.get(f"{base}/issuing-ml-dsa", headers=headers).get_json()
+    assert revoked["revocation_reason"] == "superseded"
 
 
 # The subscribers' requests ----------------------------------------------------------------
@@ -1113,6 +1141,16 @@ def test_a_ceremony_crl_revokes_every_certificate_of_the_key(app: Flask, keys: S
     assert _revoked(app, "issuing-classical") is None
     _import(app, crl((earlier, "superseded"), (current, "ca_compromise"), number=2))
     assert _revoked(app, "issuing-classical") == "ca_compromise"
+    # Only its issuer lists it: the signers of the others need two CA
+    # administrators (ADR 0040).
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        assert ca.parent is not None
+        assert ca.revoked_through_id == ca.parent.id
+        with pytest.raises(dual.DualError):
+            dual.revocation_record(session, ca)
 
 
 def test_the_signer_refuses_a_key_revoked_under_another_name(app: Flask, keys: SignerStore) -> None:

@@ -1,0 +1,14 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Awaiting a second CA administrator") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Awaiting a second CA administrator") }}</h1>
+{% include "ca/_nav.html" %}
+{% include "auth/_error.html" %}
+<p class="lead">{{ _("Revoking a CA, and opening or widening an exception to the cryptographic floor, take two CA administrators: one proposes, another approves. Only the one who proposed may withdraw it.") }}</p>
+{%- for proposal in proposals %}
+{% include "ca/_proposal.html" %}
+{%- else %}
+<p>{{ _("Nothing waits.") }}</p>
+{%- endfor %}
+{% endblock %}

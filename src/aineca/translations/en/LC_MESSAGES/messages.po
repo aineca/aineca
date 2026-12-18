@@ -101,6 +101,9 @@ msgstr[1] ""
 msgid "%(prog)s: error: %(message)s\n"
 msgstr ""
 
+msgid "(revoked already for its key: that reason stays)"
+msgstr ""
+
 msgid "A CA above this one has expired."
 msgstr ""
 
@@ -243,6 +246,9 @@ msgstr ""
 msgid "A root valid for 25 years:"
 msgstr ""
 
+msgid "A second CA administrator approves it, not the one who proposed it."
+msgstr ""
+
 msgid "A server certificate needs DNS names or IP addresses."
 msgstr ""
 
@@ -250,6 +256,11 @@ msgid "A server certificate needs a DNS name or an IP address."
 msgstr ""
 
 msgid "A server's common name must also be one of its alternative names."
+msgstr ""
+
+msgid ""
+"A signer holds or held the key of this CA: it was not imported by "
+"mistake, and AINECA keeps it."
 msgstr ""
 
 msgid "A signer serves the key of this CA, and makes its CRLs."
@@ -425,6 +436,9 @@ msgid ""
 "audit log."
 msgstr ""
 
+msgid "After"
+msgstr ""
+
 msgid "After installing or upgrading the package:"
 msgstr ""
 
@@ -535,6 +549,9 @@ msgid ""
 "updates that CA: open its page."
 msgstr ""
 
+msgid "Another issuer needs a second CA administrator: it is proposed."
+msgstr ""
+
 msgid "Answer"
 msgstr ""
 
@@ -575,6 +592,21 @@ msgid "Approve and issue"
 msgstr ""
 
 #, python-format
+msgid "Approve the exception of %(name)s"
+msgstr ""
+
+#, python-format
+msgid "Approve: give %(name)s its new issuer"
+msgstr ""
+
+#, python-format
+msgid "Approve: revoke %(name)s"
+msgstr ""
+
+msgid "Approved and carried out."
+msgstr ""
+
+#, python-format
 msgid "Approved on %(time)s."
 msgstr ""
 
@@ -582,6 +614,11 @@ msgid "Approving one's own requests"
 msgstr ""
 
 msgid "Approving your own requests"
+msgstr ""
+
+msgid ""
+"As a second CA administrator, check it with the one who proposed it, by "
+"other means than AINECA, then approve it: it is carried out at once."
 msgstr ""
 
 msgid "Ask for a revocation"
@@ -654,6 +691,9 @@ msgstr ""
 msgid "Authorities"
 msgstr ""
 
+msgid "Awaiting a second CA administrator"
+msgstr ""
+
 msgid "Back to my account"
 msgstr ""
 
@@ -670,6 +710,9 @@ msgid "Back to the subscriber"
 msgstr ""
 
 msgid "Back to your account"
+msgstr ""
+
+msgid "Before"
 msgstr ""
 
 msgid ""
@@ -972,6 +1015,9 @@ msgstr ""
 msgid "Confirming a new application replaces the current one."
 msgstr ""
 
+msgid "Content SHA-256"
+msgstr ""
+
 msgid "Content commitment (non-repudiation)"
 msgstr ""
 
@@ -1220,6 +1266,10 @@ msgstr ""
 msgid "Examples"
 msgstr ""
 
+#, python-format
+msgid "Exception to the floor in profile %(name)s proposed"
+msgstr ""
+
 msgid "Exception: keys below the crypto floor"
 msgstr ""
 
@@ -1280,12 +1330,16 @@ msgstr ""
 #, python-format
 msgid ""
 "For good: the CA issues nothing any more, and programs refuse every "
-"certificate it issued. The signer of %(name)s publishes it in its CRL."
+"certificate it issued. The signers of these issuers publish it in their "
+"CRLs: %(names)s."
 msgstr ""
 
 msgid ""
 "For this change, sign in again: your last sign-in is more than 15 minutes"
 " old."
+msgstr ""
+
+msgid "From version"
 msgstr ""
 
 msgid "General"
@@ -1475,6 +1529,9 @@ msgstr ""
 msgid "Issued by"
 msgstr ""
 
+msgid "Issuer now"
+msgstr ""
+
 msgid "Issuing CA"
 msgstr ""
 
@@ -1484,6 +1541,11 @@ msgid ""
 msgstr ""
 
 msgid "It stays in this page and is forgotten when you leave it."
+msgstr ""
+
+msgid ""
+"It waits for a second CA administrator. Nothing changes until one "
+"approves it."
 msgstr ""
 
 #, python-format
@@ -1497,6 +1559,9 @@ msgid "Its certificate"
 msgstr ""
 
 msgid "Its certificate is valid until"
+msgstr ""
+
+msgid "Its exception waits for a second CA administrator"
 msgstr ""
 
 #, python-format
@@ -1545,6 +1610,9 @@ msgid "Key types"
 msgstr ""
 
 msgid "Key types allowed"
+msgstr ""
+
+msgid "Key types below the floor"
 msgstr ""
 
 msgid "Key usage"
@@ -1722,6 +1790,16 @@ msgid ""
 "The ceremony printed it as “certificate sha256”."
 msgstr ""
 
+msgid "New certificate SHA-256"
+msgstr ""
+
+msgid "New issuer"
+msgstr ""
+
+#, python-format
+msgid "New issuer for %(name)s proposed"
+msgstr ""
+
 msgid "New password"
 msgstr ""
 
@@ -1765,6 +1843,12 @@ msgid ""
 msgstr ""
 
 msgid "No audit key is configured: see the administration help page."
+msgstr ""
+
+msgid ""
+"No certificate is signed with a key below the floor until two CA "
+"administrators have approved this exception: one proposes it, another "
+"approves it."
 msgstr ""
 
 msgid "No certificate."
@@ -1914,16 +1998,25 @@ msgid ""
 "running. On the server:"
 msgstr ""
 
+msgid "Nothing waits."
+msgstr ""
+
 #, python-format
 msgid ""
 "Nothing was imported: the log does not verify (%(reason)s). Keep the file"
 " and the offline machine as they are, and report it."
 msgstr ""
 
+msgid "Nothing was proposed: type the name of the CA to confirm."
+msgstr ""
+
 msgid "Nothing was revoked: type the name of the CA to confirm."
 msgstr ""
 
 msgid "Nothing was saved. Please correct:"
+msgstr ""
+
+msgid "Nothing: its content stays as it is."
 msgstr ""
 
 msgid "Number"
@@ -1962,6 +2055,9 @@ msgstr ""
 msgid "Older requests"
 msgstr ""
 
+msgid "On"
+msgstr ""
+
 msgid "On the offline root machine, with the key event log on a USB key:"
 msgstr ""
 
@@ -1987,10 +2083,16 @@ msgstr ""
 msgid "Only a relay on this machine (localhost) can go without encryption."
 msgstr ""
 
+msgid "Only an active CA administrator may do this."
+msgstr ""
+
 msgid "Only if entries are waiting, as the timer does:"
 msgstr ""
 
 msgid "Only if the server asks for one."
+msgstr ""
+
+msgid "Only the one who proposed it may withdraw it."
 msgstr ""
 
 msgid "Only those that are not in the request already, one per line."
@@ -2138,6 +2240,11 @@ msgstr ""
 msgid "Profile %(name)s"
 msgstr ""
 
+msgid ""
+"Profile created, disabled: its exception to the floor waits for two CA "
+"administrators. Enable it to propose it."
+msgstr ""
+
 msgid "Profile created."
 msgstr ""
 
@@ -2154,6 +2261,33 @@ msgid "Programs can do what the web pages do, with the same roles."
 msgstr ""
 
 msgid "Progress"
+msgstr ""
+
+msgid "Proposal withdrawn."
+msgstr ""
+
+msgid "Propose this exception"
+msgstr ""
+
+#, python-format
+msgid "Propose to revoke %(name)s"
+msgstr ""
+
+msgid "Proposed by"
+msgstr ""
+
+msgid ""
+"Proposed. A second CA administrator approves it on this page, or under "
+"Second approvals."
+msgstr ""
+
+msgid ""
+"Proposed. A second CA administrator approves it on this page, or under "
+"Second approvals: nothing changes until then."
+msgstr ""
+
+#, python-format
+msgid "Proposed: enabling profile %(name)s, with its exception"
 msgstr ""
 
 msgid "Protocols"
@@ -2357,6 +2491,10 @@ msgstr ""
 msgid "Revocation list (CRL) of the CA that signs"
 msgstr ""
 
+#, python-format
+msgid "Revocation of %(name)s proposed"
+msgstr ""
+
 msgid "Revocation refused: the certificate stays valid."
 msgstr ""
 
@@ -2385,6 +2523,12 @@ msgid "Revoke the certificate"
 msgstr ""
 
 msgid "Revoke this CA"
+msgstr ""
+
+msgid ""
+"Revoking a CA, and opening or widening an exception to the cryptographic "
+"floor, take two CA administrators: one proposes, another approves. Only "
+"the one who proposed may withdraw it."
 msgstr ""
 
 #, python-format
@@ -2472,6 +2616,9 @@ msgid "Scan this code with your authenticator application:"
 msgstr ""
 
 msgid "Search"
+msgstr ""
+
+msgid "Second approvals"
 msgstr ""
 
 msgid "Second factor"
@@ -2567,6 +2714,9 @@ msgid "Set public_url in the configuration file first: the command needs it."
 msgstr ""
 
 msgid "Set up your account"
+msgstr ""
+
+msgid "Setting"
 msgstr ""
 
 msgid "Settings"
@@ -2691,6 +2841,9 @@ msgid ""
 "authority of your organisation."
 msgstr ""
 
+msgid "Someone else changed this profile meanwhile. Nothing was proposed."
+msgstr ""
+
 msgid ""
 "Someone else changed this profile while you were editing it. Nothing was "
 "saved. Open the profile in another tab, compare, then start again from "
@@ -2787,6 +2940,12 @@ msgstr ""
 msgid "The CA for this kind of key is revoked: it issues nothing any more."
 msgstr ""
 
+msgid ""
+"The CA or its new issuer changed since it was proposed, and the "
+"certificate is refused now. Nothing was done: the one who proposed it "
+"withdraws it."
+msgstr ""
+
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr ""
 
@@ -2796,6 +2955,13 @@ msgid ""
 msgstr ""
 
 msgid "The CA's key leaked, or may have leaked"
+msgstr ""
+
+#, python-format
+msgid ""
+"The CRL of %(name)s, imported from a ceremony, revoked it: only that CRL "
+"lists it. To have the CRLs of its other issuers list it too, two CA "
+"administrators revoke it below."
 msgstr ""
 
 msgid "The CRL's signature does not verify with the key of this CA."
@@ -2846,6 +3012,12 @@ msgid "The audit chain verifies"
 msgstr ""
 
 msgid "The audit chain: status, verification, checkpoints."
+msgstr ""
+
+msgid "The audit log does not hold this approval. Nothing was done."
+msgstr ""
+
+msgid "The audit log does not hold this proposal as it should. Nothing was done."
 msgstr ""
 
 msgid "The call could not be sent."
@@ -3023,6 +3195,11 @@ msgid ""
 "must approve it."
 msgstr ""
 
+msgid ""
+"The one who proposed it gave you your role: another CA administrator "
+"approves it."
+msgstr ""
+
 msgid "The other certificates of this key are revoked."
 msgstr ""
 
@@ -3060,6 +3237,9 @@ msgid ""
 "officers. Attach more officers, or ask for fewer approvals."
 msgstr ""
 
+msgid "The profile changed since it was proposed: propose it again."
+msgstr ""
+
 msgid "The profile changed while you were reading. Check the request again."
 msgstr ""
 
@@ -3088,6 +3268,9 @@ msgid "The profile requires this."
 msgstr ""
 
 msgid "The profile's CA is revoked: it issues nothing any more."
+msgstr ""
+
+msgid "The profile's content is refused now: propose it again."
 msgstr ""
 
 msgid ""
@@ -3198,6 +3381,12 @@ msgid ""
 msgstr ""
 
 msgid ""
+"The signers find no record of this revocation that they accept: two CA "
+"administrators revoke it again below, so that the CRLs of its issuers "
+"list it."
+msgstr ""
+
+msgid ""
 "The signers renew this certificate every two weeks, and the answers twice"
 " a day."
 msgstr ""
@@ -3239,6 +3428,9 @@ msgid ""
 msgstr ""
 
 msgid "This CA cannot be removed: another CA or a profile version uses it."
+msgstr ""
+
+msgid "This CA cannot be removed: its earlier certificates must stay revocable."
 msgstr ""
 
 msgid "This CA does not exist in this hierarchy."
@@ -3359,7 +3551,9 @@ msgstr ""
 msgid "This certificate is already registered."
 msgstr ""
 
-msgid "This certificate is for another CA name."
+msgid ""
+"This certificate is for another CA name, or writes the name in another "
+"way: a renewal keeps it exactly as before."
 msgstr ""
 
 msgid ""
@@ -3385,6 +3579,9 @@ msgstr ""
 msgid "This certificate is valid: revoke it, for a key compromise."
 msgstr ""
 
+msgid "This certificate keeps the CA's issuer: no second is needed."
+msgstr ""
+
 msgid ""
 "This certificate names no place where its revocation is published: "
 "programs that check it do not learn of it. Remove it from where it is "
@@ -3401,6 +3598,12 @@ msgid "This code is wrong or was already used. Wait for the next one."
 msgstr ""
 
 msgid "This code is wrong. Check the time on your phone."
+msgstr ""
+
+msgid "This content allows no key type below the floor."
+msgstr ""
+
+msgid "This content is refused now. Nothing was proposed."
 msgstr ""
 
 msgid ""
@@ -3433,6 +3636,9 @@ msgid "This is not a certificate request (PKCS#10) that AINECA can read."
 msgstr ""
 
 msgid "This is not an e-mail address AINECA can write to."
+msgstr ""
+
+msgid "This is proposed already: it waits for a second CA administrator."
 msgstr ""
 
 msgid "This is the CRL of another CA."
@@ -3525,6 +3731,9 @@ msgid ""
 msgstr ""
 
 msgid "This proof has expired or was replaced: start again."
+msgstr ""
+
+msgid "This proposal is no longer open."
 msgstr ""
 
 msgid "This purpose needs the digital signature usage."
@@ -3626,6 +3835,11 @@ msgid "Try '{command} {option}' for help."
 msgstr ""
 
 msgid "Try the calls from this page"
+msgstr ""
+
+msgid ""
+"Two CA administrators revoke a CA: you propose it, another one approves "
+"it."
 msgstr ""
 
 msgid "Type"
@@ -3746,6 +3960,10 @@ msgid ""
 "change everything afterwards."
 msgstr ""
 
+#, python-format
+msgid "What changes from version %(number)s"
+msgstr ""
+
 msgid "What is the certificate for?"
 msgstr ""
 
@@ -3772,7 +3990,8 @@ msgstr ""
 
 msgid ""
 "When a ceremony renews this certificate with the same key, replace it "
-"here."
+"here. A certificate from another issuer changes the chain of trust: two "
+"CA administrators decide it."
 msgstr ""
 
 msgid ""
@@ -3797,6 +4016,9 @@ msgstr ""
 msgid "Who asks"
 msgstr ""
 
+msgid "Why"
+msgstr ""
+
 msgid "Why the certificate stays valid"
 msgstr ""
 
@@ -3818,6 +4040,9 @@ msgstr ""
 msgid ""
 "With an account, you can request certificates. A registration officer "
 "approves or rejects each request."
+msgstr ""
+
+msgid "Withdraw my proposal"
 msgstr ""
 
 msgid "Withdraw the request"
@@ -3871,6 +4096,11 @@ msgstr ""
 msgid ""
 "You asked on %(time)s: a registration officer will decide. Until then the"
 " certificate stays valid."
+msgstr ""
+
+msgid ""
+"You became a CA administrator after it was proposed: another one approves"
+" it."
 msgstr ""
 
 msgid "You cannot disable your own account."
@@ -3948,6 +4178,11 @@ msgstr ""
 msgid ""
 "Your account may not open this page or do this: it lacks the role, or "
 "this is not in its charge. If your work needs it, ask an administrator."
+msgstr ""
+
+msgid ""
+"Your account was opened or last reset by the one who proposed it, or "
+"reset since: another CA administrator approves it."
 msgstr ""
 
 msgid "Your account was reset"

@@ -11,13 +11,14 @@ from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import select, text
 
-from aineca import authorities, registration, revocation
+from aineca import registration
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.models.auth import ClientCertificate
 from aineca.models.ra import Certificate
 from aineca.signer import service
 from tests.conftest import FakeTlsSocket, api_headers, proof_code, sign_in
+from tests.dual import revoke_ca
 from tests.registration import (
     SignerStore,
     add_profile,
@@ -91,12 +92,7 @@ def test_a_certificate_under_a_revoked_ca_is_neither_shown_valid_nor_accepted(
     page = _client(app, "rita", "ra").get(f"/ra/certificates/{issued}").get_data(as_text=True)
     assert "CA revoked" not in page
     # Its issuing CA revoked as an administrator does, the signer serving the root's key.
-    with app.app_context():
-        session = get_session()
-        issuing = authorities.find(session, "issuing-classical")
-        assert issuing is not None
-        revocation.revoke_authority(session, issuing, actor="carl", reason="ca_compromise")
-        session.commit()
+    revoke_ca(app, "issuing-classical", "ca_compromise")
     assert app.test_client().get("/api/v1/me", environ_base=on_mtls).status_code == 401
     page = _client(app, "rita", "ra").get(f"/ra/certificates/{issued}").get_data(as_text=True)
     assert "CA revoked" in page

@@ -7,14 +7,22 @@ from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response as BaseResponse
 
-from aineca import authorities, registration, revocation
-from aineca.auth import current_actor
+from aineca import authorities, dual, profiles, registration, revocation
+from aineca.auth import current_actor, current_user
+from aineca.blueprints import _dual
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints._pki_labels import HIERARCHY_LABELS, KEY_TYPE_LABELS, REVOCATION_LABELS
 from aineca.db import get_session
 from aineca.models.pki import CertificateAuthority
+from aineca.models.ra import Proposal
 
 bp = Blueprint("ca", __name__, url_prefix="/ca")
+
+
+@bp.app_template_global("proposal_changes")
+def _proposal_changes(proposal: Proposal) -> list[tuple[str, str, str]]:
+    """What a proposal changes in its profile, for the pages that show it."""
+    return dual.changes(get_session(), proposal)
 
 
 def _message(error: authorities.AuthorityError) -> str:
@@ -59,6 +67,11 @@ def _message(error: authorities.AuthorityError) -> str:
         ),
         "issuer-revoked": _("A CA above this one is revoked."),
         "issuer-expired": _("A CA above this one has expired."),
+        "served": _(
+            "A signer holds or held the key of this CA: it was not imported by mistake, "
+            "and AINECA keeps it."
+        ),
+        "needs-second": _("Another issuer needs a second CA administrator: it is proposed."),
         "known-key": _(
             "Another CA already has this key. A new certificate for the same key updates that "
             "CA: open its page."
@@ -68,7 +81,10 @@ def _message(error: authorities.AuthorityError) -> str:
             "This certificate is for another key. A CA with a new key is another CA: import it "
             "under another name."
         ),
-        "other-subject": _("This certificate is for another CA name."),
+        "other-subject": _(
+            "This certificate is for another CA name, or writes the name in another way: "
+            "a renewal keeps it exactly as before."
+        ),
         "identifier": _(
             "This certificate has another key identifier: clients would no longer link the "
             "certificates already issued to this CA."
@@ -80,6 +96,7 @@ def _message(error: authorities.AuthorityError) -> str:
         "revoked": _("This CA is revoked. Make another one, with a new key."),
         "kept": _("A revoked CA cannot be removed: its revocation must stay known."),
         "in-use": _("This CA cannot be removed: another CA or a profile version uses it."),
+        "earlier": _("This CA cannot be removed: its earlier certificates must stay revocable."),
     }
     return str(messages[error.code])
 
@@ -205,8 +222,18 @@ def _page(ca: CertificateAuthority, error: str = "") -> str:
         publication=found,
         addresses=revocation.addresses(ca, ocsp_ready=found.responder is not None),
         with_crl=(),
-        parent_served=bool(ca.parent and registration.served_by(session, ca.parent)),
+        served=[
+            issuer.name
+            for issuer in revocation.issuers(session, ca)
+            if registration.served_by(session, issuer)
+        ],
+        through=session.get(CertificateAuthority, ca.revoked_through_id)
+        if ca.revoked_through_id
+        else None,
+        relisted=not ca.revoked_at or revocation.relisted(session, ca),
         reasons=revocation.CA_REASONS,
+        proposal=dual.open_for(session, authority=ca),
+        moving=dual.open_for(session, authority=ca, kind=dual.MOVE_CA),
         revocation_labels=REVOCATION_LABELS,
         ca=ca,
         error=error,
@@ -239,6 +266,8 @@ def update(name: str) -> str | tuple[str, int] | BaseResponse:
         )
     except authorities.AuthorityError as exc:
         session.rollback()
+        if exc.code == "needs-second":
+            return _propose_update(name, data, form)
         if exc.code == "private-key":
             form["pem"] = ""
         return render_template(
@@ -246,6 +275,34 @@ def update(name: str) -> str | tuple[str, int] | BaseResponse:
         ), 400
     session.commit()
     return redirect(url_for("ca.show", name=name, done="updated"), code=303)
+
+
+def _propose_update(
+    name: str, data: bytes, form: dict[str, str]
+) -> str | tuple[str, int] | BaseResponse:
+    """Propose a new certificate that gives the CA another issuer (ADR 0040)."""
+    session, user = get_session(), current_user()
+    if user is None:  # the blueprint needs an account
+        abort(401)
+    try:
+        dual.propose_update(
+            session,
+            _load(name),
+            user=user,
+            actor=current_actor(),
+            data=data,
+            expected_sha256=form["sha256"],
+        )
+    except dual.DualError as exc:
+        session.rollback()
+        error = _dual.refusal(exc)
+        return render_template("ca/update.html", ca=_load(name), form=form, error=error), 409
+    except authorities.AuthorityError as exc:
+        session.rollback()
+        error = _message(exc)
+        return render_template("ca/update.html", ca=_load(name), form=form, error=error), 400
+    session.commit()
+    return redirect(url_for("ca.show", name=name, done="proposed"), code=303)
 
 
 @bp.post("/authorities/<name>/remove")
@@ -323,15 +380,112 @@ def revoke(name: str) -> BaseResponse | tuple[str, int]:
     """
     session, ca = get_session(), _load(name)
     if inputs.line("confirm") != ca.name:
-        return _page(ca, _("Nothing was revoked: type the name of the CA to confirm.")), 400
+        return _page(ca, _("Nothing was proposed: type the name of the CA to confirm.")), 400
+    user = current_user()
+    if user is None:  # the blueprint needs an account
+        abort(401)
     try:
-        revocation.revoke_authority(
-            session, ca, actor=current_actor(), reason=inputs.line("reason")
+        dual.propose_revocation(
+            session, ca, user=user, actor=current_actor(), reason=inputs.line("reason")
         )
     except revocation.RevocationError as exc:
         session.rollback()
         return _page(_load(name), _refusal(exc)), 409
+    except dual.DualError as exc:
+        session.rollback()
+        return _page(_load(name), _dual.refusal(exc)), 409
     session.commit()
-    for issuer in revocation.issuers(session, ca):
-        revocation.announce(session, issuer)
-    return redirect(url_for("ca.show", name=name, done="revoked"), code=303)
+    return redirect(url_for("ca.show", name=name, done="proposed"), code=303)
+
+
+def _proposal(number: int) -> Proposal:
+    proposal = get_session().get(Proposal, number)
+    if proposal is None:
+        abort(404)
+    return proposal
+
+
+def _after(proposal: Proposal, done: str) -> BaseResponse:
+    if proposal.authority is not None:
+        return redirect(url_for("ca.show", name=proposal.authority.name, done=done), code=303)
+    name = proposal.profile.name if proposal.profile is not None else ""
+    return redirect(url_for("profiles.show", name=name, done=done), code=303)
+
+
+@bp.get("/proposals")
+def proposals() -> str:
+    """List what waits for a second CA administrator.
+
+    Returns:
+        The page.
+    """
+    return render_template(
+        "ca/proposals.html", proposals=dual.pending(get_session()), labels=REVOCATION_LABELS
+    )
+
+
+@bp.post("/proposals/<int:number>/approve")
+def approve(number: int) -> BaseResponse | tuple[str, int]:
+    """Approve a proposal as the second CA administrator, and carry it out.
+
+    Args:
+        number: The proposal's number.
+
+    Returns:
+        A redirect to the CA or the profile, or the list with the refusal.
+    """
+    session, proposal = get_session(), _proposal(number)
+    ca, user = proposal.authority, current_user()
+    if user is None:  # the blueprint needs an account
+        abort(401)
+    if ca is not None and proposal.kind == dual.REVOKE_CA and inputs.line("confirm") != ca.name:
+        message = _("Nothing was revoked: type the name of the CA to confirm.")
+        return _proposals_page(message), 400
+    try:
+        dual.approve(session, proposal, user=user, actor=current_actor())
+    except dual.DualError as exc:
+        session.rollback()
+        return _proposals_page(_dual.refusal(exc)), 409
+    except revocation.RevocationError as exc:
+        session.rollback()
+        return _proposals_page(_refusal(exc)), 409
+    except profiles.ProfileError:
+        session.rollback()
+        return _proposals_page(_("The profile's content is refused now: propose it again.")), 409
+    session.commit()
+    if ca is not None:
+        for issuer in revocation.issuers(session, ca):
+            revocation.announce(session, issuer)
+    return _after(proposal, "approved")
+
+
+@bp.post("/proposals/<int:number>/withdraw")
+def withdraw(number: int) -> BaseResponse | tuple[str, int]:
+    """Withdraw one's own proposal.
+
+    Args:
+        number: The proposal's number.
+
+    Returns:
+        A redirect to the CA or the profile, or the list with the refusal.
+    """
+    session, proposal = get_session(), _proposal(number)
+    user = current_user()
+    if user is None:  # the blueprint needs an account
+        abort(401)
+    try:
+        dual.withdraw(session, proposal, user=user, actor=current_actor())
+    except dual.DualError as exc:
+        session.rollback()
+        return _proposals_page(_dual.refusal(exc)), 409
+    session.commit()
+    return _after(proposal, "withdrawn")
+
+
+def _proposals_page(error: str) -> str:
+    return render_template(
+        "ca/proposals.html",
+        proposals=dual.pending(get_session()),
+        labels=REVOCATION_LABELS,
+        error=error,
+    )

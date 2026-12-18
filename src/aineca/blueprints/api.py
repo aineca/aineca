@@ -160,6 +160,7 @@ def init_app(app: Flask) -> Api:
         api_ca.authorities,
         api_ca_profiles.blp,
         api_ca.profiles,
+        api_ca.proposals,
         api_ca.people,
         api_users.blp,
         api_users.options,

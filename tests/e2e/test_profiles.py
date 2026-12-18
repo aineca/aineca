@@ -47,10 +47,11 @@ def test_import_then_profile(page: Page, live_server: str, browser_errors: Brows
     page.get_by_label("RSA 2048").check()
     page.get_by_label("Reason").fill("Printers that only make RSA 2048 keys, until 2028")
     page.get_by_role("button", name="Save as a new version").click()
-    expect(page.locator("main")).to_contain_text("Saved as version 2.")
-    expect(page.locator(".badge--danger")).to_have_text("below the crypto floor")
-    page.get_by_role("link", name="version 1").click()
-    expect(page.locator("main")).to_contain_text("This is an earlier version.")
+    # Widening the exception waits for a second CA administrator (ADR 0040).
+    expect(page.locator("main")).to_contain_text("A second CA administrator approves it")
+    expect(page.locator("main")).to_contain_text("What changes from version 1")
+    expect(page.get_by_role("button", name="Withdraw my proposal")).to_be_visible()
+    expect(page.locator(".badge--danger")).to_have_count(0)
 
 
 def test_ca_profile_file(page: Page, live_server: str, browser_errors: BrowserErrors) -> None:

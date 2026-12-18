@@ -61,6 +61,13 @@ nouveau certificat est publié aux mêmes adresses. Le journal d'audit inscrit
 valide jusqu'à son expiration, donc révoquer l'AC le révoque aussi, dans la CRL
 de l'AC qui l'a émis.
 
+Un certificat d'une autre émettrice change la chaîne de confiance de l'AC : deux
+administrateurs d'AC en décident. **Mettre à jour le certificat** le propose
+alors, avec son SHA-256, et un second administrateur d'AC l'approuve sur la page
+de l'AC ou sous **Secondes approbations** ; les vérifications sont refaites à ce
+moment-là. Dans l'API, `PUT /api/v1/authorities/<name>` répond `202` avec la
+proposition.
+
 AINECA refuse un certificat fait pour une autre clé, un autre nom ou un autre
 identifiant de clé, un certificat plus ancien que celui en place, et un certificat
 qui interdit les AC placées en dessous. Il vérifie le chemin au-dessus de l'AC
@@ -229,6 +236,34 @@ L'exception demande un motif. Le profil est alors affiché en rouge, et le
 `profile.legacy.allow`, avec votre nom et le motif. Il inscrit
 `profile.legacy.withdraw` quand vous la retirez. Les clés d'AINECA elle-même
 n'ont jamais d'exception.
+
+Ouvrir ou élargir une exception demande deux administrateurs d'AC. Quand vous
+enregistrez un profil qui autorise un type de clé sous le plancher qu'il
+n'autorisait pas, rien n'est encore enregistré : c'est proposé, et un second
+administrateur d'AC l'approuve sur la page du profil ou sous **Secondes
+approbations** ; la nouvelle version est créée à ce moment. Il en va de même pour
+activer un profil qui a une exception, y compris un nouveau : un tel profil est
+créé désactivé. Seul celui qui a proposé peut retirer sa proposition ; tout autre
+changement du profil, sa désactivation comprise, y met fin, de même que la
+désactivation ou la réinitialisation du compte de l'auteur, ou le retrait de
+son rôle. Restreindre ou fermer une exception, ou désactiver le profil, demande
+un seul administrateur d'AC.
+
+Le second administrateur d'AC doit avoir eu ce rôle avant la proposition, donné
+par un autre compte que celui de l'auteur ; son compte ne doit pas avoir été
+ouvert ou réinitialisé en dernier par l'auteur, ni réinitialisé depuis la
+proposition. La proposition
+montre chaque réglage qui change, avant et après. Vérifiez-la avec son auteur
+par un autre moyen qu'AINECA avant de l'approuver. Le service de signature
+ne signe un certificat pour une clé sous le plancher que si le journal d'audit
+contient les deux étapes, par deux comptes différents, pour la version en
+vigueur ou une version antérieure que les suivantes n'ont fait que restreindre,
+et si le profil n'a pas été réactivé depuis. Après la mise à jour qui a apporté
+cette règle, une exception déjà en place attend sa seconde approbation : la page
+de son profil propose **Proposer cette exception** (dans l'API,
+`POST /api/v1/profiles/<nom>/exception`). Tant qu'un second administrateur d'AC
+ne l'a pas approuvée, le profil ne délivre aucun certificat pour une clé sous le
+plancher : prévoyez les deux étapes juste après la mise à jour.
 
 ## Magasins de clés
 
@@ -424,12 +459,38 @@ n'émet plus rien, et les programmes refusent tous les certificats qu'elle a ém
 - Si son émettrice est hors ligne, faites la prochaine CRL de l'émettrice avec
   `--revoke issuing-p384.pem --reason ca_compromise`, puis importez-la sur la page de
   l'émettrice.
-- Si un service de signature détient la clé de son émettrice, utilisez **Révoquer
-  cette AC** sur la page de l'AC.
+- Si un service de signature détient la clé de son émettrice, deux
+  administrateurs d'AC la révoquent : l'un utilise **Proposer de révoquer** sur
+  la page de l'AC, avec le motif ; un second l'approuve sur la même page ou sous
+  **Secondes approbations**, et l'AC est révoquée aussitôt. Seul celui qui a
+  proposé peut retirer sa proposition ; elle prend fin si le compte de son
+  auteur est désactivé, réinitialisé ou perd son rôle. Le second doit avoir eu
+  ce rôle avant la proposition, donné par un autre compte que celui de
+  l'auteur, et son compte ne doit pas avoir été ouvert ou réinitialisé en
+  dernier par l'auteur, ni réinitialisé depuis : désignez le second
+  administrateur d'AC avant une urgence. Le service de signature n'inscrit le
+  certificat d'une AC dans sa CRL que si le journal d'audit contient les deux
+  étapes, par deux comptes différents, pour cette AC ou pour une AC de même clé
+  révoquée avec elle.
+
+Un service de signature n'inscrit dans sa CRL que les certificats que son AC a
+émis. Une CRL importée d'une cérémonie révoque l'AC, et la liste, seulement pour
+sa propre émettrice : si un service de signature détient une autre émettrice de
+l'AC, la page de l'AC propose de l'y révoquer aussi, par deux administrateurs
+d'AC. Une clé compromise y garde son motif. Le nouveau certificat d'un
+renouvellement garde le nom de l'AC encodé exactement comme avant. AINECA garde
+une AC dont un service de signature détient ou a détenu la clé : **Importée par
+erreur ?** est refusé pour elle.
+
+Une AC révoquée avant qu'il faille deux administrateurs d'AC reste listée par
+toutes ses émettrices. Si un service de signature ne trouve aucune trace de sa
+révocation qu'il accepte, la page de l'AC le dit, et deux administrateurs d'AC
+l'y révoquent de nouveau.
 
 Ses anciens certificats, ceux qu'une mise à jour a remplacés, sont révoqués avec
 elle. Si l'un d'eux a été émis par une autre AC, la prochaine CRL de cette AC le
-liste aussi. Une CRL faite en cérémonie qui révoque une AC pour `ca_compromise`
+liste aussi, une fois que deux administrateurs d'AC l'y ont révoquée. Une CRL
+faite en cérémonie qui révoque une AC pour `ca_compromise`
 ou `key_compromise` doit lister tous les certificats de sa clé (répétez
 `--revoke`), sinon l'import est refusé. Une autre AC
 ayant la même clé, importée avant qu'AINECA ne le refuse, est révoquée avec elle

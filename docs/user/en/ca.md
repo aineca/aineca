@@ -58,6 +58,12 @@ and keeps the former certificate. AINECA keeps it too: it stays valid until it
 expires, so revoking the CA lists it as well, in the CRL of the CA that issued
 it.
 
+A certificate from another issuer changes the CA's chain of trust: two CA
+administrators decide it. **Update the certificate** then proposes it, with its
+SHA-256, and a second CA administrator approves it on the CA's page or under
+**Second approvals**; the checks are made again then. In the API, `PUT
+/api/v1/authorities/<name>` answers `202` with the proposal.
+
 AINECA refuses a certificate for another key, another name or another key
 identifier, one older than the certificate in place, and one that forbids the CAs
 below it. It checks the path above the CA as for an import. A CA with a new key is another CA: import it under another name, then
@@ -216,6 +222,30 @@ The exception needs a reason. The profile is then shown in red, and the
 [audit log](/admin/audit/) records the exception as `profile.legacy.allow`,
 with your name and the reason. It records `profile.legacy.withdraw` when you
 remove it. The keys of AINECA itself never have an exception.
+
+Opening or widening an exception takes two CA administrators. When you save a
+profile that allows a key type below the floor that it did not, nothing is saved
+yet: it is proposed, and a second CA administrator approves it on the profile's
+page or under **Second approvals**; the new version is made then. The same goes
+for enabling a profile that has an exception, a new one included: such a profile
+is created disabled. Only the one who proposed may withdraw it; any other change
+to the profile, disabling it included, ends the proposal, and so does disabling
+or resetting the proposer's account, or taking its role away. Narrowing or
+closing an exception, or disabling the profile, takes one CA administrator.
+
+The second CA administrator must have held the role before the proposal, given
+by another account than the proposer's; their account must not have been opened
+or last reset by the proposer, nor reset since the proposal. The proposal shows each
+setting that changes, before and after. Check it with its author by other means
+than AINECA before approving it. The signer signs a certificate for
+a key below the floor only when the audit log holds both steps, by two different
+accounts, for the version in force or an earlier one that later versions only
+narrowed, and the profile was not enabled again since. After the upgrade that
+brought this rule, an exception already in place waits for its second approval:
+its profile's page offers **Propose this exception** (on the API,
+`POST /api/v1/profiles/<name>/exception`). Until a second CA administrator
+approves it, the profile issues no certificate for a key below the floor: plan
+both steps right after the upgrade.
 
 ## Key stores
 
@@ -400,10 +430,33 @@ issues nothing any more, and programs refuse every certificate it issued.
 - If its issuer is offline, make the issuer's next CRL with
   `--revoke issuing-p384.pem --reason ca_compromise`, then import it on the
   issuer's page.
-- If a signer serves its issuer's key, use **Revoke this CA** on the page of the CA.
+- If a signer serves its issuer's key, two CA administrators revoke it: one uses
+  **Propose to revoke** on the page of the CA, with the reason; a second one
+  approves it on the same page or under **Second approvals**, and the CA is
+  revoked at once. Only the one who proposed may withdraw it; the proposal ends
+  if the proposer's account is disabled or reset, or loses the role. The second
+  must have held the role before the proposal, given by another account than
+  the proposer's, and their account must not have been opened or last reset by
+  the proposer, nor reset since: name the second CA administrator before an
+  emergency. The signer lists a certificate of a CA in its CRL only when the
+  audit log holds both steps, by two different accounts, for that CA or for a
+  CA of the same key revoked with it.
+
+A signer lists in its CRL only the certificates its CA issued. A CRL imported
+from a ceremony revokes the CA, and lists it, only for its own issuer: if a
+signer serves one of the CA's other issuers, the CA's page offers to revoke it
+there too, by two CA administrators. A compromised key keeps its reason there.
+The new certificate of a renewal keeps the CA's name encoded exactly as before.
+AINECA keeps a CA whose key a signer holds or held: **Imported by mistake?** is
+refused for it.
+
+A CA revoked before two CA administrators were needed stays listed by every
+issuer. If a signer finds no record of its revocation that it accepts, the CA's
+page says so, and two CA administrators revoke it again there.
 
 Its earlier certificates, those that an update replaced, are revoked with it. If
-one was issued by another CA, that CA's next CRL lists it too. A CRL made in a
+one was issued by another CA, that CA's next CRL lists it too once two CA
+administrators revoke it. A CRL made in a
 ceremony that revokes a CA for `ca_compromise` or `key_compromise` must list
 every certificate of its key (repeat `--revoke`), or the import is refused.
 Another CA with the same key, imported before AINECA refused that, is revoked

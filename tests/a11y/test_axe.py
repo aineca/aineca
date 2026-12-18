@@ -181,7 +181,8 @@ def test_authority_and_legacy_profile_pages(
     themed_page: Page, live_app: Flask, live_server: str, lang: str
 ) -> None:
     """A CA, the red pages of a legacy profile, and the form with its errors."""
-    from aineca import authorities
+    from aineca import authorities, dual
+    from aineca.auth import accounts
     from aineca.db import get_session
     from aineca.profiles import store, templates
 
@@ -204,9 +205,24 @@ def test_authority_and_legacy_profile_pages(
             "legacy_key_types": ["rsa-2048"],
             "legacy_reason": "Old smart cards",
         }
-        store.create(session, actor="a11y", name=f"mail-{tag}", content=content)
+        profile = store.create(session, actor="a11y", name=f"mail-{tag}", content=content)
+        # Created disabled, as its exception waits for two CA administrators.
+        proposer, _secret = accounts.create(
+            session, actor="a11y", username=f"p-{tag}", roles=["ca"]
+        )
+        dual.propose_exception(
+            session,
+            profile,
+            user=proposer,
+            actor="a11y",
+            base=1,
+            # Wider, so that the page shows what changes.
+            content={**content, "legacy_key_types": ["ec-p256", "rsa-2048"]},
+            why="enable",
+        )
         session.commit()
     for path in (
+        "/ca/proposals",
         "/ca/",
         "/authorities/",
         f"/ca/authorities/i-{tag}",

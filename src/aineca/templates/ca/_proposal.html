@@ -1,0 +1,80 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{#- One open proposal, with what the signed-in CA administrator may do about it. -#}
+{%- from "audit/_time.html" import utc %}
+{%- set me = current_user() %}
+{%- set h = heading_level | default(2) %}
+<section class="notice" aria-labelledby="proposal-{{ proposal.id }}-heading">
+  <h{{ h }} id="proposal-{{ proposal.id }}-heading">
+    {%- if proposal.kind == "ca.update" %}{{ _("New issuer for %(name)s proposed", name=proposal.authority.name) }}
+    {%- elif proposal.authority %}{{ _("Revocation of %(name)s proposed", name=proposal.authority.name) }}
+    {%- elif proposal.reason == "enable" %}{{ _("Proposed: enabling profile %(name)s, with its exception", name=proposal.profile.name) }}
+    {%- else %}{{ _("Exception to the floor in profile %(name)s proposed", name=proposal.profile.name) }}{% endif -%}
+  </h{{ h }}>
+  <dl class="facts">
+    <dt>{{ _("Proposed by") }}</dt><dd>{{ proposal.proposed_by.username }}</dd>
+    <dt>{{ _("On") }}</dt><dd>{{ utc(proposal.proposed_at) }}</dd>
+    {%- if proposal.kind == "ca.update" %}
+    <dt>{{ _("Issuer now") }}</dt><dd>{{ proposal.authority.parent.name if proposal.authority.parent }}</dd>
+    <dt>{{ _("New issuer") }}</dt><dd>{{ proposal.content.issuer }}</dd>
+    <dt>{{ _("Valid until") }}</dt><dd>{{ proposal.content.not_after[:16] | replace("T", " ") }} UTC</dd>
+    <dt>{{ _("New certificate SHA-256") }}</dt><dd><code class="hash">{{ proposal.content_sha256.hex() }}</code></dd>
+    {%- elif proposal.authority %}
+    {%- set kept_reason = proposal.authority.revoked_at and proposal.authority.revocation_reason in ("key_compromise", "ca_compromise") %}
+    <dt>{{ _("Reason") }}</dt><dd>{{ labels[proposal.authority.revocation_reason if kept_reason else proposal.reason] }}{% if kept_reason %} {{ _("(revoked already for its key: that reason stays)") }}{% endif %}</dd>
+    {%- else %}
+    <dt>{{ _("From version") }}</dt><dd>{{ proposal.base_version }}</dd>
+    <dt>{{ _("Key types below the floor") }}</dt><dd>{{ proposal.content.legacy_key_types | join(", ") }}</dd>
+    <dt>{{ _("Why") }}</dt><dd>{{ proposal.content.legacy_reason }}</dd>
+    <dt>{{ _("Content SHA-256") }}</dt><dd><code class="hash">{{ proposal.content_sha256.hex() }}</code></dd>
+    {%- endif %}
+  </dl>
+  {%- if proposal.profile %}
+  {%- set changed = proposal_changes(proposal) %}
+  <h{{ h + 1 }} id="proposal-{{ proposal.id }}-changes">{{ _("What changes from version %(number)s", number=proposal.base_version) }}</h{{ h + 1 }}>
+  {%- if changed %}
+  <table class="data-table" aria-labelledby="proposal-{{ proposal.id }}-changes">
+    <thead>
+      <tr>
+        <th scope="col">{{ _("Setting") }}</th>
+        <th scope="col">{{ _("Before") }}</th>
+        <th scope="col">{{ _("After") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for name, before, after in changed %}
+      <tr>
+        <th scope="row"><code>{{ name }}</code></th>
+        <td data-label="{{ _('Before') }}"><code>{{ before }}</code></td>
+        <td data-label="{{ _('After') }}"><code>{{ after }}</code></td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  {%- else %}
+  <p>{{ _("Nothing: its content stays as it is.") }}</p>
+  {%- endif %}
+  {%- endif %}
+  {%- if me and me.id == proposal.proposed_by_id %}
+  <p>{{ _("It waits for a second CA administrator. Nothing changes until one approves it.") }}</p>
+  <form method="post" action="{{ url_for('ca.withdraw', number=proposal.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Withdraw my proposal") }}</button>
+  </form>
+  {%- else %}
+  <p>{{ _("As a second CA administrator, check it with the one who proposed it, by other means than AINECA, then approve it: it is carried out at once.") }}</p>
+  <form method="post" action="{{ url_for('ca.approve', number=proposal.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {%- if proposal.kind == "ca.update" %}
+    <button type="submit" class="button">{{ _("Approve: give %(name)s its new issuer", name=proposal.authority.name) }}</button>
+    {%- elif proposal.authority %}
+    <div class="field">
+      <label for="confirm-{{ proposal.id }}">{{ _("Type the name of the CA to confirm: %(name)s", name=proposal.authority.name) }}</label>
+      <input id="confirm-{{ proposal.id }}" name="confirm" autocomplete="off" spellcheck="false" required>
+    </div>
+    <button type="submit" class="button">{{ _("Approve: revoke %(name)s", name=proposal.authority.name) }}</button>
+    {%- else %}
+    <button type="submit" class="button">{{ _("Approve the exception of %(name)s", name=proposal.profile.name) }}</button>
+    {%- endif %}
+  </form>
+  {%- endif %}
+</section>
