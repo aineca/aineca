@@ -11,12 +11,15 @@ create_users() {
             --shell /usr/sbin/nologin --gecos "AINECA web PKI" aineca
     fi
     # The signer holds private keys: a separate user, so the web tier cannot
-    # read them. It joins the aineca group only to read the configuration.
+    # read them. It reads its own settings in /etc/aineca-signer, and nothing
+    # of the web tier's: earlier versions put it in the aineca group.
     if ! getent passwd aineca-signer >/dev/null; then
         adduser --quiet --system --group --home /var/lib/aineca-signer --no-create-home \
             --shell /usr/sbin/nologin --gecos "AINECA signer" aineca-signer
     fi
-    adduser --quiet aineca-signer aineca >/dev/null
+    if id -nG aineca-signer | tr ' ' '\n' | grep -qx aineca; then
+        deluser --quiet aineca-signer aineca >/dev/null
+    fi
     # The tables' owner (ADR 0042): "aineca-manage db" runs as this user, so
     # that the web tier owns nothing. It reads the configuration through the
     # aineca group.
@@ -68,6 +71,7 @@ prepare_files() {
     install -d -o aineca -g aineca -m 0750 /var/lib/aineca
     install -d -o aineca-signer -g aineca-signer -m 0700 /var/lib/aineca-signer
     move_checkpoint_notes
+    install -d -o root -g aineca-signer -m 0750 /etc/aineca-signer
     chown root:aineca /etc/aineca /etc/aineca/aineca.toml
     chmod 0750 /etc/aineca
     chmod 0640 /etc/aineca/aineca.toml
@@ -228,6 +232,95 @@ SQL
     fi
 }
 
+# One settings file per signer, /etc/aineca-signer/<store>.toml: written once
+# from the [keystores.<store>] tables of aineca.toml, on the first configure
+# that has them (a file deleted later is not written again), then each read as
+# its signer reads it. Stores whose file cannot be read are not restarted.
+SPLIT_DONE=/etc/aineca-signer/.split-from-aineca-toml
+unreadable_signers=
+split_signer_settings() {
+    if [ ! -e "$SPLIT_DONE" ]; then
+        errors=$(mktemp)
+        trap 'rm -f "$errors"' EXIT
+        written=$(cd / && "$VENV/bin/python" -I -m aineca.signer.configs migrate 2>"$errors") \
+            || true
+        if [ -n "$written" ]; then
+            say "chaque service de signature lit maintenant ses propres réglages dans /etc/aineca-signer/<magasin>.toml, et non plus /etc/aineca/aineca.toml. Fichiers écrits depuis aineca.toml : $(echo "$written" | tr '\n' ' ')" \
+                "each signer now reads its own settings in /etc/aineca-signer/<store>.toml, no longer /etc/aineca/aineca.toml. Files written from aineca.toml: $(echo "$written" | tr '\n' ' ')"
+        fi
+        if [ -s "$errors" ]; then
+            say "réglages de services de signature non écrits, à faire à la main : $(tr '\n' ' ' <"$errors")" \
+                "signer settings not written, to write by hand: $(tr '\n' ' ' <"$errors")"
+        fi
+        rm -f "$errors"
+        trap - EXIT
+        : >"$SPLIT_DONE"
+    fi
+    # Names only: their values may be secrets.
+    if [ -f /etc/default/aineca ] && moved=$(sed -nE \
+            's/^[[:space:]]*(export[[:space:]]+)?(AINECA_[A-Z0-9_]+)=.*/\2/p' /etc/default/aineca \
+            | grep -v '^AINECA_GUNICORN_' | paste -sd' ' -) && [ -n "$moved" ]; then
+        say "les services de signature ne lisent plus /etc/default/aineca : reportez dans chaque /etc/aineca-signer/<magasin>.toml ce qu'ils doivent voir de : $moved" \
+            "the signers no longer read /etc/default/aineca: carry into each /etc/aineca-signer/<store>.toml what they need of: $moved"
+    fi
+    if far=$(cd / && "$VENV/bin/python" -I -m aineca.signer.configs out-of-reach 2>/dev/null) \
+            && [ -n "$far" ]; then
+        far=$(echo "$far" | paste -sd, - | sed 's/,/, /g')
+        say "ces réglages des services de signature nomment un fichier de /etc/aineca, qu'ils ne peuvent pas lire ; copiez-le dans /etc/aineca-signer (magasin et réglage) : $far" \
+            "these signer settings name a file in /etc/aineca, which the signers cannot read; copy it into /etc/aineca-signer (store and setting): $far"
+    fi
+    if differ=$(cd / && "$VENV/bin/python" -I -m aineca.signer.configs check 2>/dev/null) \
+            && [ -n "$differ" ]; then
+        differ=$(echo "$differ" | paste -sd, - | sed 's/,/, /g')
+        say "réglages communs différents entre aineca.toml et /etc/aineca-signer (magasin et réglage) : $differ" \
+            "shared settings differ between aineca.toml and /etc/aineca-signer (store and setting): $differ"
+    fi
+    for settings in /etc/aineca-signer/*.toml; do
+        [ -f "$settings" ] || continue
+        if ! error=$(cd / && runuser -u aineca-signer -- env AINECA_CONFIG="$settings" \
+                "$VENV/bin/python" -I -c '
+import sys
+from aineca.config import ConfigError, load_settings, signer_database_url
+from aineca.signer import stores
+try:
+    settings = load_settings(require_secret_key=False)
+    signer_database_url(settings)
+    stores.parse(settings["KEYSTORES"])
+except (ConfigError, ValueError) as exc:
+    print(exc)
+    sys.exit(1)
+' 2>/dev/null); then
+            say "le service de signature ne peut pas lire $settings : $error" \
+                "the signer cannot read $settings: $error"
+            store=${settings##*/}
+            unreadable_signers="$unreadable_signers ${store%.toml}"
+        fi
+    done
+}
+
+# Restart the signers whose settings file exists and reads; one without keeps
+# running as it is, which is said, rather than fail at each restart. It may
+# still load some new code later: restart it once its file is right.
+restart_signers() {
+    for unit in $(systemctl list-units --plain --no-legend --state=active \
+            'aineca-signer@*.service' | awk '{print $1}'); do
+        store=${unit#aineca-signer@}
+        store=${store%.service}
+        case " $unreadable_signers " in
+            *" $store "*)
+                say "$unit n'est pas redémarré : il ne peut pas lire /etc/aineca-signer/$store.toml. Corrigez-le, puis redémarrez-le." \
+                    "$unit is not restarted: it cannot read /etc/aineca-signer/$store.toml. Fix it, then restart it."
+                continue ;;
+        esac
+        if [ -f "/etc/aineca-signer/$store.toml" ]; then
+            systemctl try-restart "$unit" >/dev/null || true
+        else
+            say "$unit n'est pas redémarré : /etc/aineca-signer/$store.toml manque. Écrivez-le, puis redémarrez-le." \
+                "$unit is not restarted: /etc/aineca-signer/$store.toml is missing. Write it, then restart it."
+        fi
+    done
+}
+
 # The signer's own PostgreSQL role. With peer authentication, aineca-signer
 # cannot connect as aineca. Only when the configuration uses the local socket:
 # a remote database is its administrator's. No password, no attribute; its
@@ -259,21 +352,29 @@ print(signer_role(load_settings(require_secret_key=False), peer_only=True) or ""
             "the rights of the $role role will be given by: sudo aineca-manage db upgrade"
         return 0
     fi
-    # A user map (map=) in pg_hba.conf can still keep the signer out.
-    if ! error=$(cd / && runuser -u aineca-signer -- "$VENV/bin/python" -c '
+    # A user map (map=) in pg_hba.conf can still keep the signer out. Each
+    # signer connects with its own settings.
+    for settings in /etc/aineca-signer/*.toml; do
+        [ -f "$settings" ] || continue
+        if ! error=$(cd / && runuser -u aineca-signer -- env AINECA_CONFIG="$settings" \
+                "$VENV/bin/python" -c '
 import sys
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
-from aineca.config import load_settings, signer_database_url
+from aineca.config import ConfigError, load_settings, signer_database_url
 try:
     create_engine(signer_database_url(load_settings(require_secret_key=False))).connect().close()
+except ConfigError as exc:
+    print(exc)
+    sys.exit(2)
 except SQLAlchemyError as exc:
     print(str(getattr(exc, "orig", None) or exc).strip().splitlines()[0])
     sys.exit(1)
 ' 2>/dev/null); then
-        say "PostgreSQL refuse le service de signature : $error. Vérifiez les lignes « local » de pg_hba.conf, et pg_ident.conf si elles ont un map=" \
-            "PostgreSQL refuses the signer: $error. Check the 'local' lines of pg_hba.conf, and pg_ident.conf if they have a map="
-    fi
+            say "le service de signature de $settings ne peut pas se connecter : $error. Vérifiez ce fichier, les lignes « local » de pg_hba.conf, et pg_ident.conf si elles ont un map=" \
+                "the signer of $settings cannot connect: $error. Check that file, the 'local' lines of pg_hba.conf, and pg_ident.conf if they have a map="
+        fi
+    done
 }
 
 case "$1" in
@@ -281,12 +382,14 @@ case "$1" in
         create_users
         prepare_files
         build_venv
+        split_signer_settings
         setup_owner_role
         setup_signer_role
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
             systemctl try-restart aineca-web.service aineca-mtls.service aineca-worker.service \
-                'aineca-signer@*.service' >/dev/null || true
+                >/dev/null || true
+            restart_signers
         fi
         warn_retired_settings
         warn_open_valkey

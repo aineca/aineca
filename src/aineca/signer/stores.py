@@ -22,17 +22,17 @@ one (for tests and demos).
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aineca import inputs
 from aineca.keystore import KeyStore
 
 CREDENTIAL = "keystore-secret"
 STATE_DIRECTORY = Path("/var/lib/aineca-signer")
-_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+_NAME = inputs.KEY_STORE
 _SOFTWARE_KEYS = frozenset({"backend", "directory", "secret_file"})
 _PKCS11_KEYS = frozenset({"backend", "module", "token_label", "secret_file"})
 

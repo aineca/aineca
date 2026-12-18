@@ -552,3 +552,25 @@ def test_views_read_requests_through_the_checks() -> None:
             ):
                 found.append(f"{name}:{node.lineno} request under another name")
     assert not found, "read them through aineca.blueprints._inputs"
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [
+        ("issuing", True),
+        ("root-p384", True),
+        ("a" * 63, True),
+        ("a" * 64, False),
+        ("", False),
+        ("-x", False),
+        ("Up", False),
+        ("a b", False),
+        ("a_b", False),
+        ("..", False),
+        ("a\n", False),
+        ("\u0131", False),
+    ],
+)
+def test_key_store_names(value: str, kept: bool) -> None:
+    """A store's name becomes a file, a unit and a queue name: refused, never repaired."""
+    assert bool(inputs.KEY_STORE.fullmatch(value)) is kept

@@ -24,6 +24,12 @@ for PostgreSQL, Valkey or Redis, SoftHSM and the web server.
 - `postinst` creates the `aineca` user, a separate `aineca-signer` user for the
   key stores (ADR 0006) and a random secret key readable by root and the
   `aineca` group only.
+- Each signer reads its own settings, `/etc/aineca-signer/<store>.toml`
+  (decided on 2026-12-18): what it needs and the store's table, never
+  `/etc/aineca/aineca.toml`, so it never reads the secret key or the mail
+  password. `aineca-signer` is no longer in the `aineca` group; the package
+  writes these files from `aineca.toml` on upgrade and says when a shared
+  setting differs.
 - Hardened systemd units: `aineca-web` (gunicorn), `aineca-worker` and the
   template `aineca-signer@<store>`. They are not enabled automatically, because
   the database must be configured first.

@@ -29,6 +29,9 @@ NAME: Final = 64  # of an account, a profile or a CA
 TITLE: Final = 200  # of a person or a profile
 TEXT: Final = 2000
 
+# A key store's name: also a directory, a systemd instance and a file name.
+KEY_STORE: Final = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+
 _LAYOUT: Final = frozenset("\t\n\r")
 _REPLACEMENT: Final = chr(0xFFFD)  # left by a decoder in place of broken bytes
 # Embeddings, overrides and isolates of the reading direction.

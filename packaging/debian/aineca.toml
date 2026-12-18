@@ -98,8 +98,8 @@ demo_mode = false
 # package creates it, and nothing needs to be set here. For a PostgreSQL on
 # another machine, create a role, run "aineca-manage db grant-signer <role>"
 # and give its address, with its password, in a file only aineca-signer may
-# read (the signer alone reads it):
-# signer_database_url_file = "/etc/aineca/signer-url"
+# read, in each signer's file (see below):
+# signer_database_url_file = "/etc/aineca-signer/signer-url"
 
 # The tables belong to a third role, which "aineca-manage db" uses, so that the
 # web tier owns nothing (ADR 0042). With database_url on the local socket, it is
@@ -121,15 +121,7 @@ demo_mode = false
 # audit_syslog_facility = "authpriv"
 # audit_syslog_sd_id = "aineca@32473"
 
-# Key stores the signer may open; one aineca-signer@<name> service per store.
-# The passphrase or PIN comes from a systemd encrypted credential (see the CA
-# help page), never from this file.
-#
-# [keystores.issuing-p384]
-# backend = "software"
-# directory = "/var/lib/aineca-signer/issuing-p384"
-#
-# [keystores.issuing-hsm]
-# backend = "pkcs11"
-# module = "/usr/lib/softhsm/libsofthsm2.so"
-# token_label = "aineca-issuing"
+# Key stores: each signer has its own file, /etc/aineca-signer/<name>.toml,
+# with its [keystores.<name>] table and the settings it needs, and never reads
+# this one. Example: /usr/share/doc/aineca/examples/signer.toml. Tables
+# written here by earlier versions were copied there once, on upgrade.

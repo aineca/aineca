@@ -128,6 +128,7 @@ NAMES = (
     "key-file", "key-store", "markdown", "texts", "job-data", "origin",
     "proof-signature",
     "headers",
+    "signer-settings",
 )  # fmt: skip
 
 

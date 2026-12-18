@@ -17,6 +17,7 @@ import json
 import random
 import re
 import sys
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,7 +42,7 @@ from aineca.models.auth import User, WebAuthnCredential
 from aineca.profiles import ProfileError, identity, parse
 from aineca.profiles import ca as ca_profiles
 from aineca.proxies import TrustedProxies
-from aineca.signer import certificates
+from aineca.signer import certificates, configs
 from aineca.signer.audit import JsonLinesAudit
 from tests.pki import TestCA, make_ca
 
@@ -592,6 +593,23 @@ def targets(  # noqa: PLR0915
             return False
         return True
 
+    def signer_settings(data: bytes) -> bool:
+        try:
+            config = tomllib.loads(data.decode("utf-8"))
+        except (ValueError, RecursionError):  # TOMLDecodeError, digits, UTF-8
+            return False
+        try:
+            files = configs.split(config)
+            texts = {store: configs.dumps(content) for store, content in files.items()}
+        except configs.SignerConfigError:
+            return False
+        allowed = {*configs.SHARED, *(f"{n}_file" for n in configs.SHARED), "keystores"}
+        for store, text in texts.items():
+            assert tomllib.loads(text) == files[store]
+            assert set(files[store]) <= allowed
+            assert store in files[store]["keystores"]
+        return bool(files)
+
     def forwarded(data: bytes) -> bool:
         text = data.decode("latin-1")
         seen: dict[str, Any] = {}
@@ -784,6 +802,12 @@ def targets(  # noqa: PLR0915
             [b"udp:host:514", b"aineca@32473", b"tcp:[::1]:514"], syslog_target
         ),
         "settings-file": Target([config], settings),
+        "signer-settings": Target(
+            [config + b'ocsp_keystore = "ocsp"\nsecret_key_file = "/etc/aineca/secret_key"\n'
+             b'[keystores.issuing]\nbackend = "software"\n'
+             b'[keystores.ocsp]\nbackend = "software"\n'],
+            signer_settings,
+        ),
         "forwarded-headers": Target([b"203.0.113.1, 10.0.0.2", b"[::1]:80, https"], forwarded),
         "syslog-message": Target(
             [json.dumps({"seq": 1, "actor": "user:a", "action": "x", "outcome": "done",

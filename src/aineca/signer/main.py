@@ -27,6 +27,7 @@ import hashlib
 import logging
 import os
 import pwd
+import secrets
 import sys
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -48,6 +49,7 @@ from aineca import clitext, readx509
 from aineca.audit import syslog
 from aineca.clitext import N_, _
 from aineca.config import (
+    ENV_PREFIX,
     ConfigError,
     load_settings,
     shared_roles,
@@ -60,7 +62,7 @@ from aineca.jobs.alive import StayRegistered
 from aineca.jobs.guard import GuardedJob, ValkeyOpenError, check_closed
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
-from aineca.signer import ALLOWED_FUNCTIONS, queue_name
+from aineca.signer import ALLOWED_FUNCTIONS, configs, queue_name
 from aineca.signer import certificates as certs
 from aineca.signer.audit import (
     AuditUnavailableError,
@@ -156,15 +158,30 @@ class CommandError(Exception):
     """A ceremony step cannot go on; the message says why."""
 
 
+def _own_file_hint(store: str, chosen: str | None) -> str:
+    """Point to the store's own file when the default configuration failed."""
+    if chosen is not None:
+        return ""
+    try:
+        return f" (each signer reads its own file: write {configs.path_of(store)})"
+    except configs.SignerConfigError:
+        return ""
+
+
 class _Context:
     """Settings and helpers shared by the subcommands."""
 
     def __init__(self, args: argparse.Namespace, *, require_secret_key: bool) -> None:
+        # The store's own file, /etc/aineca-signer/<store>.toml, when there is
+        # one: the application made later in this process reads it too.
+        chosen = configs.environment(args.store, os.environ).get(f"{ENV_PREFIX}CONFIG")
+        if chosen is not None:
+            os.environ[f"{ENV_PREFIX}CONFIG"] = chosen
         try:
             self.settings = load_settings(require_secret_key=require_secret_key)
             self.stores = parse(self.settings["KEYSTORES"])
         except (ConfigError, StoreConfigError) as exc:
-            raise CommandError(str(exc)) from exc
+            raise CommandError(str(exc) + _own_file_hint(args.store, chosen)) from exc
         self.args = args
         self.demo: bool = self.settings["DEMO_MODE"]
         try:
@@ -606,7 +623,7 @@ def _serve(args: argparse.Namespace) -> None:
     from aineca.jobs import SERIALIZER, get_redis  # noqa: PLC0415
     from aineca.signer import service  # noqa: PLC0415
 
-    ctx = _Context(args, require_secret_key=True)
+    ctx = _Context(args, require_secret_key=False)
     config = ctx.config()
     store = build(config, demo=ctx.demo)
     secret = ctx.secret(config, prompt=False)
@@ -638,7 +655,10 @@ def _serve(args: argparse.Namespace) -> None:
             "audit checkpoint, so it cannot tell when checkpoints were removed"
         )
     signer_url = signer_database_url(ctx.settings)
-    app = create_app({"DATABASE_URL": signer_url} if signer_url else None)
+    # The signer serves no page: a key of its own, never written anywhere,
+    # instead of the web tier's.
+    own: dict[str, Any] = {"SECRET_KEY": secrets.token_urlsafe(32)}
+    app = create_app({**own, "DATABASE_URL": signer_url} if signer_url else own)
     warn_about_roles(ctx.settings, signer_url)
     alive = threading.Event()
     try:
@@ -1235,11 +1255,15 @@ def complete(kind: str, words: Sequence[str]) -> list[str]:
         The values, or nothing when they cannot be read (configuration or
         store out of reach of the current user).
     """
+    if kind == "stores":
+        found = set(configs.stores_with_files())
+        with suppress(Exception):
+            found |= set(parse(load_settings(require_secret_key=False)["KEYSTORES"]))
+        return sorted(found)
     try:
-        settings = load_settings(require_secret_key=False)
+        environ = configs.environment(words[0], os.environ) if words else None
+        settings = load_settings(environ=environ, require_secret_key=False)
         stores = parse(settings["KEYSTORES"])
-        if kind == "stores":
-            return sorted(stores)
         if kind == "keys" and words and words[0] in stores:
             store = build(stores[words[0]], demo=settings["DEMO_MODE"])
             names = store.peek_keys()

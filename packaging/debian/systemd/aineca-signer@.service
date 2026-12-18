@@ -11,7 +11,8 @@ Type=exec
 # A separate user from the web tier: only the signer can read the key store.
 User=aineca-signer
 Group=aineca-signer
-SupplementaryGroups=aineca
+# Its own settings, never the web tier's (/etc/aineca stays out of reach).
+Environment=AINECA_CONFIG=/etc/aineca-signer/%i.toml
 # The key stores are read-only here (ProtectSystem=strict): only the key
 # ceremonies, run by an administrator, write to them. The signers of CAs read
 # the public keys of the OCSP store from its directory, not from the database.
@@ -20,7 +21,8 @@ WorkingDirectory=/var/lib/aineca-signer
 # audit checkpoint: given to it in STATE_DIRECTORY.
 StateDirectory=aineca-signer-state/%i
 StateDirectoryMode=0700
-EnvironmentFile=-/etc/default/aineca
+# Not /etc/default/aineca: what it sets for the web tier, such as
+# AINECA_CONFIG or a file of a secret, is not the signer's.
 # The store's passphrase or PIN (ADR 0023), encrypted with the host's TPM or
 # credential key and readable only by this service. Create it with
 #   systemd-creds encrypt --name=keystore-secret - /etc/aineca/credentials/%i.cred

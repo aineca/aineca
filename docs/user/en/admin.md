@@ -263,8 +263,15 @@ sudo chmod 640 /etc/aineca/redis_url
 ```
 
 Then, in `/etc/aineca/aineca.toml`, replace the `redis_url` line with
-`redis_url_file = "/etc/aineca/redis_url"`. Across a network, also use TLS
-(`rediss://`). An account of Valkey's own ACLs (`redis://aineca:<password>@…`)
+`redis_url_file = "/etc/aineca/redis_url"`. The signers read their own copy:
+put the same file in `/etc/aineca-signer`, readable by root and the
+`aineca-signer` group, and name it in each `/etc/aineca-signer/<store>.toml`
+(`redis_url_file = "/etc/aineca-signer/redis_url"`). When the password changes,
+change both copies together: nothing compares what the files hold. Across a
+network, also use TLS (`rediss://`). A file named in an address, such as a CA
+certificate for TLS, is copied into `/etc/aineca-signer` the same way: the
+signers cannot read `/etc/aineca`, and an upgrade lists the settings that still
+point there. An account of Valkey's own ACLs (`redis://aineca:<password>@…`)
 needs a password too: AINECA refuses one that accepts any (`nopass`).
 
 ## Reverse proxy, public address and client certificates
@@ -298,8 +305,10 @@ validation_url = "http://pki.example.org"
 It is plain **HTTP**, without the `s`: what it serves is public and signed, and a
 program could need these very files to check an HTTPS server. Set it before issuing
 the first certificates: it is written in each of them and can no longer be changed
-there. Until it is set, certificates do not say where to check them. Restart the
-signers after changing it: `sudo systemctl restart 'aineca-signer@*'`.
+there. Until it is set, certificates do not say where to check them. Set it in
+`/etc/aineca/aineca.toml` and in every `/etc/aineca-signer/<store>.toml`: the
+signers write it in the certificates. Restart the signers after changing it:
+`sudo systemctl restart 'aineca-signer@*'`.
 
 It can be the same name as `public_url`. The proxy must then forward `/pki/` over
 HTTP and redirect the rest to HTTPS, as the samples in
@@ -505,7 +514,7 @@ checkpoint, if there are any.
    sudo aineca-signer generate-key issuing audit-2026 ec-p384
    ```
 
-2. In `/etc/aineca/aineca.toml`:
+2. In `/etc/aineca/aineca.toml`, and in every `/etc/aineca-signer/<store>.toml`:
 
    ```toml
    audit_keystore = "issuing"          # the store that holds the audit key
@@ -526,7 +535,8 @@ approve a request. The package creates this role when
 PostgreSQL runs on the same machine, and `aineca-manage db upgrade` renews
 its rights. For a database on another machine, create a role there, run
 `sudo aineca-manage db grant-signer <role>` and set `signer_database_url_file`
-(see "Database roles" below).
+in `/etc/aineca/aineca.toml` and in each signer's file,
+`/etc/aineca-signer/<store>.toml` (see "Database roles" below).
 
 **Sign a checkpoint now** on the audit log page asks for one at once, for
 example before an inspection.
@@ -696,11 +706,13 @@ installation made when the web role owned the tables, it hands them over to
 For a database on another machine, create the three roles there, make
 `aineca-owner` the owner of the database, and give the address of each, with
 its password, in a file named in `/etc/aineca/aineca.toml`:
-`owner_database_url_file` and `signer_database_url_file`. Only the process that
-uses a login reads its file, so the web pages never hold them: make each file
-readable by its user alone, for example
+`owner_database_url_file` and `signer_database_url_file`, and the latter in
+each signer's file, `/etc/aineca-signer/<store>.toml`, too. Only the process that uses a login reads its
+file, so the web pages never hold them: make each file readable by its user
+alone, for example
 `sudo install -o root -g aineca-owner -m 0640 owner-url /etc/aineca/owner-url`,
-and the same with `aineca-signer` for the signer. To hand over the tables of an
+and `sudo install -o root -g aineca-signer -m 0640 signer-url /etc/aineca-signer/signer-url`
+for the signers. To hand over the tables of an
 older installation, give the output of `aineca-manage db handover` to `psql`
 as a superuser, in AINECA's database, then run `aineca-manage db upgrade`.
 
