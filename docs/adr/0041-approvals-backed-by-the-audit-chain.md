@@ -1,6 +1,6 @@
 # ADR 0041: The signer counts only approvals that the audit chain holds
 
-- Status: Proposed (decided by Max on 2026-12-17)
+- Status: Accepted (decided by Max on 2026-12-17)
 - Date: 2026-12-17
 - Completes: [ADR 0026](0026-audit-chain.md),
   [ADR 0037](0037-registration-officers-and-subscribers.md)

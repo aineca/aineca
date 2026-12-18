@@ -1,6 +1,7 @@
 # ADR 0038: Sign-in locks per account and client address
 
-- Status: Proposed (decided by Max on 2026-12-17)
+- Status: Accepted (decided by Max on 2026-12-17; no delay shared by an
+  account's addresses, decided on 2026-12-18)
 - Date: 2026-12-17
 - Amends: "Brute force" in [ADR 0027](0027-accounts-sign-in-and-roles.md)
 
@@ -56,8 +57,9 @@ either, and the answer told whether the password was right.
   address only. The second factor, required for every account, still stands
   between them and the account: ten wrong answers from anywhere lock it for
   a while, and every failure is in the audit chain.
-- Whether to add a delay shared by all the addresses of one account for the
-  password too, without locking it, is left open.
+- No delay is shared by all the addresses of one account for the password
+  (decided on 2026-12-18): the second factor, counted per account, stands
+  there instead.
 - The second factor must come from the address the password came from: a
   client whose address changes between the two (several proxy exits, IPv4
   then IPv6) is asked to sign in again.
