@@ -814,13 +814,11 @@ retient ce qu'il a arrêté : s'il est configuré de nouveau une fois le schéma
 les redémarre lui-même.
 
 S'ils démarrent avant les migrations, par exemple au redémarrage de la
-machine, les pages web, l'écoute mTLS, le traitement des tâches et le point de
-contrôle d'audit refusent de tourner sur un autre schéma que le leur, et disent
-pourquoi dans le journal. Ils ne démarrent sans vérifier que si la base est
-injoignable à leur démarrage : ils l'attendent 5 secondes. Les services de
-signature ne vérifient pas le schéma : démarrés avant les migrations, ils
-continuent de publier CRL et réponses OCSP sur l'ancien. Migrez avant de
-redémarrer la machine.
+machine, les pages web, l'écoute mTLS, le traitement des tâches, le point de
+contrôle d'audit et les services de signature refusent de tourner sur un autre
+schéma que le leur, et disent pourquoi dans le journal. Un service de
+signature vérifie avant d'ouvrir ses clés. Ils ne démarrent sans vérifier que
+si la base est injoignable à leur démarrage : ils l'attendent 5 secondes.
 
 `aineca-manage db status` dit à tout moment si le schéma est celui qu'il faut à
 cette version : code de sortie 0 s'il l'est, 3 quand des migrations attendent, 4

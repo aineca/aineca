@@ -49,11 +49,10 @@ for PostgreSQL, Valkey or Redis, SoftHSM and the web server.
   database comes from a later version (4), the services are stopped rather
   than restarted, the package prints what to run, and it starts them again
   itself once the schema is right. The web tier, the mTLS listener, the
-  worker and the audit checkpoint also refuse to start on another schema,
-  unless the database is out of reach (5 seconds). The signers do not check
-  it, because their role does not read `alembic_version`: started before the
-  migrations, for example at a reboot, they go on publishing on the old
-  schema.
+  worker, the audit checkpoint and the signers also refuse to start on
+  another schema, unless the database is out of reach (5 seconds); a signer
+  checks before it opens its keys. For that the signer's role may read
+  `alembic_version` (decided on 2026-12-18), and nothing else more.
 - Sample Apache, Nginx and HAProxy configurations ship under
   `/usr/share/doc/aineca/examples/`.
 - Each build also produces a CycloneDX SBOM of exactly the environment that

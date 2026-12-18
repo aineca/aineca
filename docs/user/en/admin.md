@@ -762,12 +762,10 @@ the schema is right, for example by `sudo dpkg --configure -a` or another
 upgrade, it starts them again itself.
 
 If they start before the migrations, for example at a reboot, the web pages,
-the mTLS listener, the job worker and the audit checkpoint refuse to run on a
-schema other than their own, and say why in the journal. They start unchecked
-only when the database is out of reach as they start: they wait for it 5
-seconds. The signers do not check the schema: started before the migrations,
-they go on publishing CRLs and OCSP answers on the old one. Migrate before
-restarting the machine.
+the mTLS listener, the job worker, the audit checkpoint and the signers refuse
+to run on a schema other than their own, and say why in the journal. A signer
+checks before it opens its keys. They start unchecked only when the database is
+out of reach as they start: they wait for it 5 seconds.
 
 `aineca-manage db status` says at any time whether the schema is the one this
 version needs: exit status 0 when it is, 3 when migrations wait, 4 when the

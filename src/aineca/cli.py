@@ -341,6 +341,9 @@ def _grant_signer(engine: Engine, role: str) -> None:
                 f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
             ],
         )
+        if connection.scalar(text("SELECT to_regclass('public.alembic_version')")):
+            # The schema's version: it refuses to start on another one.
+            _run_grants(connection, [f"GRANT SELECT ON alembic_version TO {quoted}"])
         _grant_lock(connection, quoted, "UPDATE (seq, hash)")
         if connection.scalar(text("SELECT to_regclass('public.certificate_requests')")) is None:
             return
