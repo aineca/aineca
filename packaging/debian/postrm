@@ -15,7 +15,9 @@ case "$1" in
         rmdir /opt/aineca 2>/dev/null || true
         rm -f /etc/aineca/secret_key
         rm -rf /var/lib/aineca
-        # /var/lib/aineca-signer may hold private keys: never deleted here.
+        # /var/lib/aineca-signer may hold private keys, and
+        # /var/lib/aineca-signer-state the signers' notes of the last audit
+        # checkpoint, which go with them: never deleted here.
         ;;
     upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
         ;;

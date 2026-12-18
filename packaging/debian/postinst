@@ -36,9 +36,38 @@ create_users() {
     fi
 }
 
+# Each signer keeps its note of the last audit checkpoint in its own state
+# directory, /var/lib/aineca-signer-state/<store>; earlier versions kept it in
+# /var/lib/aineca-signer, which the signers no longer see.
+move_checkpoint_notes() {
+    for note in /var/lib/aineca-signer/audit-checkpoint-*.json; do
+        # A plain file of the signer's, never a link: root moves it.
+        [ -f "$note" ] && [ ! -L "$note" ] || continue
+        [ "$(stat -c %U:%h "$note")" = aineca-signer:1 ] || continue
+        store=${note#/var/lib/aineca-signer/audit-checkpoint-}
+        store=${store%.json}
+        # Only a key store's name ([a-z0-9][a-z0-9-]{0,62}) names a directory.
+        case "$store" in
+            ''|-*|*[!a-z0-9-]*) continue ;;
+        esac
+        [ "${#store}" -le 63 ] || continue
+        install -d -o root -g root -m 0755 /var/lib/aineca-signer-state
+        install -d -o aineca-signer -g aineca-signer -m 0700 \
+            "/var/lib/aineca-signer-state/$store"
+        target="/var/lib/aineca-signer-state/$store/${note##*/}"
+        if [ -e "$target" ] || [ -L "$target" ]; then
+            say "$note reste en place : $target existe déjà. Gardez celui des deux qui correspond au dernier point de contrôle de la base." \
+                "$note stays where it is: $target exists already. Keep the one of the two that matches the latest checkpoint in the database."
+            continue
+        fi
+        mv "$note" "$target"
+    done
+}
+
 prepare_files() {
     install -d -o aineca -g aineca -m 0750 /var/lib/aineca
     install -d -o aineca-signer -g aineca-signer -m 0700 /var/lib/aineca-signer
+    move_checkpoint_notes
     chown root:aineca /etc/aineca /etc/aineca/aineca.toml
     chmod 0750 /etc/aineca
     chmod 0640 /etc/aineca/aineca.toml

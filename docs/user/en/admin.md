@@ -706,10 +706,11 @@ create in it: it could then undo what guards the audit chain.
 ### The signer's note of its last checkpoint
 
 The signer that signs audit checkpoints writes the last one down in
-`/var/lib/aineca-signer/audit-checkpoint-<store>.json`, outside the database.
-It refuses to sign when the latest checkpoint in the database is not that one:
-someone who removed checkpoints to rewrite the chain is stopped there. Back
-this file up with the signer's key store. After restoring the database from a
+`/var/lib/aineca-signer-state/<store>/audit-checkpoint-<store>.json`, outside
+the database. It refuses to sign when the latest checkpoint in the database is
+not that one: someone who removed checkpoints to rewrite the chain is stopped
+there. Back up `/var/lib/aineca-signer-state` with the key stores in
+`/var/lib/aineca-signer`. After restoring the database from a
 backup older than the last checkpoint, the signer refuses, rightly: once you
 have checked with `aineca-manage audit verify` that the restored chain is
 intact, delete that file, and the signer starts again from the latest

@@ -751,11 +751,11 @@ y créer des objets : il pourrait alors défaire ce qui protège la chaîne d'au
 ### La note du dernier point de contrôle
 
 Le service de signature qui signe les points de contrôle d'audit note le dernier
-dans `/var/lib/aineca-signer/audit-checkpoint-<magasin>.json`, hors de la base.
-Il refuse de signer quand le dernier point de contrôle de la base n'est pas
-celui-là : quelqu'un qui a supprimé des points de contrôle pour réécrire la
-chaîne est arrêté là. Sauvegardez ce fichier avec le magasin de clés du service
-de signature. Après avoir restauré la base depuis une sauvegarde antérieure au
+dans `/var/lib/aineca-signer-state/<magasin>/audit-checkpoint-<magasin>.json`,
+hors de la base. Il refuse de signer quand le dernier point de contrôle de la
+base n'est pas celui-là : quelqu'un qui a supprimé des points de contrôle pour
+réécrire la chaîne est arrêté là. Sauvegardez `/var/lib/aineca-signer-state`
+avec les magasins de clés de `/var/lib/aineca-signer`. Après avoir restauré la base depuis une sauvegarde antérieure au
 dernier point de contrôle, le service de signature refuse, à juste titre : une
 fois vérifié avec `aineca-manage audit verify` que la chaîne restaurée est
 intacte, supprimez ce fichier, et il repart du dernier point de contrôle de la

@@ -47,7 +47,8 @@ every later entry.
   upgrade` and the signer say it each time they start.
 - **The signer remembers its last checkpoint outside the database.** It writes
   the checkpoint's entry number and the SHA-256 of its statement in its own
-  state directory (`/var/lib/aineca-signer`). It refuses to sign while the
+  state directory (`/var/lib/aineca-signer-state/<store>` since 2026-12-18,
+  `/var/lib/aineca-signer` before). It refuses to sign while the
   latest checkpoint in the database is not that one, or the next one it signed
   itself if it stopped before writing it down. It starts from the hash named in
   that checkpoint's signed statement, not from a column beside it. The refusal
@@ -76,6 +77,7 @@ every later entry.
 - A new system user, `aineca-owner`, and new settings, `owner_database_url` and
   the files of both logins.
 - A signer whose state directory is lost starts again from what the database
-  holds: keep `/var/lib/aineca-signer` in the backups. After restoring a
+  holds: keep `/var/lib/aineca-signer-state` and `/var/lib/aineca-signer` in
+  the backups. After restoring a
   database older than the last checkpoint, the signer refuses until an
   administrator, having verified the chain, deletes its note.

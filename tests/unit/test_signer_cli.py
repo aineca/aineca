@@ -393,6 +393,42 @@ def test_serve_attaches_the_open_store(
         service.current_store()
 
 
+@pytest.mark.parametrize(
+    ("state", "audit", "warned"), [(False, "ca", 1), (True, "ca", 0), (False, "other", 0)]
+)
+def test_serve_says_when_the_audit_signer_has_no_state_directory(  # noqa: PLR0917
+    tmp_path: Path,
+    one_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run: Run,
+    caplog: pytest.LogCaptureFixture,
+    state: bool,
+    audit: str,
+    warned: int,
+) -> None:
+    monkeypatch.setenv("AINECA_SECRET_KEY", "s")
+    monkeypatch.setenv("AINECA_AUDIT_KEYSTORE", audit)
+    if state:
+        monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
+    else:
+        monkeypatch.delenv("STATE_DIRECTORY", raising=False)
+
+    class Worker:
+        def __init__(self, queues: list[str], **_kwargs: object) -> None:
+            pass
+
+        def work(self, **_kwargs: object) -> None:
+            pass
+
+    monkeypatch.setattr(signer_main, "SignerWorker", Worker)
+    monkeypatch.setattr("aineca.jobs.get_redis", lambda: None)
+    monkeypatch.setattr(signer_main, "check_closed", lambda _url: None)
+    with caplog.at_level("WARNING", logger="aineca.signer"):
+        _ok(run("serve", "ca"))
+    said = [r for r in caplog.records if "no state directory" in r.getMessage()]
+    assert len(said) == warned
+
+
 PKCS11_STORE = """
 [keystores.issuing-hsm]
 backend = "pkcs11"

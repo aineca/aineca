@@ -230,6 +230,12 @@ A software store lives in `/var/lib/aineca-signer/<name>` unless
 `directory` says otherwise. Its passphrase needs at least 16 characters.
 ML-DSA keys go in software stores: hardware modules do not offer ML-DSA yet.
 
+The signer services, `aineca-signer@<name>`, read the stores but cannot
+change or delete them: only the key ceremonies write to a store. Each service
+writes only its own state, in `/var/lib/aineca-signer-state/<name>`. The
+signer services also leave no core file (memory image), and the system
+refuses them the system calls that ordinary services do not need.
+
 ### Starting the signer without a person present
 
 The signer service, `aineca-signer@<name>`, reads the store's passphrase or

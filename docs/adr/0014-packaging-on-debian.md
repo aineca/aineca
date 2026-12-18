@@ -27,6 +27,13 @@ for PostgreSQL, Valkey or Redis, SoftHSM and the web server.
 - Hardened systemd units: `aineca-web` (gunicorn), `aineca-worker` and the
   template `aineca-signer@<store>`. They are not enabled automatically, because
   the database must be configured first.
+- Every unit leaves no core file, filters system calls (`@system-service`
+  without `@privileged`) and refuses memory both writable and executable
+  (2026-12-18). The signer services read the key stores without writing to
+  them; each `aineca-signer@<store>` writes its state only in
+  `/var/lib/aineca-signer-state/<store>`. The signers still
+  share the `aineca-signer` account and PostgreSQL role: one account and one
+  role per store is for phase 2 (decided on 2026-12-18).
 - Sample Apache, Nginx and HAProxy configurations ship under
   `/usr/share/doc/aineca/examples/`.
 - Each build also produces a CycloneDX SBOM of exactly the environment that
