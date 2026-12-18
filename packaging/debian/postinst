@@ -3,6 +3,9 @@
 set -e
 
 VENV=/opt/aineca/venv
+# The environment the steps below run: the new one, from its build until the
+# link moves to it.
+RUN=$VENV
 SHARE=/usr/share/aineca
 
 create_users() {
@@ -86,24 +89,26 @@ prepare_files() {
 }
 
 in_use() {
-    # A process runs from $1: its interpreter or its libraries.
+    # A process runs from $1: its interpreter or its libraries. The command
+    # line, which anyone may read, names the real directory: a process that
+    # ends during the search, or a file that cannot be read, changes nothing.
     grep -qsaF "$1/" /proc/[0-9]*/maps /proc/[0-9]*/cmdline
 }
 
 build_venv() {
     # Offline, from the wheels in this package, each checked against its hash.
-    # Beside the one in service, which the services keep until they restart: a
-    # build that fails leaves it as it was. $VENV is then a link to the new one.
+    # Beside the one in service, which the services keep: a build that fails
+    # leaves it as it was. switch_venv moves the link $VENV to it later.
     install -d -o root -g root -m 0755 "${VENV%/*}"
     current=
     if [ -L "$VENV" ]; then
-        current=$(readlink "$VENV")
+        current=$(readlink -f "$VENV")
     fi
     # Before the build, so as not to need room for three: the environments
     # that neither the link nor any process uses any more. One a service
     # still runs from stays, even when an interrupted upgrade moved the link.
     for old in "$VENV"-*; do
-        if [ -d "$old" ] && [ ! -L "$old" ] && [ "${old##*/}" != "$current" ] \
+        if [ -d "$old" ] && [ ! -L "$old" ] && [ "$old" != "$current" ] \
                 && ! in_use "$old"; then
             rm -rf "$old"
         fi
@@ -118,14 +123,22 @@ build_venv() {
             "this version's Python environment could not be built; the one before stays in service. Fix the cause, then: sudo dpkg --configure -a"
         return 1
     fi
+    RUN=$new
+}
+
+switch_venv() {
+    # On disk before it is in service: after a power cut, the link names a
+    # whole environment, the old one or the new one.
+    sync
     if [ -d "$VENV" ] && [ ! -L "$VENV" ]; then
         # Built in place by an earlier version: kept under a name of its own
         # while its processes run. They still find their files under $VENV,
         # the new ones from now on, until they restart.
-        mv -T "$VENV" "$new-before"
+        mv -T "$VENV" "$RUN-before"
     fi
-    ln -sfn "${new##*/}" "$VENV.next"
+    ln -sfn "${RUN##*/}" "$VENV.next"
     mv -T "$VENV.next" "$VENV"
+    RUN=$VENV
 }
 
 # Settings an earlier version accepted and AINECA now refuses: the services
@@ -170,7 +183,7 @@ say() {
 # The services refuse to start while Valkey lets anyone in: say so
 # here, with what to change, rather than leave only a stopped service.
 warn_open_valkey() {
-    if ! problem=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
+    if ! problem=$(cd / && runuser -u aineca -- "$RUN/bin/python" -c '
 import sys
 from aineca.config import load_settings
 from aineca.jobs.guard import ValkeyOpenError, check_closed
@@ -209,7 +222,7 @@ warn_stopped_worker() {
 # then the tables of an installation made when the web tier owned them, then
 # the web tier's rights on them. A remote database is its administrator's.
 setup_owner_role() {
-    if ! names=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
+    if ! names=$(cd / && runuser -u aineca -- "$RUN/bin/python" -c '
 from sqlalchemy import make_url
 from aineca.config import load_settings, owner_database_url, owner_role, web_role
 settings = load_settings(require_secret_key=False)
@@ -249,7 +262,7 @@ SQL
     fi
     if [ "$held" = t ]; then
         # The SQL first, checked: an empty one would "succeed" in psql.
-        if ! handover=$(cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db handover 2>/dev/null) \
+        if ! handover=$(cd / && runuser -u aineca-owner -- "$RUN/bin/aineca-manage" db handover 2>/dev/null) \
                 || [ -z "$handover" ] \
                 || ! printf '%s\n' "$handover" \
                     | (cd / && runuser -u postgres -- psql -Xq -v ON_ERROR_STOP=1 -d "$db") >/dev/null 2>&1; then
@@ -260,7 +273,7 @@ SQL
         say "les tables appartiennent maintenant au rôle $owner ; le service web n'en a plus que l'usage. Lancez maintenant : sudo aineca-manage db upgrade" \
             "the tables now belong to the $owner role; the web tier only uses them. Now run: sudo aineca-manage db upgrade"
     fi
-    if ! (cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db grant-web "$web") >/dev/null 2>&1; then
+    if ! (cd / && runuser -u aineca-owner -- "$RUN/bin/aineca-manage" db grant-web "$web") >/dev/null 2>&1; then
         say "les droits du rôle $web seront donnés par : sudo aineca-manage db upgrade" \
             "the rights of the $web role will be given by: sudo aineca-manage db upgrade"
     fi
@@ -270,16 +283,26 @@ SQL
 # database comes from a later version, the services stop, and the package says
 # what to run before starting them again.
 SERVICES="aineca-web.service aineca-mtls.service aineca-worker.service"
+STOPPED=/var/lib/aineca/stopped-for-schema
 restart_or_wait_for_migrations() {
     # $1: the version configured before, empty on a first installation.
     status=0
-    (cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db status) >/dev/null 2>&1 \
+    (cd / && runuser -u aineca-owner -- "$RUN/bin/aineca-manage" db status) >/dev/null 2>&1 \
         || status=$?
     case $status in
         0)
             # shellcheck disable=SC2086
             systemctl try-restart $SERVICES >/dev/null || true
             restart_signers
+            # Those this package stopped while migrations waited.
+            if [ -s "$STOPPED" ]; then
+                stopped=$(cat "$STOPPED")
+                # shellcheck disable=SC2086
+                systemctl start $stopped >/dev/null || true
+                say "la base de données est à jour : services redémarrés : $stopped" \
+                    "the database is up to date: services started again: $stopped"
+            fi
+            rm -f "$STOPPED"
             return 0 ;;
         3|4) ;;
         *)
@@ -298,34 +321,48 @@ restart_or_wait_for_migrations() {
     # Starting, or restarting after a failure, counts as running.
     # shellcheck disable=SC2086
     running=$(systemctl list-units --plain --no-legend --state=active,activating,reloading \
-        $SERVICES 'aineca-signer@*.service' aineca-audit-checkpoint.timer 2>/dev/null \
-        | awk '{print $1}' | paste -sd' ' -)
+        $SERVICES 'aineca-signer@*.service' aineca-audit-checkpoint.timer \
+        aineca-audit-checkpoint.service 2>/dev/null | awk '{print $1}' | paste -sd' ' -)
     if [ -n "$running" ]; then
         # shellcheck disable=SC2086
         systemctl stop $running >/dev/null || true
     fi
     # Signers that cannot read their settings would not start: said apart.
+    # The one-shot checkpoint is left to its timer.
     start=
-    for unit in $running; do
+    for unit in $running $(cat "$STOPPED" 2>/dev/null); do
+        case " $start " in *" $unit "*) continue ;; esac
         case $unit in
+            aineca-audit-checkpoint.service) ;;
             aineca-signer@*)
                 store=${unit#aineca-signer@}
                 store=${store%.service}
                 case " $unreadable_signers " in
-                    *" $store "*) ;;
-                    *) if [ -f "/etc/aineca-signer/$store.toml" ]; then
-                           start="$start $unit"
-                           continue
-                       fi ;;
-                esac
-                say "$unit est arrêté : corrigez /etc/aineca-signer/$store.toml avant de le démarrer." \
-                    "$unit is stopped: fix /etc/aineca-signer/$store.toml before starting it." ;;
+                    *" $store "*)
+                        say "$unit est arrêté : il ne peut pas lire /etc/aineca-signer/$store.toml. Corrigez-le avant de le démarrer." \
+                            "$unit is stopped: it cannot read /etc/aineca-signer/$store.toml. Fix it before starting it." ;;
+                    *)
+                        if [ -f "/etc/aineca-signer/$store.toml" ]; then
+                            start="$start $unit"
+                        else
+                            say "$unit est arrêté : /etc/aineca-signer/$store.toml manque. Écrivez-le avant de le démarrer." \
+                                "$unit is stopped: /etc/aineca-signer/$store.toml is missing. Write it before starting it."
+                        fi ;;
+                esac ;;
             *) start="$start $unit" ;;
         esac
     done
-    if [ "$status" -eq 4 ]; then
-        say "la base de données vient d'une version d'AINECA plus récente que celle-ci : ses services ne démarrent pas. Réinstallez cette version-là." \
-            "the database comes from a later version of AINECA than this one: its services do not start. Install that version again."
+    # Remembered, so that the package starts them again once the schema is
+    # right, even after another installation in between.
+    if [ -n "$start" ]; then
+        printf '%s\n' "${start# }" > "$STOPPED"
+    fi
+    if [ "$status" -eq 4 ] && [ -z "$start" ]; then
+        say "la base de données vient d'une version d'AINECA plus récente que celle-ci. Réinstallez cette version-là." \
+            "the database comes from a later version of AINECA than this one. Install that version again."
+    elif [ "$status" -eq 4 ]; then
+        say "la base de données vient d'une version d'AINECA plus récente que celle-ci : ses services restent arrêtés. Réinstallez cette version-là : elle redémarre$start." \
+            "the database comes from a later version of AINECA than this one: its services stay stopped. Install that version again: it starts$start again."
     elif [ -n "$start" ]; then
         say "la base de données attend ses migrations : les services sont arrêtés. Lancez : sudo aineca-manage db upgrade && sudo systemctl start$start" \
             "the database waits for its migrations: the services are stopped. Run: sudo aineca-manage db upgrade && sudo systemctl start$start"
@@ -345,7 +382,7 @@ split_signer_settings() {
     if [ ! -e "$SPLIT_DONE" ]; then
         errors=$(mktemp)
         trap 'rm -f "$errors"' EXIT
-        written=$(cd / && "$VENV/bin/python" -I -m aineca.signer.configs migrate 2>"$errors") \
+        written=$(cd / && "$RUN/bin/python" -I -m aineca.signer.configs migrate 2>"$errors") \
             || true
         if [ -n "$written" ]; then
             say "chaque service de signature lit maintenant ses propres réglages dans /etc/aineca-signer/<magasin>.toml, et non plus /etc/aineca/aineca.toml. Fichiers écrits depuis aineca.toml : $(echo "$written" | tr '\n' ' ')" \
@@ -366,13 +403,13 @@ split_signer_settings() {
         say "les services de signature ne lisent plus /etc/default/aineca : reportez dans chaque /etc/aineca-signer/<magasin>.toml ce qu'ils doivent voir de : $moved" \
             "the signers no longer read /etc/default/aineca: carry into each /etc/aineca-signer/<store>.toml what they need of: $moved"
     fi
-    if far=$(cd / && "$VENV/bin/python" -I -m aineca.signer.configs out-of-reach 2>/dev/null) \
+    if far=$(cd / && "$RUN/bin/python" -I -m aineca.signer.configs out-of-reach 2>/dev/null) \
             && [ -n "$far" ]; then
         far=$(echo "$far" | paste -sd, - | sed 's/,/, /g')
         say "ces réglages des services de signature nomment un fichier de /etc/aineca, qu'ils ne peuvent pas lire ; copiez-le dans /etc/aineca-signer (magasin et réglage) : $far" \
             "these signer settings name a file in /etc/aineca, which the signers cannot read; copy it into /etc/aineca-signer (store and setting): $far"
     fi
-    if differ=$(cd / && "$VENV/bin/python" -I -m aineca.signer.configs check 2>/dev/null) \
+    if differ=$(cd / && "$RUN/bin/python" -I -m aineca.signer.configs check 2>/dev/null) \
             && [ -n "$differ" ]; then
         differ=$(echo "$differ" | paste -sd, - | sed 's/,/, /g')
         say "réglages communs différents entre aineca.toml et /etc/aineca-signer (magasin et réglage) : $differ" \
@@ -381,7 +418,7 @@ split_signer_settings() {
     for settings in /etc/aineca-signer/*.toml; do
         [ -f "$settings" ] || continue
         if ! error=$(cd / && runuser -u aineca-signer -- env AINECA_CONFIG="$settings" \
-                "$VENV/bin/python" -I -c '
+                "$RUN/bin/python" -I -c '
 import sys
 from aineca.config import ConfigError, load_settings, signer_database_url
 from aineca.signer import stores
@@ -430,7 +467,7 @@ restart_signers() {
 # rights on the tables come from "aineca-manage db grant-signer", here for an
 # existing database and in "db upgrade" for a new one, as the tables' owner.
 setup_signer_role() {
-    if ! role=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
+    if ! role=$(cd / && runuser -u aineca -- "$RUN/bin/python" -c '
 from aineca.config import load_settings, signer_role
 print(signer_role(load_settings(require_secret_key=False), peer_only=True) or "")
 ' 2>/dev/null); then
@@ -450,7 +487,7 @@ print(signer_role(load_settings(require_secret_key=False), peer_only=True) or ""
     if [ "$known" = 0 ]; then
         (cd / && runuser -u postgres -- createuser --no-superuser --no-createdb --no-createrole "$role") || return 0
     fi
-    if ! (cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db grant-signer "$role") >/dev/null 2>&1; then
+    if ! (cd / && runuser -u aineca-owner -- "$RUN/bin/aineca-manage" db grant-signer "$role") >/dev/null 2>&1; then
         say "les droits du rôle $role seront donnés par : sudo aineca-manage db upgrade" \
             "the rights of the $role role will be given by: sudo aineca-manage db upgrade"
         return 0
@@ -463,15 +500,15 @@ print(signer_role(load_settings(require_secret_key=False), peer_only=True) or ""
         [ -f "$settings" ] || continue
         found=1
         if ! error=$(cd / && runuser -u aineca-signer -- env AINECA_CONFIG="$settings" \
-                "$VENV/bin/python" -c "$SIGNER_CONNECTS" 2>/dev/null); then
+                "$RUN/bin/python" -c "$SIGNER_CONNECTS" 2>/dev/null); then
             refused "$error" "$settings"
         fi
     done
-    if [ -z "$found" ] && url=$(cd / && runuser -u aineca -- "$VENV/bin/python" -c '
+    if [ -z "$found" ] && url=$(cd / && runuser -u aineca -- "$RUN/bin/python" -c '
 from aineca.config import load_settings, signer_database_url
 print(signer_database_url(load_settings(require_secret_key=False)))
 ' 2>/dev/null) && ! error=$(cd / && runuser -u aineca-signer -- \
-            "$VENV/bin/python" -c "$SIGNER_CONNECTS" "$url" 2>/dev/null); then
+            "$RUN/bin/python" -c "$SIGNER_CONNECTS" "$url" 2>/dev/null); then
         refused "$error" /etc/aineca/aineca.toml
     fi
 }
@@ -508,6 +545,7 @@ case "$1" in
         split_signer_settings
         setup_owner_role
         setup_signer_role
+        switch_venv
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
             restart_or_wait_for_migrations "$2"

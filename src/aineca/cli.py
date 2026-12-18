@@ -204,12 +204,12 @@ def _renew_rights(engine: Engine) -> None:
 )
 def status() -> None:
     """Say whether the schema is the one this version needs; exit 3 or 4 if not."""
-    engine = owner_engine()
+    engine = schema.connect(owner_database_url(current_app.config))
     try:
         found = schema.read(engine)
     except SQLAlchemyError as exc:
         raise click.ClickException(
-            f"the database's schema could not be read: {str(exc).splitlines()[0]}"
+            f"the database's schema could not be read: {schema.first_line(exc)}"
         ) from None
     finally:
         engine.dispose()
@@ -591,6 +591,10 @@ def audit_checkpoint(*, if_unsigned: bool) -> None:
         request_checkpoint,
     )
 
+    # The timer starts at boot, even while migrations wait.
+    schema.refuse_another_schema(
+        "aineca-manage audit checkpoint", current_app.config["DATABASE_URL"]
+    )
     if if_unsigned and audit.status(get_session()).unsigned == 0:
         return
     try:

@@ -341,7 +341,7 @@ def test_postinst_restarts_only_signers_that_read_their_file(tmp_path: Path) -> 
         [
             "/bin/sh",
             "-c",
-            f"set -e\nVENV={bin_}/venv\nSPLIT_DONE={etc}/aineca-signer/.split\n"
+            f"set -e\nVENV={bin_}/venv\nRUN=$VENV\nSPLIT_DONE={etc}/aineca-signer/.split\n"
             f"unreadable_signers=\n{body}split_signer_settings\nrestart_signers",
         ],
         env={"PATH": f"{bin_}:{os.environ['PATH']}", "LANGUAGE": "en"},
@@ -370,7 +370,7 @@ def _functions(*names: str) -> str:
 
 
 def _build(
-    tmp_path: Path, venv: Path, pip_status: int = 0, venv_status: int = 0
+    tmp_path: Path, venv: Path, pip_status: int = 0, venv_status: int = 0, then: str = "switch_venv"
 ) -> subprocess.CompletedProcess[str]:
     bin_ = tmp_path / "bin"
     bin_.mkdir(exist_ok=True)
@@ -385,8 +385,9 @@ def _build(
         [
             "/bin/sh",
             "-c",
-            f"set -e\nVENV={venv}\nSHARE={tmp_path}\n"
-            f"{_functions('say', 'in_use', 'build_venv')}build_venv\necho built",
+            f"set -e\nVENV={venv}\nRUN=$VENV\nSHARE={tmp_path}\n"
+            f"{_functions('say', 'in_use', 'build_venv', 'switch_venv')}"
+            f'build_venv\n{then}\necho "built $RUN"',
         ],
         env={"PATH": f"{bin_}:{os.environ['PATH']}", "LANGUAGE": "en"},
         capture_output=True,
@@ -460,9 +461,9 @@ def _restart(
     unreadable: str = "",
 ) -> tuple[str, str]:
     bin_, venv, etc = tmp_path / "bin", tmp_path / "venv", tmp_path / "etc"
-    (venv / "bin").mkdir(parents=True)
-    bin_.mkdir()
-    etc.mkdir()
+    (venv / "bin").mkdir(parents=True, exist_ok=True)
+    bin_.mkdir(exist_ok=True)
+    etc.mkdir(exist_ok=True)
     for store in ("issuing", "root"):
         (etc / f"{store}.toml").write_text("")
     log = tmp_path / "systemctl"
@@ -485,7 +486,8 @@ def _restart(
         [
             "/bin/sh",
             "-c",
-            f"set -e\nVENV={venv}\nunreadable_signers='{unreadable}'\n{services.group(0)}"
+            f"set -e\nVENV={venv}\nRUN={venv}\nunreadable_signers='{unreadable}'\n"
+            f"{services.group(0)}STOPPED={tmp_path / 'stopped'}\n"
             f"restart_signers() {{ echo signers >>{log}; }}\n"
             f"{_functions('say')}{function}"
             f"restart_or_wait_for_migrations '{before}'\necho done",
@@ -517,7 +519,7 @@ def test_postinst_names_signers_that_would_not_start(tmp_path: Path) -> None:
     calls, said = _restart(tmp_path / "x", 3, units=units, unreadable="root")
     assert f"stop {units}" in calls
     assert "sudo systemctl start aineca-web.service aineca-signer@issuing.service\n" in said
-    assert "aineca-signer@root.service is stopped: fix" in said
+    assert "aineca-signer@root.service is stopped: it cannot read" in said
 
 
 def test_postinst_stops_the_services_on_a_later_schema(tmp_path: Path) -> None:
@@ -551,3 +553,51 @@ def test_postinst_restarts_the_services_otherwise(
     assert "stop" not in calls
     assert ("could not be checked" in said) is word
     assert said == "" or word
+
+
+def test_postinst_starts_again_what_it_stopped(tmp_path: Path) -> None:
+    """Even when another installation comes between: nothing runs any more then."""
+    _restart(tmp_path, 3)
+    assert (tmp_path / "stopped").read_text() == (
+        "aineca-web.service aineca-signer@issuing.service\n"
+    )
+    calls, said = _restart(tmp_path, 3, units="")
+    assert "stop" not in calls
+    assert "systemctl start aineca-web.service aineca-signer@issuing.service\n" in said
+    calls, said = _restart(tmp_path, 0, units="")
+    assert "start aineca-web.service aineca-signer@issuing.service\n" in calls
+    assert "services started again: aineca-web.service aineca-signer@issuing.service" in said
+    assert not (tmp_path / "stopped").exists()
+    calls, said = _restart(tmp_path, 0)
+    assert "\nstart " not in calls
+    assert not said
+
+
+def test_postinst_starts_them_again_with_the_later_version(tmp_path: Path) -> None:
+    _calls, said = _restart(tmp_path, 4)
+    assert "Install that version again: it starts aineca-web.service" in said
+    calls, _said = _restart(tmp_path, 0, units="")
+    assert "start aineca-web.service aineca-signer@issuing.service\n" in calls
+
+
+def test_postinst_names_a_signer_without_settings(tmp_path: Path) -> None:
+    _calls, said = _restart(tmp_path, 3, units="aineca-web.service aineca-signer@edge.service")
+    assert "aineca-signer@edge.service is stopped: /etc/aineca-signer/edge.toml is missing" in (
+        said.replace(str(tmp_path / "etc") + "/", "/etc/aineca-signer/")
+    )
+    assert "systemctl start aineca-web.service\n" in said
+
+
+def test_postinst_moves_the_link_only_when_told(tmp_path: Path) -> None:
+    """The steps before the restart run the new environment; the services keep theirs."""
+    venv = tmp_path / "opt" / "aineca" / "venv"
+    venv.parent.mkdir(parents=True)
+    assert _build(tmp_path, venv).returncode == 0
+    current = venv.readlink()
+    built = _build(tmp_path, venv, then=":")
+    assert built.returncode == 0
+    assert venv.readlink() == current
+    new = built.stdout.split()[-1]
+    assert new.startswith(f"{venv}-")
+    assert Path(new).name != str(current)
+    assert "\n    sync\n" in _functions("switch_venv")

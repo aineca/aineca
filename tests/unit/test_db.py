@@ -179,3 +179,43 @@ def test_each_service_checks_the_schema(tmp_path: Path, monkeypatch: pytest.Monk
         with pytest.raises(SystemExit):
             start()
     assert checked == [("aineca-web", url), ("aineca-mtls", url), ("aineca-worker", url)]
+
+
+def test_the_schema_check_does_not_wait_long(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Less than systemd waits for a service to start, unless the URL says otherwise."""
+    from aineca import schema
+
+    made: list[dict[str, object]] = []
+    monkeypatch.setattr(schema, "create_engine", lambda _url, **options: made.append(options))
+    schema.connect("postgresql+psycopg://aineca@192.0.2.1/aineca")
+    schema.connect("postgresql+psycopg://aineca@192.0.2.1/aineca?connect_timeout=30")
+    assert made == [{"connect_args": {"connect_timeout": 5}}, {"connect_args": {}}]
+
+
+def test_a_database_that_will_not_say_stops_the_service(
+    db_app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a database out of reach lets a service start unchecked."""
+    from sqlalchemy.exc import ProgrammingError
+
+    from aineca import schema
+
+    def denied(_engine: object) -> None:
+        raise ProgrammingError("SELECT", {}, Exception("permission denied for table x"))
+
+    monkeypatch.setattr(schema, "read", denied)
+    with pytest.raises(SystemExit, match="aineca-web: the database's schema could not be checked"):
+        schema.refuse_another_schema("aineca-web", db_app.config["DATABASE_URL"])
+
+
+def test_the_checkpoint_timer_waits_for_the_migrations(db_app: Flask) -> None:
+    with db_app.app_context(), db.get_engine().connect() as connection:
+        head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    runner = db_app.test_cli_runner()
+    try:
+        _set_revision(db_app, "0001")
+        result = runner.invoke(args=["audit", "checkpoint", "--if-unsigned"])
+        assert result.exit_code != 0
+        assert "aineca-manage audit checkpoint: the database is at 0001" in str(result.exception)
+    finally:
+        _set_revision(db_app, head)

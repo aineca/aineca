@@ -808,21 +808,30 @@ sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-
 Lancez-le tel qu'il est affiché : la liste reprend les services qui tournaient.
 Un service de signature qui ne peut pas lire son fichier de réglages n'y figure
 pas, et il est nommé à part. Migrez pendant que les services sont arrêtés : le
-code de la version d'avant ne doit pas écrire dans le nouveau schéma. Même
-redémarrés avant, par exemple au redémarrage de la machine, les pages web,
-l'écoute mTLS et le traitement des tâches refusent de démarrer sur un autre
-schéma que le leur, et disent pourquoi dans le journal.
+code de la version d'avant ne doit pas écrire dans le nouveau schéma. Le paquet
+retient ce qu'il a arrêté : s'il est configuré de nouveau une fois le schéma
+à jour, par exemple par `sudo dpkg --configure -a` ou une autre mise à jour, il
+les redémarre lui-même.
+
+S'ils démarrent avant les migrations, par exemple au redémarrage de la
+machine, les pages web, l'écoute mTLS, le traitement des tâches et le point de
+contrôle d'audit refusent de tourner sur un autre schéma que le leur, et disent
+pourquoi dans le journal. Ils ne démarrent sans vérifier que si la base est
+injoignable à leur démarrage : ils l'attendent 5 secondes. Les services de
+signature ne vérifient pas le schéma : démarrés avant les migrations, ils
+continuent de publier CRL et réponses OCSP sur l'ancien. Migrez avant de
+redémarrer la machine.
 
 `aineca-manage db status` dit à tout moment si le schéma est celui qu'il faut à
 cette version : code de sortie 0 s'il l'est, 3 quand des migrations attendent, 4
 quand la base vient d'une version plus récente d'AINECA, et 1 quand elle ne peut
-pas être lue. Après un retour à un paquet plus ancien (code 4), ses services ne
-démarrent pas : réinstallez la version plus récente. Les versions du paquet
-d'avant cette vérification laissent les environnements `/opt/aineca/venv-*`
-quand elles remplacent celle-ci : supprimez-les à la main.
+pas être lue. Après un retour à un paquet plus ancien (code 4), ses services
+restent arrêtés : réinstallez la version plus récente, qui les redémarre. Les
+versions du paquet d'avant cette vérification laissent les environnements
+`/opt/aineca/venv-*` quand elles remplacent celle-ci : supprimez-les à la main.
 
-L'environnement de la version d'avant reste sur le disque jusqu'à la prochaine
-configuration du paquet, tant qu'un processus peut encore s'en servir.
+L'environnement de la version d'avant part à la mise à jour suivante, ou plus
+tard si un processus s'en sert encore.
 
 ## Ligne de commande
 

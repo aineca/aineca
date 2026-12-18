@@ -453,6 +453,19 @@ jobs:
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics
           cd /var/lib/aineca
+          # With the package's roles, the services read the schema's version
+          # and refuse an old one.
+          head=$(runuser -u aineca-owner -- psql -XAtd aineca -c 'SELECT version_num FROM alembic_version')
+          runuser -u aineca-owner -- psql -Xqd aineca -c "UPDATE alembic_version SET version_num = '0001'"
+          status=0
+          aineca-manage db status || status=$?
+          test "$status" -eq 3
+          if runuser -u aineca -- /opt/aineca/venv/bin/aineca-worker > /tmp/old-schema.log 2>&1; then
+            exit 1
+          fi
+          grep -q 'aineca-worker: the database is at 0001.*db upgrade' /tmp/old-schema.log
+          runuser -u aineca-owner -- psql -Xqd aineca -c "UPDATE alembic_version SET version_num = '$head'"
+          aineca-manage db status
           runuser -u aineca -- env PROMETHEUS_MULTIPROC_DIR=/run/aineca-web/metrics \
             /opt/aineca/venv/bin/gunicorn -c python:aineca.gunicorn_conf --daemon \
             --pid /run/aineca-web/gunicorn.pid "aineca:create_app()"

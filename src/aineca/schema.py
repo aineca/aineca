@@ -15,8 +15,8 @@ from typing import Final
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from alembic.script.revision import RevisionError
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import Engine, create_engine, make_url
+from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 
 from aineca.paths import data_dir
 
@@ -67,6 +67,40 @@ class Schema:
         )
 
 
+#: Seconds to wait for the database: less than systemd waits for a service to
+#: start, and dpkg for the package's scripts. A URL may set its own.
+CONNECT_TIMEOUT: Final = 5
+
+
+def connect(database_url: str) -> Engine:
+    """An engine that does not wait long for a database out of reach.
+
+    Args:
+        database_url: The database.
+
+    Returns:
+        A new engine; the caller disposes of it.
+    """
+    timeout = (
+        {}
+        if "connect_timeout" in make_url(database_url).query
+        else {"connect_timeout": CONNECT_TIMEOUT}
+    )
+    return create_engine(database_url, connect_args=timeout)
+
+
+def first_line(exc: Exception) -> str:
+    """An error's first line: the rest is the statement, and a link.
+
+    Args:
+        exc: The error.
+
+    Returns:
+        The line, possibly empty.
+    """
+    return next(iter(str(exc).splitlines()), "")
+
+
 def read(engine: Engine) -> Schema:
     """Compare the database's schema with this version's migrations.
 
@@ -103,15 +137,19 @@ def refuse_another_schema(name: str, database_url: str) -> None:
     """
     if not database_url:
         return
-    engine = create_engine(database_url)
+    engine = connect(database_url)
     try:
         schema = read(engine)
-    except SQLAlchemyError as exc:
-        # The first line only: the rest is the statement, and a link.
+    except (OperationalError, InterfaceError) as exc:
         logging.getLogger(__name__).warning(
-            "%s: the database's schema could not be checked: %s", name, str(exc).split("\n")[0]
+            "%s: the database's schema could not be checked: %s", name, first_line(exc)
         )
         return
+    except SQLAlchemyError as exc:
+        # Reached, but refusing to say: no reason to believe the schema is right.
+        raise SystemExit(
+            f"{name}: the database's schema could not be checked: {first_line(exc)}"
+        ) from None
     finally:
         engine.dispose()
     if schema.status:

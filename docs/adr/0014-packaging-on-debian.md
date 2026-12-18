@@ -41,14 +41,19 @@ for PostgreSQL, Valkey or Redis, SoftHSM and the web server.
   share the `aineca-signer` account and PostgreSQL role: one account and one
   role per store is for phase 2 (decided on 2026-12-18).
 - Upgrades (2026-12-18): `postinst` builds each version's environment beside
-  the one in use, in `/opt/aineca/venv-<random>`, and only then moves the
-  link `/opt/aineca/venv`; a build that fails leaves the one in use. Earlier
-  environments go at the next configuration, unless a process still runs
-  from one. When `aineca-manage db status` says that migrations wait (3) or
-  that the database comes from a later version (4), the services are stopped
-  rather than restarted, and the package prints what to run. The web tier,
-  the mTLS listener and the worker also refuse to start on another schema.
-  The signers do not check it: their role does not read `alembic_version`.
+  the one in use, in `/opt/aineca/venv-<random>`, runs its own steps with it,
+  and moves the link `/opt/aineca/venv` only before restarting the services;
+  a build that fails leaves the one in use. Earlier environments go at the
+  next upgrade, unless a process still runs from one. When
+  `aineca-manage db status` says that migrations wait (3) or that the
+  database comes from a later version (4), the services are stopped rather
+  than restarted, the package prints what to run, and it starts them again
+  itself once the schema is right. The web tier, the mTLS listener, the
+  worker and the audit checkpoint also refuse to start on another schema,
+  unless the database is out of reach (5 seconds). The signers do not check
+  it, because their role does not read `alembic_version`: started before the
+  migrations, for example at a reboot, they go on publishing on the old
+  schema.
 - Sample Apache, Nginx and HAProxy configurations ship under
   `/usr/share/doc/aineca/examples/`.
 - Each build also produces a CycloneDX SBOM of exactly the environment that

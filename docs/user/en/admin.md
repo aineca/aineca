@@ -757,20 +757,28 @@ sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-
 Run it as printed: the list holds the services that were running. A signer that
 cannot read its settings file is left out of it, and named apart. Migrate while
 the services are stopped: code of the version before must not write to the new
-schema. Even if they are started again before, for example by a reboot, the web
-pages, the mTLS listener and the job worker refuse to start on a schema other
-than their own, and say why in the journal.
+schema. The package remembers what it stopped: if it is configured again once
+the schema is right, for example by `sudo dpkg --configure -a` or another
+upgrade, it starts them again itself.
+
+If they start before the migrations, for example at a reboot, the web pages,
+the mTLS listener, the job worker and the audit checkpoint refuse to run on a
+schema other than their own, and say why in the journal. They start unchecked
+only when the database is out of reach as they start: they wait for it 5
+seconds. The signers do not check the schema: started before the migrations,
+they go on publishing CRLs and OCSP answers on the old one. Migrate before
+restarting the machine.
 
 `aineca-manage db status` says at any time whether the schema is the one this
 version needs: exit status 0 when it is, 3 when migrations wait, 4 when the
 database comes from a later version of AINECA, and 1 when it cannot be read.
-After going back to an earlier package (status 4), its services do not start:
-install the later version again. Package versions from before this check leave
-the environments `/opt/aineca/venv-*` behind when they replace this one: remove
-them by hand.
+After going back to an earlier package (status 4), its services stay stopped:
+install the later version again, and it starts them. Package versions from
+before this check leave the environments `/opt/aineca/venv-*` behind when they
+replace this one: remove them by hand.
 
-The environment of the version before stays on disk until the package is next
-configured, as long as a process may still run from it.
+The environment of the version before goes at the next upgrade, or later if a
+process still runs from it.
 
 ## Command line
 
