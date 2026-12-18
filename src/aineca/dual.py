@@ -339,19 +339,25 @@ def _check_second(session: Session, proposal: Proposal, user: User) -> None:
             "given-by-proposer",
             "the one who proposed it gave you your role: another CA administrator approves",
         )
-    for reset in session.scalars(
-        select(AuditEntry).where(
+    # Whoever opened or last reset the account had its setup link.
+    opened = session.scalars(
+        select(AuditEntry)
+        .where(
             AuditEntry.target == accounts.target(user),
-            AuditEntry.action == "user.reset",
+            AuditEntry.action.in_(("user.create", "user.reset")),
             AuditEntry.outcome == "done",
         )
+        .order_by(AuditEntry.seq.desc())
+        .limit(1)
+    ).first()
+    if opened is not None and (
+        opened.seq > proposed.seq or _account_name(opened.actor) == proposer
     ):
-        if reset.seq > proposed.seq or _account_name(reset.actor) == proposer:
-            raise DualError(
-                "reset",
-                "your account was reset since it was proposed, or by the one who proposed it: "
-                "another CA administrator approves",
-            )
+        raise DualError(
+            "opened",
+            "your account was opened or last reset by the one who proposed it, or reset since: "
+            "another CA administrator approves",
+        )
 
 
 def _lock(session: Session, proposal: Proposal) -> None:
@@ -458,6 +464,25 @@ def withdraw(session: Session, proposal: Proposal, *, user: User, actor: str) ->
     _record(session, proposal, actor=actor, action=WITHDRAW)
 
 
+def _open_of(user: User) -> Any:
+    return (
+        select(Proposal)
+        .where(Proposal.proposed_by_id == user.id, Proposal.status == "open")
+        .order_by(Proposal.id)
+        .with_for_update()
+    )
+
+
+def hold_for(session: Session, user: User) -> None:
+    """Lock an account's open proposals, before :func:`end_for` ends them.
+
+    Args:
+        session: The database session.
+        user: The account.
+    """
+    session.scalars(_open_of(user)).all()
+
+
 def end_for(session: Session, user: User, *, actor: str) -> list[int]:
     """End the open proposals of an account that no longer stands for them.
 
@@ -472,12 +497,7 @@ def end_for(session: Session, user: User, *, actor: str) -> list[int]:
         The numbers of the proposals ended.
     """
     ended = []
-    for proposal in session.scalars(
-        select(Proposal)
-        .where(Proposal.proposed_by_id == user.id, Proposal.status == "open")
-        .order_by(Proposal.id)
-        .with_for_update()
-    ):
+    for proposal in session.scalars(_open_of(user)):
         proposal.status, proposal.closed_at = "ended", now()
         _record(session, proposal, actor=actor, action=END)
         ended.append(proposal.id)

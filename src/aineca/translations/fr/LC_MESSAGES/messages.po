@@ -4836,15 +4836,16 @@ msgstr ""
 "n'a pas le rôle, ou cela ne relève pas de lui. Si votre travail le "
 "demande, adressez-vous à un administrateur."
 
+msgid ""
+"Your account was opened or last reset by the one who proposed it, or "
+"reset since: another CA administrator approves it."
+msgstr ""
+"Votre compte a été ouvert ou réinitialisé en dernier par l'auteur de la "
+"proposition, ou réinitialisé depuis : un autre administrateur d'AC "
+"l'approuve."
+
 msgid "Your account was reset"
 msgstr "Votre compte a été réinitialisé"
-
-msgid ""
-"Your account was reset since it was proposed, or by the one who proposed "
-"it: another CA administrator approves it."
-msgstr ""
-"Votre compte a été réinitialisé depuis la proposition, ou par son auteur "
-": un autre administrateur d'AC l'approuve."
 
 msgid "Your address"
 msgstr "Votre adresse"

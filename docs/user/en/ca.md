@@ -228,8 +228,8 @@ or resetting the proposer's account, or taking its role away. Narrowing or
 closing an exception, or disabling the profile, takes one CA administrator.
 
 The second CA administrator must have held the role before the proposal, given
-by another account than the proposer's, and their account must not have been
-reset since the proposal, nor ever by the proposer. The proposal shows each
+by another account than the proposer's; their account must not have been opened
+or last reset by the proposer, nor reset since the proposal. The proposal shows each
 setting that changes, before and after. Check it with its author by other means
 than AINECA before approving it. The signer signs a certificate for
 a key below the floor only when the audit log holds both steps, by two different
@@ -427,11 +427,14 @@ issues nothing any more, and programs refuse every certificate it issued.
 - If a signer serves its issuer's key, two CA administrators revoke it: one uses
   **Propose to revoke** on the page of the CA, with the reason; a second one
   approves it on the same page or under **Second approvals**, and the CA is
-  revoked at once. Only the one who proposed may withdraw it. The second must
-  have held the role before the proposal, given by another account than the
-  proposer's: name the second CA administrator before an emergency. The signer
-  lists a CA in its issuer's CRL only when the audit log holds both steps, by two
-  different accounts.
+  revoked at once. Only the one who proposed may withdraw it; the proposal ends
+  if the proposer's account is disabled or reset, or loses the role. The second
+  must have held the role before the proposal, given by another account than
+  the proposer's, and their account must not have been opened or last reset by
+  the proposer, nor reset since: name the second CA administrator before an
+  emergency. The signer lists a certificate of a CA in its CRL only when the
+  audit log holds both steps, by two different accounts, for that CA or for a
+  CA of the same key revoked with it.
 
 Its earlier certificates, those that an update replaced, are revoked with it. If
 one was issued by another CA, that CA's next CRL lists it too. A CRL made in a

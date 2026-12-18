@@ -4123,12 +4123,12 @@ msgid ""
 "this is not in its charge. If your work needs it, ask an administrator."
 msgstr ""
 
-msgid "Your account was reset"
+msgid ""
+"Your account was opened or last reset by the one who proposed it, or "
+"reset since: another CA administrator approves it."
 msgstr ""
 
-msgid ""
-"Your account was reset since it was proposed, or by the one who proposed "
-"it: another CA administrator approves it."
+msgid "Your account was reset"
 msgstr ""
 
 msgid "Your address"

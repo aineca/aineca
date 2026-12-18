@@ -371,6 +371,9 @@ def _leave_duties(
         two CA administrators it made that end.
     """
     found: dict[str, Any] = {}
+    ending = (was[0] and not user.active) or (was[2] and CA not in user.role_names)
+    if ending:
+        _hold_proposals(session, user)
     no_longer_officer = was[1] and RA not in user.role_names
     if no_longer_officer:
         detached = _detach(session, user)
@@ -382,9 +385,20 @@ def _leave_duties(
         sent_back = registration.start_over(session, user, actor=actor)
         if sent_back:
             found["requests_sent_back"] = sent_back
-    if (was[0] and not user.active) or (was[2] and CA not in user.role_names):
+    if ending:
         found.update(_end_proposals(session, user, actor=actor))
     return found
+
+
+def _hold_proposals(session: Session, user: User) -> None:
+    """Lock the account's open proposals before anything is written to the audit log.
+
+    An approval locks its proposal, then writes to the audit log: taken in
+    the same order, the two wait for each other instead of deadlocking.
+    """
+    from aineca import dual  # noqa: PLC0415  (it builds on accounts)
+
+    dual.hold_for(session, user)
 
 
 def _end_proposals(session: Session, user: User, *, actor: str) -> dict[str, Any]:
@@ -524,6 +538,7 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
     secret = new_setup_secret(user)
     _opened(session, user, opened_by)
     session.flush()
+    _hold_proposals(session, user)
     details: dict[str, Any] = {"removed": removed}
     if RA in user.role_names:
         from aineca import registration  # noqa: PLC0415  (it builds on accounts)

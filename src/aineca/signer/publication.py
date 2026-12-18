@@ -169,14 +169,14 @@ def _listed_before(ca: CertificateAuthority, last: CRL | None) -> set[int]:
     """The serial numbers of the CA's last CRL, if this CA signed it."""
     if last is None or not last.entries:
         return set()
-    crl = x509.load_der_x509_crl(last.crl)
-    issuer = x509.load_der_x509_certificate(ca.certificate)
     try:
+        crl = x509.load_der_x509_crl(last.crl)
+        issuer = x509.load_der_x509_certificate(ca.certificate)
         signed = crl.issuer == issuer.subject and crl.is_signature_valid(
             issuer.public_key()  # type: ignore[arg-type]
         )
     except (TypeError, ValueError, UnsupportedAlgorithm):
-        signed = False
+        return set()
     return {entry.serial for entry in revocation.read_entries(crl)} if signed else set()
 
 

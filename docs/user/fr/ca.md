@@ -243,8 +243,9 @@ son rôle. Restreindre ou fermer une exception, ou désactiver le profil, demand
 un seul administrateur d'AC.
 
 Le second administrateur d'AC doit avoir eu ce rôle avant la proposition, donné
-par un autre compte que celui de l'auteur, et son compte ne doit pas avoir été
-réinitialisé depuis la proposition, ni jamais par l'auteur. La proposition
+par un autre compte que celui de l'auteur ; son compte ne doit pas avoir été
+ouvert ou réinitialisé en dernier par l'auteur, ni réinitialisé depuis la
+proposition. La proposition
 montre chaque réglage qui change, avant et après. Vérifiez-la avec son auteur
 par un autre moyen qu'AINECA avant de l'approuver. Le service de signature
 ne signe un certificat pour une clé sous le plancher que si le journal d'audit
@@ -455,11 +456,15 @@ n'émet plus rien, et les programmes refusent tous les certificats qu'elle a ém
   administrateurs d'AC la révoquent : l'un utilise **Proposer de révoquer** sur
   la page de l'AC, avec le motif ; un second l'approuve sur la même page ou sous
   **Secondes approbations**, et l'AC est révoquée aussitôt. Seul celui qui a
-  proposé peut retirer sa proposition. Le second doit avoir eu ce rôle avant la
-  proposition, donné par un autre compte que celui de l'auteur : désignez le
-  second administrateur d'AC avant une urgence. Le service de signature n'inscrit
-  une AC dans la CRL de son émettrice que si le journal d'audit contient les deux
-  étapes, par deux comptes différents.
+  proposé peut retirer sa proposition ; elle prend fin si le compte de son
+  auteur est désactivé, réinitialisé ou perd son rôle. Le second doit avoir eu
+  ce rôle avant la proposition, donné par un autre compte que celui de
+  l'auteur, et son compte ne doit pas avoir été ouvert ou réinitialisé en
+  dernier par l'auteur, ni réinitialisé depuis : désignez le second
+  administrateur d'AC avant une urgence. Le service de signature n'inscrit le
+  certificat d'une AC dans sa CRL que si le journal d'audit contient les deux
+  étapes, par deux comptes différents, pour cette AC ou pour une AC de même clé
+  révoquée avec elle.
 
 Ses anciens certificats, ceux qu'une mise à jour a remplacés, sont révoqués avec
 elle. Si l'un d'eux a été émis par une autre AC, la prochaine CRL de cette AC le

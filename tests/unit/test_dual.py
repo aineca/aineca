@@ -569,21 +569,97 @@ def test_disabling_the_profile_ends_its_proposal(app: Flask) -> None:
         assert not profile.active
 
 
-def test_a_reset_account_does_not_approve(app: Flask) -> None:
+def test_an_account_the_proposer_held_does_not_approve(app: Flask) -> None:
     ca_administrator(app, "third")
     with app.app_context():
         session = get_session()
-        # Reset by the proposer, before the proposal: they could hold it.
+        # Reset by the proposer, before the proposal: they had its link.
         accounts.reset(session, _user(SECOND), actor=FIRST)
+        # Opened by the proposer, the role given later by someone else.
+        accounts.create(session, actor=FIRST, username="opened", roles=["ra"])
+        session.commit()
+        accounts.update(session, _user("opened"), actor="admin", acting_user=None, roles=["ca"])
         session.commit()
     number = _propose_revocation(app)
-    assert _approve(app, number, SECOND) == "reset"
+    assert _approve(app, number, SECOND) == "opened"
+    assert _approve(app, number, "opened") == "opened"
     with app.app_context():
         session = get_session()
         # Reset by someone else, after the proposal.
         accounts.reset(session, _user("third"), actor="admin")
         session.commit()
-    assert _approve(app, number, "third") == "reset"
+    assert _approve(app, number, "third") == "opened"
+    with app.app_context():
+        session = get_session()
+        proposal = session.get(Proposal, number)
+        assert proposal is not None
+        dual.withdraw(session, proposal, user=_user(FIRST), actor=FIRST)
+        # Reset again by someone else, before the next proposal: it approves.
+        accounts.reset(session, _user(SECOND), actor="admin")
+        session.commit()
+    assert _approve(app, _propose_revocation(app), SECOND) == "done"
+
+
+def test_a_ca_its_last_crl_lists_stays_listed(app: Flask, keys: SignerStore) -> None:
+    """Revoked before two administrators were needed, it stays in the CRL."""
+    from datetime import UTC, datetime, timedelta
+
+    from cryptography.hazmat.primitives import serialization
+
+    from aineca import revocation
+    from aineca.signer import status
+
+    with app.app_context():
+        session = get_session()
+        root = authorities.find(session, "root-classical")
+        child = authorities.find(session, "issuing-classical")
+        assert root is not None
+        assert child is not None
+        moment = datetime.now(UTC).replace(microsecond=0) - timedelta(days=2)
+        key = next(k for k in keys.store.list_keys() if k.label == "root classical")
+        listed = [revocation.Entry(int(child.serial, 16), moment, "superseded")]
+        made = status.make_crl(
+            keys.store,
+            key,
+            x509.load_der_x509_certificate(root.certificate),
+            listed,
+            number=1,
+            this_update=moment,
+            next_update=moment + timedelta(days=1),
+        )
+        der = made.public_bytes(serialization.Encoding.DER)
+        session.add(
+            CRL(
+                authority_id=root.id,
+                number=1,
+                this_update=moment,
+                next_update=moment + timedelta(days=1),
+                entries=1,
+                entries_sha256=revocation.digest(listed),
+                imported=False,
+                crl=der,
+                fingerprint=_sha256(der),
+            )
+        )
+        session.commit()
+    _sql(
+        app,
+        "UPDATE certificate_authorities SET revoked_at = now() - interval '2 days',"
+        " revocation_reason = 'superseded' WHERE name = 'issuing-classical'",
+    )
+    publish(app, keys.store)  # type: ignore[arg-type]
+    with app.app_context():
+        root = authorities.find(get_session(), "root-classical")
+        assert root is not None
+        numbers = get_session().scalars(select(CRL.number).where(CRL.authority_id == root.id))
+        assert max(numbers) == 2
+    assert _crl_lists(app, "root-classical", "issuing-classical")
+
+
+def _sha256(data: bytes) -> bytes:
+    import hashlib
+
+    return hashlib.sha256(data).digest()
 
 
 def test_a_role_given_by_a_change_counts(app: Flask) -> None:

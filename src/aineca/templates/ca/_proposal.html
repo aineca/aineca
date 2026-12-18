@@ -37,8 +37,8 @@
       {%- for name, before, after in changed %}
       <tr>
         <th scope="row"><code>{{ name }}</code></th>
-        <td><code>{{ before }}</code></td>
-        <td><code>{{ after }}</code></td>
+        <td data-label="{{ _('Before') }}"><code>{{ before }}</code></td>
+        <td data-label="{{ _('After') }}"><code>{{ after }}</code></td>
       </tr>
       {%- endfor %}
     </tbody>

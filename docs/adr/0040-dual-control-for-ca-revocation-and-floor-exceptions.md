@@ -61,8 +61,8 @@ roadmap asks for dual control on such actions.
   after the upgrade that brought this rule, an exception already in place waits
   for that second approval before the signer signs with a key below the floor
   (Max's choice, 2026-12-18, over keeping the exceptions in place working).
-- An account reset since the proposal, or ever by the proposer, does not
-  approve. A proposal ends when its profile changes or is disabled, and when
+- An account opened or last reset by the proposer, or reset since the
+  proposal, does not approve: whoever did it had its setup link. A proposal ends when its profile changes or is disabled, and when
   its author's account is disabled, reset or loses the role.
 - The signer looks for both entries when it signs a certificate for a key
   below the floor, and when a CRL would list for the first time the serial
