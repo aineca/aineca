@@ -560,18 +560,30 @@ jobs:
           printf 'correct horse battery staple' > /run/signer-credentials/keystore-secret
           chown aineca-signer /run/signer-credentials/keystore-secret
           export CREDENTIALS_DIRECTORY=/run/signer-credentials
-          printf '\n[keystores.issuing]\nbackend = "software"\n' >> /etc/aineca/aineca.toml
+          # The signer's own settings, as the CA help page says: never aineca.toml.
+          signer_settings() {
+            grep -E '^(database_url|redis_url) ' /etc/aineca/aineca.toml
+            printf '%s\n' "$@"
+            printf '\n[keystores.issuing]\nbackend = "software"\n'
+          }
+          signer_settings > /tmp/issuing.toml
+          install -o root -g aineca-signer -m 0640 /tmp/issuing.toml /etc/aineca-signer/issuing.toml
           aineca-signer init-store issuing
           aineca-signer generate-key issuing audit-2026 ec-p384 | tee /tmp/key
           key=$(sed -n 's/^key id *//p' /tmp/key)
+          # The audit key, in both: the web checks, the signer signs.
+          signer_settings 'audit_keystore = "issuing"' "audit_key_id = \"$key\"" > /tmp/issuing.toml
+          install -o root -g aineca-signer -m 0640 /tmp/issuing.toml /etc/aineca-signer/issuing.toml
           sed -i -e 's|^# audit_keystore = .*|audit_keystore = "issuing"|' \
             -e "s|^# audit_key_id = .*|audit_key_id = \"$key\"|" /etc/aineca/aineca.toml
           # The user and the command come from the unit, so that a change there is tested.
           unit='/usr/lib/systemd/system/aineca-signer@.service'
           user=$(sed -n 's/^User=//p' "$unit")
           command=$(sed -n 's/^ExecStart=//p' "$unit" | sed 's/%i/issuing/')
+          environment=$(sed -n 's/^Environment=//p' "$unit" | sed 's/%i/issuing/g')
           test "$user" = aineca-signer
-          runuser -u "$user" -- $command > /tmp/signer.log 2>&1 &
+          grep -qx 'AINECA_CONFIG=/etc/aineca-signer/issuing.toml' <<<"$environment"
+          runuser -u "$user" -- env $environment $command > /tmp/signer.log 2>&1 &
           signer=$!
           trap 'cat /tmp/signer.log' EXIT
           aineca-manage audit checkpoint
