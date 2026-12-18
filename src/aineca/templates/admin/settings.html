@@ -54,7 +54,7 @@
   <div class="notice"><p>{{ _("AINECA sends nothing: the configuration file holds no password for %(host)s.", host=server.host) }}</p></div>
   {%- endif %}
   {%- if worker == "stopped" %}
-  <div class="notice"><p>{{ _("Nothing is sent: the job worker, which sends the messages, is not running. On the server:") }} <code>sudo systemctl enable --now aineca-worker</code></p></div>
+  <div class="notice"><p>{{ _("Nothing is sent: the job worker, which sends the messages, is not running. On the server:") }} <code>sudo systemctl enable --now aineca-worker</code></p><p>{{ _("If it runs already, it shows here again within ten minutes; restart it to see it at once:") }} <code>sudo systemctl restart aineca-worker</code></p></div>
   {%- elif worker == "unknown" %}
   <div class="notice"><p>{{ _("Nothing is sent: the job queue (Valkey) is out of reach.") }}</p></div>
   {%- endif %}

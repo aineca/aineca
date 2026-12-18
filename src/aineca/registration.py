@@ -75,6 +75,17 @@ UNREADY: Final = (
 )
 # A request still to be decided. One the signer refused can be approved again.
 DECIDABLE: Final = frozenset({"pending", "failed"})
+# How long a signer counts as serving its keys after it last listed them: it
+# does every five minutes, from a thread of its own.
+SIGN_OF_LIFE: Final = datetime.timedelta(minutes=30)
+# How long requests are still taken for a signer that went quiet: it may be
+# down for maintenance; one silent longer was probably removed.
+EXPECTED_BACK: Final = datetime.timedelta(days=7)
+# An approved request the signer has not signed after this long is queued again,
+# by the signer itself: the queue may have lost it. Older than RESUME_WITHIN, it
+# is left to an officer.
+RESUME_AFTER: Final = datetime.timedelta(minutes=5)
+RESUME_WITHIN: Final = datetime.timedelta(days=7)
 # The requests an officer is to decide on, in the lists.
 OPEN: Final = "open"
 # A request its subscriber may still withdraw: until the signer signs it.
@@ -302,7 +313,7 @@ def file_request(
             problems.append(Problem("profile", "ca-revoked", "the CA is revoked"))
         elif found.authority.expired:
             problems.append(Problem("profile", "ca-expired", "the CA has expired"))
-        elif not served_by(session, found.authority):
+        elif not served_by(session, found.authority, within=EXPECTED_BACK):
             problems.append(Problem("profile", "no-signer", "no signer holds the CA's key"))
     if problems or found.identity is None:
         raise ProfileError(problems)
@@ -395,12 +406,20 @@ def _check_text(text: str) -> str:
     return text
 
 
-def served_by(session: Session, authority: CertificateAuthority) -> str:
+def served_by(
+    session: Session, authority: CertificateAuthority, *, within: datetime.timedelta = SIGN_OF_LIFE
+) -> str:
     """The key store whose signer holds a CA's key.
+
+    A running signer lists its keys again every five minutes: one that
+    stopped, or was removed, stops counting after :data:`SIGN_OF_LIFE`.
 
     Args:
         session: The database session.
         authority: The CA.
+        within: How lately the signer must have said so: :data:`SIGN_OF_LIFE`
+            for what it does now, :data:`EXPECTED_BACK` for what may wait
+            for it, such as a request.
 
     Returns:
         The key store's name, or nothing if no signer said it holds the key.
@@ -410,6 +429,7 @@ def served_by(session: Session, authority: CertificateAuthority) -> str:
         .where(SignerKey.public_key_sha256 == authority.public_key_sha256)
         .order_by(SignerKey.registered.desc())
     )
+    query = query.where(SignerKey.registered > func.now() - within)
     return session.scalars(query.limit(1)).first() or ""
 
 
@@ -495,7 +515,8 @@ def approve(
         raise ProfileError(found.problems)
     if found.authority.distrusted:
         raise RegistrationError("ca-revoked", f"CA {found.authority.name} is revoked")
-    if not served_by(session, found.authority):
+    # A signer stopped for now takes it up when back (it looks for approved requests).
+    if not served_by(session, found.authority, within=EXPECTED_BACK):
         raise RegistrationError(
             "no-signer", f"no signer holds the key of CA {found.authority.name}"
         )
@@ -562,6 +583,35 @@ def send(session: Session, request: CertificateRequest) -> bool:
         current_app.logger.exception("request %d: the signer's queue is out of reach", request.id)
         return False
     return True
+
+
+def stalled(session: Session, key_store: str, limit: int = 100) -> list[CertificateRequest]:
+    """The approved requests a signer has not signed yet, for a while.
+
+    Args:
+        session: The database session.
+        key_store: The signer's key store.
+        limit: How many at most, the oldest first.
+
+    Returns:
+        Those approved between :data:`RESUME_WITHIN` and :data:`RESUME_AFTER`
+        ago, for its keys.
+    """
+    query = (
+        select(CertificateRequest)
+        .join(CertificateAuthority, CertificateRequest.authority_id == CertificateAuthority.id)
+        .join(SignerKey, SignerKey.public_key_sha256 == CertificateAuthority.public_key_sha256)
+        .where(
+            CertificateRequest.status == "approved",
+            SignerKey.key_store == key_store,
+            func.coalesce(CertificateRequest.decided_at, CertificateRequest.created).between(
+                func.now() - RESUME_WITHIN, func.now() - RESUME_AFTER
+            ),
+        )
+        .order_by(CertificateRequest.id)
+        .limit(limit)
+    )
+    return list(session.scalars(query))
 
 
 def reject(

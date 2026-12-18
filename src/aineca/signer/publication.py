@@ -22,16 +22,18 @@ from typing import Any, Final
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
+from rq.job import JobStatus
 from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
 
-from aineca import audit, authorities, revocation
+from aineca import audit, authorities, registration, revocation
 from aineca.audit.chain import now
 from aineca.cryptofloor import hierarchy, key_algorithm
 from aineca.db import get_engine
+from aineca.jobs import get_queue
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.models.pki import CertificateAuthority
 from aineca.models.ra import Certificate
@@ -507,6 +509,62 @@ def _plan(session: Session, store: KeyStore) -> Iterator[tuple[str, int]]:
             and any(_due(session, ca, name, moment) for name in revocation.HASHES)
         ):
             yield revocation.OCSP_JOB, ca.id
+
+
+# A job queued by :func:`resume` has a name of its own, one per request, so
+# that it is never queued twice.
+RESUMED_PREFIX: Final = "resume-"
+KEEP_JOB: Final = frozenset(
+    {
+        JobStatus.QUEUED,
+        JobStatus.STARTED,
+        JobStatus.DEFERRED,
+        JobStatus.SCHEDULED,
+        JobStatus.FAILED,
+    }
+)
+
+
+def resume(store: KeyStore) -> int:
+    """Queue again, for this signer, the approved requests it has not signed.
+
+    The queue may have lost them (Valkey restarted without its data): the
+    signer then takes them up by itself, within minutes, without an officer.
+
+    Args:
+        store: The store it serves.
+
+    Returns:
+        How many were queued.
+    """
+    try:
+        with Session(get_engine()) as session:
+            numbers = [request.id for request in registration.stalled(session, store.name)]
+    except SQLAlchemyError as exc:
+        cause = str(getattr(exc, "orig", None) or exc).strip().splitlines()[0]
+        log.error("approved requests are not looked for (%s); tried again within minutes", cause)
+        return 0
+    queue = get_queue(registration.SIGNER_QUEUE_PREFIX + store.name)
+    sent = 0
+    for number in numbers:
+        job_id = f"{RESUMED_PREFIX}{number}"
+        found = queue.fetch_job(job_id)
+        # Waiting or running already; or it failed lately, without saying why
+        # to the request (a time limit, say): an officer sends it again.
+        if found is not None and found.get_status(refresh=False) in KEEP_JOB:
+            continue
+        queue.enqueue(
+            registration.ISSUE_JOB,
+            number,
+            job_id=job_id,
+            job_timeout=300,
+            result_ttl=86400,
+            failure_ttl=86400,
+        )
+        sent += 1
+    if sent:
+        log.info("%d approved request(s) queued again for signing", sent)
+    return sent
 
 
 def plan(store: KeyStore) -> int:

@@ -56,6 +56,10 @@ def current_store() -> KeyStore:
     return _store
 
 
+# The keys each store listed last, by store name: what its sign of life repeats.
+_LISTED: dict[str, list[tuple[bytes, str]]] = {}
+
+
 def register_keys(store: KeyStore) -> bool:
     """List the keys this signer serves, so the web application can find it.
 
@@ -69,18 +73,12 @@ def register_keys(store: KeyStore) -> bool:
     Returns:
         Whether the keys are listed.
     """
+    rows = [
+        (hashlib.sha256(store.public_key(key)).digest(), key.key_id) for key in store.list_keys()
+    ]
+    _LISTED[store.name] = rows
     try:
-        with Session(get_engine()) as session:
-            session.execute(delete(SignerKey).where(SignerKey.key_store == store.name))
-            session.add_all(
-                SignerKey(
-                    public_key_sha256=hashlib.sha256(store.public_key(key)).digest(),
-                    key_store=store.name,
-                    key_id=key.key_id,
-                )
-                for key in store.list_keys()
-            )
-            session.commit()
+        _write(store.name, rows)
     except SQLAlchemyError as exc:
         cause = str(getattr(exc, "orig", None) or exc).strip().splitlines()[0]
         log.error(
@@ -90,6 +88,39 @@ def register_keys(store: KeyStore) -> bool:
         )
         return False
     return True
+
+
+def still_here(name: str) -> bool:
+    """List again the keys last listed, as a sign of life that needs no key store.
+
+    Called from a thread of its own, so that the signer counts as serving its
+    keys even while Valkey, which paces its maintenance, is out of reach.
+
+    Args:
+        name: The key store's name.
+
+    Returns:
+        Whether they are listed; false before :func:`register_keys` did it once.
+    """
+    rows = _LISTED.get(name)
+    if rows is None:
+        return False
+    try:
+        _write(name, rows)
+    except SQLAlchemyError:
+        log.warning("this signer's sign of life was not written", exc_info=True)
+        return False
+    return True
+
+
+def _write(name: str, rows: list[tuple[bytes, str]]) -> None:
+    with Session(get_engine()) as session:
+        session.execute(delete(SignerKey).where(SignerKey.key_store == name))
+        session.add_all(
+            SignerKey(public_key_sha256=digest, key_store=name, key_id=key_id)
+            for digest, key_id in rows
+        )
+        session.commit()
 
 
 def state_dir() -> Path | None:

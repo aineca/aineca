@@ -128,7 +128,7 @@ subscribers may use it.
 
 The list says **ready** when a profile can issue now. Otherwise it says why:
 disabled, below the crypto floor, no issuing CA, CA revoked, CA expired, no signer
-holding the CA's key, or too few officers attached; a CA reason may concern one of
+holding the CA's key (or none for 30 minutes), or too few officers attached; a CA reason may concern one of
 its hierarchies only. A request is refused while the CA for its kind of key is
 revoked or expired, or no signer holds that CA's key. The CAs' page also lists
 the subscribers' revocation requests that no active officer can decide on:
@@ -355,6 +355,13 @@ aineca-signer create-crl root-p384 root-p384-2026 --issuer root-p384.pem \
 Then open the page of the root and choose **Import a CRL**. The file may hold up
 to 16 MiB, in PEM or DER. The sample proxy configurations allow it on that page
 and on the API: a proxy of your own needs the same exception.
+
+A running signer lists the keys it serves every five minutes, even while Valkey
+is out of reach. One that has not done so for 30 minutes no longer counts: its
+CAs show *no signer*, and you can import a CRL made in a ceremony for them, for
+instance once a signer has been removed. Requests are still filed and approved
+for 7 days; the signer takes those approved within the last 7 days up when it is
+back, the older ones are for an officer to send again.
 
 A CRL made this way is valid for 180 days (`--days`, 400 at most). Make the next one
 before it ends, always from the last one, so that nothing is forgotten:
