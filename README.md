@@ -41,7 +41,7 @@ pip install --no-deps --no-build-isolation -e .
 pybabel compile -d src/aineca/translations
 pre-commit install
 
-export AINECA_SECRET_KEY=dev-only-not-secret
+export AINECA_SECRET_KEY=dev-only-not-secret-at-least-32-bytes
 export AINECA_DATABASE_URL=postgresql+psycopg://aineca@localhost/aineca
 # Valkey with a password: aineca-worker refuses one that lets anyone in
 export AINECA_REDIS_URL=redis://:dev-only-password@localhost:6379/0

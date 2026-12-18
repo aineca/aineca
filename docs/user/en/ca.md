@@ -209,7 +209,8 @@ value in their stored content, as history only.
 By default a profile only accepts strong keys: elliptic curve P-384 or larger,
 RSA 3072 bits or larger, or ML-DSA. Some clients cannot make such keys. For
 them, a profile can make an exception for EC P-256 or RSA 2048 keys, and for
-nothing weaker.
+nothing weaker. An RSA key's public exponent must lie between 65537 and
+2^256 − 1, with or without an exception.
 
 The exception needs a reason. The profile is then shown in red, and the
 [audit log](/admin/audit/) records the exception as `profile.legacy.allow`,

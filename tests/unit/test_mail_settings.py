@@ -93,12 +93,17 @@ def _server(app: Flask) -> mail.Server | None:
 )
 def test_bad_password_settings_are_refused(values: dict[str, Any], message: str) -> None:
     with pytest.raises(ConfigError, match=message):
-        load_settings({"SECRET_KEY": "x", **values}, {})
+        load_settings({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", **values}, {})
 
 
 def test_a_password_for_the_web_settings_is_accepted() -> None:
     values = {"SMTP_PASSWORD": "b", "SMTP_PASSWORD_HOST": "smtp.example.org"}
-    assert load_settings({"SECRET_KEY": "x", **values}, {})["SMTP_PASSWORD"] == "b"
+    assert (
+        load_settings({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", **values}, {})[
+            "SMTP_PASSWORD"
+        ]
+        == "b"
+    )
 
 
 def test_the_file_wins_and_locks_the_page(app: Flask, admin: FlaskClient) -> None:

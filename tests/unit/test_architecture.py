@@ -17,7 +17,7 @@ def test_web_application_never_loads_the_keystore() -> None:
         "import sys\n"
         "import aineca.manage\n"
         "from aineca import create_app\n"
-        "app = create_app({'SECRET_KEY': 'x'})\n"
+        "app = create_app({'SECRET_KEY': 'a-test-secret-of-at-least-32-bytes'})\n"
         "app.test_client().get('/')\n"
         "loaded = [m for m in sys.modules if m.startswith(('aineca.keystore', 'aineca.signer'))]\n"
         "assert not loaded, loaded\n"

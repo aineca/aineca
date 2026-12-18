@@ -86,6 +86,58 @@ def test_wrappers_complete_nothing_quietly(command: str) -> None:
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
 
 
+def _as_root(tmp_path: Path, command: str, words: list[str], *, terminal: tuple[bool, ...]) -> str:
+    """Run a wrapper as if root, with a terminal on the given ones of fds 0, 1, 2."""
+    for name, body in (
+        ("id", 'case "$1" in -u) echo 0 ;; *) echo root ;; esac'),
+        ("runuser", 'echo "runuser $*"'),
+    ):
+        stub = tmp_path / name
+        stub.write_text(f"#!/bin/sh\n{body}\n")
+        stub.chmod(0o755)
+    leader, follower = os.openpty()
+    out = tmp_path / "out"
+    try:
+        with out.open("w") as plain:
+            streams = [follower if on else plain.fileno() for on in terminal]
+            if not terminal[0]:
+                streams[0] = subprocess.DEVNULL
+            subprocess.run(
+                [str(DEBIAN / command), *words],
+                env={"PATH": f"{tmp_path}:{os.environ['PATH']}"},
+                stdin=streams[0],
+                stdout=streams[1],
+                stderr=streams[2],
+                check=True,
+            )
+        said = out.read_text()
+        if terminal[1]:
+            said += os.read(leader, 4096).decode()
+    finally:
+        os.close(leader)
+        os.close(follower)
+    return said.strip()
+
+
+@pytest.mark.parametrize(
+    ("terminal", "words", "pty"),
+    [
+        ((True, True, True), ["users", "list"], True),
+        ((True, False, True), ["users", "list"], False),
+        ((True, True, False), ["users", "list"], False),
+        ((False, True, True), ["users", "list"], False),
+        ((True, True, True), ["__complete", "users"], False),
+    ],
+)
+@pytest.mark.parametrize("command", ["aineca-manage", "aineca-signer"])
+def test_wrappers_give_a_session_a_terminal_of_its_own(
+    tmp_path: Path, command: str, terminal: tuple[bool, ...], words: list[str], pty: bool
+) -> None:
+    """At a terminal, root's commands switch user on a new one; otherwise not."""
+    said = _as_root(tmp_path, command, words, terminal=terminal)
+    assert said.startswith("runuser --pty -u " if pty else "runuser -u "), said
+
+
 def _directives(unit: Path) -> list[tuple[str, str]]:
     """The ``Key=value`` lines of a systemd unit, in order, repeats kept."""
     found = []

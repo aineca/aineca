@@ -116,7 +116,12 @@ def test_next_stays_on_the_site(target: str | None, expected: str) -> None:
     ["https://pki.example.org", "https://pki.example.org:8443/", "http://localhost:5000"],
 )
 def test_public_url_accepted(url: str) -> None:
-    assert load_settings({"SECRET_KEY": "x", "PUBLIC_URL": url})["PUBLIC_URL"] == url
+    assert (
+        load_settings({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", "PUBLIC_URL": url})[
+            "PUBLIC_URL"
+        ]
+        == url
+    )
 
 
 @pytest.mark.parametrize(
@@ -131,12 +136,12 @@ def test_public_url_accepted(url: str) -> None:
 )
 def test_public_url_refused(url: str) -> None:
     with pytest.raises(ConfigError, match="PUBLIC_URL"):
-        load_settings({"SECRET_KEY": "x", "PUBLIC_URL": url})
+        load_settings({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", "PUBLIC_URL": url})
 
 
 def test_session_lengths_must_be_positive() -> None:
     with pytest.raises(ConfigError, match="AUTH_IDLE_MINUTES"):
-        load_settings({"SECRET_KEY": "x", "AUTH_IDLE_MINUTES": 0})
+        load_settings({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", "AUTH_IDLE_MINUTES": 0})
 
 
 def test_role_permissions() -> None:

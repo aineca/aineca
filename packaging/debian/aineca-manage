@@ -9,6 +9,11 @@ set -eu
 user=aineca
 [ "${1:-}" = db ] && user=aineca-owner
 if [ "$(id -u)" -eq 0 ]; then
+    # In a session at a terminal, the command gets a terminal of its own.
+    # Shell completion and redirected output keep the plain switch.
+    if [ "${1:-}" != __complete ] && [ -t 0 ] && [ -t 1 ] && [ -t 2 ]; then
+        exec runuser --pty -u "$user" -- "$0" "$@"
+    fi
     exec runuser -u "$user" -- "$0" "$@"
 fi
 if [ "$(id -un)" != "$user" ]; then

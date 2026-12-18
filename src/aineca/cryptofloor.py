@@ -66,6 +66,8 @@ class UnsupportedKeyError(ValueError):
 
 _FLOOR_CURVES = frozenset({"secp384r1", "secp521r1"})
 _RSA_FLOOR_BITS = 3072
+_RSA_MIN_EXPONENT = 65537
+_RSA_EXPONENT_LIMIT = 2**256
 _CURVES: dict[str, KeyAlgorithm] = {
     "secp384r1": KeyAlgorithm.EC_P384,
     "secp521r1": KeyAlgorithm.EC_P521,
@@ -97,8 +99,16 @@ def check_floor(public_key: PublicKeyTypes) -> None:
     elif isinstance(public_key, rsa.RSAPublicKey):
         if public_key.key_size < _RSA_FLOOR_BITS:
             raise BelowFloorError(f"RSA-{public_key.key_size} is below the floor")
+        _check_exponent(public_key)
     elif not isinstance(public_key, tuple(kind for kind, _ in _ML_DSA)):
         raise BelowFloorError(f"{type(public_key).__name__} keys are below the floor")
+
+
+def _check_exponent(public_key: rsa.RSAPublicKey) -> None:
+    """Take RSA public exponents from 65537 to 2**256 - 1 only, as FIPS 186-5 does."""
+    exponent = public_key.public_numbers().e
+    if not _RSA_MIN_EXPONENT <= exponent < _RSA_EXPONENT_LIMIT:
+        raise BelowFloorError("an RSA public exponent outside 65537 to 2**256 - 1 is refused")
 
 
 def key_algorithm(public_key: PublicKeyTypes) -> KeyAlgorithm:
@@ -147,5 +157,6 @@ def end_entity_key_type(public_key: PublicKeyTypes) -> KeyAlgorithm | LegacyKeyT
     if isinstance(public_key, ec.EllipticCurvePublicKey) and public_key.curve.name == "secp256r1":
         return LegacyKeyType.EC_P256
     if isinstance(public_key, rsa.RSAPublicKey) and public_key.key_size == _LEGACY_RSA_BITS:
+        _check_exponent(public_key)
         return LegacyKeyType.RSA_2048
     return key_algorithm(public_key)

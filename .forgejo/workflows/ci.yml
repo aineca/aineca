@@ -279,7 +279,7 @@ jobs:
       - name: Compile translations and migrate
         run: |
           pybabel -q compile -d src/aineca/translations
-          AINECA_SECRET_KEY=ci AINECA_DATABASE_URL="$TEST_DATABASE_URL" flask --app aineca db upgrade
+          AINECA_SECRET_KEY=ci-only-not-secret-at-least-32-bytes AINECA_DATABASE_URL="$TEST_DATABASE_URL" flask --app aineca db upgrade
       - name: axe-core, WCAG 2.2 AA, light and dark themes
         run: pytest tests/a11y
       - name: End-to-end
@@ -307,7 +307,7 @@ jobs:
         run: packaging/debian/build.sh
       - name: Export the OpenAPI spec and check it is committed
         run: |
-          AINECA_SECRET_KEY=ci flask --app aineca openapi write --format=json packaging/out/openapi.json
+          AINECA_SECRET_KEY=ci-only-not-secret-at-least-32-bytes flask --app aineca openapi write --format=json packaging/out/openapi.json
           diff -u docs/openapi.json packaging/out/openapi.json
       - name: Upload the package
         uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4 (v4.3.1 with the GHES check disabled)
