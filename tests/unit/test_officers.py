@@ -518,6 +518,7 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "ALTER TABLE profiles DROP COLUMN approvals, DROP COLUMN self_registration,"
         " DROP COLUMN self_approval",
         "DROP TABLE proposals",
+        "ALTER TABLE certificate_authorities DROP COLUMN revoked_through_id",
         "DROP TABLE certificate_challenges",
         "ALTER TABLE users DROP COLUMN email_verified, DROP COLUMN confirmed_email",
         "DROP TABLE crls, ocsp_responders, ocsp_responses, revocation_requests",

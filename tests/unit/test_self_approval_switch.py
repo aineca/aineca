@@ -175,6 +175,9 @@ def test_an_upgrade_carries_the_current_version_over(app: Flask) -> None:
         connection.execute(text("ALTER TABLE profile_versions ENABLE TRIGGER USER"))
         connection.execute(text("ALTER TABLE profiles DROP COLUMN self_approval"))
         connection.execute(text("DROP TABLE proposals"))
+        connection.execute(
+            text("ALTER TABLE certificate_authorities DROP COLUMN revoked_through_id")
+        )
         connection.execute(text("DROP TABLE certificate_challenges"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0017'"))
     result = app.test_cli_runner().invoke(args=["db", "upgrade"])
