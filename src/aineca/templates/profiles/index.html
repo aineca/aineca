@@ -21,14 +21,14 @@
     </tr>
   </thead>
   <tbody>
-    {%- for profile, spec in profiles %}
+    {%- for profile, spec, unready in profiles %}
     <tr>
       <td data-label="{{ _('Name') }}"><a href="{{ url_for('profiles.show', name=profile.name) }}">{{ profile.name }}</a></td>
       <td data-label="{{ _('Title') }}">{{ spec.title }}</td>
       <td data-label="{{ _('Purposes') }}">{% for p in spec.extended_key_usage %}{{ labels.PURPOSE_LABELS[p] }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
       <td data-label="{{ _('Longest validity') }}">{{ ngettext("%(num)d day", "%(num)d days", spec.max_days) }}</td>
       <td data-label="{{ _('Version') }}">{{ profile.version }}</td>
-      <td data-label="{{ _('State') }}">{% if profile.active and not spec.missing_authorities and not spec.legacy_key_types %}{{ _("ready") }}{% endif %}{% include "profiles/_badges.html" %}</td>
+      <td data-label="{{ _('State') }}">{% if not unready %}{{ _("ready") }}{% endif %}{% include "profiles/_badges.html" %}</td>
     </tr>
     {%- endfor %}
   </tbody>

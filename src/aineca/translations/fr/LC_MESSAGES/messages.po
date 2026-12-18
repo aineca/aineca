@@ -745,6 +745,9 @@ msgstr "Administrateur d'AC"
 msgid "CA certificates"
 msgstr "Certificats des AC"
 
+msgid "CA expired"
+msgstr "AC expirée"
+
 msgid "CA imported. Compare its fingerprint with the ceremony record."
 msgstr "AC importée. Comparez son empreinte avec le procès-verbal de la cérémonie."
 
@@ -753,6 +756,9 @@ msgstr "Profils d'AC"
 
 msgid "CA removed from AINECA. Its key and its certificate still exist."
 msgstr "AC retirée d'AINECA. Sa clé et son certificat existent toujours."
+
+msgid "CA revoked"
+msgstr "AC révoquée"
 
 msgid "CA revoked. It issues nothing any more."
 msgstr "AC révoquée. Elle n'émet plus rien."
@@ -1850,6 +1856,27 @@ msgstr ""
 "d'enregistrement de votre organisation."
 
 msgid ""
+"No active registration officer is attached to the profile of this "
+"certificate: attach one, so that the subscriber's revocation request is "
+"decided on."
+msgid_plural ""
+"No active registration officer is attached to the profiles of these "
+"certificates: attach one, so that the subscribers' revocation requests "
+"are decided on."
+msgstr[0] ""
+"Aucun opérateur d'AE actif n'est rattaché au profil de ce certificat : "
+"rattachez-en un, pour qu'il soit décidé de la demande de révocation de "
+"l'abonné."
+msgstr[1] ""
+"Aucun opérateur d'AE actif n'est rattaché aux profils de ces certificats "
+": rattachez-en un, pour qu'il soit décidé des demandes de révocation des "
+"abonnés."
+msgstr[2] ""
+"Aucun opérateur d'AE actif n'est rattaché aux profils de ces certificats "
+": rattachez-en un, pour qu'il soit décidé des demandes de révocation des "
+"abonnés."
+
+msgid ""
 "No audit key is configured, so the chain is not signed: see the "
 "administration help page."
 msgstr ""
@@ -1901,6 +1928,9 @@ msgstr "Aucun profil pour l'instant."
 msgid "No readable certificate was given."
 msgstr "Aucun certificat lisible n'a été fourni."
 
+msgid "No request is waiting for a decision."
+msgstr "Aucune demande n'attend de décision."
+
 msgid "No request is waiting for approval."
 msgstr "Aucune demande n'attend d'approbation."
 
@@ -1912,6 +1942,13 @@ msgstr "Aucune demande de révocation n'attend."
 
 msgid "No role yet: ask an administrator."
 msgstr "Aucun rôle pour l'instant : demandez à un administrateur."
+
+msgid ""
+"No signer has said it holds the key of this CA. Ask an administrator to "
+"check the signer."
+msgstr ""
+"Aucun service de signature n'a déclaré détenir la clé de cette AC. "
+"Demandez à un administrateur de vérifier le service de signature."
 
 msgid ""
 "No signer serves the key of this CA: make its CRL in a ceremony, before "
@@ -2514,6 +2551,9 @@ msgstr "Révocation refusée : le certificat reste valide."
 msgid "Revocation requests"
 msgstr "Demandes de révocation"
 
+msgid "Revocation requests nobody can decide on"
+msgstr "Demandes de révocation dont personne ne peut décider"
+
 msgid "Revoke"
 msgstr "Révoquer"
 
@@ -2949,6 +2989,12 @@ msgstr "La cible contient"
 msgid "Test message"
 msgstr "Message d'essai"
 
+msgid "The CA for this kind of key has expired: it issues nothing any more."
+msgstr "L'AC de ce type de clé a expiré : elle n'émet plus rien."
+
+msgid "The CA for this kind of key is revoked: it issues nothing any more."
+msgstr "L'AC de ce type de clé est révoquée : elle n'émet plus rien."
+
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr "L'AC qui a certifié celle-ci est hors ligne : faites sa CRL en cérémonie."
 
@@ -3313,11 +3359,13 @@ msgstr ""
 "et combien doivent le faire."
 
 msgid ""
-"The registration authority has to look at this request again. You have "
-"nothing to do."
+"The registration authority has to look at this request again: it is among"
+" those its officers are to decide on. You have nothing to do unless they "
+"ask you."
 msgstr ""
-"L'autorité d'enregistrement doit réexaminer cette demande. Vous n'avez "
-"rien à faire."
+"L'autorité d'enregistrement doit réexaminer cette demande : elle figure "
+"parmi celles dont ses opérateurs doivent décider. Vous n'avez rien à "
+"faire, sauf s'ils vous le demandent."
 
 msgid ""
 "The request could not be understood. If you submitted a form, reload the "
@@ -4152,6 +4200,18 @@ msgstr "Vous l'avez déjà demandée : un opérateur d'AE va décider."
 
 #, python-format
 msgid ""
+"You asked on %(time)s. No registration officer can decide on it at the "
+"moment: the CA administrators are shown your request, to attach one. "
+"Until then the certificate stays valid; if the key leaked, stop using it "
+"now."
+msgstr ""
+"Vous l'avez demandée le %(time)s. Aucun opérateur d'AE ne peut en décider"
+" pour l'instant : votre demande est signalée aux administrateurs d'AC, "
+"pour qu'ils en rattachent un. D'ici là le certificat reste valide ; si la"
+" clé a fuité, cessez dès maintenant de l'utiliser."
+
+#, python-format
+msgid ""
 "You asked on %(time)s: a registration officer will decide. Until then the"
 " certificate stays valid."
 msgstr ""
@@ -4329,6 +4389,10 @@ msgid "below the crypto floor"
 msgstr "sous le plancher cryptographique"
 
 #, python-format
+msgid "certificate %(serial)s"
+msgstr "certificat %(serial)s"
+
+#, python-format
 msgid "certificate of %(name)s"
 msgstr "certificat de %(name)s"
 
@@ -4411,6 +4475,9 @@ msgstr "non"
 
 msgid "no issuing CA"
 msgstr "aucune AC émettrice"
+
+msgid "no signer"
+msgstr "aucun service de signature"
 
 msgid "none"
 msgstr "aucun"
@@ -4530,6 +4597,13 @@ msgstr "la demande PEM de la subordonnée"
 
 msgid "this CA never had a CRL"
 msgstr "cette AC n'a jamais eu de CRL"
+
+#, python-format
+msgid "to decide on (%(num)d)"
+msgstr "à décider (%(num)d)"
+
+msgid "too few officers"
+msgstr "trop peu d'opérateurs"
 
 #, python-format
 msgid "unrecognized arguments: %s"

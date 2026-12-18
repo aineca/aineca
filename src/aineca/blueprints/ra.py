@@ -48,13 +48,13 @@ def _certificate(number: int) -> Certificate:
 
 @bp.get("/")
 def index() -> str:
-    """List the requests, by default those waiting for a decision.
+    """List the requests, by default those to decide on: waiting, or refused by the signer.
 
     Returns:
         The page.
     """
-    status = inputs.query("status", default="pending")
-    if status not in {*STATUS_LABELS, "all"}:
+    status = inputs.query("status", default=registration.OPEN)
+    if status not in {*STATUS_LABELS, registration.OPEN, "all"}:
         abort(404)
     found = registration.requests(
         get_session(),
@@ -70,6 +70,7 @@ def index() -> str:
         status=status,
         attached=bool(officers.profiles_of(get_session(), _officer())),
         compromised=registration.compromised_valid(get_session(), _officer()),
+        open_count=registration.open_count(get_session(), _officer()),
     )
 
 

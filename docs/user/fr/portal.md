@@ -99,7 +99,9 @@ révoque alors le certificat. Créez une nouvelle clé pour le suivant : AINECA 
 l'ancienne.
 
 Vous pouvez aussi demander une révocation quand vous n'utilisez plus un certificat.
-Si l'opérateur refuse, la page dit pourquoi. Une révocation est définitive.
+Si l'opérateur refuse, la page dit pourquoi. Une révocation est définitive. Si
+aucun opérateur ne peut en décider pour l'instant, la page le dit, et votre
+demande est signalée aux administrateurs d'AC.
 
 ## Vérifier un certificat
 

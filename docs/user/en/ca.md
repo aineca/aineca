@@ -126,6 +126,14 @@ issues it. It is for people, servers and programs; the CAs themselves follow
 [CA profiles](/ca/ca-profiles/). [Registration officers](ra) choose which
 subscribers may use it.
 
+The list says **ready** when a profile can issue now. Otherwise it says why:
+disabled, below the crypto floor, no issuing CA, CA revoked, CA expired, no signer
+holding the CA's key, or too few officers attached; a CA reason may concern one of
+its hierarchies only. A request is refused while the CA for its kind of key is
+revoked or expired, or no signer holds that CA's key. The CAs' page also lists
+the subscribers' revocation requests that no active officer can decide on:
+attach one to their profile.
+
 1. Open [Certificate profiles](/ca/profiles/), then **Create a profile**.
 2. Choose a template: TLS server, TLS client, e-mail (S/MIME) or code signing.
    It fills the form in, and you can change everything.

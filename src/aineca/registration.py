@@ -24,7 +24,7 @@ from flask import current_app
 from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.sql.elements import ColumnElement
 
 from aineca import audit, authorities, officers, openings, subscribers
@@ -33,7 +33,7 @@ from aineca.auth.roles import RA
 from aineca.cryptofloor import hierarchy
 from aineca.jobs import get_queue
 from aineca.models.auth import User
-from aineca.models.pki import CertificateAuthority, ProfileVersion
+from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
 from aineca.models.ra import (
     Certificate,
     CertificateRequest,
@@ -63,8 +63,20 @@ REVOCATION_REASONS: Final = (
     "cessation_of_operation",
     "privilege_withdrawn",
 )
+# Why a profile cannot issue, in the order they are told (:func:`unready`).
+UNREADY: Final = (
+    "disabled",
+    "legacy-keys",
+    "no-authority",
+    "ca-revoked",
+    "ca-expired",
+    "no-signer",
+    "no-officers",
+)
 # A request still to be decided. One the signer refused can be approved again.
 DECIDABLE: Final = frozenset({"pending", "failed"})
+# The requests an officer is to decide on, in the lists.
+OPEN: Final = "open"
 # A request its subscriber may still withdraw: until the signer signs it.
 CANCELLABLE: Final = DECIDABLE | {"approved"}
 # A request whose approvals an account change can spoil.
@@ -196,6 +208,44 @@ def assess(session: Session, request: CertificateRequest) -> Assessment:
     return _assess(session, request.version, csr, request.names, request.days)
 
 
+def unready(session: Session, profile: Profile) -> list[str]:
+    """Why a profile cannot issue now, if it cannot: the one answer to "is it ready?".
+
+    Args:
+        session: The database session.
+        profile: The profile.
+
+    Returns:
+        The reasons, as codes, in a fixed order; none if it is ready:
+        ``disabled``, ``legacy-keys``, ``no-authority``, ``ca-revoked``,
+        ``ca-expired``, ``no-signer``, ``no-officers``. A CA code means one
+        of its CAs at least: requests for the other hierarchy still go
+        through. ``no-officers`` counts the officers attached; an officer
+        filing a request cannot approve it alone unless the profile allows it.
+    """
+    spec = store.spec_of(profile.current)
+    found = set()
+    if not profile.active:
+        found.add("disabled")
+    if spec.legacy_key_types:
+        found.add("legacy-keys")
+    if spec.missing_authorities:
+        found.add("no-authority")
+    for name in sorted(set(spec.authorities.values())):
+        authority = authorities.find(session, name)
+        if authority is None:
+            found.add("no-authority")
+        elif authority.distrusted:
+            found.add("ca-revoked")
+        elif authority.expired:
+            found.add("ca-expired")
+        elif not served_by(session, authority):
+            found.add("no-signer")
+    if len(officers.attached(session, profile)) < profile.approvals:
+        found.add("no-officers")
+    return [code for code in UNREADY if code in found]
+
+
 def file_request(
     session: Session,
     user: User,
@@ -246,6 +296,14 @@ def file_request(
         days = store.spec_of(chosen.current).default_days
     found = _assess(session, chosen.current, parsed, wanted, days)
     problems += found.problems
+    # The CA this key would be issued by, not the profile's other ones.
+    if found.authority is not None:
+        if found.authority.distrusted:
+            problems.append(Problem("profile", "ca-revoked", "the CA is revoked"))
+        elif found.authority.expired:
+            problems.append(Problem("profile", "ca-expired", "the CA has expired"))
+        elif not served_by(session, found.authority):
+            problems.append(Problem("profile", "no-signer", "no signer holds the CA's key"))
     if problems or found.identity is None:
         raise ProfileError(problems)
     request = CertificateRequest(
@@ -832,6 +890,55 @@ def _settle(request: RevocationRequest, status: str, actor: str, reason: str = "
     request.decision_reason = reason
 
 
+def decided_by_nobody(session: Session, certificate: Certificate) -> bool:
+    """Whether no active officer is attached to a certificate's profile now.
+
+    Args:
+        session: The database session.
+        certificate: The certificate.
+
+    Returns:
+        True if nobody can decide on its revocation requests.
+    """
+    return not officers.attached(session, certificate.request.profile)
+
+
+def unattended_revocations(session: Session) -> list[RevocationRequest]:
+    """The revocation requests waiting with no active officer to decide on them.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        Those of valid certificates, the oldest first: the CA administrators
+        attach an officer to their profiles.
+    """
+    query = (
+        select(RevocationRequest)
+        .join(Certificate, RevocationRequest.certificate_id == Certificate.id)
+        .where(
+            RevocationRequest.status == "pending",
+            Certificate.revoked_at.is_(None),
+            Certificate.not_after > func.now(),
+        )
+        .order_by(RevocationRequest.id)
+    )
+    query = query.options(
+        joinedload(RevocationRequest.certificate)
+        .joinedload(Certificate.request)
+        .joinedload(CertificateRequest.profile)
+    )
+    nobody: dict[int, bool] = {}
+    found = []
+    for asked in session.scalars(query):
+        profile = asked.certificate.request.profile
+        if profile.id not in nobody:
+            nobody[profile.id] = not officers.attached(session, profile)
+        if nobody[profile.id]:
+            found.append(asked)
+    return found
+
+
 def ask_revocation(
     session: Session, certificate: Certificate, *, actor: str, reason: str, comment: str = ""
 ) -> RevocationRequest:
@@ -965,7 +1072,8 @@ def requests(
         session: The database session.
         requester: Only this subscriber's.
         officer: Only those this registration officer may see.
-        status: Only those in this state.
+        status: Only those in this state; ``open`` for those an officer is
+            to decide on, waiting or refused by the signer.
         before: Only those with a smaller number.
         limit: How many at most.
 
@@ -977,11 +1085,29 @@ def requests(
         query = query.where(CertificateRequest.requester_id == requester.id)
     if officer is not None:
         query = query.where(officers.may_see(officer))
-    if status:
+    if status == OPEN:
+        query = query.where(CertificateRequest.status.in_(DECIDABLE))
+    elif status:
         query = query.where(CertificateRequest.status == status)
     if before is not None:
         query = query.where(CertificateRequest.id < before)
     return list(session.scalars(query.order_by(CertificateRequest.id.desc()).limit(limit)))
+
+
+def open_count(session: Session, officer: User) -> int:
+    """How many requests an officer may see are to be decided on.
+
+    Args:
+        session: The database session.
+        officer: The officer.
+
+    Returns:
+        Those waiting or refused by the signer.
+    """
+    query = select(func.count()).where(
+        CertificateRequest.status.in_(DECIDABLE), officers.may_see(officer)
+    )
+    return session.scalar(query) or 0
 
 
 def find_request(session: Session, number: int, officer: User) -> CertificateRequest | None:

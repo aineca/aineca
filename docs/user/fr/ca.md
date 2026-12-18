@@ -131,6 +131,15 @@ quelle AC l'émet. Il concerne les personnes, les serveurs et les programmes ; l
 AC elles-mêmes suivent les [profils d'AC](/ca/ca-profiles/). Les [opérateurs
 d'AE](ra) choisissent les abonnés qui peuvent l'utiliser.
 
+La liste indique **prêt** quand un profil peut émettre. Sinon elle dit pourquoi :
+désactivé, sous le plancher cryptographique, aucune AC émettrice, AC révoquée, AC
+expirée, aucun service de signature ne détenant la clé de l'AC, ou trop peu
+d'opérateurs rattachés ; une raison liée à l'AC peut ne concerner qu'une de ses
+hiérarchies. Une demande est refusée tant que l'AC de son type de clé est révoquée
+ou expirée, ou qu'aucun service de signature ne détient la clé de cette AC. La page des AC énumère aussi les
+demandes de révocation des abonnés dont aucun opérateur actif ne peut décider :
+rattachez-en un à leur profil.
+
 1. Ouvrez [Profils de certificat](/ca/profiles/), puis **Créer un profil**.
 2. Choisissez un modèle : serveur TLS, client TLS, messagerie (S/MIME) ou
    signature de code. Il préremplit le formulaire, et vous pouvez tout modifier.

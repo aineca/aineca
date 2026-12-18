@@ -626,6 +626,9 @@ msgstr ""
 msgid "CA certificates"
 msgstr ""
 
+msgid "CA expired"
+msgstr ""
+
 msgid "CA imported. Compare its fingerprint with the ceremony record."
 msgstr ""
 
@@ -633,6 +636,9 @@ msgid "CA profiles"
 msgstr ""
 
 msgid "CA removed from AINECA. Its key and its certificate still exist."
+msgstr ""
+
+msgid "CA revoked"
 msgstr ""
 
 msgid "CA revoked. It issues nothing any more."
@@ -1620,6 +1626,17 @@ msgid ""
 msgstr ""
 
 msgid ""
+"No active registration officer is attached to the profile of this "
+"certificate: attach one, so that the subscriber's revocation request is "
+"decided on."
+msgid_plural ""
+"No active registration officer is attached to the profiles of these "
+"certificates: attach one, so that the subscribers' revocation requests "
+"are decided on."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid ""
 "No audit key is configured, so the chain is not signed: see the "
 "administration help page."
 msgstr ""
@@ -1662,6 +1679,9 @@ msgstr ""
 msgid "No readable certificate was given."
 msgstr ""
 
+msgid "No request is waiting for a decision."
+msgstr ""
+
 msgid "No request is waiting for approval."
 msgstr ""
 
@@ -1672,6 +1692,11 @@ msgid "No revocation request is waiting."
 msgstr ""
 
 msgid "No role yet: ask an administrator."
+msgstr ""
+
+msgid ""
+"No signer has said it holds the key of this CA. Ask an administrator to "
+"check the signer."
 msgstr ""
 
 msgid ""
@@ -2198,6 +2223,9 @@ msgstr ""
 msgid "Revocation requests"
 msgstr ""
 
+msgid "Revocation requests nobody can decide on"
+msgstr ""
+
 msgid "Revoke"
 msgstr ""
 
@@ -2593,6 +2621,12 @@ msgstr ""
 msgid "Test message"
 msgstr ""
 
+msgid "The CA for this kind of key has expired: it issues nothing any more."
+msgstr ""
+
+msgid "The CA for this kind of key is revoked: it issues nothing any more."
+msgstr ""
+
 msgid "The CA that certified this one is offline: make its CRL in a ceremony."
 msgstr ""
 
@@ -2880,8 +2914,9 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The registration authority has to look at this request again. You have "
-"nothing to do."
+"The registration authority has to look at this request again: it is among"
+" those its officers are to decide on. You have nothing to do unless they "
+"ask you."
 msgstr ""
 
 msgid ""
@@ -3588,6 +3623,14 @@ msgstr ""
 
 #, python-format
 msgid ""
+"You asked on %(time)s. No registration officer can decide on it at the "
+"moment: the CA administrators are shown your request, to attach one. "
+"Until then the certificate stays valid; if the key leaked, stop using it "
+"now."
+msgstr ""
+
+#, python-format
+msgid ""
 "You asked on %(time)s: a registration officer will decide. Until then the"
 " certificate stays valid."
 msgstr ""
@@ -3741,6 +3784,10 @@ msgid "below the crypto floor"
 msgstr ""
 
 #, python-format
+msgid "certificate %(serial)s"
+msgstr ""
+
+#, python-format
 msgid "certificate of %(name)s"
 msgstr ""
 
@@ -3822,6 +3869,9 @@ msgid "no"
 msgstr ""
 
 msgid "no issuing CA"
+msgstr ""
+
+msgid "no signer"
 msgstr ""
 
 msgid "none"
@@ -3935,6 +3985,13 @@ msgid "the subordinate's PEM request"
 msgstr ""
 
 msgid "this CA never had a CRL"
+msgstr ""
+
+#, python-format
+msgid "to decide on (%(num)d)"
+msgstr ""
+
+msgid "too few officers"
 msgstr ""
 
 #, python-format

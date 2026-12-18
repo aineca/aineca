@@ -10,7 +10,7 @@ from flask_babel import gettext as _
 from sqlalchemy import select
 from werkzeug.wrappers import Response
 
-from aineca import authorities, officers, profiles
+from aineca import authorities, officers, profiles, registration
 from aineca.auth import current_actor
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _pki_labels as labels
@@ -112,9 +112,11 @@ def index() -> str:
     Returns:
         The page.
     """
-    found = get_session().scalars(select(Profile).order_by(Profile.name)).all()
+    session = get_session()
+    found = session.scalars(select(Profile).order_by(Profile.name)).all()
     return render_template(
-        "profiles/index.html", profiles=[(p, store.spec_of(p.current)) for p in found]
+        "profiles/index.html",
+        profiles=[(p, store.spec_of(p.current), registration.unready(session, p)) for p in found],
     )
 
 
@@ -182,6 +184,7 @@ def _page(name: str, error: str = "") -> str:
         chosen=chosen,
         approvals=approvals,
         enough=len(officers.attached(session, profile)) >= profile.approvals,
+        unready=registration.unready(session, profile),
         error=error,
     )
 

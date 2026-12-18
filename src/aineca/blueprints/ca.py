@@ -128,7 +128,13 @@ def index() -> str:
         (label, [ca for ca in everyone if ca.hierarchy == hierarchy])
         for hierarchy, label in HIERARCHY_LABELS.items()
     ]
-    return render_template("ca/index.html", groups=groups, key_labels=KEY_TYPE_LABELS)
+    return render_template(
+        "ca/index.html",
+        groups=groups,
+        key_labels=KEY_TYPE_LABELS,
+        unattended=registration.unattended_revocations(get_session()),
+        revocation_labels=REVOCATION_LABELS,
+    )
 
 
 def _submitted() -> tuple[dict[str, str], bytes]:
