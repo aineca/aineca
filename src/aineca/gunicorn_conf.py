@@ -148,13 +148,26 @@ def refuse_open_valkey(name: str) -> None:
         ) from None
 
 
+def refuse_another_schema(name: str) -> None:
+    """Stop before serving on a schema of another version.
+
+    Args:
+        name: The service, for the message.
+    """
+    from aineca import schema  # noqa: PLC0415
+    from aineca.config import load_settings  # noqa: PLC0415
+
+    schema.refuse_another_schema(name, load_settings(require_secret_key=False)["DATABASE_URL"])
+
+
 def on_starting(_server: Any) -> None:
-    """Check Valkey, and empty the Prometheus directory before workers start.
+    """Check Valkey and the schema, and empty the Prometheus directory.
 
     Args:
         _server: The gunicorn arbiter.
     """
     refuse_open_valkey(proc_name)
+    refuse_another_schema(proc_name)
     directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
     if directory:
         path = Path(directory)

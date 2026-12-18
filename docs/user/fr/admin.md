@@ -789,10 +789,13 @@ de contrôle signés et la copie syslog.
 
 ## Mettre AINECA à jour
 
-Installez le nouveau paquet comme le premier : `sudo apt install ./aineca_<version>_amd64.deb`.
-Le paquet construit l'environnement Python de la nouvelle version à côté de
-celui en service, et ne bascule qu'une fois qu'il est complet : si la
-construction échoue, les services continuent avec la version d'avant.
+Installez le nouveau paquet comme la première fois :
+`sudo apt install ./aineca_<version>_amd64.deb`. Le paquet construit
+l'environnement Python de la nouvelle version à côté de celui en service, et ne
+bascule qu'une fois qu'il est complet. Si la construction échoue, les services
+continuent avec la version d'avant, le paquet reste à moitié configuré, et le
+message dit pourquoi : corrigez la cause, puis lancez
+`sudo dpkg --configure -a`.
 
 Quand la nouvelle version a besoin de ses migrations de base, le paquet arrête
 les services au lieu de les redémarrer sur l'ancien schéma, et affiche quoi
@@ -803,10 +806,25 @@ sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-
 ```
 
 Lancez-le tel qu'il est affiché : la liste reprend les services qui tournaient.
-`aineca-manage db status` dit à tout moment si des migrations attendent (code de
-sortie 3) ou non (0). Migrez pendant que les services sont arrêtés : le code de
-la version d'avant ne doit pas écrire dans le nouveau schéma.
+Un service de signature qui ne peut pas lire son fichier de réglages n'y figure
+pas, et il est nommé à part. Migrez pendant que les services sont arrêtés : le
+code de la version d'avant ne doit pas écrire dans le nouveau schéma. Même
+redémarrés avant, par exemple au redémarrage de la machine, les pages web,
+l'écoute mTLS et le traitement des tâches refusent de démarrer sur un autre
+schéma que le leur, et disent pourquoi dans le journal.
 
+`aineca-manage db status` dit à tout moment si le schéma est celui qu'il faut à
+cette version : code de sortie 0 s'il l'est, 3 quand des migrations attendent, 4
+quand la base vient d'une version plus récente d'AINECA, et 1 quand elle ne peut
+pas être lue. Après un retour à un paquet plus ancien (code 4), ses services ne
+démarrent pas : réinstallez la version plus récente. Les versions du paquet
+d'avant cette vérification laissent les environnements `/opt/aineca/venv-*`
+quand elles remplacent celle-ci : supprimez-les à la main.
+
+L'environnement de la version d'avant reste sur le disque jusqu'à la prochaine
+configuration du paquet, tant qu'un processus peut encore s'en servir.
+
+## Ligne de commande
 
 `aineca-manage` exécute les commandes côté serveur : `db` pour le schéma de la
 base de données, sous l'utilisateur `aineca-owner`, puis `audit` pour la chaîne

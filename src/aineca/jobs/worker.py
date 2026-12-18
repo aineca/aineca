@@ -14,7 +14,7 @@ from redis import Redis
 from redis.exceptions import RedisError
 from rq import Worker
 
-from aineca import clitext, create_app
+from aineca import clitext, create_app, schema
 from aineca.clitext import N_, _
 from aineca.jobs import (
     DEFAULT_QUEUE,
@@ -85,7 +85,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         argv: Command-line arguments; defaults to ``sys.argv``.
 
     Raises:
-        SystemExit: If Valkey is open to anyone, or out of reach.
+        SystemExit: If Valkey is open to anyone, or out of reach, or if the
+            database's schema is not the one this version needs.
     """
     clitext.setup()
     parser().parse_args(argv)
@@ -97,6 +98,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise SystemExit(f"{PROG}: {exc}") from None
     except RedisError as exc:
         raise SystemExit(f"{PROG}: Valkey is out of reach: {exc}") from None
+    schema.refuse_another_schema(PROG, app.config["DATABASE_URL"])
     with app.app_context():
         worker = build(get_redis(), demo=app.config["DEMO_MODE"])
         # The scheduler puts messages refused for now back in the queue later.

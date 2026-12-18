@@ -2611,8 +2611,9 @@ msgstr ""
 
 msgid ""
 "Say whether the database's schema is the one this version needs. Exits "
-"with 3 when migrations wait for 'aineca-manage db upgrade', 0 when there "
-"is none."
+"with 0 when it is, 3 when migrations wait for 'aineca-manage db upgrade',"
+" 4 when the database comes from a later version, and 1 when it cannot be "
+"read."
 msgstr ""
 
 msgid "Say why keys below the crypto floor are needed."

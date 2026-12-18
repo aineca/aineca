@@ -739,10 +739,12 @@ rests on the signed checkpoints and the syslog copy alone.
 
 ## Upgrading AINECA
 
-Install the new package as the first one: `sudo apt install ./aineca_<version>_amd64.deb`.
-The package builds the new version's Python environment beside the one in use,
-and switches to it only once it is complete: if the build fails, the services go
-on with the version before.
+Install the new package the same way as the first time:
+`sudo apt install ./aineca_<version>_amd64.deb`. The package builds the new
+version's Python environment beside the one in use, and switches to it only once
+it is complete. If the build fails, the services go on with the version before,
+the package stays half-configured, and the message says why: fix the cause, then
+run `sudo dpkg --configure -a`.
 
 When the new version needs its database migrations, the package stops the
 services instead of restarting them on the old schema, and prints what to run,
@@ -752,11 +754,25 @@ for example:
 sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-worker.service
 ```
 
-Run it as printed: the list holds the services that were running.
-`aineca-manage db status` says at any time whether migrations wait (exit status
-3) or not (0). Migrate while the services are stopped: code of the version
-before must not write to the new schema.
+Run it as printed: the list holds the services that were running. A signer that
+cannot read its settings file is left out of it, and named apart. Migrate while
+the services are stopped: code of the version before must not write to the new
+schema. Even if they are started again before, for example by a reboot, the web
+pages, the mTLS listener and the job worker refuse to start on a schema other
+than their own, and say why in the journal.
 
+`aineca-manage db status` says at any time whether the schema is the one this
+version needs: exit status 0 when it is, 3 when migrations wait, 4 when the
+database comes from a later version of AINECA, and 1 when it cannot be read.
+After going back to an earlier package (status 4), its services do not start:
+install the later version again. Package versions from before this check leave
+the environments `/opt/aineca/venv-*` behind when they replace this one: remove
+them by hand.
+
+The environment of the version before stays on disk until the package is next
+configured, as long as a process may still run from it.
+
+## Command line
 
 `aineca-manage` runs the server-side commands: `db` for the database schema,
 as the `aineca-owner` user, then `audit` for the audit chain and `user` for

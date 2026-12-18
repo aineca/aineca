@@ -85,40 +85,47 @@ prepare_files() {
     fi
 }
 
+in_use() {
+    # A process runs from $1: its interpreter or its libraries.
+    grep -qsaF "$1/" /proc/[0-9]*/maps /proc/[0-9]*/cmdline
+}
+
 build_venv() {
     # Offline, from the wheels in this package, each checked against its hash.
-    # Beside the one in use, which the services keep until they restart: a
-    # build that fails leaves it as it was. $VENV is then a link to the new one;
-    # the one before stays until the next upgrade, for a service that was not
-    # restarted.
+    # Beside the one in service, which the services keep until they restart: a
+    # build that fails leaves it as it was. $VENV is then a link to the new one.
     install -d -o root -g root -m 0755 "${VENV%/*}"
+    current=
+    if [ -L "$VENV" ]; then
+        current=$(readlink "$VENV")
+    fi
+    # Before the build, so as not to need room for three: the environments
+    # that neither the link nor any process uses any more. One a service
+    # still runs from stays, even when an interrupted upgrade moved the link.
+    for old in "$VENV"-*; do
+        if [ -d "$old" ] && [ ! -L "$old" ] && [ "${old##*/}" != "$current" ] \
+                && ! in_use "$old"; then
+            rm -rf "$old"
+        fi
+    done
     new=$(mktemp -d "$VENV-XXXXXX")
     chmod 0755 "$new"
     if ! python3.13 -m venv "$new" || ! "$new/bin/python" -m pip install --quiet --no-index \
             --no-cache-dir --disable-pip-version-check --find-links "$SHARE/wheels" \
             --only-binary=:all: --require-hashes -r "$SHARE/requirements.txt"; then
         rm -rf "$new"
-        say "l'environnement Python de cette version n'a pas pu être construit ; celui d'avant reste en service." \
-            "this version's Python environment could not be built; the one before stays in service."
+        say "l'environnement Python de cette version n'a pas pu être construit ; celui d'avant reste en service. Corrigez la cause, puis : sudo dpkg --configure -a" \
+            "this version's Python environment could not be built; the one before stays in service. Fix the cause, then: sudo dpkg --configure -a"
         return 1
     fi
-    before=
-    if [ -L "$VENV" ]; then
-        before=$(readlink "$VENV")
-    elif [ -d "$VENV" ]; then
-        # Built in place by an earlier version: kept under a name of its own.
-        before=$(mktemp -u "$VENV-XXXXXX")
-        mv "$VENV" "$before"
-        before=${before##*/}
+    if [ -d "$VENV" ] && [ ! -L "$VENV" ]; then
+        # Built in place by an earlier version: kept under a name of its own
+        # while its processes run. They still find their files under $VENV,
+        # the new ones from now on, until they restart.
+        mv -T "$VENV" "$new-before"
     fi
     ln -sfn "${new##*/}" "$VENV.next"
     mv -T "$VENV.next" "$VENV"
-    for old in "$VENV"-*; do
-        case "${old##*/}" in
-            "${new##*/}"|"$before") ;;
-            *) [ -d "$old" ] && [ ! -L "$old" ] && rm -rf "$old" ;;
-        esac
-    done
 }
 
 # Settings an earlier version accepted and AINECA now refuses: the services
@@ -259,29 +266,69 @@ SQL
     fi
 }
 
-# New code never runs on the old schema: when migrations wait, the services
-# stop, and the administrator runs them, then starts the services again. With
-# no database to ask, the services restart as before.
+# New code never runs on another schema: when migrations wait, or when the
+# database comes from a later version, the services stop, and the package says
+# what to run before starting them again.
 SERVICES="aineca-web.service aineca-mtls.service aineca-worker.service"
 restart_or_wait_for_migrations() {
-    behind=0
+    # $1: the version configured before, empty on a first installation.
+    status=0
     (cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db status) >/dev/null 2>&1 \
-        || behind=$?
-    if [ "$behind" -ne 3 ]; then
-        # shellcheck disable=SC2086
-        systemctl try-restart $SERVICES >/dev/null || true
-        restart_signers
-        return 0
-    fi
+        || status=$?
+    case $status in
+        0)
+            # shellcheck disable=SC2086
+            systemctl try-restart $SERVICES >/dev/null || true
+            restart_signers
+            return 0 ;;
+        3|4) ;;
+        *)
+            # No database to ask: they restart, and the web tier and the
+            # worker check the schema themselves as they start. On a first
+            # installation the database usually waits to be set up: no word.
+            if [ -n "$1" ]; then
+                say "le schéma de la base n'a pas pu être vérifié. Vérifiez avec : sudo aineca-manage db status" \
+                    "the database's schema could not be checked. Check with: sudo aineca-manage db status"
+            fi
+            # shellcheck disable=SC2086
+            systemctl try-restart $SERVICES >/dev/null || true
+            restart_signers
+            return 0 ;;
+    esac
+    # Starting, or restarting after a failure, counts as running.
     # shellcheck disable=SC2086
-    running=$(systemctl list-units --plain --no-legend --state=active $SERVICES \
-        'aineca-signer@*.service' aineca-audit-checkpoint.timer 2>/dev/null \
-        | awk '{print $1}' | paste -sd' ' -) || running=
+    running=$(systemctl list-units --plain --no-legend --state=active,activating,reloading \
+        $SERVICES 'aineca-signer@*.service' aineca-audit-checkpoint.timer 2>/dev/null \
+        | awk '{print $1}' | paste -sd' ' -)
     if [ -n "$running" ]; then
         # shellcheck disable=SC2086
         systemctl stop $running >/dev/null || true
-        say "la base de données attend ses migrations : les services sont arrêtés. Lancez : sudo aineca-manage db upgrade && sudo systemctl start $running" \
-            "the database waits for its migrations: the services are stopped. Run: sudo aineca-manage db upgrade && sudo systemctl start $running"
+    fi
+    # Signers that cannot read their settings would not start: said apart.
+    start=
+    for unit in $running; do
+        case $unit in
+            aineca-signer@*)
+                store=${unit#aineca-signer@}
+                store=${store%.service}
+                case " $unreadable_signers " in
+                    *" $store "*) ;;
+                    *) if [ -f "/etc/aineca-signer/$store.toml" ]; then
+                           start="$start $unit"
+                           continue
+                       fi ;;
+                esac
+                say "$unit est arrêté : corrigez /etc/aineca-signer/$store.toml avant de le démarrer." \
+                    "$unit is stopped: fix /etc/aineca-signer/$store.toml before starting it." ;;
+            *) start="$start $unit" ;;
+        esac
+    done
+    if [ "$status" -eq 4 ]; then
+        say "la base de données vient d'une version d'AINECA plus récente que celle-ci : ses services ne démarrent pas. Réinstallez cette version-là." \
+            "the database comes from a later version of AINECA than this one: its services do not start. Install that version again."
+    elif [ -n "$start" ]; then
+        say "la base de données attend ses migrations : les services sont arrêtés. Lancez : sudo aineca-manage db upgrade && sudo systemctl start$start" \
+            "the database waits for its migrations: the services are stopped. Run: sudo aineca-manage db upgrade && sudo systemctl start$start"
     else
         say "la base de données attend ses migrations. Lancez : sudo aineca-manage db upgrade" \
             "the database waits for its migrations. Run: sudo aineca-manage db upgrade"
@@ -463,7 +510,7 @@ case "$1" in
         setup_signer_role
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
-            restart_or_wait_for_migrations
+            restart_or_wait_for_migrations "$2"
         fi
         warn_retired_settings
         warn_open_valkey

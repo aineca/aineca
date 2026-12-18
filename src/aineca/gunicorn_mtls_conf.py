@@ -38,6 +38,7 @@ from aineca.gunicorn_conf import (
     loglevel,
     max_requests,
     max_requests_jitter,
+    refuse_another_schema,
     refuse_open_valkey,
     secure_scheme_headers,
     timeout,
@@ -97,12 +98,13 @@ proc_name = "aineca-mtls"
 
 
 def on_starting(_server: Any) -> None:
-    """Check Valkey before the listener serves.
+    """Check Valkey and the schema before the listener serves.
 
     Args:
         _server: The gunicorn arbiter.
     """
     refuse_open_valkey(proc_name)
+    refuse_another_schema(proc_name)
 
 
 def ssl_context(_conf: Any, default_ssl_context_factory: Any) -> ssl.SSLContext:

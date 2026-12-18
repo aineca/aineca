@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Whether the database's schema is the one this version's code needs.
+
+The package stops the services when migrations wait, and the web tier and the
+worker refuse to start on another schema: code of one version never writes to
+the tables of another (ADR 0014).
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Final
+
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from alembic.script.revision import RevisionError
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import SQLAlchemyError
+
+from aineca.paths import data_dir
+
+#: Exit status of ``aineca-manage db status`` when migrations wait.
+BEHIND: Final = 3
+#: Exit status when the database comes from a later version than this one.
+NEWER: Final = 4
+
+
+@dataclass(frozen=True)
+class Schema:
+    """The database's revisions against this version's.
+
+    Attributes:
+        found: The revisions recorded in the database; empty without a schema.
+        heads: The revisions this version's migrations end with.
+        unknown: Those of ``found`` that this version's migrations do not know.
+    """
+
+    found: frozenset[str]
+    heads: frozenset[str]
+    unknown: frozenset[str]
+
+    @property
+    def status(self) -> int:
+        """0 when current, :data:`NEWER` or :data:`BEHIND` otherwise."""
+        if self.found == self.heads:
+            return 0
+        return NEWER if self.unknown else BEHIND
+
+    def describe(self) -> str:
+        """One line for an administrator, in English as the other commands.
+
+        Returns:
+            What the schema is, and what to do.
+        """
+        found = ", ".join(sorted(self.found)) or "no schema"
+        heads = ", ".join(sorted(self.heads))
+        if self.status == 0:
+            return f"the database is up to date ({heads})"
+        if self.status == NEWER:
+            return (
+                f"the database is at {found}, from a later version of AINECA than this one "
+                f"({heads}): install that version again"
+            )
+        return (
+            f"the database is at {found}; this version needs {heads}: run aineca-manage db upgrade"
+        )
+
+
+def read(engine: Engine) -> Schema:
+    """Compare the database's schema with this version's migrations.
+
+    Args:
+        engine: The database; any role that may read ``alembic_version``.
+
+    Returns:
+        The comparison.
+    """
+    script = ScriptDirectory(str(data_dir("migrations")))
+    with engine.connect() as connection:
+        found = frozenset(MigrationContext.configure(connection).get_current_heads())
+    unknown = set()
+    for revision in found:
+        try:
+            script.revision_map.get_revision(revision)
+        except RevisionError:
+            unknown.add(revision)
+    return Schema(found, frozenset(script.get_heads()), frozenset(unknown))
+
+
+def refuse_another_schema(name: str, database_url: str) -> None:
+    """Stop a service before it starts on a schema of another version.
+
+    A database out of reach is only logged, as at any other moment: the
+    service says so on each request that needs it.
+
+    Args:
+        name: The service, for the message.
+        database_url: Its database; nothing is checked when empty.
+
+    Raises:
+        SystemExit: If the schema is not the one this version needs.
+    """
+    if not database_url:
+        return
+    engine = create_engine(database_url)
+    try:
+        schema = read(engine)
+    except SQLAlchemyError as exc:
+        # The first line only: the rest is the statement, and a link.
+        logging.getLogger(__name__).warning(
+            "%s: the database's schema could not be checked: %s", name, str(exc).split("\n")[0]
+        )
+        return
+    finally:
+        engine.dispose()
+    if schema.status:
+        raise SystemExit(f"{name}: {schema.describe()}")
