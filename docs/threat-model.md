@@ -278,3 +278,4 @@ Trust boundaries:
 | 2026-12-18 | Services leave no core file and run with a system call filter and no writable executable memory; signer services cannot change the key stores and write only their own state. |
 | 2026-12-18 | A CA certificate whose issuer's key no signer here holds is imported or replaced only with the fingerprint from its ceremony record. |
 | 2026-12-18 | Each signer reads its own settings in `/etc/aineca-signer`, never the web tier's secret key or mail password. |
+| 2026-12-18 | RSA keys need a public exponent of 65537 or more; the secret key needs 32 bytes or more; API answers are kept by no cache; the command wrappers give root's commands a terminal of their own. |

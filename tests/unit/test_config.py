@@ -25,8 +25,18 @@ def test_secret_key_is_required() -> None:
         load_settings(environ={})
 
 
+@pytest.mark.parametrize("secret", ["s", "x" * 31, "é" * 15 + "x"])
+def test_short_secret_key_refused(secret: str) -> None:
+    with pytest.raises(ConfigError, match="at least 32 bytes"):
+        load_settings({"SECRET_KEY": secret}, environ={})
+
+
+def test_secret_key_of_32_bytes() -> None:
+    assert load_settings({"SECRET_KEY": "é" * 16}, environ={})["SECRET_KEY"] == "é" * 16
+
+
 def test_defaults_apply() -> None:
-    settings = load_settings({"SECRET_KEY": "s"}, environ={})
+    settings = load_settings({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes"}, environ={})
     assert settings["DEMO_MODE"] is False
     assert settings["HSTS_MAX_AGE"] == 63072000
 
@@ -34,12 +44,13 @@ def test_defaults_apply() -> None:
 def test_file_then_environment_then_overrides(tmp_path: Path) -> None:
     path = tmp_path / "aineca.toml"
     path.write_text(
-        'secret_key = "from-file"\ntrusted_proxies = ["127.0.0.1"]\nhsts_max_age = 1\n'
+        'secret_key = "from-file-a-test-secret-of-at-least-32-bytes"\n'
+        'trusted_proxies = ["127.0.0.1"]\nhsts_max_age = 1\n'
         "demo_mode = true\n"
     )
     environ = {"AINECA_CONFIG": str(path), "AINECA_HSTS_MAX_AGE": "2"}
     settings = load_settings({"LOGO_PATH": "/logo.png"}, environ=environ)
-    assert settings["SECRET_KEY"] == "from-file"
+    assert settings["SECRET_KEY"] == "from-file-a-test-secret-of-at-least-32-bytes"
     assert settings["DEMO_MODE"] is True
     assert settings["TRUSTED_PROXIES"] == ("127.0.0.1",)
     assert settings["HSTS_MAX_AGE"] == 2
@@ -48,46 +59,52 @@ def test_file_then_environment_then_overrides(tmp_path: Path) -> None:
 
 def test_trusted_proxies_from_the_environment() -> None:
     environ = {"AINECA_TRUSTED_PROXIES": "10.0.0.0/24, ::1 ,"}
-    settings = load_settings({"SECRET_KEY": "s"}, environ=environ)
+    settings = load_settings({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes"}, environ=environ)
     assert settings["TRUSTED_PROXIES"] == ("10.0.0.0/24", "::1")
 
 
 @pytest.mark.parametrize("entry", ["10.0.0.1/24", "proxy.example.org", "*"])
 def test_trusted_proxies_are_addresses(entry: str) -> None:
     with pytest.raises(ConfigError, match="TRUSTED_PROXIES"):
-        load_settings({"SECRET_KEY": "s", "TRUSTED_PROXIES": (entry,)}, environ={})
+        load_settings(
+            {"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", "TRUSTED_PROXIES": (entry,)},
+            environ={},
+        )
 
 
 def test_trusted_proxies_need_a_list(tmp_path: Path) -> None:
     path = tmp_path / "aineca.toml"
-    path.write_text('secret_key = "s"\ntrusted_proxies = 1\n')
+    path.write_text('secret_key = "a-test-secret-of-at-least-32-bytes"\ntrusted_proxies = 1\n')
     with pytest.raises(ConfigError, match="list of strings"):
         load_settings(environ={"AINECA_CONFIG": str(path)})
 
 
 def test_retired_setting_says_what_replaces_it(tmp_path: Path) -> None:
     path = tmp_path / "aineca.toml"
-    path.write_text('secret_key = "s"\nproxy_fix_hops = 1\n')
+    path.write_text('secret_key = "a-test-secret-of-at-least-32-bytes"\nproxy_fix_hops = 1\n')
     with pytest.raises(ConfigError, match="replaced by trusted_proxies"):
         load_settings(environ={"AINECA_CONFIG": str(path)})
     with pytest.raises(ConfigError, match="AINECA_PROXY_FIX_HOPS was replaced"):
-        load_settings({"SECRET_KEY": "s"}, environ={"AINECA_PROXY_FIX_HOPS": "1"})
+        load_settings(
+            {"SECRET_KEY": "a-test-secret-of-at-least-32-bytes"},
+            environ={"AINECA_PROXY_FIX_HOPS": "1"},
+        )
 
 
 def test_secret_from_file_variable(tmp_path: Path) -> None:
     secret = tmp_path / "secret"
-    secret.write_text("file-secret\n")
+    secret.write_text("file-secret-a-test-secret-of-at-least-32-bytes\n")
     settings = load_settings(environ={"AINECA_SECRET_KEY_FILE": str(secret)})
-    assert settings["SECRET_KEY"] == "file-secret"
+    assert settings["SECRET_KEY"] == "file-secret-a-test-secret-of-at-least-32-bytes"
 
 
 def test_secret_file_from_config_file(tmp_path: Path) -> None:
     secret = tmp_path / "secret"
-    secret.write_text("toml-secret\n")
+    secret.write_text("toml-secret-a-test-secret-of-at-least-32-bytes\n")
     path = tmp_path / "aineca.toml"
     path.write_text(f'secret_key_file = "{secret}"\n')
     settings = load_settings(environ={"AINECA_CONFIG": str(path)})
-    assert settings["SECRET_KEY"] == "toml-secret"
+    assert settings["SECRET_KEY"] == "toml-secret-a-test-secret-of-at-least-32-bytes"
 
 
 def test_secret_file_in_config_must_be_a_name(tmp_path: Path) -> None:
@@ -105,9 +122,24 @@ def test_unreadable_secret_file(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("environ", "message"),
     [
-        ({"AINECA_SECRET_KEY": "s", "AINECA_TYPO": "1"}, "AINECA_TYPO"),
-        ({"AINECA_SECRET_KEY": "s", "AINECA_DEMO_MODE": "maybe"}, "boolean"),
-        ({"AINECA_SECRET_KEY": "s", "AINECA_HSTS_MAX_AGE": "long"}, "integer"),
+        (
+            {"AINECA_SECRET_KEY": "a-test-secret-of-at-least-32-bytes", "AINECA_TYPO": "1"},
+            "AINECA_TYPO",
+        ),
+        (
+            {
+                "AINECA_SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
+                "AINECA_DEMO_MODE": "maybe",
+            },
+            "boolean",
+        ),
+        (
+            {
+                "AINECA_SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
+                "AINECA_HSTS_MAX_AGE": "long",
+            },
+            "integer",
+        ),
     ],
 )
 def test_invalid_environment(environ: dict[str, str], message: str) -> None:
@@ -117,7 +149,12 @@ def test_invalid_environment(environ: dict[str, str], message: str) -> None:
 
 @pytest.mark.parametrize("text", ["off", "0", "no", "false"])
 def test_false_booleans(text: str) -> None:
-    settings = load_settings(environ={"AINECA_SECRET_KEY": "s", "AINECA_DEMO_MODE": text})
+    settings = load_settings(
+        environ={
+            "AINECA_SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
+            "AINECA_DEMO_MODE": text,
+        }
+    )
     assert settings["DEMO_MODE"] is False
 
 
@@ -139,28 +176,37 @@ def test_invalid_file(tmp_path: Path, content: str, message: str) -> None:
 
 def test_gunicorn_variables_are_not_settings() -> None:
     settings = load_settings(
-        environ={"AINECA_SECRET_KEY": "s", "AINECA_GUNICORN_BIND": "127.0.0.1:9000"}
+        environ={
+            "AINECA_SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
+            "AINECA_GUNICORN_BIND": "127.0.0.1:9000",
+        }
     )
     assert "GUNICORN_BIND" not in settings
 
 
 def test_unknown_override() -> None:
     with pytest.raises(ConfigError, match="BOGUS"):
-        load_settings({"SECRET_KEY": "s", "BOGUS": 1}, environ={})
+        load_settings({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", "BOGUS": 1}, environ={})
 
 
 def test_default_config_path_used_when_present(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "aineca.toml"
-    path.write_text('secret_key = "default-path"\n')
+    path.write_text('secret_key = "default-path-a-test-secret-of-at-least-32-bytes"\n')
     monkeypatch.setattr(config, "DEFAULT_CONFIG_PATH", path)
-    assert load_settings(environ={})["SECRET_KEY"] == "default-path"
+    assert (
+        load_settings(environ={})["SECRET_KEY"] == "default-path-a-test-secret-of-at-least-32-bytes"
+    )
 
 
 def test_describe_masks_secrets() -> None:
     settings = load_settings(
-        {"SECRET_KEY": "s", "DATABASE_URL": "postgresql://u:p@h/d"}, environ={}
+        {
+            "SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
+            "DATABASE_URL": "postgresql://u:p@h/d",
+        },
+        environ={},
     )
     described = describe(settings)
     assert described["SECRET_KEY"] == "***"
@@ -191,7 +237,12 @@ def test_key_stores_must_be_tables(tmp_path: Path, text: str) -> None:
 
 def test_key_stores_cannot_come_from_the_environment() -> None:
     with pytest.raises(ConfigError, match="tables"):
-        load_settings(environ={"AINECA_SECRET_KEY": "s", "AINECA_KEYSTORES": "{}"})
+        load_settings(
+            environ={
+                "AINECA_SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
+                "AINECA_KEYSTORES": "{}",
+            }
+        )
 
 
 def test_ceremonies_need_no_secret_key() -> None:
@@ -230,7 +281,12 @@ def test_ceremonies_need_no_secret_key() -> None:
 )
 def test_signer_database_login(web: str, own: str, url: str, role: str | None, peer: bool) -> None:
     settings = load_settings(
-        {"SECRET_KEY": "x", "DATABASE_URL": web, "SIGNER_DATABASE_URL": own}, environ={}
+        {
+            "SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
+            "DATABASE_URL": web,
+            "SIGNER_DATABASE_URL": own,
+        },
+        environ={},
     )
     assert signer_database_url(settings) == url
     assert signer_role(settings) == role
@@ -239,7 +295,10 @@ def test_signer_database_login(web: str, own: str, url: str, role: str | None, p
 
 def test_validation_url_is_plain_http() -> None:
     def load(**more: str) -> dict[str, Any]:
-        return load_settings({"SECRET_KEY": "x", **more}, {"AINECA_CONFIG": "/dev/null"})
+        return load_settings(
+            {"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", **more},
+            {"AINECA_CONFIG": "/dev/null"},
+        )
 
     assert load(VALIDATION_URL="http://pki.example.org")["VALIDATION_URL"]
     for url in (
@@ -269,7 +328,9 @@ def test_validation_url_is_plain_http() -> None:
 def test_owner_database_login(
     web: str, web_name: str, owner_name: str | None, shared: list[str]
 ) -> None:
-    settings = load_settings({"SECRET_KEY": "x", "DATABASE_URL": web}, environ={})
+    settings = load_settings(
+        {"SECRET_KEY": "a-test-secret-of-at-least-32-bytes", "DATABASE_URL": web}, environ={}
+    )
     assert web_role(settings) == web_name
     assert owner_role(settings) == owner_name
     assert shared_roles(settings) == shared
@@ -281,7 +342,10 @@ def test_logins_are_read_only_by_who_uses_them(tmp_path: Path, where: str) -> No
     secret = tmp_path / "owner-url"
     secret.write_text("postgresql+psycopg://aineca-owner:pw@db/aineca\n")
     missing = tmp_path / "signer-url"  # unreadable here: not there at all
-    base = {"SECRET_KEY": "x", "DATABASE_URL": "postgresql+psycopg://aineca:pw@db/aineca"}
+    base = {
+        "SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
+        "DATABASE_URL": "postgresql+psycopg://aineca:pw@db/aineca",
+    }
     if where == "file":
         toml = tmp_path / "aineca.toml"
         toml.write_text(

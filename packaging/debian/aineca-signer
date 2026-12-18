@@ -6,6 +6,10 @@
 #           aineca-signer --help
 set -eu
 if [ "$(id -u)" -eq 0 ]; then
+    # A terminal of its own: the service account cannot type into root's.
+    if [ -t 0 ]; then
+        exec runuser --pty -u aineca-signer -- "$0" "$@"
+    fi
     exec runuser -u aineca-signer -- "$0" "$@"
 fi
 if [ "$(id -un)" != aineca-signer ]; then

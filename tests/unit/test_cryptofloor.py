@@ -12,6 +12,7 @@ from aineca.cryptofloor import (
     KeyAlgorithm,
     UnsupportedKeyError,
     check_floor,
+    end_entity_key_type,
     key_algorithm,
 )
 
@@ -58,6 +59,17 @@ def test_below_the_floor(make: Callable[[], Any]) -> None:
         check_floor(public)
     with pytest.raises(BelowFloorError):
         key_algorithm(public)
+
+
+@pytest.mark.parametrize("exponent", [3, 17, 65535])
+@pytest.mark.parametrize("bits", [3072, 2048])
+def test_small_rsa_exponent_is_below_the_floor(bits: int, exponent: int) -> None:
+    modulus = _rsa(bits)().public_key().public_numbers().n
+    public = rsa.RSAPublicNumbers(exponent, modulus).public_key()
+    with pytest.raises(BelowFloorError):
+        check_floor(public)
+    with pytest.raises(BelowFloorError, match="exponent"):
+        end_entity_key_type(public)
 
 
 def test_large_rsa_meets_the_floor_but_is_not_held() -> None:

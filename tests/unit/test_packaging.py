@@ -86,6 +86,45 @@ def test_wrappers_complete_nothing_quietly(command: str) -> None:
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
 
 
+@pytest.mark.parametrize("terminal", [True, False])
+@pytest.mark.parametrize("command", ["aineca-manage", "aineca-signer"])
+def test_wrappers_give_a_terminal_of_its_own(tmp_path: Path, command: str, terminal: bool) -> None:
+    """Run as root, the wrappers switch user on a new terminal when there is one."""
+    for name, body in (
+        ("id", 'case "$1" in -u) echo 0 ;; *) echo root ;; esac'),
+        ("runuser", 'echo "$@"'),
+    ):
+        stub = tmp_path / name
+        stub.write_text(f"#!/bin/sh\n{body}\n")
+        stub.chmod(0o755)
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    if terminal:
+        leader, follower = os.openpty()
+        try:
+            result = subprocess.run(
+                [str(DEBIAN / command), "users", "list"],
+                env=env,
+                stdin=follower,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        finally:
+            os.close(leader)
+            os.close(follower)
+    else:
+        result = subprocess.run(
+            [str(DEBIAN / command), "users", "list"],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("--pty -u " if terminal else "-u "), result.stdout
+
+
 def _directives(unit: Path) -> list[tuple[str, str]]:
     """The ``Key=value`` lines of a systemd unit, in order, repeats kept."""
     found = []

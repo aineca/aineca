@@ -9,6 +9,10 @@ set -eu
 user=aineca
 [ "${1:-}" = db ] && user=aineca-owner
 if [ "$(id -u)" -eq 0 ]; then
+    # A terminal of its own: the service account cannot type into root's.
+    if [ -t 0 ]; then
+        exec runuser --pty -u "$user" -- "$0" "$@"
+    fi
     exec runuser -u "$user" -- "$0" "$@"
 fi
 if [ "$(id -un)" != "$user" ]; then

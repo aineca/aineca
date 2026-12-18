@@ -221,7 +221,8 @@ mémoire seulement.
 Par défaut, un profil n'accepte que des clés robustes : courbe elliptique P-384
 ou plus, RSA 3072 bits ou plus, ou ML-DSA. Certains clients ne savent pas
 produire de telles clés. Pour eux, un profil peut faire une exception pour les
-clés EC P-256 ou RSA 2048, et pour rien de plus faible.
+clés EC P-256 ou RSA 2048, et pour rien de plus faible. L'exposant public d'une
+clé RSA doit valoir 65537 ou plus, avec ou sans exception.
 
 L'exception demande un motif. Le profil est alors affiché en rouge, et le
 [journal d'audit](/admin/audit/) inscrit l'exception sous le nom

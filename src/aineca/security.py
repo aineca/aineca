@@ -97,7 +97,9 @@ def set_security_headers(response: Response) -> Response:
     headers["Permissions-Policy"] = PERMISSIONS_POLICY
     headers["Cross-Origin-Opener-Policy"] = "same-origin"
     headers["Cross-Origin-Resource-Policy"] = "same-origin"
-    if response.mimetype == "text/html":
+    # Pages and API answers may carry personal data or one-time links: kept
+    # by no cache. Public files (CRLs, certificates, OCSP) set their own.
+    if response.mimetype in {"text/html", "application/json"}:
         headers.setdefault("Cache-Control", "no-store")
     return response
 

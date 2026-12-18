@@ -24,6 +24,13 @@ def test_security_headers(client: FlaskClient) -> None:
     assert headers["Cache-Control"] == "no-store"
 
 
+def test_api_answers_are_kept_by_no_cache(client: FlaskClient) -> None:
+    for path in ("/api/v1/health", "/api/v1/me"):
+        response = client.get(path)
+        assert response.mimetype == "application/json", path
+        assert response.headers["Cache-Control"] == "no-store", path
+
+
 def test_csp_nonce_matches_script_tags(client: FlaskClient) -> None:
     response = client.get("/")
     csp = response.headers["Content-Security-Policy"]

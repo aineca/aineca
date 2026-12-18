@@ -31,7 +31,7 @@ from tests.registration import add_profile, attach_everywhere
 from tests.smtp import Mailbox, mail_server, run_jobs, start_worker, stop_workers, use
 
 SMTP = {
-    "SECRET_KEY": "x",
+    "SECRET_KEY": "a-test-secret-of-at-least-32-bytes",
     "SMTP_HOST": "smtp.example.org",
     "MAIL_FROM": "pki@example.org",
     "PUBLIC_URL": "https://pki.example.org",

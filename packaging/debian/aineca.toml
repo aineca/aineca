@@ -4,7 +4,7 @@
 # "<key>_file" (or AINECA_<KEY>_FILE) reads the value from a file: use that
 # for secrets. This file is readable by root and the aineca group only.
 
-# Generated at installation; keep it secret.
+# Generated at installation; keep it secret. At least 32 bytes.
 secret_key_file = "/etc/aineca/secret_key"
 
 # PostgreSQL over the local socket with peer authentication, so no password:
