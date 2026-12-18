@@ -28,15 +28,21 @@ ignores the browser's session, so a signed-in page cannot be used to call it.
   `max (API token backup script)`.
 - **Client certificate.** When the administrator has set up the mTLS
   address (its own port or name, such as `https://mtls.pki.example.org`), a
-  certificate registered on your account page authenticates each call made
-  there by itself, with no token:
+  certificate registered from your account page, with proof of its key,
+  authenticates each call made there by itself, with no token:
 
   ```sh
   curl --cert robot.pem --key robot.key https://mtls.pki.example.org/api/v1/me
   ```
 
   That address serves only the API and the enrolment protocols. On the usual
-  address, certificates are not looked at.
+  address, certificates are not looked at. To register a certificate there,
+  send the code given by **Register a certificate** on your account page:
+
+  ```sh
+  curl --cert robot.pem --key robot.key -H "Content-Type: application/json" \
+    -d '{"code": "…"}' https://mtls.pki.example.org/api/v1/certificate-registrations
+  ```
 
 Every call that changes something (`POST`, `PUT`, `PATCH`, `DELETE`) sends
 `Content-Type: application/json`, even when it has no body; calls that send a

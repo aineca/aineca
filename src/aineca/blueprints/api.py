@@ -18,6 +18,7 @@ from aineca.blueprints import (
     api_audit,
     api_ca,
     api_ca_profiles,
+    api_certificates,
     api_ra,
     api_users,
 )
@@ -163,6 +164,7 @@ def init_app(app: Flask) -> Api:
         api_users.blp,
         api_users.options,
         api_audit.blp,
+        api_certificates.blp,
     ):
         api.register_blueprint(blueprint)
         _GUARDED.add(blueprint.name)

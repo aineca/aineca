@@ -32,15 +32,22 @@ L'API ignore la session du navigateur : une page connectée ne peut pas servir
 - **Certificat client.** Quand l'administrateur a mis en place l'adresse
   mTLS (un port ou un nom dédié, par exemple
   `https://mtls.pki.example.org`), un certificat enregistré depuis la page de
-  votre compte authentifie à lui seul chaque appel qui y est fait, sans
-  jeton :
+  votre compte, avec la preuve de sa clé, authentifie à lui seul chaque appel
+  qui y est fait, sans jeton :
 
   ```sh
   curl --cert robot.pem --key robot.key https://mtls.pki.example.org/api/v1/me
   ```
 
   Cette adresse ne sert que l'API et les protocoles d'inscription. Sur
-  l'adresse habituelle, les certificats ne sont pas examinés.
+  l'adresse habituelle, les certificats ne sont pas examinés. Pour y
+  enregistrer un certificat, envoyez le code donné par **Enregistrer un
+  certificat** sur la page de votre compte :
+
+  ```sh
+  curl --cert robot.pem --key robot.key -H "Content-Type: application/json" \
+    -d '{"code": "…"}' https://mtls.pki.example.org/api/v1/certificate-registrations
+  ```
 
 Tout appel qui modifie quelque chose (`POST`, `PUT`, `PATCH`, `DELETE`)
 envoie `Content-Type: application/json`, même sans corps ; les appels qui

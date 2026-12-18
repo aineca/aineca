@@ -48,6 +48,7 @@ PUBLIC_BLUEPRINTS: Final = frozenset(
         "protocols",
         "api",
         "health",
+        "certificate-registration-api",
         "ca-certificates-api",
         "api-docs",
         "auth",

@@ -4,7 +4,8 @@
   by [ADR 0031](0031-mail-and-self-registration.md), "Brute force" by
   [ADR 0038](0038-sign-in-lock-per-account-and-address.md), dual control by
   [ADR 0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md),
-  "API" after the end-of-phase-1 audit (2026-12-18)
+  "API" and the registration of client certificates after the end-of-phase-1
+  audit (2026-12-18)
 - Date: 2026-12-15
 
 ## Context
@@ -70,9 +71,13 @@ settles the details and states what is left for later.
   client forge one. Behind passthrough, the listener believes no forwarded
   header at all. It serves only the API and the protocols; everything else is
   404. AINECA binds a certificate to an account by its SHA-256 fingerprint
-  (uploaded on the account page) and checks its validity dates. On the API it
-  is enough on its own. The listener's TLS key reaches the `aineca-mtls`
-  service alone, as a systemd credential.
+  and checks its validity dates. Since the end-of-phase-1 audit, the account
+  proves it holds the key: the account page gives a code, good for ten
+  minutes, that either comes back over the mTLS listener with the
+  certificate, or is signed with the key and uploaded with the certificate
+  (Max's choice, 2026-12-18: both ways are offered; certificates registered
+  before stay). On the API it is enough on its own. The listener's TLS key
+  reaches the `aineca-mtls` service alone, as a systemd credential.
 - **Sessions.** The Flask session cookie (signed, `__Host-`, `Secure`,
   `HttpOnly`, `SameSite=Lax`) carries the account id, a session epoch and
   timestamps, and nothing secret. A session ends after 30 minutes idle or 12

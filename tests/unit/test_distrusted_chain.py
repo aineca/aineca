@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from aineca import authorities, registration, revocation
 from aineca.auth import accounts
@@ -17,7 +17,7 @@ from aineca.db import get_engine, get_session
 from aineca.models.auth import ClientCertificate
 from aineca.models.ra import Certificate
 from aineca.signer import service
-from tests.conftest import FakeTlsSocket, api_headers, sign_in
+from tests.conftest import FakeTlsSocket, api_headers, proof_code, sign_in
 from tests.registration import (
     SignerStore,
     add_profile,
@@ -132,3 +132,26 @@ def test_the_cas_below_a_revoked_one_say_so(app: Flask) -> None:
             )
         )
     assert "a CA above is revoked" in carl.get("/ca/").get_data(as_text=True)
+
+
+def test_a_certificate_aineca_revoked_is_not_registered(app: Flask) -> None:
+    app.config["MTLS_BIND"] = "[::]:8443"
+    number = file_request(app, "sam", CSR)
+    assert approve(app, number, "rita")
+    run_signer(app)
+    issued = certificate_of(app, number).id
+    with app.app_context():
+        session = get_session()
+        found = session.get(Certificate, issued)
+        assert found is not None
+        der = found.certificate
+        registration.revoke(session, found, actor="rita", reason="superseded")
+        session.commit()
+    code = proof_code(_client(app, "sam", "subscriber"))
+    on_mtls: dict[str, Any] = {"gunicorn.socket": FakeTlsSocket(der)}
+    sent = app.test_client().post(
+        "/api/v1/certificate-registrations", environ_base=on_mtls, json={"code": code}
+    )
+    assert sent.status_code == 409
+    with app.app_context():
+        assert get_session().scalars(select(ClientCertificate)).first() is None

@@ -742,6 +742,9 @@ msgstr "Retour au profil"
 msgid "Back to the subscriber"
 msgstr "Retour à l'abonné"
 
+msgid "Back to your account"
+msgstr "Retour à votre compte"
+
 msgid ""
 "Before you trust a root, compare its SHA-256 fingerprint with the one "
 "your organisation gives you by another means."
@@ -1019,8 +1022,17 @@ msgstr "Certificats clients"
 msgid "Code signing"
 msgstr "Signature de code"
 
+msgid "Command for an EC or RSA key"
+msgstr "Commande pour une clé EC ou RSA"
+
+msgid "Command over the mTLS address"
+msgstr "Commande par l'adresse mTLS"
+
 msgid "Commands"
 msgstr "Commandes"
+
+msgid "Commands for an Ed25519, Ed448 or ML-DSA key"
+msgstr "Commandes pour une clé Ed25519, Ed448 ou ML-DSA"
 
 msgid "Comment"
 msgstr "Commentaire"
@@ -2284,6 +2296,9 @@ msgstr "Résultat"
 msgid "Outgoing e-mail"
 msgstr "Envoi d'e-mails"
 
+msgid "Over the mTLS address"
+msgstr "Par l'adresse mTLS"
+
 msgid "PEM file to write"
 msgstr "fichier PEM à écrire"
 
@@ -2402,6 +2417,9 @@ msgstr "Avancement"
 msgid "Protocols"
 msgstr "Protocoles"
 
+msgid "Prove that you hold the certificate's key"
+msgstr "Prouver que vous détenez la clé du certificat"
+
 msgid "Public key SHA-256"
 msgstr "SHA-256 de la clé publique"
 
@@ -2478,8 +2496,14 @@ msgstr "Refuser la connexion à bob :"
 msgid "Refuse the revocation"
 msgstr "Refuser la révocation"
 
+msgid "Register a certificate"
+msgstr "Enregistrer un certificat"
+
 msgid "Register the certificate"
 msgstr "Enregistrer le certificat"
+
+msgid "Registering a client certificate"
+msgstr "Enregistrer un certificat client"
 
 msgid "Registration"
 msgstr "Enregistrement"
@@ -2784,6 +2808,15 @@ msgstr "Envoyer un message d'essai"
 msgid "Send me the link"
 msgstr "M'envoyer le lien"
 
+msgid ""
+"Send the code with the certificate and its key: the connection itself "
+"proves the key. MTLS_URL is AINECA's mTLS address, such as "
+"https://mtls.pki.example.org."
+msgstr ""
+"Envoyez le code avec le certificat et sa clé : la connexion elle-même "
+"prouve la clé. MTLS_URL est l'adresse mTLS d'AINECA, par exemple "
+"https://mtls.pki.example.org."
+
 msgid "Send the link"
 msgstr "Envoyer le lien"
 
@@ -2874,8 +2907,16 @@ msgstr "Se déconnecter partout ailleurs"
 msgid "Sign the issuing CA's request on the root machine:"
 msgstr "Signer la demande de l'AC d'émission sur la machine racine :"
 
+msgid ""
+"Sign this text with the certificate's key, exactly as it is, without a "
+"line end:"
+msgstr "Signez ce texte avec la clé du certificat, tel quel, sans fin de ligne :"
+
 msgid "Sign-in"
 msgstr "Connexion"
+
+msgid "Signature file"
+msgstr "Fichier de signature"
 
 msgid "Signed"
 msgstr "Signé"
@@ -3049,6 +3090,9 @@ msgstr "La cible contient"
 
 msgid "Test message"
 msgstr "Message d'essai"
+
+msgid "Text to sign"
+msgstr "Texte à signer"
 
 msgid "The CA for this kind of key has expired: it issues nothing any more."
 msgstr "L'AC de ce type de clé a expiré : elle n'émet plus rien."
@@ -3538,6 +3582,13 @@ msgstr ""
 msgid "The sign-in took too long. Start again."
 msgstr "La connexion a pris trop de temps. Recommencez."
 
+msgid ""
+"The signature does not match this certificate and this proof: sign the "
+"text shown with the certificate's key."
+msgstr ""
+"La signature ne correspond pas à ce certificat et à cette preuve : signez"
+" le texte affiché avec la clé du certificat."
+
 #, python-format
 msgid ""
 "The signer of key store %(name)s makes a new CRL every day, and as soon "
@@ -3592,6 +3643,9 @@ msgstr ""
 
 msgid "The user name or the password is wrong."
 msgstr "Le nom d'utilisateur ou le mot de passe est faux."
+
+msgid "Then the certificate shows on your account page."
+msgstr "Le certificat apparaît alors sur la page de votre compte."
 
 msgid ""
 "There is no registration officer yet: an administrator gives this role to"
@@ -3788,6 +3842,14 @@ msgstr "Ce certificat est signé par une AC que celle-ci a certifiée."
 msgid "This certificate is valid: revoke it, for a key compromise."
 msgstr "Ce certificat est valide : révoquez-le, pour compromission de clé."
 
+#, python-format
+msgid ""
+"This code is good until %(time)s, for this account only. Use it in one of"
+" the two ways below."
+msgstr ""
+"Ce code est valable jusqu'à %(time)s, pour ce compte seulement. Utilisez-"
+"le de l'une des deux façons ci-dessous."
+
 msgid "This code is wrong or was already used. Wait for the next one."
 msgstr "Ce code est faux ou a déjà servi. Attendez le suivant."
 
@@ -3944,6 +4006,9 @@ msgstr ""
 "peut donc demander qu'une approbation. Ses opérateurs doivent d'abord le "
 "retirer."
 
+msgid "This proof has expired or was replaced: start again."
+msgstr "Cette preuve a expiré ou a été remplacée : recommencez."
+
 msgid "This purpose needs the digital signature usage."
 msgstr "Cet usage nécessite la signature numérique."
 
@@ -3997,6 +4062,13 @@ msgstr ""
 
 msgid "To create your account, open this link:"
 msgstr "Pour créer votre compte, ouvrez ce lien :"
+
+msgid ""
+"To register a certificate, prove that you hold its key: AINECA gives you "
+"a code for that."
+msgstr ""
+"Pour enregistrer un certificat, prouvez que vous détenez sa clé : AINECA "
+"vous donne un code pour cela."
 
 msgid "Token revoked."
 msgstr "Jeton révoqué."
@@ -4240,6 +4312,17 @@ msgid "With 1, the root certifies issuing CAs, which cannot certify other CAs."
 msgstr ""
 "Avec 1, la racine certifie des AC émettrices, qui ne peuvent pas "
 "certifier d'autres AC."
+
+msgid "With a signature, on this page"
+msgstr "Par une signature, sur cette page"
+
+msgid "With an EC or RSA key:"
+msgstr "Avec une clé EC ou RSA :"
+
+msgid "With an Ed25519, Ed448 or ML-DSA key (ML-DSA needs OpenSSL 3.5 or later):"
+msgstr ""
+"Avec une clé Ed25519, Ed448 ou ML-DSA (ML-DSA nécessite OpenSSL 3.5 ou "
+"plus récent) :"
 
 msgid ""
 "With an account, you can request certificates. A registration officer "

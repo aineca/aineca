@@ -621,6 +621,9 @@ msgstr ""
 msgid "Back to the subscriber"
 msgstr ""
 
+msgid "Back to your account"
+msgstr ""
+
 msgid ""
 "Before you trust a root, compare its SHA-256 fingerprint with the one "
 "your organisation gives you by another means."
@@ -877,7 +880,16 @@ msgstr ""
 msgid "Code signing"
 msgstr ""
 
+msgid "Command for an EC or RSA key"
+msgstr ""
+
+msgid "Command over the mTLS address"
+msgstr ""
+
 msgid "Commands"
+msgstr ""
+
+msgid "Commands for an Ed25519, Ed448 or ML-DSA key"
 msgstr ""
 
 msgid "Comment"
@@ -1972,6 +1984,9 @@ msgstr ""
 msgid "Outgoing e-mail"
 msgstr ""
 
+msgid "Over the mTLS address"
+msgstr ""
+
 msgid "PEM file to write"
 msgstr ""
 
@@ -2074,6 +2089,9 @@ msgstr ""
 msgid "Protocols"
 msgstr ""
 
+msgid "Prove that you hold the certificate's key"
+msgstr ""
+
 msgid "Public key SHA-256"
 msgstr ""
 
@@ -2146,7 +2164,13 @@ msgstr ""
 msgid "Refuse the revocation"
 msgstr ""
 
+msgid "Register a certificate"
+msgstr ""
+
 msgid "Register the certificate"
+msgstr ""
+
+msgid "Registering a client certificate"
 msgstr ""
 
 msgid "Registration"
@@ -2429,6 +2453,12 @@ msgstr ""
 msgid "Send me the link"
 msgstr ""
 
+msgid ""
+"Send the code with the certificate and its key: the connection itself "
+"proves the key. MTLS_URL is AINECA's mTLS address, such as "
+"https://mtls.pki.example.org."
+msgstr ""
+
 msgid "Send the link"
 msgstr ""
 
@@ -2515,7 +2545,15 @@ msgstr ""
 msgid "Sign the issuing CA's request on the root machine:"
 msgstr ""
 
+msgid ""
+"Sign this text with the certificate's key, exactly as it is, without a "
+"line end:"
+msgstr ""
+
 msgid "Sign-in"
+msgstr ""
+
+msgid "Signature file"
 msgstr ""
 
 msgid "Signed"
@@ -2665,6 +2703,9 @@ msgid "Target contains"
 msgstr ""
 
 msgid "Test message"
+msgstr ""
+
+msgid "Text to sign"
 msgstr ""
 
 msgid "The CA for this kind of key has expired: it issues nothing any more."
@@ -3054,6 +3095,11 @@ msgstr ""
 msgid "The sign-in took too long. Start again."
 msgstr ""
 
+msgid ""
+"The signature does not match this certificate and this proof: sign the "
+"text shown with the certificate's key."
+msgstr ""
+
 #, python-format
 msgid ""
 "The signer of key store %(name)s makes a new CRL every day, and as soon "
@@ -3097,6 +3143,9 @@ msgid "The user name can only hold unaccented letters, digits and signs."
 msgstr ""
 
 msgid "The user name or the password is wrong."
+msgstr ""
+
+msgid "Then the certificate shows on your account page."
 msgstr ""
 
 msgid ""
@@ -3257,6 +3306,12 @@ msgstr ""
 msgid "This certificate is valid: revoke it, for a key compromise."
 msgstr ""
 
+#, python-format
+msgid ""
+"This code is good until %(time)s, for this account only. Use it in one of"
+" the two ways below."
+msgstr ""
+
 msgid "This code is wrong or was already used. Wait for the next one."
 msgstr ""
 
@@ -3384,6 +3439,9 @@ msgid ""
 " for one approval. Its officers must withdraw that first."
 msgstr ""
 
+msgid "This proof has expired or was replaced: start again."
+msgstr ""
+
 msgid "This purpose needs the digital signature usage."
 msgstr ""
 
@@ -3431,6 +3489,11 @@ msgid "To accept, revoke the certificate below. To refuse, say why:"
 msgstr ""
 
 msgid "To create your account, open this link:"
+msgstr ""
+
+msgid ""
+"To register a certificate, prove that you hold its key: AINECA gives you "
+"a code for that."
 msgstr ""
 
 msgid "Token revoked."
@@ -3646,6 +3709,15 @@ msgid "Wildcard names"
 msgstr ""
 
 msgid "With 1, the root certifies issuing CAs, which cannot certify other CAs."
+msgstr ""
+
+msgid "With a signature, on this page"
+msgstr ""
+
+msgid "With an EC or RSA key:"
+msgstr ""
+
+msgid "With an Ed25519, Ed448 or ML-DSA key (ML-DSA needs OpenSSL 3.5 or later):"
 msgstr ""
 
 msgid ""
