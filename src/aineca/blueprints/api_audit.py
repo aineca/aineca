@@ -129,7 +129,9 @@ class JobSchema(ma.Schema):
 class ImportFileSchema(ma.Schema):
     """An offline key event log."""
 
-    log = Upload(required=True, metadata={"description": "key-events.jsonl, at most 1 MiB"})
+    log = Upload(
+        required=True, metadata={"description": "key-events.jsonl, at most 1 MiB and 2,000 lines"}
+    )
 
 
 class ImportResultSchema(ma.Schema):
@@ -193,20 +195,10 @@ class Checkpoints(MethodView):
     def post(self) -> dict[str, str]:
         """Ask the audit key's signer to sign a checkpoint now."""
         try:
-            job = request_checkpoint()
+            job = request_checkpoint(get_session(), actor=current_actor())
         except CheckpointNotConfiguredError:
             abort(409, message="no audit key is configured (audit_keystore, audit_key_id)")
-        session = get_session()
-        audit.record(
-            session,
-            actor=current_actor(),
-            action="audit.checkpoint",
-            outcome="requested",
-            target="audit:chain",
-            details={"job": job},
-        )
-        session.commit()
-        return {"job": job}
+        return {"job": job or ""}
 
 
 @blp.route("/verifications")
@@ -243,7 +235,13 @@ class Imports(MethodView):
     @require("audit.import")
     @blp.arguments(ImportFileSchema, location="files")  # type: ignore[untyped-decorator]
     @blp.response(201, ImportResultSchema)  # type: ignore[untyped-decorator]
-    @blp.alt_response(422, description="The log does not verify; nothing was imported")  # type: ignore[untyped-decorator]
+    @blp.alt_response(
+        422,
+        description=(
+            "The log does not verify, or is not a key event log of at most 2,000 lines; "
+            "nothing was imported"
+        ),
+    )  # type: ignore[untyped-decorator]
     def post(self, files: dict[str, Any]) -> audit.ImportResult:
         """Add an offline machine's key event log to the chain."""
         upload = files["log"]

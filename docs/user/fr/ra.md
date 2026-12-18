@@ -195,7 +195,7 @@ approbations. Si une clé a fuité, n'attendez pas.
 ## Journal d'audit
 
 Le [journal d'audit](/admin/audit/) inscrit `request.create`, `request.approve`,
-`request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`,
+`request.reject`, `request.cancel`, `request.send` (renvoyée au signataire), `certificate.issue`, `certificate.revoke`,
 `certificate.key-compromise`, `request.start-over`, `revocation.request`, `revocation.refuse`,
 `subscriber.profiles` et `profile.self-registration`. Il désigne les demandes par leur numéro. Les
 commentaires, motifs et notes restent avec la demande, car le journal ne peut

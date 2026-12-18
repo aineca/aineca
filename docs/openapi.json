@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev37"
+    "version": "0.1.0.dev38"
   },
   "security": [
     {
@@ -2258,7 +2258,7 @@
         "type": "object",
         "properties": {
           "log": {
-            "description": "key-events.jsonl, at most 1 MiB",
+            "description": "key-events.jsonl, at most 1 MiB and 2,000 lines",
             "type": "string",
             "format": "binary"
           }
@@ -4949,7 +4949,7 @@
       "post": {
         "responses": {
           "422": {
-            "description": "The log does not verify; nothing was imported"
+            "description": "The log does not verify, or is not a key event log of at most 2,000 lines; nothing was imported"
           },
           "201": {
             "description": "Created",

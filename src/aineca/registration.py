@@ -585,6 +585,40 @@ def send(session: Session, request: CertificateRequest) -> bool:
     return True
 
 
+def resend(session: Session, request: CertificateRequest, *, actor: str) -> bool:
+    """Record that someone sends an approved request again, commit, then send it.
+
+    Nothing is recorded when there is nothing to send: a request that is not
+    approved, or no signer serving its CA. A queue out of reach is recorded
+    as a failure.
+
+    Args:
+        session: The database session; committed here, before the job is queued.
+        request: The request.
+        actor: Who sends it.
+
+    Returns:
+        Whether the signer's queue took it.
+    """
+    if (
+        request.status != "approved"
+        or request.authority is None
+        or not served_by(session, request.authority)
+    ):
+        return False
+    audit.record(
+        session, actor=actor, action="request.send", outcome="requested", target=target(request)
+    )
+    session.commit()
+    if send(session, request):
+        return True
+    audit.record(
+        session, actor=actor, action="request.send", outcome="failed", target=target(request)
+    )
+    session.commit()
+    return False
+
+
 def stalled(session: Session, key_store: str, limit: int = 100) -> list[CertificateRequest]:
     """The approved requests a signer has not signed yet, for a while.
 

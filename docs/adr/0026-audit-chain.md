@@ -1,6 +1,7 @@
 # ADR 0026: Audit chain, signed checkpoints and syslog copy
 
-- Status: Accepted (decided by Max on 2026-12-15)
+- Status: Accepted (decided by Max on 2026-12-15); the import of offline logs
+  made stricter after the end-of-phase-1 audit (2026-12-18)
 - Date: 2026-12-15
 
 ## Context
@@ -66,8 +67,12 @@ syslog ever blocking an operation.
   changed, removed or reordered line is found. Importing the file (web, API)
   checks it whole before adding anything; each new line becomes a chain entry
   that keeps the original line and its file position, and a line already
-  imported (same SHA-256) is skipped. Lines written before this ADR, without
-  a hash, are imported and flagged as unchained.
+  imported (same SHA-256) is skipped. An imported entry's action and actor
+  start with `offline.`, so that it never passes for an entry of AINECA's
+  own; a log holds only the actions `aineca-signer` writes, and at most
+  2,000 lines. Lines written before this ADR, without a hash, are imported
+  and flagged as unchained, only at the start of a log that a chained line
+  then covers.
 - **Syslog copy.** After commit, each entry is sent to syslog; a rollback
   sends nothing. The default target is journald (native protocol: the JSON
   entry as `MESSAGE`, the structured data as journal fields and as a ready

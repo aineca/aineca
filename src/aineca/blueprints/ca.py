@@ -274,7 +274,7 @@ def publish(name: str) -> BaseResponse:
     Returns:
         A redirect to the CA.
     """
-    asked = revocation.announce(get_session(), _load(name))
+    asked = revocation.publish_now(get_session(), _load(name), actor=current_actor())
     return redirect(url_for("ca.show", name=name, done="asked" if asked else "not-asked"), code=303)
 
 

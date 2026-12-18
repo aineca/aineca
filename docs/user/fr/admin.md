@@ -562,6 +562,12 @@ autre machine, créez-y un rôle, lancez
 **Signer un point de contrôle maintenant**, sur la page du journal d'audit, en
 demande un tout de suite, par exemple avant une inspection.
 
+Chaque demande de point de contrôle est consignée (`audit.checkpoint`,
+demandé) avant de partir vers le service de signature. Tant qu'un point de
+contrôle demandé par le minuteur attend encore, par exemple quand le service
+de signature est arrêté, le minuteur n'en demande pas d'autre : une longue
+panne ne remplit pas le journal.
+
 ### Machine racine hors ligne
 
 Une machine sans base de données, comme la machine racine hors ligne, consigne
@@ -573,6 +579,17 @@ amovible et importez-le depuis
 Un import vérifie d'abord tout le fichier : si une ligne a été modifiée, rien
 n'est importé et le refus est lui-même consigné. Importer une copie plus
 récente du même fichier n'ajoute que ses nouvelles lignes.
+
+Les entrées importées restent distinctes de celles d'AINECA : leur action et
+leur auteur commencent par `offline.`, par exemple `offline.ca.create-root`
+par `offline.max via aineca-signer create-root`. Un journal ne contient que les étapes qu'`aineca-signer`
+consigne (magasins de clés, clés, certificats racine et subordonnés, demandes,
+CRL, destructions de clés, démarrages et arrêts, pannes de syslog), chaque ligne chaînée à la
+précédente ; toute autre ligne fait refuser le fichier entier. Les lignes
+écrites avant le chaînage des journaux ne sont acceptées qu'au début d'un
+journal, couvertes par une ligne chaînée qui les suit. Un journal compte au
+plus 2 000 lignes : au-delà, commencez un nouveau fichier sur la machine hors
+ligne (`--audit-log` avec un autre nom) et importez chacun.
 
 ## Copie du journal d'audit vers syslog
 
