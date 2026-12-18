@@ -275,3 +275,4 @@ Trust boundaries:
 | 2026-12-18 | API writes must declare JSON (or a form for files) and are refused when a browser sends them from another site. |
 | 2026-12-18 | A client certificate is registered only with proof of its key: a ten-minute code sent over the mTLS listener, or signed with the key. |
 | 2026-12-18 | Headers, cookies, raw bodies and numbers of the address are read only through the central checks. |
+| 2026-12-18 | Services leave no core file and run with a system call filter and no writable executable memory; signer services cannot change the key stores and write only their own state. |

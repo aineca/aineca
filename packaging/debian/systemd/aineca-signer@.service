@@ -12,9 +12,14 @@ Type=exec
 User=aineca-signer
 Group=aineca-signer
 SupplementaryGroups=aineca
-StateDirectory=aineca-signer
-StateDirectoryMode=0700
+# The key stores are read-only here (ProtectSystem=strict): only the key
+# ceremonies, run by an administrator, write to them. The signers of CAs read
+# the public keys of the OCSP store from its directory, not from the database.
 WorkingDirectory=/var/lib/aineca-signer
+# What the signer writes outside the database, such as its note of the last
+# audit checkpoint: given to it in STATE_DIRECTORY.
+StateDirectory=aineca-signer-state/%i
+StateDirectoryMode=0700
 EnvironmentFile=-/etc/default/aineca
 # The store's passphrase or PIN (ADR 0023), encrypted with the host's TPM or
 # credential key and readable only by this service. Create it with
@@ -45,6 +50,15 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
+# No core file: a dump would hold what the process keeps in memory.
+LimitCORE=0
+ProtectProc=invisible
+MemoryDenyWriteExecute=yes
+# What ordinary services call, without the privileged calls; anything else
+# fails with an error instead of running.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
 CapabilityBoundingSet=
 # USB HSMs (phase 4) need device access: add DeviceAllow= in a drop-in.
 PrivateDevices=yes

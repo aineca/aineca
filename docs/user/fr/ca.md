@@ -242,6 +242,13 @@ Un magasin logiciel est dans `/var/lib/aineca-signer/<nom>`, sauf si
 16 caractères. Les clés ML-DSA vont dans des magasins logiciels : les modules
 matériels ne proposent pas encore ML-DSA.
 
+Les services de signature, `aineca-signer@<nom>`, lisent les magasins mais ne
+peuvent ni les modifier ni les supprimer : seules les cérémonies de clés
+écrivent dans un magasin. Chaque service n'écrit que son propre état, dans
+`/var/lib/aineca-signer-state/<nom>`. Ces services ne laissent pas non plus de
+fichier core (image mémoire), et le système leur refuse les appels système
+dont un service ordinaire n'a pas besoin.
+
 ### Démarrer le service de signature sans personne
 
 Le service de signature, `aineca-signer@<nom>`, lit la phrase de passe ou le

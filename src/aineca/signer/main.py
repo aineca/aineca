@@ -632,6 +632,11 @@ def _serve(args: argparse.Namespace) -> None:
             "signer.start", target=target, outcome="failed", details={"error": str(exc)}
         )
         raise CommandError(f"key store {config.name}: {exc}") from exc
+    if ctx.settings["AUDIT_KEYSTORE"] == config.name and service.state_dir() is None:
+        log.warning(
+            "no state directory (STATE_DIRECTORY): the signer cannot write down its last "
+            "audit checkpoint, so it cannot tell when checkpoints were removed"
+        )
     signer_url = signer_database_url(ctx.settings)
     app = create_app({"DATABASE_URL": signer_url} if signer_url else None)
     warn_about_roles(ctx.settings, signer_url)

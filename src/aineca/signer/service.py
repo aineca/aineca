@@ -127,7 +127,8 @@ def state_dir() -> Path | None:
     """The directory where the signer keeps what must not live in the database.
 
     systemd gives it in ``STATE_DIRECTORY`` (``StateDirectory=`` of the
-    aineca-signer@ unit); the first one is used.
+    aineca-signer@ unit, ``/var/lib/aineca-signer-state/<store>``); the first
+    one is used.
 
     Returns:
         The directory, or None outside such a service.

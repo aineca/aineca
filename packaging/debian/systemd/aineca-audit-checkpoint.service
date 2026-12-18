@@ -32,4 +32,13 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
+# No core file: a dump would hold what the process keeps in memory.
+LimitCORE=0
+ProtectProc=invisible
+MemoryDenyWriteExecute=yes
+# What ordinary services call, without the privileged calls; anything else
+# fails with an error instead of running.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
 CapabilityBoundingSet=
