@@ -22,7 +22,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
 from redis.exceptions import RedisError
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -36,17 +37,23 @@ from aineca.models.pki import CertificateAuthority, ProfileVersion
 from aineca.models.ra import (
     Certificate,
     CertificateRequest,
+    CompromisedKey,
     RequestApproval,
     RequestOfficer,
     RevocationRequest,
     SignerKey,
+    key_lock,
 )
+from aineca.models.status import OCSPResponse
 from aineca.profiles import Problem, ProfileError, ProfileSpec, store
 from aineca.profiles.identity import Identity, check, load_csr
 
 ISSUE_JOB: Final = "aineca.signer.jobs.issue_certificate"
 SIGNER_QUEUE_PREFIX: Final = "signer:"
 MAX_TEXT: Final = 2000
+KEY_COMPROMISE: Final = "key_compromise"
+# How long an OCSP answer may still be served once its reason changed.
+RENEW_WITHIN: Final = datetime.timedelta(hours=1)
 # RFC 5280, 5.3.1, without what only suits a CA or a certificate on hold.
 REVOCATION_REASONS: Final = (
     "unspecified",
@@ -110,15 +117,27 @@ def target(request: CertificateRequest) -> str:
 
 
 def _compromised(session: Session, public_key_sha256: bytes) -> bool:
-    query = (
-        select(Certificate.id)
-        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
-        .where(
-            CertificateRequest.public_key_sha256 == public_key_sha256,
-            Certificate.revocation_reason == "key_compromise",
+    return session.get(CompromisedKey, public_key_sha256) is not None
+
+
+def _report(session: Session, certificate: Certificate, actor: str) -> None:
+    """List a certificate's key as compromised, unless it is already.
+
+    The key's lock, which the signer takes before it looks at the list, waits
+    for a certificate of the key being signed: it is then among the key's
+    other certificates.
+    """
+    digest = certificate.request.public_key_sha256
+    session.execute(select(func.pg_advisory_xact_lock(key_lock(digest))))
+    session.execute(
+        pg_insert(CompromisedKey)
+        .values(
+            public_key_sha256=certificate.request.public_key_sha256,
+            certificate_id=certificate.id,
+            reported_by=actor,
         )
+        .on_conflict_do_nothing(index_elements=["public_key_sha256"])
     )
-    return session.scalars(query.limit(1)).first() is not None
 
 
 def _key_digest(csr: x509.CertificateSigningRequest) -> bytes:
@@ -609,6 +628,8 @@ def revoke(session: Session, certificate: Certificate, *, actor: str, reason: st
     certificate.revoked_at = now()
     certificate.revocation_reason = reason
     certificate.revoked_by = actor
+    if reason == KEY_COMPROMISE:
+        _report(session, certificate, actor)
     waiting = session.scalars(
         select(RevocationRequest)
         .where(
@@ -632,6 +653,176 @@ def revoke(session: Session, certificate: Certificate, *, actor: str, reason: st
             **({"revocation_request": waiting.id} if waiting is not None else {}),
         },
     )
+
+
+def report_compromise(session: Session, certificate: Certificate, *, actor: str) -> None:
+    """Report the key of a certificate revoked or expired already as compromised.
+
+    A revoked certificate's reason becomes a key compromise (RFC 5280,
+    5.3.1), with the date it had; its OCSP answers are made again. No other
+    certificate is signed for the key from then on.
+
+    Args:
+        session: The database session; the caller commits, then announces
+            the CA's publication.
+        certificate: The certificate.
+        actor: Who reports it.
+
+    Raises:
+        RegistrationError: If the certificate is still valid (revoke it for a
+            key compromise instead), or says so already.
+    """
+    session.refresh(certificate, with_for_update=True)
+    if certificate.state == "valid":
+        raise RegistrationError("valid", "revoke the certificate for a key compromise")
+    if certificate.revocation_reason == KEY_COMPROMISE or (
+        certificate.revoked_at is None
+        and _compromised(session, certificate.request.public_key_sha256)
+    ):
+        raise RegistrationError("reported", "the key is reported as compromised already")
+    before = certificate.revocation_reason
+    if certificate.revoked_at is not None:
+        certificate.revocation_reason = KEY_COMPROMISE
+        # Still true ("revoked"), served for an hour more at most, and due:
+        # the signer answers again, with the new reason.
+        session.execute(
+            update(OCSPResponse)
+            .where(OCSPResponse.certificate_id == certificate.id)
+            .values(next_update=func.least(OCSPResponse.next_update, func.now() + RENEW_WITHIN))
+        )
+    _report(session, certificate, actor)
+    session.flush()
+    audit.record(
+        session,
+        actor=actor,
+        action="certificate.key-compromise",
+        target=f"certificate:{certificate.serial}",
+        details={"authority": certificate.authority.name, "reason_before": before},
+    )
+
+
+def key_compromised(session: Session, certificate: Certificate) -> bool:
+    """Whether a certificate's key is reported as compromised.
+
+    Args:
+        session: The database session.
+        certificate: The certificate.
+
+    Returns:
+        True if it is.
+    """
+    return _compromised(session, certificate.request.public_key_sha256)
+
+
+def same_key_valid(session: Session, certificate: Certificate, officer: User) -> list[Certificate]:
+    """Other valid certificates of the same key, among those an officer may see.
+
+    Args:
+        session: The database session.
+        certificate: The certificate.
+        officer: Who looks.
+
+    Returns:
+        The certificates, the oldest first.
+    """
+    query = (
+        select(Certificate)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .where(
+            CertificateRequest.public_key_sha256 == certificate.request.public_key_sha256,
+            Certificate.id != certificate.id,
+            Certificate.revoked_at.is_(None),
+            Certificate.not_after > func.now(),
+            officers.may_see(officer, in_progress=False),
+        )
+        .order_by(Certificate.id)
+    )
+    return list(session.scalars(query))
+
+
+def _valid_of_listed_keys() -> Any:
+    return (
+        select(Certificate)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .join(
+            CompromisedKey,
+            CompromisedKey.public_key_sha256 == CertificateRequest.public_key_sha256,
+        )
+        .where(Certificate.revoked_at.is_(None), Certificate.not_after > func.now())
+    )
+
+
+def compromised_valid(session: Session, officer: User, limit: int = 20) -> list[Certificate]:
+    """Valid certificates of an officer's profiles whose key is reported as compromised.
+
+    Args:
+        session: The database session.
+        officer: Who looks.
+        limit: How many at most.
+
+    Returns:
+        The certificates, the oldest first: each is to be revoked.
+    """
+    query = _valid_of_listed_keys().where(officers.may_see(officer, in_progress=False))
+    return list(session.scalars(query.order_by(Certificate.id).limit(limit)))
+
+
+def same_key_elsewhere(session: Session, certificate: Certificate, officer: User) -> int:
+    """How many valid certificates of the same key are under profiles not the officer's.
+
+    Args:
+        session: The database session.
+        certificate: The certificate.
+        officer: Who looks.
+
+    Returns:
+        Their number: the officers of their profiles, alerted, revoke them.
+    """
+    query = (
+        select(func.count())
+        .select_from(Certificate)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .where(
+            CertificateRequest.public_key_sha256 == certificate.request.public_key_sha256,
+            Certificate.id != certificate.id,
+            Certificate.revoked_at.is_(None),
+            Certificate.not_after > func.now(),
+            ~officers.may_see(officer, in_progress=False),
+        )
+    )
+    return session.scalar(query) or 0
+
+
+def revoke_same_key(
+    session: Session, certificate: Certificate, officer: User, *, actor: str
+) -> list[Certificate]:
+    """Revoke, for a key compromise, the other valid certificates of a compromised key.
+
+    Args:
+        session: The database session; the caller commits, then announces
+            the publication of their CAs.
+        certificate: A certificate whose key is listed as compromised.
+        officer: Who revokes them: only those they may see.
+        actor: The same, for the audit log.
+
+    Returns:
+        The certificates revoked.
+
+    Raises:
+        RegistrationError: If the key is not reported as compromised.
+    """
+    if not _compromised(session, certificate.request.public_key_sha256):
+        raise RegistrationError("not-reported", "the key is not reported as compromised")
+    revoked = []
+    for other in same_key_valid(session, certificate, officer):
+        try:
+            revoke(session, other, actor=actor, reason=KEY_COMPROMISE)
+        except RegistrationError as exc:
+            if exc.code not in {"revoked", "expired"}:
+                raise
+            continue  # revoked or expired meanwhile
+        revoked.append(other)
+    return revoked
 
 
 def _settle(request: RevocationRequest, status: str, actor: str, reason: str = "") -> None:

@@ -139,7 +139,18 @@ checks the same before it signs.
 
 Open the certificate from [Certificates](/ra/certificates), choose a reason and
 revoke it. A revocation cannot be undone. If you choose *The key leaked*, AINECA
-also refuses that key in new requests.
+lists the key as compromised: it refuses it in new requests, and the signer signs
+nothing more for it, even a request approved already.
+
+The certificate's page then lists the other valid certificates of the same key,
+among your profiles, and revokes them too in one go. Those under profiles you are
+not attached to are counted there, and listed under **Certificates to revoke** on
+the home page of their officers, until they are revoked.
+
+A key can leak after its certificate was revoked for another reason, or expired.
+On that certificate's page, **Report the key as compromised**: the revocation
+reason becomes a key compromise, with the same date, and the key is listed. Do
+the same for the key's other certificates revoked for another reason.
 
 AINECA publishes the revocation within minutes, in the CRL of the CA and through
 OCSP. Programs may keep the former answer for a while: a day at most with OCSP, a
@@ -164,7 +175,7 @@ approvals. If a key leaked, do not wait.
 
 The [audit log](/admin/audit/) records `request.create`, `request.approve`,
 `request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`,
-`revocation.request`, `revocation.refuse`,
+`certificate.key-compromise`, `request.start-over`, `revocation.request`, `revocation.refuse`,
 `subscriber.profiles` and `profile.self-registration`. It names requests by their number. Comments, reasons
 and notes stay with the request only, since the log can never forget what
 it holds.

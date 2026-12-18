@@ -105,6 +105,8 @@ def test_the_web_tier_only_appends_to_the_audit_chain(
         "CREATE TABLE intruder (id int)",
         "UPDATE account_openings SET at = now() - interval '1 year'",
         "DELETE FROM account_openings",
+        "DELETE FROM compromised_keys",
+        "UPDATE compromised_keys SET reported_by = 'x'",
     )
 
 

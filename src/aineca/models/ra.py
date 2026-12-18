@@ -6,7 +6,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import (
     Boolean,
@@ -276,3 +276,39 @@ class Certificate(Base):
         if self.not_after <= datetime.datetime.now(datetime.UTC):
             return "expired"
         return "valid"
+
+
+class CompromisedKey(Base):
+    """A subscriber's key reported as compromised: nothing is signed for it again.
+
+    Kept as written: the web application adds to the list, and the signer
+    reads it before it signs.
+    """
+
+    __tablename__ = "compromised_keys"
+
+    # SHA-256 of the key's SubjectPublicKeyInfo, as in the requests.
+    public_key_sha256: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+    # The certificate whose revocation reported it, if any.
+    certificate_id: Mapped[int | None] = mapped_column(ForeignKey("certificates.id"))
+    reported_by: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime.datetime] = _created()
+
+
+# The first bytes of the lock numbers of keys, apart from other advisory locks.
+_KEY_LOCK_PREFIX: Final = b"KC"
+
+
+def key_lock(public_key_sha256: bytes) -> int:
+    """The transaction lock that the listing of a key and the signer share.
+
+    Listing a key waits for a certificate of the key being signed, which is
+    then among the key's other certificates; the signer waits for a listing.
+
+    Args:
+        public_key_sha256: The key's digest.
+
+    Returns:
+        The lock's number, for ``pg_advisory_xact_lock``.
+    """
+    return int.from_bytes(_KEY_LOCK_PREFIX + public_key_sha256[:6], "big", signed=True)

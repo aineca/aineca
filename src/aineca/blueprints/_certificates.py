@@ -112,6 +112,9 @@ def message(error: registration.RegistrationError) -> str:
         "ca-revoked": _("The profile's CA is revoked: it issues nothing any more."),
         "already-asked": _("You asked already: a registration officer will decide."),
         "revoked": _("This certificate is revoked already."),
+        "valid": _("This certificate is valid: revoke it, for a key compromise."),
+        "reported": _("This key is reported as compromised already."),
+        "not-reported": _("This key is not reported as compromised."),
         "expired": _("This certificate has expired: there is nothing to revoke."),
     }
     return str(messages[error.code])

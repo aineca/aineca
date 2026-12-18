@@ -789,6 +789,7 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("earlier_ca_certificates", "SELECT"),
         ("user_roles", "SELECT"),
         ("account_openings", "SELECT"),
+        ("compromised_keys", "SELECT"),
         ("crls", "INSERT"),
         ("crls", "DELETE"),
         ("ocsp_responders", "SELECT"),

@@ -69,6 +69,7 @@ def index() -> str:
         older=found[common.PAGE - 1].id if len(found) > common.PAGE else None,
         status=status,
         attached=bool(officers.profiles_of(get_session(), _officer())),
+        compromised=registration.compromised_valid(get_session(), _officer()),
     )
 
 
@@ -205,11 +206,20 @@ def certificates() -> str:
 
 
 def _certificate_page(number: int, error: str = "") -> str:
+    session, certificate = get_session(), _certificate(number)
+    compromised = registration.key_compromised(session, certificate)
     return render_template(
         "ra/certificate.html",
-        certificate=_certificate(number),
+        certificate=certificate,
         error=error,
         reasons=registration.REVOCATION_REASONS,
+        compromised=compromised,
+        same_key=registration.same_key_valid(session, certificate, _officer())
+        if compromised
+        else [],
+        elsewhere=registration.same_key_elsewhere(session, certificate, _officer())
+        if compromised
+        else 0,
     )
 
 
@@ -261,6 +271,51 @@ def revoke(number: int) -> BaseResponse | tuple[str, int]:
     session.commit()
     revocation.announce(session, certificate.authority)
     return redirect(url_for("ra.show_certificate", number=number, done="revoked"), code=303)
+
+
+@bp.post("/certificates/<int:number>/key-compromise")
+def report_compromise(number: int) -> BaseResponse | tuple[str, int]:
+    """Report the key of a certificate revoked or expired already as compromised.
+
+    Args:
+        number: The certificate's number.
+
+    Returns:
+        A redirect to the certificate, or its page with an error.
+    """
+    session, certificate = get_session(), _certificate(number)
+    try:
+        registration.report_compromise(session, certificate, actor=current_actor())
+    except registration.RegistrationError as exc:
+        session.rollback()
+        return _certificate_page(number, common.message(exc)), 409
+    session.commit()
+    revocation.announce(session, certificate.authority)
+    return redirect(url_for("ra.show_certificate", number=number, done="reported"), code=303)
+
+
+@bp.post("/certificates/<int:number>/same-key/revoke")
+def revoke_same_key(number: int) -> BaseResponse | tuple[str, int]:
+    """Revoke the other valid certificates of a key reported as compromised.
+
+    Args:
+        number: The number of a certificate of that key.
+
+    Returns:
+        A redirect to the certificate, or its page with an error.
+    """
+    session, certificate = get_session(), _certificate(number)
+    try:
+        revoked = registration.revoke_same_key(
+            session, certificate, _officer(), actor=current_actor()
+        )
+    except registration.RegistrationError as exc:
+        session.rollback()
+        return _certificate_page(number, common.message(exc)), 409
+    session.commit()
+    for authority in {other.authority_id: other.authority for other in revoked}.values():
+        revocation.announce(session, authority)
+    return redirect(url_for("ra.show_certificate", number=number, done="same-key"), code=303)
 
 
 @bp.get("/revocations")

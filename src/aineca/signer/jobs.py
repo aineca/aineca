@@ -17,7 +17,7 @@ from typing import Any, Final
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from aineca import audit, openings, revocation
@@ -34,7 +34,14 @@ from aineca.keystore import KeyHandle, KeyStore, KeyStoreError, default_mechanis
 from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditHead
 from aineca.models.auth import User, UserRole
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
-from aineca.models.ra import Certificate, CertificateRequest, RequestApproval, RequestOfficer
+from aineca.models.ra import (
+    Certificate,
+    CertificateRequest,
+    CompromisedKey,
+    RequestApproval,
+    RequestOfficer,
+    key_lock,
+)
 from aineca.profiles import ProfileError, parse
 from aineca.profiles.identity import check, load_csr
 from aineca.signer import certificates, service
@@ -494,6 +501,15 @@ def _issue(
     _check_approvals(session, request, self_approval=spec.self_approval)
     csr = load_csr(request.csr)
     identity, key_type = check(spec, csr, request.names)
+    key_digest = hashlib.sha256(
+        csr.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    ).digest()
+    # Held until the certificate is committed: a listing of the key waits.
+    session.execute(select(func.pg_advisory_xact_lock(key_lock(key_digest))))
+    if session.get(CompromisedKey, key_digest) is not None:
+        raise IssuanceError("the key is reported as compromised")
     if identity.content() != request.identity:
         raise IssuanceError("the identity approved is not the one requested")
     if spec.authorities.get(hierarchy(key_type)) != authority.name:
