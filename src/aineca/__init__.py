@@ -8,7 +8,7 @@ from typing import Any
 
 from flask import Flask
 
-__version__ = "0.1.0.dev33"
+__version__ = "0.1.0.dev34"
 
 
 def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
@@ -25,9 +25,12 @@ def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:
     # side effects (the signer imports it too).
     from aineca import auth, blueprints, db, i18n, metrics, security  # noqa: PLC0415
     from aineca.config import load_settings  # noqa: PLC0415
+    from aineca.logsecrets import HideSecrets  # noqa: PLC0415
     from aineca.proxies import TrustedProxies  # noqa: PLC0415
 
     app = Flask(__name__)
+    # A request that fails is logged with its path, which may be a one-time link.
+    app.logger.addFilter(HideSecrets())
     app.config.from_mapping(load_settings(overrides))
     app.config.update(
         SESSION_COOKIE_NAME="__Host-aineca_session",

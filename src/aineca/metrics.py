@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import time
+from typing import Final
 
 from flask import Flask, Response, g, request
 from prometheus_client import (
@@ -32,6 +33,22 @@ LATENCY = Histogram(
 )
 
 
+# The methods counted under their own name; the others count as "other".
+METHODS: Final = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+
+
+def method_label(method: str) -> str:
+    """The method as counted: anyone chooses it, so an unknown one is "other".
+
+    Args:
+        method: The request's method.
+
+    Returns:
+        The method, or ``other``: each new label would make a new series.
+    """
+    return method if method in METHODS else "other"
+
+
 def _start_timer() -> None:
     """Note when the request started."""
     g.metrics_start = time.perf_counter()
@@ -47,7 +64,7 @@ def _record(response: Response) -> Response:
         The same response.
     """
     endpoint = request.endpoint or "unmatched"
-    REQUESTS.labels(request.method, endpoint, str(response.status_code)).inc()
+    REQUESTS.labels(method_label(request.method), endpoint, str(response.status_code)).inc()
     start = g.get("metrics_start")
     if start is not None:
         LATENCY.labels(endpoint).observe(time.perf_counter() - start)

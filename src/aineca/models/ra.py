@@ -277,6 +277,11 @@ class Certificate(Base):
             return "expired"
         return "valid"
 
+    @property
+    def ca_revoked(self) -> bool:
+        """Whether the CA that issued it, or one above, is revoked: nobody should trust it."""
+        return self.authority.distrusted
+
 
 class CompromisedKey(Base):
     """A subscriber's key reported as compromised: nothing is signed for it again.
