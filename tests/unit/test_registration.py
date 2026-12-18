@@ -273,6 +273,20 @@ def test_the_signer_refuses_a_profile_disabled_meanwhile(app: Flask) -> None:
     _signer_refuses(app, number, "disabled")
 
 
+def test_the_signer_refuses_a_version_of_another_profile(app: Flask) -> None:
+    add_profile(app, "other")
+    number = file_request(app, "sam", CSR)
+    approve(app, number, "rita")
+    _sql(
+        app,
+        "UPDATE certificate_requests SET profile_version_id = (SELECT v.id FROM profile_versions v"
+        " JOIN profiles p ON p.id = v.profile_id WHERE p.name = 'other'"
+        " ORDER BY v.number LIMIT 1) WHERE id = :id",
+        id=number,
+    )
+    _signer_refuses(app, number, "another profile")
+
+
 def _forge_approval(app: Flask, number: int, officer: str) -> None:
     """What the web tier's database role can do without an officer."""
     with app.app_context():

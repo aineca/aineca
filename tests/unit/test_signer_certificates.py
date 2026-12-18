@@ -10,11 +10,14 @@ from pathlib import Path
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa
 from cryptography.x509 import verification
 
+from aineca import profiles
 from aineca.keystore import KeyAlgorithm, KeyHandle
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
+from aineca.profiles import templates
+from aineca.profiles.identity import Identity
 from aineca.signer import certificates as certs
 
 FAST = Argon2Parameters(iterations=3, memory_kib=65536, lanes=1)
@@ -182,6 +185,23 @@ def test_validity_limits(
     short_root = certs.create_root(store, key, _name("Short root"), 2)
     with pytest.raises(certs.CertificateError, match="outlive its issuer"):
         certs.sign_subordinate(store, key, short_root, request, 3)
+
+
+def test_an_end_entity_certificate_stays_within_its_issuer(
+    store: SoftwareKeyStore, p384: tuple[KeyHandle, x509.Certificate, x509.Certificate]
+) -> None:
+    key, _root, _ = p384
+    spec = profiles.parse({**templates.content("tls-server", profiles.HIERARCHIES), "title": "t"})
+    identity = Identity({"CN": "www.example.org"}, {"dns": ("www.example.org",)})
+    public = ec.generate_private_key(ec.SECP384R1()).public_key()
+    one_year = certs.create_root(store, key, _name("One year root"), 1)
+    assert spec.max_days > 366
+    with pytest.raises(certs.CertificateError, match="outlive its issuer"):
+        certs.issue(store, key, one_year, spec, public, identity=identity, days=spec.max_days)
+    # Nor does a classical CA certify a post-quantum key.
+    quantum = mldsa.MLDSA65PrivateKey.generate().public_key()
+    with pytest.raises(certs.CertificateError, match="cannot certify"):
+        certs.issue(store, key, one_year, spec, quantum, identity=identity, days=30)
 
 
 @pytest.mark.parametrize("text", ["", "not a name", "O=No Common Name,C=FR"])

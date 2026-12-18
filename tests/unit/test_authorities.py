@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import datetime
+import hashlib
 import io
 import re
 from typing import Any
@@ -20,6 +22,7 @@ from sqlalchemy.exc import ProgrammingError
 from aineca import audit, authorities, revocation
 from aineca.db import get_session
 from aineca.models.pki import EarlierCACertificate
+from aineca.models.status import CRL
 from aineca.profiles import HIERARCHIES, templates
 from tests.conftest import api_headers, sign_in
 from tests.pki import TestCA, make_ca
@@ -340,6 +343,60 @@ def test_a_renewed_certificate_updates_its_ca(
     with app.app_context():
         (kept,) = get_session().query(EarlierCACertificate).all()
         assert kept.serial == f"{issuing.certificate.serial_number:x}"
+
+
+def _listed_by_root(app: Flask, root: TestCA, *revoked: TestCA) -> None:
+    """Store a CRL of the root that lists these CAs."""
+    moment = datetime.datetime.now(datetime.UTC)
+    builder = (
+        x509.CertificateRevocationListBuilder()
+        .issuer_name(root.certificate.subject)
+        .last_update(moment - datetime.timedelta(minutes=1))
+        .next_update(moment + datetime.timedelta(days=1))
+        .add_extension(x509.CRLNumber(7), critical=False)
+    )
+    for ca in revoked:
+        builder = builder.add_revoked_certificate(
+            x509.RevokedCertificateBuilder()
+            .serial_number(ca.certificate.serial_number)
+            .revocation_date(moment - datetime.timedelta(minutes=1))
+            .build()
+        )
+    der = builder.sign(root.key, hashes.SHA384()).public_bytes(serialization.Encoding.DER)
+    with app.app_context():
+        session = get_session()
+        found = authorities.find(session, "root")
+        assert found is not None
+        session.add(
+            CRL(
+                authority_id=found.id,
+                number=7,
+                this_update=moment - datetime.timedelta(minutes=1),
+                next_update=moment + datetime.timedelta(days=1),
+                entries=len(revoked),
+                entries_sha256=bytes(32),
+                imported=True,
+                crl=der,
+                fingerprint=hashlib.sha256(der).digest(),
+            )
+        )
+        session.commit()
+
+
+def test_a_ca_its_issuer_revoked_is_neither_imported_nor_renewed(
+    app: Flask, with_cas: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    other = make_ca("Other", root, path_length=0)
+    renewed = make_ca("Issuing", root, key=issuing.key, path_length=0, days=700, age=0)
+    _listed_by_root(app, root, other, renewed)
+    assert _refused(app, "other", other.pem) == "revoked"
+    with app.app_context():
+        session = get_session()
+        found = authorities.find(session, "issuing")
+        assert found is not None
+        with pytest.raises(authorities.AuthorityError) as caught:
+            authorities.update_certificate(session, found, actor="t", data=renewed.pem)
+    assert caught.value.code == "revoked"
 
 
 def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(

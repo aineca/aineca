@@ -452,3 +452,29 @@ def test_store_path_must_be_a_directory(tmp_path: Path) -> None:
     (tmp_path / "file").write_text("x")
     with pytest.raises(KeyStoreError, match="not a directory"):
         SoftwareKeyStore("test-store", tmp_path / "file").open(PASSPHRASE)
+
+
+def test_key_files_reach_the_disk_before_they_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Written, then synced, then renamed: a crash leaves the old file or the new one."""
+    import os
+
+    from aineca.keystore import software
+
+    synced: list[str] = []
+    real = os.fsync
+
+    def fsync(descriptor: int) -> None:
+        synced.append(str(Path(f"/proc/self/fd/{descriptor}").readlink()))
+        real(descriptor)
+
+    target = tmp_path / "key.json"
+    with monkeypatch.context() as patch:
+        patch.setattr(software.os, "fsync", fsync)
+        software._write_private(target, b"{}")
+    file, directory = synced
+    assert Path(file).name.endswith(".tmp")
+    assert Path(file).parent == tmp_path
+    assert directory == str(tmp_path)
+    assert target.read_bytes() == b"{}"

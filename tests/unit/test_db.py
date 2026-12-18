@@ -48,3 +48,25 @@ def test_migrations_match_the_models(db_app: Flask) -> None:
 
     with db_app.app_context(), get_engine().connect() as connection:
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+
+
+def test_migrations_check_what_the_models_check(db_app: Flask) -> None:
+    """The CHECK constraints, which compare_metadata does not see, match too."""
+    from aineca.db import get_engine
+    from aineca.models import Base
+
+    checks = text(
+        "SELECT c.relname, k.conname, pg_get_constraintdef(k.oid) FROM pg_constraint k"
+        " JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " WHERE k.contype = 'c' AND n.nspname = :schema"
+    )
+    with db_app.app_context(), get_engine().connect() as connection:
+        migrated = set(connection.execute(checks, {"schema": "public"}))
+        connection.execute(text("CREATE SCHEMA models_only"))
+        Base.metadata.create_all(
+            connection.execution_options(schema_translate_map={None: "models_only"})
+        )
+        modelled = set(connection.execute(checks, {"schema": "models_only"}))
+        connection.rollback()
+    assert modelled
+    assert migrated == modelled

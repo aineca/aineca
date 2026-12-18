@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from flask.testing import FlaskClient
@@ -26,6 +27,28 @@ def test_metrics_count_requests(client: FlaskClient) -> None:
     body = response.get_data(as_text=True)
     assert 'aineca_http_requests_total{endpoint="ops.healthz",method="GET",status="200"}' in body
     assert "aineca_http_request_duration_seconds_bucket" in body
+
+
+def test_metrics_measure_how_long_requests_take(
+    client: FlaskClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aineca import metrics
+
+    def total() -> float:
+        return sum(
+            s.value
+            for m in metrics.LATENCY.collect()
+            for s in m.samples
+            if s.name.endswith("_sum") and s.labels["endpoint"] == "ops.healthz"
+        )
+
+    before = total()
+    clock = iter((100.0, 102.5))
+    with monkeypatch.context() as patch:
+        # The module's clock only, not the process's.
+        patch.setattr(metrics, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
+        client.get("/healthz")
+    assert total() - before == pytest.approx(2.5)
 
 
 def test_invented_methods_make_no_new_series(client: FlaskClient) -> None:
