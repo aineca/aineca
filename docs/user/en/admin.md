@@ -196,9 +196,10 @@ Nobody can register until:
    [Settings](/admin/settings);
 3. a [registration officer](ra) opens at least one certificate profile to it.
 
-The person proves that they read their e-mail address, then chooses a user name, a
-password and a second factor. They can only request certificates under the open
-profiles, and an officer still approves every request.
+The person proves that they read their e-mail address, then chooses a user name
+and one of the open profiles, then a password and a second factor. They can only
+request certificates under that profile until an officer gives them others, and
+an officer still approves every request.
 
 The portal never says whether an address already has an account: only a message to
 that address does. AINECA sends at most three messages an hour to one address.

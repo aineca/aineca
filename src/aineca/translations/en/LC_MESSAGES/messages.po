@@ -916,6 +916,9 @@ msgstr ""
 msgid "Choose one of the levels offered."
 msgstr ""
 
+msgid "Choose one of the profiles offered."
+msgstr ""
+
 msgid "Choose one of your profiles."
 msgstr ""
 
@@ -2971,6 +2974,11 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
+msgid ""
+"The kind of certificate you will ask for. Choose one: an officer can give"
+" you others later."
+msgstr ""
+
 #, python-format
 msgid ""
 "The link works once, for %(hours)d hours. If nothing comes within a few "
@@ -3906,7 +3914,7 @@ msgid ""
 "officers who were must decide."
 msgstr ""
 
-msgid "You will be able to request:"
+msgid "You will choose one of these profiles:"
 msgstr ""
 
 msgid "Your API tokens"
@@ -3944,8 +3952,8 @@ msgstr ""
 
 #, python-format
 msgid ""
-"Your address %(email)s is confirmed. Choose a user name; you will then "
-"choose a password and a second factor."
+"Your address %(email)s is confirmed. Choose a user name and a profile; "
+"you will then choose a password and a second factor."
 msgstr ""
 
 msgid "Your address, as AINECA sees it"

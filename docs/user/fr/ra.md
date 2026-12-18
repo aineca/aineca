@@ -39,9 +39,9 @@ au moins un de vos profils. Si le compte a aussi un autre rôle, vous ne pouvez
 choisir que ses profils : un administrateur s'occupe du reste. Quand vous ou
 un administrateur réinitialisez un compte, AINECA prévient son titulaire par
 e-mail, à la dernière adresse qu'il a confirmée, même si quelqu'un en a saisi
-une autre depuis. Les personnes qui s'enregistrent elles-mêmes reçoivent tous les
-profils ouverts : s'ils sont à plusieurs opérateurs, seul un administrateur
-ou un opérateur de tous peut réinitialiser un tel compte.
+une autre depuis. Les personnes qui s'enregistrent elles-mêmes choisissent l'un
+des profils ouverts, et ne reçoivent que celui-là : un opérateur peut leur en
+donner d'autres parmi les profils auxquels il est rattaché.
 
 À côté d'une adresse e-mail, *confirmée* signifie que son propriétaire a prouvé
 qu'il la lit. Une adresse que vous saisissez est *non confirmée*, jusqu'à ce que
