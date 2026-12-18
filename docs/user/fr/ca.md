@@ -133,7 +133,8 @@ d'AE](ra) choisissent les abonnés qui peuvent l'utiliser.
 
 La liste indique **prêt** quand un profil peut émettre. Sinon elle dit pourquoi :
 désactivé, sous le plancher cryptographique, aucune AC émettrice, AC révoquée, AC
-expirée, aucun service de signature ne détenant la clé de l'AC, ou trop peu
+expirée, aucun service de signature ne détenant la clé de l'AC (ou aucun depuis
+30 minutes), ou trop peu
 d'opérateurs rattachés ; une raison liée à l'AC peut ne concerner qu'une de ses
 hiérarchies. Une demande est refusée tant que l'AC de son type de clé est révoquée
 ou expirée, ou qu'aucun service de signature ne détient la clé de cette AC. La page des AC énumère aussi les
@@ -373,6 +374,14 @@ Ouvrez ensuite la page de la racine et choisissez **Importer une CRL**. Le fichi
 peut atteindre 16 Mio, en PEM ou DER. Les configurations de proxy d'exemple le
 permettent sur cette page et dans l'API : votre propre proxy demande la
 même exception.
+
+Un service de signature en marche redit toutes les cinq minutes les clés qu'il
+détient, même quand Valkey est injoignable. Celui qui ne l'a pas fait depuis
+30 minutes ne compte plus : ses AC indiquent *aucun service de signature*, et
+vous pouvez importer pour elles une CRL faite en cérémonie, par exemple une fois
+un service de signature retiré. Les demandes sont encore déposées et approuvées
+pendant 7 jours ; à son retour, le service de signature reprend celles approuvées
+depuis moins de 7 jours, les plus anciennes sont à renvoyer par un opérateur.
 
 Une CRL faite ainsi est valable 180 jours (`--days`, 400 au plus). Faites la suivante
 avant cette échéance, toujours à partir de la dernière, pour ne rien oublier :

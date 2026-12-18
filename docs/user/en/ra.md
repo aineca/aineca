@@ -124,8 +124,9 @@ checks the same before it signs.
   CA's key has not started since AINECA was installed or updated. An
   administrator checks `systemctl status aineca-signer@<store>`.
 - **approved, being signed** for more than a minute: the signer or Valkey is
-  probably stopped. Once they run again, use **Send to the signer again**. The
-  certificate is never issued twice.
+  probably stopped. Once they run again, the signer takes the request up by
+  itself within about twenty minutes; **Send to the signer again** does it at once.
+  The certificate is never issued twice.
 - **refused by the signer**: the page shows why. Once this is solved, you can
   approve the request again.
 - **approval(s) without their entry in the audit chain**: the signer counts an

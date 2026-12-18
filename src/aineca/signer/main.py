@@ -56,6 +56,7 @@ from aineca.config import (
 )
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.inputs import is_line, visible
+from aineca.jobs.alive import StayRegistered
 from aineca.jobs.guard import GuardedJob, ValkeyOpenError, check_closed
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
@@ -80,6 +81,8 @@ log = logging.getLogger("aineca.signer")
 # A job still running this long after its own time limit is stuck where the
 # limit cannot stop it, such as in a key store that no longer answers: the
 # signer then ends, with this status, and systemd starts it again.
+# How often the signer lists its keys again, from a thread, as a sign of life.
+SIGN_OF_LIFE_EVERY: Final = 300
 STUCK_AFTER: Final = 60
 EXIT_STUCK: Final = 70
 
@@ -544,7 +547,7 @@ def warn_about_roles(settings: Mapping[str, Any], signer_url: str) -> list[str]:
     return found
 
 
-class SignerWorker(SimpleWorker):
+class SignerWorker(StayRegistered, SimpleWorker):
     """A worker that lists its keys and publishes, at once and every ten minutes.
 
     Both may fail at first: after an upgrade, the signer starts before
@@ -580,6 +583,22 @@ class SignerWorker(SimpleWorker):
             store = service.current_store()
             if service.register_keys(store):
                 publication.plan(store)
+                publication.resume(store)
+
+
+def _keep_alive(app: Any, name: str, stop: threading.Event) -> None:
+    """List the keys again every few minutes, whether Valkey answers or not.
+
+    Args:
+        app: The application, for its database.
+        name: The key store's name.
+        stop: Set when the signer stops.
+    """
+    from aineca.signer import service  # noqa: PLC0415
+
+    while not stop.wait(SIGN_OF_LIFE_EVERY):
+        with app.app_context():
+            service.still_here(name)
 
 
 def _serve(args: argparse.Namespace) -> None:
@@ -616,6 +635,7 @@ def _serve(args: argparse.Namespace) -> None:
     signer_url = signer_database_url(ctx.settings)
     app = create_app({"DATABASE_URL": signer_url} if signer_url else None)
     warn_about_roles(ctx.settings, signer_url)
+    alive = threading.Event()
     try:
         service.attach(store)
         keys = store.list_keys()
@@ -627,6 +647,9 @@ def _serve(args: argparse.Namespace) -> None:
             target=target,
             details={"keys": [key_target(key.store, key.key_id) for key in keys]},
         )
+        threading.Thread(
+            target=_keep_alive, args=(app, store.name, alive), name="sign-of-life", daemon=True
+        ).start()
         with app.app_context():
             worker = SignerWorker(
                 [queue_name(store.name)],
@@ -638,6 +661,7 @@ def _serve(args: argparse.Namespace) -> None:
             )
             worker.work(with_scheduler=False)
     finally:
+        alive.set()
         service.detach()
         store.close()
         ctx.audit.write("signer.stop", target=target)

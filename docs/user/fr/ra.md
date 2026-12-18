@@ -133,9 +133,10 @@ de signature vérifie la même chose avant de signer.
   mise à jour d'AINECA. Un administrateur vérifie
   `systemctl status aineca-signer@<magasin>`.
 - **approuvée, en cours de signature** depuis plus d'une minute : le service de
-  signature ou Valkey est sans doute arrêté. Une fois relancés, utilisez
-  **Renvoyer au service de signature**. Le certificat n'est jamais émis deux
-  fois.
+  signature ou Valkey est sans doute arrêté. Une fois relancés, le service de
+  signature reprend lui-même la demande en une vingtaine de minutes ;
+  **Renvoyer au service de signature** le fait tout de suite. Le certificat n'est
+  jamais émis deux fois.
 - **refusée par le service de signature** : la page indique pourquoi. Une fois le
   problème réglé, vous pouvez approuver de nouveau la demande.
 - **approval(s) without their entry in the audit chain** (approbation sans son

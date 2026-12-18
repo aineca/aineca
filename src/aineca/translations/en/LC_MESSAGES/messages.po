@@ -1317,6 +1317,11 @@ msgid "IP addresses"
 msgstr ""
 
 msgid ""
+"If it runs already, it shows here again within ten minutes; restart it to"
+" see it at once:"
+msgstr ""
+
+msgid ""
 "If its last line reports an error, do not use the file. Write the "
 "fingerprint down from this page, not from that machine."
 msgstr ""

@@ -123,7 +123,7 @@ Trust boundaries:
 | T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; allow-list on every worker, checked before anything is imported **[P1]** |
 | R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
-| D | Queue flooding; Valkey restart loses jobs | Demo job page off by default **[P0]**; job TTLs **[P0]**; state mirrored to PostgreSQL **[P1]** |
+| D | Queue flooding; Valkey restart loses jobs | Demo job page off by default **[P0]**; job TTLs **[P0]**; state mirrored to PostgreSQL **[P1]**; the signer takes up approved requests the queue lost, once each **[P1]** |
 | E | Compromised Valkey leads to the signer | Signer validates every job against the database and approval records, not against queue contents alone **[P1]** |
 
 ### Signer and key store (TB4, TB5)
@@ -270,3 +270,4 @@ Trust boundaries:
 | 2026-12-18 | Certificates under a revoked CA are shown so and refused on the mTLS listener; one-time link secrets are hidden in the access log; unknown HTTP methods share one metrics series. |
 | 2026-12-18 | Self-approval needs the administrators' switch, off by default, as well as the profile's officers, outside its versions; the signer checks both again. |
 | 2026-12-18 | Taking the officer role away detaches the account from its profiles and their open requests; a reset is confirmed, and a disabled account's link opens only once it is enabled. |
+| 2026-12-18 | A signer counts as serving its keys for 30 minutes after it last listed them; it takes up approved requests the queue lost; workers forgotten by Valkey register again. |

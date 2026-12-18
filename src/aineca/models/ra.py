@@ -97,7 +97,7 @@ class RequestApproval(Base):
 
 
 class SignerKey(Base):
-    """A key that a signer said it serves, when it last started.
+    """A key that a signer said it serves, and when it last said so (every few minutes).
 
     It only tells the web application which signer to ask; the signer checks
     the key itself.
