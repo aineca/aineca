@@ -4495,3 +4495,64 @@ msgstr[1] ""
 msgid "“%(letter)s” (%(code)s, %(name)s) looks like “%(other)s”"
 msgstr ""
 
+msgid "Another issuer needs a second CA administrator: it is proposed."
+msgstr ""
+
+#, python-format
+msgid "Approve: give %(name)s its new issuer"
+msgstr ""
+
+#, python-format
+msgid ""
+"For good: the CA issues nothing any more, and programs refuse every "
+"certificate it issued. The signers of these issuers publish it in their "
+"CRLs: %(names)s."
+msgstr ""
+
+msgid "Issuer now"
+msgstr ""
+
+msgid "New certificate SHA-256"
+msgstr ""
+
+msgid "New issuer"
+msgstr ""
+
+#, python-format
+msgid "New issuer for %(name)s proposed"
+msgstr ""
+
+msgid ""
+"Optional, but recommended: if the file was replaced on the way, the "
+"import is refused. The ceremony printed it as “certificate sha256”."
+msgstr ""
+
+msgid ""
+"Proposed. A second CA administrator approves it on this page, or under "
+"Second approvals."
+msgstr ""
+
+msgid ""
+"The CA or its new issuer changed since it was proposed, and the "
+"certificate is refused now. Nothing was done: propose it again."
+msgstr ""
+
+#, python-format
+msgid ""
+"The CRL of %(name)s, imported from a ceremony, revoked it: only that CRL "
+"lists it. To have the CRLs of its other issuers list it too, two CA "
+"administrators revoke it below."
+msgstr ""
+
+msgid "This certificate keeps the CA's issuer: no second is needed."
+msgstr ""
+
+msgid ""
+"When a ceremony renews this certificate with the same key, replace it "
+"here. A certificate from another issuer changes the chain of trust: two "
+"CA administrators decide it."
+msgstr ""
+
+msgid "none (a root)"
+msgstr ""
+

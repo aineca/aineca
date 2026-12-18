@@ -5228,3 +5228,83 @@ msgstr[2] "{value!r} n'est pas l'un de {choices}."
 msgid "“%(letter)s” (%(code)s, %(name)s) looks like “%(other)s”"
 msgstr "« %(letter)s » (%(code)s, %(name)s) ressemble à « %(other)s »"
 
+msgid "Another issuer needs a second CA administrator: it is proposed."
+msgstr ""
+"Une autre émettrice demande un second administrateur d'AC : elle est "
+"proposée."
+
+#, python-format
+msgid "Approve: give %(name)s its new issuer"
+msgstr "Approuver : donner à %(name)s sa nouvelle émettrice"
+
+#, python-format
+msgid ""
+"For good: the CA issues nothing any more, and programs refuse every "
+"certificate it issued. The signers of these issuers publish it in their "
+"CRLs: %(names)s."
+msgstr ""
+"C'est définitif : l'AC n'émet plus rien, et les programmes refusent tous "
+"les certificats qu'elle a émis. Les services de signature de ces "
+"émettrices la publient dans leurs CRL : %(names)s."
+
+msgid "Issuer now"
+msgstr "Émettrice actuelle"
+
+msgid "New certificate SHA-256"
+msgstr "SHA-256 du nouveau certificat"
+
+msgid "New issuer"
+msgstr "Nouvelle émettrice"
+
+#, python-format
+msgid "New issuer for %(name)s proposed"
+msgstr "Nouvelle émettrice proposée pour %(name)s"
+
+msgid ""
+"Optional, but recommended: if the file was replaced on the way, the "
+"import is refused. The ceremony printed it as “certificate sha256”."
+msgstr ""
+"Facultative mais recommandée : si le fichier a été remplacé en chemin, "
+"l'import est refusé. La cérémonie l'a affichée sous le nom « certificate "
+"sha256 »."
+
+msgid ""
+"Proposed. A second CA administrator approves it on this page, or under "
+"Second approvals."
+msgstr ""
+"Proposé. Un second administrateur d'AC l'approuve sur cette page, ou sous"
+" Secondes approbations."
+
+msgid ""
+"The CA or its new issuer changed since it was proposed, and the "
+"certificate is refused now. Nothing was done: propose it again."
+msgstr ""
+"L'AC ou sa nouvelle émettrice a changé depuis la proposition, et le "
+"certificat est maintenant refusé. Rien n'a été fait : proposez-le de "
+"nouveau."
+
+#, python-format
+msgid ""
+"The CRL of %(name)s, imported from a ceremony, revoked it: only that CRL "
+"lists it. To have the CRLs of its other issuers list it too, two CA "
+"administrators revoke it below."
+msgstr ""
+"La CRL de %(name)s, importée d'une cérémonie, l'a révoquée : seule cette "
+"CRL la liste. Pour que les CRL de ses autres émettrices la listent aussi,"
+" deux administrateurs d'AC la révoquent ci-dessous."
+
+msgid "This certificate keeps the CA's issuer: no second is needed."
+msgstr "Ce certificat garde l'émettrice de l'AC : pas besoin d'un second."
+
+msgid ""
+"When a ceremony renews this certificate with the same key, replace it "
+"here. A certificate from another issuer changes the chain of trust: two "
+"CA administrators decide it."
+msgstr ""
+"Quand une cérémonie renouvelle ce certificat avec la même clé, remplacez-"
+"le ici. Un certificat d'une autre émettrice change la chaîne de confiance"
+" : deux administrateurs d'AC en décident."
+
+msgid "none (a root)"
+msgstr "aucune (une racine)"
+

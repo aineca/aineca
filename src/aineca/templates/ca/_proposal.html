@@ -5,14 +5,19 @@
 {%- set h = heading_level | default(2) %}
 <section class="notice" aria-labelledby="proposal-{{ proposal.id }}-heading">
   <h{{ h }} id="proposal-{{ proposal.id }}-heading">
-    {%- if proposal.authority %}{{ _("Revocation of %(name)s proposed", name=proposal.authority.name) }}
+    {%- if proposal.kind == "ca.update" %}{{ _("New issuer for %(name)s proposed", name=proposal.authority.name) }}
+    {%- elif proposal.authority %}{{ _("Revocation of %(name)s proposed", name=proposal.authority.name) }}
     {%- elif proposal.reason == "enable" %}{{ _("Proposed: enabling profile %(name)s, with its exception", name=proposal.profile.name) }}
     {%- else %}{{ _("Exception to the floor in profile %(name)s proposed", name=proposal.profile.name) }}{% endif -%}
   </h{{ h }}>
   <dl class="facts">
     <dt>{{ _("Proposed by") }}</dt><dd>{{ proposal.proposed_by.username }}</dd>
     <dt>{{ _("On") }}</dt><dd>{{ utc(proposal.proposed_at) }}</dd>
-    {%- if proposal.authority %}
+    {%- if proposal.kind == "ca.update" %}
+    <dt>{{ _("Issuer now") }}</dt><dd>{{ proposal.authority.parent.name if proposal.authority.parent else _("none (a root)") }}</dd>
+    <dt>{{ _("New issuer") }}</dt><dd>{{ proposal.content.issuer or _("none (a root)") }}</dd>
+    <dt>{{ _("New certificate SHA-256") }}</dt><dd><code class="hash">{{ proposal.content_sha256.hex() }}</code></dd>
+    {%- elif proposal.authority %}
     <dt>{{ _("Reason") }}</dt><dd>{{ labels[proposal.reason] }}</dd>
     {%- else %}
     <dt>{{ _("From version") }}</dt><dd>{{ proposal.base_version }}</dd>
@@ -57,7 +62,9 @@
   <p>{{ _("As a second CA administrator, check it with the one who proposed it, by other means than AINECA, then approve it: it is carried out at once.") }}</p>
   <form method="post" action="{{ url_for('ca.approve', number=proposal.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {%- if proposal.authority %}
+    {%- if proposal.kind == "ca.update" %}
+    <button type="submit" class="button">{{ _("Approve: give %(name)s its new issuer", name=proposal.authority.name) }}</button>
+    {%- elif proposal.authority %}
     <div class="field">
       <label for="confirm-{{ proposal.id }}">{{ _("Type the name of the CA to confirm: %(name)s", name=proposal.authority.name) }}</label>
       <input id="confirm-{{ proposal.id }}" name="confirm" autocomplete="off" spellcheck="false" required>

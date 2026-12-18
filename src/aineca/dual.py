@@ -13,12 +13,14 @@ CA's revocation or signs under an exception.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
+from cryptography.hazmat.primitives import serialization
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -37,6 +39,7 @@ APPROVE: Final = "dual.approve"
 WITHDRAW: Final = "dual.withdraw"
 END: Final = "dual.end"
 REVOKE_CA: Final = "ca.revoke"
+MOVE_CA: Final = "ca.update"
 EXCEPTION: Final = "profile.exception"
 
 
@@ -72,6 +75,7 @@ def open_for(
     *,
     authority: CertificateAuthority | None = None,
     profile: Profile | None = None,
+    kind: str = REVOKE_CA,
 ) -> Proposal | None:
     """The open proposal about a CA or a profile, if any.
 
@@ -79,13 +83,14 @@ def open_for(
         session: The database session.
         authority: The CA.
         profile: The profile.
+        kind: For a CA, what is proposed: revoking it, or another issuer.
 
     Returns:
         The proposal.
     """
     query = select(Proposal).where(Proposal.status == "open")
     if authority is not None:
-        query = query.where(Proposal.authority_id == authority.id)
+        query = query.where(Proposal.authority_id == authority.id, Proposal.kind == kind)
     if profile is not None:
         query = query.where(Proposal.profile_id == profile.id)
     return session.scalars(query.limit(1)).first()
@@ -171,6 +176,67 @@ def propose_revocation(
         authority=ca.id,
         name=ca.name,
         reason=reason,
+    )
+    return proposal
+
+
+def propose_update(
+    session: Session,
+    ca: CertificateAuthority,
+    *,
+    user: User,
+    actor: str,
+    data: bytes,
+    expected_sha256: str = "",
+) -> Proposal:
+    """Propose a CA's new certificate that gives it another issuer.
+
+    Args:
+        session: The database session; the caller commits.
+        ca: The CA.
+        user: The CA administrator who proposes.
+        actor: Who proposes, for the audit chain.
+        data: The new certificate, in PEM or DER.
+        expected_sha256: The fingerprint in the ceremony record, if given.
+
+    Returns:
+        The proposal.
+
+    Raises:
+        DualError: If something is proposed for the CA already, or the
+            certificate keeps its issuer.
+        authorities.AuthorityError: If the certificate is refused.
+    """
+    _proposer(user)
+    update = authorities.check_update(session, ca, data=data, expected_sha256=expected_sha256)
+    if not update.moves(ca):
+        raise DualError(
+            "same-issuer", "this certificate keeps the CA's issuer: no second is needed"
+        )
+    if open_for(session, authority=ca, kind=MOVE_CA) is not None:
+        raise DualError("open", "another issuer is proposed for this CA already")
+    der = update.certificate.public_bytes(serialization.Encoding.DER)
+    issuer = update.parent.name if update.parent else None
+    proposal = Proposal(
+        kind=MOVE_CA,
+        authority=ca,
+        content={"certificate": base64.b64encode(der).decode(), "issuer": issuer},
+        content_sha256=update.fingerprint,
+        reason="",
+        proposed_by_id=user.id,
+        status="open",
+    )
+    session.add(proposal)
+    session.flush()
+    _record(
+        session,
+        proposal,
+        actor=actor,
+        action=PROPOSE,
+        authority=ca.id,
+        name=ca.name,
+        issuer=issuer,
+        sha256=update.fingerprint.hex(),
     )
     return proposal
 
@@ -395,25 +461,81 @@ def approve(session: Session, proposal: Proposal, *, user: User, actor: str) -> 
     _check_second(session, proposal, user)
     proposal.status, proposal.decided_by_id, proposal.closed_at = "done", user.id, now()
     session.flush()
-    if ca is not None:
-        approval = {"proposal": proposal.id, "proposed_by": proposal.proposed_by_id}
-        twins = revocation.revoke_authority(
-            session, ca, actor=actor, reason=proposal.reason, approval=approval
-        )
-        _record(
+    if ca is not None and proposal.kind == MOVE_CA:
+        _move(session, proposal, ca, user=user, actor=actor)
+    elif ca is not None:
+        _revoke(session, proposal, ca, user=user, actor=actor)
+    elif profile is not None and content is not None:
+        _apply_exception(session, proposal, profile, content, user=user, actor=actor)
+
+
+def _move(
+    session: Session, proposal: Proposal, ca: CertificateAuthority, *, user: User, actor: str
+) -> None:
+    """Give a CA the new certificate proposed, from another issuer."""
+    content = proposal.content or {}
+    try:
+        authorities.update_certificate(
             session,
-            proposal,
+            ca,
             actor=actor,
-            action=APPROVE,
-            approved_by=user.id,
-            authority=ca.id,
-            name=ca.name,
-            reason=proposal.reason,
-            same_key=[twin.id for twin in twins],
+            data=base64.b64decode(str(content.get("certificate", ""))),
+            expected_sha256=(proposal.content_sha256 or b"").hex(),
+            approved=True,
         )
-        return
-    if profile is None or content is None:  # for the type checker: settled above
-        raise DualError("entry", "a proposal names a CA or a profile")
+    except authorities.AuthorityError as exc:
+        raise DualError("stale", f"the certificate is refused now: {exc}") from exc
+    _record(
+        session,
+        proposal,
+        actor=actor,
+        action=APPROVE,
+        approved_by=user.id,
+        authority=ca.id,
+        name=ca.name,
+        issuer=content.get("issuer"),
+        sha256=(proposal.content_sha256 or b"").hex(),
+    )
+
+
+def _revoke(
+    session: Session, proposal: Proposal, ca: CertificateAuthority, *, user: User, actor: str
+) -> None:
+    """Revoke a CA, and end any other issuer proposed for it."""
+    approval = {"proposal": proposal.id, "proposed_by": proposal.proposed_by_id}
+    twins = revocation.revoke_authority(
+        session, ca, actor=actor, reason=proposal.reason, approval=approval
+    )
+    # A revoked CA gets no other issuer.
+    moving = open_for(session, authority=ca, kind=MOVE_CA)
+    if moving is not None:
+        session.refresh(moving, with_for_update=True)
+        if moving.status == "open":
+            moving.status, moving.closed_at = "ended", now()
+            _record(session, moving, actor=actor, action=END)
+    _record(
+        session,
+        proposal,
+        actor=actor,
+        action=APPROVE,
+        approved_by=user.id,
+        authority=ca.id,
+        name=ca.name,
+        reason=proposal.reason,
+        same_key=[twin.id for twin in twins],
+    )
+
+
+def _apply_exception(
+    session: Session,
+    proposal: Proposal,
+    profile: Profile,
+    content: dict[str, Any],
+    *,
+    user: User,
+    actor: str,
+) -> None:
+    """Keep, open or widen a profile's exception, as proposed."""
     if profile.version != proposal.base_version:
         raise DualError("changed", "the profile changed since: propose it again")
     if parse(content).content() == parse(profile.current.content).content():
@@ -561,11 +683,10 @@ def _approvals(session: Session, target: str) -> list[AuditEntry]:
 
 
 def revocation_record(session: Session, ca: CertificateAuthority) -> list[int]:
-    """The audit entries on which a CA was revoked.
+    """The audit entries on which two CA administrators revoked a CA.
 
-    Two CA administrators revoked it, or another CA with its key; or the
-    CRL of a ceremony that revokes it, or another CA with its key, was
-    imported, its signature checked.
+    They revoked it, or another CA with its key. The imported CRL of a
+    ceremony does not count: it revokes only its own issuer's certificates.
 
     Args:
         session: The database session.
@@ -594,18 +715,6 @@ def revocation_record(session: Session, ca: CertificateAuthority) -> list[int]:
     if approved is not None:
         pair = _pair(session, approved, REVOKE_CA)
         return [pair.proposed, pair.approved]
-    imported = session.scalar(
-        select(AuditEntry.seq)
-        .where(
-            AuditEntry.action == "crl.import",
-            AuditEntry.outcome == "done",
-            AuditEntry.details["revoked_ids"].contains([ca.id]),
-        )
-        .order_by(AuditEntry.seq.desc())
-        .limit(1)
-    )
-    if imported is not None:
-        return [imported]
     raise DualError("missing", f"no second CA administrator approved revoking CA {ca.name}")
 
 

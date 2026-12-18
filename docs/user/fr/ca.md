@@ -61,6 +61,13 @@ nouveau certificat est publié aux mêmes adresses. Le journal d'audit inscrit
 valide jusqu'à son expiration, donc révoquer l'AC le révoque aussi, dans la CRL
 de l'AC qui l'a émis.
 
+Un certificat d'une autre émettrice, ou le certificat d'une racine pour une AC
+subordonnée, change la chaîne de confiance de l'AC : deux administrateurs d'AC
+en décident. **Mettre à jour le certificat** le propose alors, avec son SHA-256,
+et un second administrateur d'AC l'approuve sur la page de l'AC ou sous
+**Secondes approbations** ; les vérifications sont refaites à ce moment-là. Dans
+l'API, `PUT /api/v1/authorities/<name>` répond `202` avec la proposition.
+
 AINECA refuse un certificat fait pour une autre clé, un autre nom ou un autre
 identifiant de clé, un certificat plus ancien que celui en place, et un certificat
 qui interdit les AC placées en dessous. Il vérifie le chemin au-dessus de l'AC
@@ -465,6 +472,12 @@ n'émet plus rien, et les programmes refusent tous les certificats qu'elle a ém
   certificat d'une AC dans sa CRL que si le journal d'audit contient les deux
   étapes, par deux comptes différents, pour cette AC ou pour une AC de même clé
   révoquée avec elle.
+
+Un service de signature n'inscrit dans sa CRL que les certificats que son AC a
+émis. Une CRL importée d'une cérémonie révoque l'AC, et la liste, seulement pour
+sa propre émettrice : si un service de signature détient une autre émettrice de
+l'AC, la page de l'AC propose de l'y révoquer aussi, par deux administrateurs
+d'AC.
 
 Ses anciens certificats, ceux qu'une mise à jour a remplacés, sont révoqués avec
 elle. Si l'un d'eux a été émis par une autre AC, la prochaine CRL de cette AC le

@@ -62,11 +62,33 @@ roadmap asks for dual control on such actions.
   for that second approval before the signer signs with a key below the floor
   (Max's choice, 2026-12-18, over keeping the exceptions in place working).
 - An account opened or last reset by the proposer, or reset since the
-  proposal, does not approve: whoever did it had its setup link. A proposal ends when its profile changes or is disabled, and when
-  its author's account is disabled, reset or loses the role.
+  proposal, does not approve: whoever did it had its setup link. A proposal
+  ends when its profile changes or is disabled, and when its author's account
+  is disabled, reset or loses the role.
 - The signer looks for both entries when it signs a certificate for a key
   below the floor, and when a CRL would list for the first time the serial
   number of a certificate it gave a CA. A CA with the same key revoked with
-  it, named in the approval, and a CA that the imported CRL of a ceremony
-  revokes, count too. Serials listed by its last CRL, whose signature it
-  checks, stay listed.
+  it, named in the approval, counts too. Serials listed by its last CRL, whose
+  signature it checks, stay listed.
+
+## Amendment (2026-12-18): what each CRL lists, and another issuer
+
+Decided by Max on 2026-12-18.
+
+- **A signer lists only what its CA issued.** Every certificate filed as given
+  by a CA to another CA must verify under the first CA's key, with the serial
+  number filed; otherwise the signer makes no CRL and records why.
+- **An imported CRL revokes only its own issuer's certificates.** A CA that the
+  CRL of a ceremony revokes, and the CAs with the same key revoked with it for
+  a compromised key, are listed by that CRL alone. The CRLs that signers make
+  for the CA's other issuers list it once two CA administrators revoke it
+  there; the CA's page offers it. The ordinary ceremony does not change.
+- **Another issuer takes two CA administrators.** A new certificate for the
+  same key and name, from the same issuer, still needs one. From another
+  issuer, or none, it changes the CA's chain of trust: it becomes a proposal,
+  `ca.update`, with the certificate's SHA-256, carried out when a second CA
+  administrator approves it, after the same checks as at the start. The API
+  answers 202 with the proposal. Revoking the CA ends that proposal; a
+  proposal to revoke may be open at the same time.
+- After the upgrade, a CA already revoked by an imported CRL keeps its
+  revocation, and every issuer's CRL still lists it, as before.

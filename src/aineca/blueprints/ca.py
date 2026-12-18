@@ -67,6 +67,7 @@ def _message(error: authorities.AuthorityError) -> str:
         ),
         "issuer-revoked": _("A CA above this one is revoked."),
         "issuer-expired": _("A CA above this one has expired."),
+        "needs-second": _("Another issuer needs a second CA administrator: it is proposed."),
         "known-key": _(
             "Another CA already has this key. A new certificate for the same key updates that "
             "CA: open its page."
@@ -213,9 +214,17 @@ def _page(ca: CertificateAuthority, error: str = "") -> str:
         publication=found,
         addresses=revocation.addresses(ca, ocsp_ready=found.responder is not None),
         with_crl=(),
-        parent_served=bool(ca.parent and registration.served_by(session, ca.parent)),
+        served=[
+            issuer.name
+            for issuer in revocation.issuers(session, ca)
+            if registration.served_by(session, issuer)
+        ],
+        through=session.get(CertificateAuthority, ca.revoked_through_id)
+        if ca.revoked_through_id
+        else None,
         reasons=revocation.CA_REASONS,
         proposal=dual.open_for(session, authority=ca),
+        moving=dual.open_for(session, authority=ca, kind=dual.MOVE_CA),
         revocation_labels=REVOCATION_LABELS,
         ca=ca,
         error=error,
@@ -248,6 +257,8 @@ def update(name: str) -> str | tuple[str, int] | BaseResponse:
         )
     except authorities.AuthorityError as exc:
         session.rollback()
+        if exc.code == "needs-second":
+            return _propose_update(name, data, form)
         if exc.code == "private-key":
             form["pem"] = ""
         return render_template(
@@ -255,6 +266,34 @@ def update(name: str) -> str | tuple[str, int] | BaseResponse:
         ), 400
     session.commit()
     return redirect(url_for("ca.show", name=name, done="updated"), code=303)
+
+
+def _propose_update(
+    name: str, data: bytes, form: dict[str, str]
+) -> str | tuple[str, int] | BaseResponse:
+    """Propose a new certificate that gives the CA another issuer (ADR 0040)."""
+    session, user = get_session(), current_user()
+    if user is None:  # the blueprint needs an account
+        abort(401)
+    try:
+        dual.propose_update(
+            session,
+            _load(name),
+            user=user,
+            actor=current_actor(),
+            data=data,
+            expected_sha256=form["sha256"],
+        )
+    except dual.DualError as exc:
+        session.rollback()
+        error = _dual.refusal(exc)
+        return render_template("ca/update.html", ca=_load(name), form=form, error=error), 409
+    except authorities.AuthorityError as exc:
+        session.rollback()
+        error = _message(exc)
+        return render_template("ca/update.html", ca=_load(name), form=form, error=error), 400
+    session.commit()
+    return redirect(url_for("ca.show", name=name, done="proposed"), code=303)
 
 
 @bp.post("/authorities/<name>/remove")
@@ -390,7 +429,7 @@ def approve(number: int) -> BaseResponse | tuple[str, int]:
     ca, user = proposal.authority, current_user()
     if user is None:  # the blueprint needs an account
         abort(401)
-    if ca is not None and inputs.line("confirm") != ca.name:
+    if ca is not None and proposal.kind == dual.REVOKE_CA and inputs.line("confirm") != ca.name:
         message = _("Nothing was revoked: type the name of the CA to confirm.")
         return _proposals_page(message), 400
     try:

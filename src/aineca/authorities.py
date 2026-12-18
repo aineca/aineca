@@ -535,6 +535,20 @@ def _check_same_ca(ca: CertificateAuthority, certificate: x509.Certificate) -> N
         raise AuthorityError("older", "this certificate is older than the one in place")
 
 
+@dataclass(frozen=True)
+class Update:
+    """A CA's new certificate, checked, and where it puts the CA."""
+
+    certificate: x509.Certificate
+    fingerprint: bytes
+    parent: CertificateAuthority | None
+    path_length: int | None
+
+    def moves(self, ca: CertificateAuthority) -> bool:
+        """Whether it gives the CA another issuer."""
+        return (self.parent.id if self.parent else None) != ca.parent_id
+
+
 def update_certificate(
     session: Session,
     ca: CertificateAuthority,
@@ -542,13 +556,15 @@ def update_certificate(
     actor: str,
     data: bytes,
     expected_sha256: str = "",
+    approved: bool = False,
 ) -> None:
     """Replace a CA's certificate by a newer one, for the same key and name.
 
     What the CA issued stays valid, and its profiles go on. So does the
     certificate replaced, until it expires: it is kept, and revoking the CA
     revokes it too. A CA with a new key is another CA: import it under
-    another name.
+    another name. Another issuer changes the CA's chain of trust: two CA
+    administrators decide it (ADR 0040).
 
     Args:
         session: The database session; the caller commits.
@@ -557,6 +573,32 @@ def update_certificate(
         data: The new certificate, in PEM or DER.
         expected_sha256: The fingerprint in the ceremony record; needed
             when no signer here holds the issuer's key.
+        approved: Whether a second CA administrator approved another issuer.
+
+    Raises:
+        AuthorityError: If the certificate is refused; with the code
+            ``needs-second`` if it gives the CA another issuer, unapproved.
+    """
+    update = check_update(session, ca, data=data, expected_sha256=expected_sha256)
+    if update.moves(ca) and not approved:
+        raise AuthorityError("needs-second", "a second CA administrator approves another issuer")
+    _replace(session, ca, update, actor=actor)
+
+
+def check_update(
+    session: Session, ca: CertificateAuthority, *, data: bytes, expected_sha256: str = ""
+) -> Update:
+    """Check a CA's new certificate, and lock the CA, without changing it.
+
+    Args:
+        session: The database session.
+        ca: The CA.
+        data: The new certificate, in PEM or DER.
+        expected_sha256: The fingerprint in the ceremony record; needed
+            when no signer here holds the issuer's key.
+
+    Returns:
+        The certificate, checked.
 
     Raises:
         AuthorityError: If the certificate is refused.
@@ -582,6 +624,13 @@ def update_certificate(
     if path_length is not None and path_length < below:
         raise AuthorityError("too-short", "this certificate does not allow the CAs below this one")
     _check_place(session, certificate, parent, below=below)
+    return Update(certificate, fingerprint, parent, path_length)
+
+
+def _replace(session: Session, ca: CertificateAuthority, update: Update, *, actor: str) -> None:
+    """Put a checked certificate in place of a CA's, keeping the one replaced."""
+    certificate, fingerprint = update.certificate, update.fingerprint
+    parent, path_length = update.parent, update.path_length
     before = _summary(ca)
     session.add(
         EarlierCACertificate(

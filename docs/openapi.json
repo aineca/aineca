@@ -1200,6 +1200,98 @@
         ],
         "additionalProperties": false
       },
+      "Proposal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "description": "ca.revoke, ca.update (another issuer) or profile.exception"
+          },
+          "status": {
+            "type": "string",
+            "description": "open, done, withdrawn or ended"
+          },
+          "authority": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The CA to revoke or to give another issuer"
+          },
+          "issuer": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For ca.update: the CA's new issuer, none for a root"
+          },
+          "profile": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "content_sha256": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Names the profile content proposed, or the CA's new certificate"
+          },
+          "key_types": {
+            "readOnly": true,
+            "type": "array",
+            "description": "The key types below the floor that the content proposed allows"
+          },
+          "reason": {
+            "type": "string",
+            "description": "The revocation reason; enable for a profile"
+          },
+          "proposed_by": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "proposed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decided_by": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "proposed_at",
+          "reason",
+          "status"
+        ],
+        "additionalProperties": false
+      },
       "CRL": {
         "type": "object",
         "properties": {
@@ -1272,90 +1364,6 @@
         },
         "required": [
           "reason"
-        ],
-        "additionalProperties": false
-      },
-      "Proposal": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "kind": {
-            "type": "string",
-            "description": "ca.revoke or profile.exception"
-          },
-          "status": {
-            "type": "string",
-            "description": "open, done, withdrawn or ended"
-          },
-          "authority": {
-            "readOnly": true,
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The CA to revoke"
-          },
-          "profile": {
-            "readOnly": true,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "base_version": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "content_sha256": {
-            "readOnly": true,
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Names the profile content proposed"
-          },
-          "key_types": {
-            "readOnly": true,
-            "type": "array",
-            "description": "The key types below the floor that the content proposed allows"
-          },
-          "reason": {
-            "type": "string",
-            "description": "The revocation reason; enable for a profile"
-          },
-          "proposed_by": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "proposed_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "decided_by": {
-            "readOnly": true,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "closed_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "proposed_at",
-          "reason",
-          "status"
         ],
         "additionalProperties": false
       },
@@ -3823,6 +3831,16 @@
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
           },
+          "202": {
+            "description": "It gives the CA another issuer: proposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -3848,6 +3866,7 @@
           }
         },
         "summary": "Replace a CA's certificate by a newer one, for the same key and name.",
+        "description": "A certificate that gives the CA another issuer is proposed instead,\nfor a second CA administrator to approve.",
         "tags": [
           "authorities-api"
         ]

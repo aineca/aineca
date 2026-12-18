@@ -58,6 +58,13 @@ and keeps the former certificate. AINECA keeps it too: it stays valid until it
 expires, so revoking the CA lists it as well, in the CRL of the CA that issued
 it.
 
+A certificate from another issuer, or a root's certificate for a subordinate CA,
+changes the CA's chain of trust: two CA administrators decide it. **Update the
+certificate** then proposes it, with its SHA-256, and a second CA administrator
+approves it on the CA's page or under **Second approvals**; the checks are made
+again then. In the API, `PUT /api/v1/authorities/<name>` answers `202` with the
+proposal.
+
 AINECA refuses a certificate for another key, another name or another key
 identifier, one older than the certificate in place, and one that forbids the CAs
 below it. It checks the path above the CA as for an import. A CA with a new key is another CA: import it under another name, then
@@ -435,6 +442,11 @@ issues nothing any more, and programs refuse every certificate it issued.
   emergency. The signer lists a certificate of a CA in its CRL only when the
   audit log holds both steps, by two different accounts, for that CA or for a
   CA of the same key revoked with it.
+
+A signer lists in its CRL only the certificates its CA issued. A CRL imported
+from a ceremony revokes the CA, and lists it, only for its own issuer: if a
+signer serves one of the CA's other issuers, the CA's page offers to revoke it
+there too, by two CA administrators.
 
 Its earlier certificates, those that an update replaced, are revoked with it. If
 one was issued by another CA, that CA's next CRL lists it too. A CRL made in a

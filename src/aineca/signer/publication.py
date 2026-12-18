@@ -20,7 +20,7 @@ from collections.abc import Iterator
 from typing import Any, Final
 
 from cryptography import x509
-from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
 from rq.job import JobStatus
@@ -139,16 +139,16 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
 def _check_revoked_below(
     session: Session, ca: CertificateAuthority, last: CRL | None, listed: list[Entry]
 ) -> None:
-    """List a CA certificate newly revoked only on the grounds the audit chain holds.
+    """List only CA certificates this CA issued, newly revoked by two people.
 
-    Every serial number of a certificate this CA gave a CA, read from the
-    certificates themselves, that the CRL lists and its last CRL, signed by
-    this CA, did not: two CA administrators revoked that CA, or a CA with its
-    key, or a ceremony's CRL that revokes it was imported (ADR 0040). No
-    revocation is taken back.
+    Every CA certificate filed under this CA must be one it issued, with the
+    serial number filed. Each such serial number that the CRL lists and its
+    last CRL, signed by this CA, did not: two CA administrators revoked that
+    CA, or a CA with its key (ADR 0040). No revocation is taken back.
 
     Raises:
-        IssuanceError: If the audit chain does not show it.
+        IssuanceError: If a certificate is not this CA's, or the audit
+            chain does not show the revocation.
     """
     before = _listed_before(ca, last)
     given = _given_to_cas(session, ca)
@@ -184,25 +184,30 @@ def _given_to_cas(
     session: Session, ca: CertificateAuthority
 ) -> dict[int, list[CertificateAuthority]]:
     """The CAs this CA certified, current and earlier certificates, by serial number."""
-    held: list[tuple[bytes, CertificateAuthority]] = [
-        (child.certificate, child)
+    held: list[tuple[bytes, str, CertificateAuthority]] = [
+        (child.certificate, child.serial, child)
         for child in session.scalars(
             select(CertificateAuthority).where(CertificateAuthority.parent_id == ca.id)
         )
     ]
-    for earlier, holder in session.execute(
-        select(EarlierCACertificate.certificate, CertificateAuthority)
+    for der, serial, holder in session.execute(
+        select(EarlierCACertificate.certificate, EarlierCACertificate.serial, CertificateAuthority)
         .join(CertificateAuthority, CertificateAuthority.id == EarlierCACertificate.authority_id)
         .where(EarlierCACertificate.issuer_id == ca.id)
     ):
-        held.append((earlier, holder))
+        held.append((der, serial, holder))
+    issuer = x509.load_der_x509_certificate(ca.certificate)
     found: dict[int, list[CertificateAuthority]] = {}
-    for der, holder in held:
+    for der, filed, holder in held:
         try:
-            serial = x509.load_der_x509_certificate(der).serial_number
-        except ValueError as exc:
-            raise IssuanceError(f"a certificate of CA {holder.name} does not read") from exc
-        found.setdefault(serial, []).append(holder)
+            certificate = x509.load_der_x509_certificate(der)
+            certificate.verify_directly_issued_by(issuer)
+            mine = int(filed, 16) == certificate.serial_number
+        except (ValueError, TypeError, InvalidSignature, UnsupportedAlgorithm):
+            mine = False
+        if not mine:
+            raise IssuanceError(f"CA {holder.name} holds a certificate this CA did not issue")
+        found.setdefault(certificate.serial_number, []).append(holder)
     return found
 
 

@@ -60,9 +60,15 @@ class CertificateAuthority(Base):
     # Revoked by its issuer. It never issues again.
     revoked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     revocation_reason: Mapped[str | None] = mapped_column(Text)
+    # Revoked by the imported CRL of this issuer: only the certificates that
+    # issuer gave it are listed. None when two CA administrators revoked it
+    # (ADR 0040), or before this was kept.
+    revoked_through_id: Mapped[int | None] = mapped_column(
+        ForeignKey("certificate_authorities.id", ondelete="SET NULL")
+    )
 
     parent: Mapped[CertificateAuthority | None] = relationship(
-        remote_side="CertificateAuthority.id"
+        remote_side="CertificateAuthority.id", foreign_keys=[parent_id]
     )
 
     @property

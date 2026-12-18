@@ -9,11 +9,12 @@ from typing import Any
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding
 from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import select, text
 
-from aineca import audit, authorities, dual
+from aineca import audit, authorities, dual, revocation
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.models.audit import AuditEntry
@@ -453,7 +454,7 @@ def test_a_ca_with_the_same_key_is_listed_with_it(app: Flask, keys: SignerStore)
                 "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
                 " public_key_sha256, subject, serial, algorithm, path_length, not_before,"
                 " not_after) SELECT 'twin', parent_id, certificate, :fingerprint,"
-                " public_key_sha256, subject, 'abc', algorithm, path_length, not_before,"
+                " public_key_sha256, subject, serial, algorithm, path_length, not_before,"
                 " not_after FROM certificate_authorities WHERE name = 'issuing-classical'"
             ),
             {"fingerprint": b"\x01" * 32},
@@ -731,3 +732,266 @@ def test_enabling_with_a_wider_content_does_both(app: Flask) -> None:
         profile = store.find(get_session(), "old")
         assert profile is not None
         assert (profile.active, profile.version) == (True, base + 1)
+
+
+# Another issuer, and the CRL of a ceremony ---------------------------------------------
+
+
+def _elsewhere(app: Flask) -> tuple[bytes, bytes, int]:
+    """Import an offline root, and a certificate it gives issuing-classical's key.
+
+    Returns:
+        The new certificate, the root's CRL revoking it for a compromised
+        key, and the serial number of the certificate root-classical gave.
+    """
+    import datetime
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.x509.oid import NameOID
+
+    pem = serialization.Encoding.PEM
+    moment = datetime.datetime.now(datetime.UTC)
+    key = ec.generate_private_key(ec.SECP384R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Offline root")])
+    identifier = x509.SubjectKeyIdentifier.from_public_key(key.public_key())
+    root = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(moment - datetime.timedelta(days=1))
+        .not_valid_after(moment + datetime.timedelta(days=3650))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .add_extension(
+            x509.KeyUsage(False, False, False, False, False, True, True, False, False),
+            critical=True,
+        )
+        .add_extension(identifier, critical=False)
+        .sign(key, hashes.SHA384())
+    )
+    with app.app_context():
+        session = get_session()
+        authorities.import_certificate(
+            session,
+            actor=FIRST,
+            name="offline",
+            data=root.public_bytes(pem),
+            expected_sha256=root.fingerprint(hashes.SHA256()).hex(),
+        )
+        session.commit()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        real = x509.load_der_x509_certificate(ca.certificate)
+        builder = (
+            x509.CertificateBuilder()
+            .subject_name(real.subject)
+            .issuer_name(name)
+            .public_key(real.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(real.not_valid_before_utc + datetime.timedelta(seconds=1))
+            .not_valid_after(moment + datetime.timedelta(days=365))
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(identifier),
+                critical=False,
+            )
+        )
+        for extension in real.extensions:
+            if extension.oid != x509.AuthorityKeyIdentifier.oid:
+                builder = builder.add_extension(extension.value, critical=extension.critical)
+        moved = builder.sign(key, hashes.SHA384())
+        crl = (
+            x509.CertificateRevocationListBuilder()
+            .issuer_name(name)
+            .last_update(moment)
+            .next_update(moment + datetime.timedelta(days=7))
+            .add_extension(x509.CRLNumber(1), critical=False)
+            .add_revoked_certificate(
+                x509.RevokedCertificateBuilder()
+                .serial_number(moved.serial_number)
+                .revocation_date(moment)
+                .add_extension(x509.CRLReason(x509.ReasonFlags.key_compromise), critical=False)
+                .build()
+            )
+            .sign(key, hashes.SHA384())
+        )
+        return moved.public_bytes(pem), crl.public_bytes(pem), real.serial_number
+
+
+def _sha(pem: bytes) -> str:
+    from cryptography.hazmat.primitives import hashes
+
+    return x509.load_pem_x509_certificate(pem).fingerprint(hashes.SHA256()).hex()
+
+
+def test_another_issuer_takes_two(app: Flask) -> None:
+    moved, _crl, _serial = _elsewhere(app)
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        with pytest.raises(authorities.AuthorityError) as caught:
+            authorities.update_certificate(
+                session, ca, actor=FIRST, data=moved, expected_sha256=_sha(moved)
+            )
+        assert caught.value.code == "needs-second"
+        session.rollback()
+    first, second = _client(app, FIRST), _client(app, SECOND)
+    page = first.post(
+        "/ca/authorities/issuing-classical/update",
+        data={"pem": moved.decode(), "sha256": _sha(moved)},
+    )
+    assert page.headers["Location"].endswith("issuing-classical?done=proposed")
+    with app.app_context():
+        ca = authorities.find(get_session(), "issuing-classical")
+        assert ca is not None
+        assert ca.parent is not None
+        assert ca.parent.name == "root-classical"
+    shown = second.get("/ca/authorities/issuing-classical").get_data(as_text=True)
+    assert "New issuer for issuing-classical proposed" in shown
+    (proposal,) = _open(app)
+    assert _approve(app, proposal, FIRST) == "own"
+    assert _approve(app, proposal, SECOND) == "done"
+    with app.app_context():
+        ca = authorities.find(get_session(), "issuing-classical")
+        assert ca is not None
+        assert ca.parent is not None
+        assert ca.parent.name == "offline"
+
+
+def _open(app: Flask) -> list[int]:
+    with app.app_context():
+        return [p.id for p in dual.pending(get_session())]
+
+
+def test_another_issuer_on_the_api(app: Flask) -> None:
+    moved, _crl, _serial = _elsewhere(app)
+    headers = api_headers(app, FIRST, ("ca",))
+    client = app.test_client()
+    answer = client.put(
+        "/api/v1/authorities/issuing-classical",
+        json={"certificate": moved.decode(), "sha256": _sha(moved)},
+        headers=headers,
+    )
+    assert answer.status_code == 202
+    assert (answer.get_json()["kind"], answer.get_json()["issuer"]) == ("ca.update", "offline")
+
+
+def test_a_ceremony_crl_revokes_only_its_issuers_certificates(
+    app: Flask, keys: SignerStore
+) -> None:
+    moved, crl, serial = _elsewhere(app)
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        offline = authorities.find(session, "offline")
+        assert ca is not None
+        assert offline is not None
+        authorities.update_certificate(
+            session, ca, actor=SECOND, data=moved, expected_sha256=_sha(moved), approved=True
+        )
+        session.commit()
+        revocation.import_crl(session, offline, actor=FIRST, data=crl)
+        session.commit()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        assert ca.revoked_at is not None
+        assert ca.revoked_through_id == offline.id
+    publish(app, keys.store)  # type: ignore[arg-type]
+    with app.app_context():
+        session = get_session()
+        root = authorities.find(session, "root-classical")
+        assert root is not None
+        der = session.scalars(
+            select(CRL.crl).where(CRL.authority_id == root.id).order_by(CRL.number.desc())
+        ).first()
+        assert der is not None
+        listed = x509.load_der_x509_crl(der).get_revoked_certificate_by_serial_number(serial)
+        assert listed is None
+    # Two CA administrators revoke it where a signer lists it.
+    assert _approve(app, _propose_revocation(app), SECOND) == "done"
+    publish(app, keys.store)  # type: ignore[arg-type]
+    with app.app_context():
+        session = get_session()
+        root = authorities.find(session, "root-classical")
+        assert root is not None
+        der = session.scalars(
+            select(CRL.crl).where(CRL.authority_id == root.id).order_by(CRL.number.desc())
+        ).first()
+        assert der is not None
+        assert x509.load_der_x509_crl(der).get_revoked_certificate_by_serial_number(serial)
+
+
+def test_the_signer_lists_only_what_its_ca_issued(app: Flask, keys: SignerStore) -> None:
+    """A certificate filed under a CA that it did not issue stops its CRL."""
+    moved, _crl, _serial = _elsewhere(app)
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO earlier_ca_certificates (authority_id, issuer_id, certificate,"
+                " fingerprint, serial, not_after) SELECT id, parent_id, :der, :fingerprint,"
+                " serial, not_after FROM certificate_authorities"
+                " WHERE name = 'issuing-ml-dsa'"
+            ),
+            {
+                "der": x509.load_pem_x509_certificate(moved).public_bytes(Encoding.DER),
+                "fingerprint": b"\x03" * 32,
+            },
+        )
+    publish(app, keys.store)  # type: ignore[arg-type]
+    reasons = [d.get("reason", "") for _a, _actor, d in _actions(app, "crl.sign")]
+    assert any("holds a certificate this CA did not issue" in r for r in reasons)
+
+
+def _proposal_status(app: Flask, number: int) -> str:
+    with app.app_context():
+        proposal = get_session().get(Proposal, number)
+        assert proposal is not None
+        return proposal.status
+
+
+def _propose_move(app: Flask, moved: bytes) -> int:
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        proposal = dual.propose_update(
+            session, ca, user=_user(FIRST), actor=FIRST, data=moved, expected_sha256=_sha(moved)
+        )
+        session.commit()
+        return proposal.id
+
+
+def test_a_revocation_ends_another_issuer_proposed(app: Flask) -> None:
+    moved, _crl, _serial = _elsewhere(app)
+    move = _propose_move(app, moved)
+    # Proposing another issuer never holds a revocation back.
+    revoke = _propose_revocation(app)
+    assert _approve(app, revoke, SECOND) == "done"
+    assert _proposal_status(app, move) == "ended"
+    assert _approve(app, move, SECOND) == "closed"
+    with app.app_context():
+        ca = authorities.find(get_session(), "issuing-classical")
+        assert ca is not None
+        assert ca.parent is not None
+        assert ca.parent.name == "root-classical"
+    assert dual.END in [a for a, _actor, _d in _actions(app, "dual.")]
+
+
+def test_a_change_of_issuer_is_never_a_revocation(app: Flask) -> None:
+    moved, _crl, _serial = _elsewhere(app)
+    assert _approve(app, _propose_move(app, moved), SECOND) == "done"
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        with pytest.raises(dual.DualError):
+            dual.revocation_record(session, ca)
+
+
+def test_another_issuer_refused_since_is_not_carried_out(app: Flask) -> None:
+    moved, _crl, _serial = _elsewhere(app)
+    move = _propose_move(app, moved)
+    _sql(app, "UPDATE certificate_authorities SET revoked_at = now() WHERE name = 'offline'")
+    assert _approve(app, move, SECOND) == "stale"
+    assert _proposal_status(app, move) == "open"

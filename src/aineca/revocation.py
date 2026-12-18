@@ -23,7 +23,7 @@ from cryptography.x509 import ocsp
 from cryptography.x509.oid import AuthorityInformationAccessOID
 from flask import current_app
 from redis.exceptions import RedisError
-from sqlalchemy import Text, any_, bindparam, func, or_, select
+from sqlalchemy import ColumnElement, Text, any_, bindparam, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
@@ -258,6 +258,11 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
         The entries, by serial number.
     """
     found: dict[int, Entry] = {}
+    # A CA revoked by the imported CRL of another issuer: that one lists it.
+    listed_here = or_(
+        CertificateAuthority.revoked_through_id.is_(None),
+        CertificateAuthority.revoked_through_id == ca.id,
+    )
     issued = session.execute(
         select(Certificate.serial, Certificate.revoked_at, Certificate.revocation_reason).where(
             Certificate.authority_id == ca.id,
@@ -271,7 +276,9 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
             CertificateAuthority.revoked_at,
             CertificateAuthority.revocation_reason,
         ).where(
-            CertificateAuthority.parent_id == ca.id, CertificateAuthority.revoked_at.is_not(None)
+            CertificateAuthority.parent_id == ca.id,
+            CertificateAuthority.revoked_at.is_not(None),
+            listed_here,
         )
     )
     # A revoked CA's earlier certificates, for the same key, are revoked with it.
@@ -283,7 +290,9 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
         )
         .join(CertificateAuthority, CertificateAuthority.id == EarlierCACertificate.authority_id)
         .where(
-            EarlierCACertificate.issuer_id == ca.id, CertificateAuthority.revoked_at.is_not(None)
+            EarlierCACertificate.issuer_id == ca.id,
+            CertificateAuthority.revoked_at.is_not(None),
+            listed_here,
         )
     )
     for serial, date, reason in (*issued, *below, *earlier):
@@ -454,7 +463,10 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
             continue
         child.revoked_at = by_serial[serial].date
         child.revocation_reason = by_serial[serial].reason
-        revoked.extend([child, *_revoke_twins(session, child)])
+        # Its certificates from other issuers stay out of their CRLs, until
+        # two CA administrators revoke it there (ADR 0040).
+        child.revoked_through_id = ca.id
+        revoked.extend([child, *_revoke_twins(session, child, through=ca)])
     session.flush()
     # What it revoked brings in their other certificates: listed too, or refused.
     left_out = sorted(e.serial for e in entries(session, ca, last) if e.serial not in kept)
@@ -475,8 +487,6 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
             "entries": found.entries,
             "next_update": next_update.isoformat(),
             "revoked": [found_ca.name for found_ca in revoked],
-            # The signers of their other issuers list them on this ground.
-            "revoked_ids": [found_ca.id for found_ca in revoked],
         },
     )
     return found
@@ -490,12 +500,17 @@ def _twins(ca: CertificateAuthority) -> Any:
     )
 
 
-def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[CertificateAuthority]:
+def _revoke_twins(
+    session: Session, ca: CertificateAuthority, *, through: CertificateAuthority | None = None
+) -> list[CertificateAuthority]:
     """Revoke the other CAs with a revoked CA's key, when the key itself is condemned.
 
     Args:
         session: The database session.
         ca: The CA just revoked.
+        through: The CA whose imported CRL revoked it, if so; else two CA
+            administrators did, and so also for a twin that only an imported
+            CRL revoked.
 
     Returns:
         Them.
@@ -503,14 +518,17 @@ def _revoke_twins(session: Session, ca: CertificateAuthority) -> list[Certificat
     names: list[CertificateAuthority] = []
     if ca.revocation_reason not in KEY_REASONS:
         return names
+    pending: ColumnElement[bool] = CertificateAuthority.revoked_at.is_(None)
+    if through is None:
+        pending = or_(pending, CertificateAuthority.revoked_through_id.is_not(None))
     found = session.scalars(
-        _twins(ca)
-        .where(CertificateAuthority.revoked_at.is_(None))
-        .order_by(CertificateAuthority.id)
-        .with_for_update()
+        _twins(ca).where(pending).order_by(CertificateAuthority.id).with_for_update()
     )
     for twin in found:
-        twin.revoked_at, twin.revocation_reason = ca.revoked_at, ca.revocation_reason
+        if twin.revoked_at is None:
+            twin.revoked_at = ca.revoked_at
+        twin.revocation_reason = ca.revocation_reason
+        twin.revoked_through_id = through.id if through is not None else None
         names.append(twin)
     return names
 
@@ -555,9 +573,10 @@ def check_revocable(session: Session, ca: CertificateAuthority, reason: str) -> 
     session.refresh(ca, with_for_update=True)
     if ca.parent is None:
         raise RevocationError("root", "nobody can revoke a root: stop trusting it instead")
-    if ca.revoked_at is not None:
+    # Revoked by a ceremony's CRL, it can still be revoked where a signer lists it.
+    if ca.revoked_at is not None and ca.revoked_through_id is None:
         raise RevocationError("revoked", "this CA is revoked already")
-    if not registration.served_by(session, ca.parent):
+    if not any(registration.served_by(session, issuer) for issuer in issuers(session, ca)):
         raise RevocationError("offline", "its issuer is offline: make the CRL in a ceremony")
 
 
@@ -588,8 +607,10 @@ def revoke_authority(
         RevocationError: If it cannot be revoked here.
     """
     check_revocable(session, ca, reason)
-    ca.revoked_at = now()
+    if ca.revoked_at is None:
+        ca.revoked_at = now()
     ca.revocation_reason = reason
+    ca.revoked_through_id = None
     twins = _revoke_twins(session, ca)
     session.flush()
     audit.record(

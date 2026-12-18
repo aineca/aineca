@@ -157,20 +157,28 @@ class ProposalSchema(ma.Schema):
 
     id = ma.fields.Integer(required=True)
     kind = ma.fields.String(
-        required=True, metadata={"description": "ca.revoke or profile.exception"}
+        required=True,
+        metadata={"description": "ca.revoke, ca.update (another issuer) or profile.exception"},
     )
     status = ma.fields.String(
         required=True, metadata={"description": "open, done, withdrawn or ended"}
     )
     authority = computed(
-        ["string", "null"], lambda p: p.authority.name if p.authority else None, "The CA to revoke"
+        ["string", "null"],
+        lambda p: p.authority.name if p.authority else None,
+        "The CA to revoke or to give another issuer",
+    )
+    issuer = computed(
+        ["string", "null"],
+        lambda p: (p.content or {}).get("issuer") if p.kind == "ca.update" else None,
+        "For ca.update: the CA's new issuer, none for a root",
     )
     profile = computed(["string", "null"], lambda p: p.profile.name if p.profile else None)
     base_version = ma.fields.Integer(allow_none=True)
     content_sha256 = computed(
         ["string", "null"],
         lambda p: p.content_sha256.hex() if p.content_sha256 else None,
-        "Names the profile content proposed",
+        "Names the profile content proposed, or the CA's new certificate",
     )
     key_types = computed(
         "array",
@@ -278,20 +286,26 @@ class Authority(MethodView):
 
     @authorities.arguments(AuthorityUpdateSchema)  # type: ignore[untyped-decorator]
     @authorities.response(200, AuthoritySchema)  # type: ignore[untyped-decorator]
-    def put(self, data: dict[str, Any], name: str) -> CertificateAuthority:
-        """Replace a CA's certificate by a newer one, for the same key and name."""
+    @authorities.alt_response(  # type: ignore[untyped-decorator]
+        202, schema=ProposalSchema, description="It gives the CA another issuer: proposed"
+    )
+    def put(self, data: dict[str, Any], name: str) -> CertificateAuthority | Response:
+        """Replace a CA's certificate by a newer one, for the same key and name.
+
+        A certificate that gives the CA another issuer is proposed instead,
+        for a second CA administrator to approve.
+        """
         session, ca = get_session(), _authority(name)
+        certificate = data["certificate"].encode()
         try:
             cas.update_certificate(
-                session,
-                ca,
-                actor=current_actor(),
-                data=data["certificate"].encode(),
-                expected_sha256=data["sha256"],
+                session, ca, actor=current_actor(), data=certificate, expected_sha256=data["sha256"]
             )
         except cas.AuthorityError as exc:
             session.rollback()
-            abort(409 if exc.code == "known" else 422, message=str(exc))
+            if exc.code != "needs-second":
+                abort(409 if exc.code == "known" else 422, message=str(exc))
+            return _propose_update(name, certificate, data["sha256"])
         session.commit()
         return ca
 
@@ -683,6 +697,26 @@ class ProfileException(MethodView):
         profile = _profile(name)
         why = "" if profile.active else "enable"
         return _propose(profile, profile.version, dict(profile.current.content), why)
+
+
+def _propose_update(name: str, certificate: bytes, sha256: str) -> Response:
+    session = get_session()
+    try:
+        found = dual.propose_update(
+            session,
+            _authority(name),
+            user=_user(),
+            actor=current_actor(),
+            data=certificate,
+            expected_sha256=sha256,
+        )
+    except cas.AuthorityError as exc:
+        session.rollback()
+        abort(422, message=str(exc))
+    except dual.DualError as exc:
+        session.rollback()
+        abort(409, message=str(exc))
+    return proposed(found)
 
 
 def _propose(profile: Profile, base: int, content: dict[str, Any], why: str) -> Response:

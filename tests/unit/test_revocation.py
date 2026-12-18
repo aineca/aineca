@@ -31,7 +31,6 @@ from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
-from aineca.models.audit import AuditEntry
 from aineca.models.auth import ClientCertificate
 from aineca.models.ra import Certificate, RevocationRequest, SignerKey
 from aineca.models.status import CRL, OCSPResponder, OCSPResponse
@@ -1142,15 +1141,16 @@ def test_a_ceremony_crl_revokes_every_certificate_of_the_key(app: Flask, keys: S
     assert _revoked(app, "issuing-classical") is None
     _import(app, crl((earlier, "superseded"), (current, "ca_compromise"), number=2))
     assert _revoked(app, "issuing-classical") == "ca_compromise"
-    # The signers of its other issuers find why in the audit chain (ADR 0040).
+    # Only its issuer lists it: the signers of the others need two CA
+    # administrators (ADR 0040).
     with app.app_context():
         session = get_session()
         ca = authorities.find(session, "issuing-classical")
         assert ca is not None
-        (seq,) = dual.revocation_record(session, ca)
-        entry = session.get(AuditEntry, seq)
-        assert entry is not None
-        assert (entry.action, entry.details["revoked_ids"]) == ("crl.import", [ca.id])
+        assert ca.parent is not None
+        assert ca.revoked_through_id == ca.parent.id
+        with pytest.raises(dual.DualError):
+            dual.revocation_record(session, ca)
 
 
 def test_the_signer_refuses_a_key_revoked_under_another_name(app: Flask, keys: SignerStore) -> None:

@@ -322,28 +322,31 @@ def key_lock(public_key_sha256: bytes) -> int:
 class Proposal(Base):
     """An action one CA administrator proposes and another approves (ADR 0040).
 
-    Revoking a CA, or opening or widening a profile's exception to the
-    floor. Nothing changes until a second CA administrator approves; only
+    Revoking a CA, giving a CA another issuer, or opening or widening a
+    profile's exception to the floor. Nothing changes until a second CA administrator approves; only
     the one who proposed may withdraw it. A change to the profile meanwhile
     ends it.
     """
 
     __tablename__ = "proposals"
     __table_args__ = (
-        CheckConstraint("kind IN ('ca.revoke', 'profile.exception')", name="kind"),
+        CheckConstraint("kind IN ('ca.revoke', 'ca.update', 'profile.exception')", name="kind"),
         CheckConstraint("status IN ('open', 'done', 'withdrawn', 'ended')", name="status"),
         CheckConstraint(
             "(kind = 'ca.revoke' AND authority_id IS NOT NULL AND profile_id IS NULL "
-            "AND reason <> '') OR (kind = 'profile.exception' AND profile_id IS NOT NULL "
+            "AND reason <> '') OR (kind = 'ca.update' AND authority_id IS NOT NULL "
+            "AND profile_id IS NULL AND content IS NOT NULL AND content_sha256 IS NOT NULL) "
+            "OR (kind = 'profile.exception' AND profile_id IS NOT NULL "
             "AND authority_id IS NULL AND base_version IS NOT NULL AND content IS NOT NULL "
             "AND content_sha256 IS NOT NULL)",
             name="what",
         ),
         CheckConstraint("(status = 'done') = (decided_by_id IS NOT NULL)", name="decided"),
-        # One open proposal at a time for a CA, and for a profile.
+        # One open proposal at a time of each kind for a CA, and one for a profile.
         Index(
             "uq_proposals_open_authority",
             "authority_id",
+            "kind",
             unique=True,
             postgresql_where=text("status = 'open' AND authority_id IS NOT NULL"),
         ),
@@ -366,6 +369,7 @@ class Proposal(Base):
     base_version: Mapped[int | None] = mapped_column(Integer)
     content: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     content_sha256: Mapped[bytes | None] = mapped_column(LargeBinary(32))
+    # For a CA's new certificate: its DER, in base64, and its SHA-256.
     # For a CA: the revocation reason.
     reason: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(Text, default="open")

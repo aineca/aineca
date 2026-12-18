@@ -31,6 +31,11 @@ def refusal(error: DualError) -> str:
         "not-own": _("Only the one who proposed it may withdraw it."),
         "changed": _("The profile changed since it was proposed: propose it again."),
         "no-exception": _("This content allows no key type below the floor."),
+        "same-issuer": _("This certificate keeps the CA's issuer: no second is needed."),
+        "stale": _(
+            "The CA or its new issuer changed since it was proposed, and the certificate is "
+            "refused now. Nothing was done: propose it again."
+        ),
         "opened": _(
             "Your account was opened or last reset by the one who proposed it, or reset since: "
             "another CA administrator approves it."

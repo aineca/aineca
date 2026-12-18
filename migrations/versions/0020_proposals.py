@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Actions that two CA administrators take: one proposes, another approves.
 
+Also which imported CRL revoked a CA, so that only its issuer lists it.
+
 Revision ID: 0020
 Revises: 0019
 Create Date: 2026-12-18
@@ -21,7 +23,19 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    """Create the table; nothing is proposed yet."""
+    """Create the table; nothing is proposed yet. CAs revoked before stay as they are."""
+    op.add_column(
+        "certificate_authorities",
+        sa.Column("revoked_through_id", sa.Integer(), nullable=True),
+    )
+    op.create_foreign_key(
+        op.f("fk_certificate_authorities_revoked_through_id_certificate_authorities"),
+        "certificate_authorities",
+        "certificate_authorities",
+        ["revoked_through_id"],
+        ["id"],
+        ondelete="SET NULL",
+    )
     op.create_table(
         "proposals",
         sa.Column("id", sa.Integer(), nullable=False),
@@ -43,14 +57,17 @@ def upgrade() -> None:
         sa.Column("decided_by_id", sa.Integer(), nullable=True),
         sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
-            "kind IN ('ca.revoke', 'profile.exception')", name=op.f("ck_proposals_kind")
+            "kind IN ('ca.revoke', 'ca.update', 'profile.exception')",
+            name=op.f("ck_proposals_kind"),
         ),
         sa.CheckConstraint(
             "status IN ('open', 'done', 'withdrawn', 'ended')", name=op.f("ck_proposals_status")
         ),
         sa.CheckConstraint(
             "(kind = 'ca.revoke' AND authority_id IS NOT NULL AND profile_id IS NULL "
-            "AND reason <> '') OR (kind = 'profile.exception' AND profile_id IS NOT NULL "
+            "AND reason <> '') OR (kind = 'ca.update' AND authority_id IS NOT NULL "
+            "AND profile_id IS NULL AND content IS NOT NULL AND content_sha256 IS NOT NULL) "
+            "OR (kind = 'profile.exception' AND profile_id IS NOT NULL "
             "AND authority_id IS NULL AND base_version IS NOT NULL AND content IS NOT NULL "
             "AND content_sha256 IS NOT NULL)",
             name=op.f("ck_proposals_what"),
@@ -81,7 +98,7 @@ def upgrade() -> None:
     op.create_index(
         "uq_proposals_open_authority",
         "proposals",
-        ["authority_id"],
+        ["authority_id", "kind"],
         unique=True,
         postgresql_where=sa.text("status = 'open' AND authority_id IS NOT NULL"),
     )
@@ -95,5 +112,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop the table: open proposals are lost, and nothing they would have done."""
+    """Drop the table: open proposals are lost, and nothing they would have done.
+
+    Which imported CRL revoked a CA is forgotten: its other issuers list it again.
+    """
     op.drop_table("proposals")
+    op.drop_column("certificate_authorities", "revoked_through_id")
