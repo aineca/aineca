@@ -1,6 +1,7 @@
 # ADR 0039: In phase 1, the offline root exchange is checked by fingerprint
 
-- Status: Proposed (decided by Max on 2026-12-17)
+- Status: Accepted (decided by Max on 2026-12-17; to apply as written, he
+  confirmed on 2026-12-18)
 - Date: 2026-12-17
 - Amends: the roadmap's phase 1 item "signed batch exchange with the offline
   root"; completes [ADR 0025](0025-signer-and-ca-ceremonies.md)
@@ -36,4 +37,6 @@ that people compare.
 - The phase 1 exit criteria no longer include signed batches; the roadmap and
   the threat model are updated.
 - The import form, where the fingerprint was optional, now asks for it when
-  the CA's issuer is not held by this instance.
+  the CA's issuer is not held by this instance: when no signer of the
+  instance has said it holds the key that signed the certificate. The same
+  holds for a CA's renewed certificate, on the pages and through the API.

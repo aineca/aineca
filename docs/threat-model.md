@@ -68,7 +68,7 @@ Trust boundaries:
 | TB3 | Web tier to Valkey and PostgreSQL | Job data, queries |
 | TB4 | Queue to signer (separate process and Unix user) | Signing jobs |
 | TB5 | Signer to key store (PKCS#11 or key files) | Signing operations, never key export |
-| TB6 | Air gap between the online instance and the offline root | Signed bundles on removable media |
+| TB6 | Air gap between the online instance and the offline root | Files on removable media, checked by the SHA-256 written in the ceremony record (ADR 0039); signed bundles later |
 | TB7 | Operating system administrators of each host | Everything on that host |
 | TB8 | Job worker to the SMTP server, and on to mailboxes | One-time links, addresses |
 
@@ -276,3 +276,4 @@ Trust boundaries:
 | 2026-12-18 | A client certificate is registered only with proof of its key: a ten-minute code sent over the mTLS listener, or signed with the key. |
 | 2026-12-18 | Headers, cookies, raw bodies and numbers of the address are read only through the central checks. |
 | 2026-12-18 | Services leave no core file and run with a system call filter and no writable executable memory; signer services cannot change the key stores and write only their own state. |
+| 2026-12-18 | A CA certificate whose issuer's key no signer here holds is imported or replaced only with the fingerprint from its ceremony record. |

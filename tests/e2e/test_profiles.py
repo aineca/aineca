@@ -81,6 +81,9 @@ def test_renewed_ca(page: Page, live_server: str, browser_errors: BrowserErrors)
     newer = make_ca(f"Root {tag}", key=root.key, days=900, age=0)
     page.get_by_role("link", name="Update the certificate").click()
     page.get_by_label("Or paste the certificate").fill(newer.pem.decode())
+    page.get_by_label("Fingerprint in the ceremony record").fill(
+        newer.certificate.fingerprint(hashes.SHA256()).hex()
+    )
     page.get_by_role("button", name="Update the certificate").click()
     expect(page.locator("main")).to_contain_text("Certificate updated.")
     expect(page.locator("main")).to_contain_text(

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Final
@@ -25,11 +26,16 @@ from sqlalchemy.orm import Session
 from aineca import audit, readx509
 from aineca.cryptofloor import hierarchy, key_algorithm
 from aineca.models.pki import CertificateAuthority, EarlierCACertificate, ProfileVersion
+from aineca.models.ra import SignerKey
 from aineca.models.status import CRL
 from aineca.profiles import NAME
 
 MAX_CERTIFICATE: Final = 64 * 1024
 _DIGESTS: Final = (hashes.SHA256, hashes.SHA384, hashes.SHA512)
+_SHA256: Final = re.compile(r"[0-9a-f]{64}")
+# How long a signer's word that it holds a key counts, as for taking requests
+# (registration.EXPECTED_BACK, which imports this module).
+HELD_LATELY: Final = datetime.timedelta(days=7)
 
 
 class AuthorityError(ValueError):
@@ -343,12 +349,26 @@ def _read(data: bytes, expected_sha256: str) -> tuple[x509.Certificate, bytes]:
     """
     certificate = load(data)
     fingerprint = certificate.fingerprint(hashes.SHA256())
-    expected = "".join(expected_sha256.split()).replace(":", "").lower()
+    expected = _expected(expected_sha256)
     if expected and expected != fingerprint.hex():
         raise AuthorityError(
             "fingerprint", f"the certificate's fingerprint is {fingerprint.hex()}, not this one"
         )
     return certificate, fingerprint
+
+
+def _expected(value: str) -> str:
+    """A fingerprint as typed: hexadecimal, with or without colons and spaces.
+
+    Raises:
+        AuthorityError: If something was typed that is not a SHA-256.
+    """
+    if not "".join(value.split()):
+        return ""
+    found = "".join(value.split()).replace(":", "").lower()
+    if not _SHA256.fullmatch(found):
+        raise AuthorityError("fingerprint", "a SHA-256 has 64 hexadecimal digits")
+    return found
 
 
 def _check_new(session: Session, fingerprint: bytes) -> None:
@@ -381,6 +401,42 @@ def _check_not_revoked(
             raise AuthorityError("revoked", "its issuer revoked this CA")
 
 
+def _check_record(
+    session: Session,
+    certificate: x509.Certificate,
+    parent: CertificateAuthority | None,
+    expected_sha256: str,
+) -> None:
+    """Ask for the ceremony record's fingerprint when the issuer is not here.
+
+    A certificate signed by a key that no signer of this instance holds, such
+    as an offline root's, comes from another machine: only the fingerprint
+    written down at its ceremony proves it is the one signed there (ADR 0039).
+
+    Raises:
+        AuthorityError: If no fingerprint was given for such a certificate.
+    """
+    if _expected(expected_sha256):
+        return  # compared already, by _read()
+    signer = parent.public_key_sha256 if parent is not None else _key_sha256(certificate)
+    # Held now: a signer that has not listed its keys for a week, as one whose
+    # key went offline, is not taken at its old word.
+    held = session.scalars(
+        select(SignerKey.key_store)
+        .where(
+            SignerKey.public_key_sha256 == signer,
+            SignerKey.registered > func.now() - HELD_LATELY,
+        )
+        .limit(1)
+    ).first()
+    if held is None:
+        raise AuthorityError(
+            "fingerprint-needed",
+            "no signer here holds the key that signed it: give the certificate's SHA-256 "
+            "from the ceremony record",
+        )
+
+
 def import_certificate(
     session: Session, *, actor: str, name: str, data: bytes, expected_sha256: str = ""
 ) -> CertificateAuthority:
@@ -391,7 +447,8 @@ def import_certificate(
         actor: Who imports it.
         name: The name AINECA will use; never changes.
         data: The certificate, in PEM or DER.
-        expected_sha256: The fingerprint in the ceremony record, if given.
+        expected_sha256: The fingerprint in the ceremony record; needed
+            when no signer here holds the issuer's key.
 
     Returns:
         The CA.
@@ -409,6 +466,7 @@ def import_certificate(
     _check_new(session, fingerprint)
     _check_key_unknown(session, certificate)
     parent = _parent(session, certificate)
+    _check_record(session, certificate, parent, expected_sha256)
     _check_place(session, certificate, parent)
     _check_not_revoked(session, parent, certificate)
     ca = CertificateAuthority(
@@ -497,7 +555,8 @@ def update_certificate(
         ca: The CA.
         actor: Who does it.
         data: The new certificate, in PEM or DER.
-        expected_sha256: The fingerprint in the ceremony record, if given.
+        expected_sha256: The fingerprint in the ceremony record; needed
+            when no signer here holds the issuer's key.
 
     Raises:
         AuthorityError: If the certificate is refused.
@@ -510,6 +569,7 @@ def update_certificate(
     _check_new(session, fingerprint)
     _check_same_ca(ca, certificate)
     parent = _parent(session, certificate)
+    _check_record(session, certificate, parent, expected_sha256)
     if (parent is None) != ca.is_root:
         raise AuthorityError("kind", "a root stays a root, and a subordinate CA subordinate")
     _check_not_revoked(session, parent, certificate)

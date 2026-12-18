@@ -28,6 +28,7 @@ from aineca.profiles import templates
 from aineca.signer import certificates as certs
 from aineca.signer import publication, queue_name, service
 from aineca.signer.main import SignerJob
+from tests.conftest import fingerprint_of
 
 SECRET = b"correct horse battery staple"
 STORE = "issuing"
@@ -86,6 +87,7 @@ def install(app: Flask, signer: SignerStore) -> None:
                     actor="tests",
                     name=f"{role}-{name}{signer.suffix}",
                     data=certificate.public_bytes(Encoding.PEM),
+                    expected_sha256=fingerprint_of(certificate.public_bytes(Encoding.PEM)),
                 )
         session.commit()
         service.attach(signer.store)

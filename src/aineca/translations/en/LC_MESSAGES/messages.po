@@ -1716,6 +1716,12 @@ msgstr ""
 msgid "Name, serial number or subscriber"
 msgstr ""
 
+msgid ""
+"Needed when no signer of this instance holds the key that signed it, as "
+"for an offline root: if the file was replaced on the way, it is refused. "
+"The ceremony printed it as “certificate sha256”."
+msgstr ""
+
 msgid "New password"
 msgstr ""
 
@@ -1820,6 +1826,11 @@ msgstr ""
 msgid ""
 "No signer has said it holds the key of this CA. Ask an administrator to "
 "check the signer."
+msgstr ""
+
+msgid ""
+"No signer of this instance holds the key that signed this certificate: "
+"give its fingerprint from the ceremony record."
 msgstr ""
 
 msgid ""
@@ -2005,11 +2016,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Optional"
-msgstr ""
-
-msgid ""
-"Optional, but recommended: if the file was replaced on the way, the "
-"import is refused. The ceremony printed it as “certificate sha256”."
 msgstr ""
 
 msgid "Optional. The subscriber can read it."

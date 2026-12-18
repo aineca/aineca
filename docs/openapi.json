@@ -1171,7 +1171,7 @@
             "type": "string",
             "default": "",
             "maxLength": 200,
-            "description": "The expected fingerprint, from the ceremony record"
+            "description": "The expected fingerprint, from the ceremony record; needed when no signer of this instance holds the key that signed it"
           }
         },
         "required": [
@@ -1192,7 +1192,7 @@
             "type": "string",
             "default": "",
             "maxLength": 200,
-            "description": "The expected fingerprint, from the ceremony record"
+            "description": "The expected fingerprint, from the ceremony record; needed when no signer of this instance holds the key that signed it"
           }
         },
         "required": [

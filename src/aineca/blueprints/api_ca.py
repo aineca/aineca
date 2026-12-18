@@ -93,7 +93,10 @@ class NewAuthoritySchema(ma.Schema):
     sha256 = Line(
         200,
         load_default="",
-        metadata={"description": "The expected fingerprint, from the ceremony record"},
+        metadata={
+            "description": "The expected fingerprint, from the ceremony record; needed "
+            "when no signer of this instance holds the key that signed it"
+        },
     )
 
 
@@ -104,7 +107,10 @@ class AuthorityUpdateSchema(ma.Schema):
     sha256 = Line(
         200,
         load_default="",
-        metadata={"description": "The expected fingerprint, from the ceremony record"},
+        metadata={
+            "description": "The expected fingerprint, from the ceremony record; needed "
+            "when no signer of this instance holds the key that signed it"
+        },
     )
 
 

@@ -25,7 +25,7 @@ from aineca.jobs import mail as mail_jobs
 from aineca.models.auth import EmailConfirmation, User
 from aineca.models.pki import Profile
 from aineca.subscribers import profiles_of
-from tests.conftest import api_headers, make_app, sign_in
+from tests.conftest import api_headers, fingerprint_of, make_app, sign_in
 from tests.pki import make_ca
 from tests.registration import add_profile, attach_everywhere
 from tests.smtp import Mailbox, mail_server, run_jobs, start_worker, stop_workers, use
@@ -152,7 +152,13 @@ def app(db_app: Flask, mailbox: Mailbox) -> Flask:
 
         root = make_ca("Root")
         for name, ca in (("root", root), ("issuing", make_ca("Issuing", root))):
-            authorities.import_certificate(session, actor="tests", name=name, data=ca.pem)
+            authorities.import_certificate(
+                session,
+                actor="tests",
+                name=name,
+                data=ca.pem,
+                expected_sha256=fingerprint_of(ca.pem),
+            )
         session.commit()
     for name in ("web", "mail"):
         add_profile(db_app, name, authorities={"classical": "issuing"})
