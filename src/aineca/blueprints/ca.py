@@ -81,7 +81,10 @@ def _message(error: authorities.AuthorityError) -> str:
             "This certificate is for another key. A CA with a new key is another CA: import it "
             "under another name."
         ),
-        "other-subject": _("This certificate is for another CA name."),
+        "other-subject": _(
+            "This certificate is for another CA name, or writes the name in another way: "
+            "a renewal keeps it exactly as before."
+        ),
         "identifier": _(
             "This certificate has another key identifier: clients would no longer link the "
             "certificates already issued to this CA."
@@ -93,6 +96,7 @@ def _message(error: authorities.AuthorityError) -> str:
         "revoked": _("This CA is revoked. Make another one, with a new key."),
         "kept": _("A revoked CA cannot be removed: its revocation must stay known."),
         "in-use": _("This CA cannot be removed: another CA or a profile version uses it."),
+        "earlier": _("This CA cannot be removed: its earlier certificates must stay revocable."),
     }
     return str(messages[error.code])
 
@@ -226,6 +230,7 @@ def _page(ca: CertificateAuthority, error: str = "") -> str:
         through=session.get(CertificateAuthority, ca.revoked_through_id)
         if ca.revoked_through_id
         else None,
+        relisted=not ca.revoked_at or revocation.relisted(session, ca),
         reasons=revocation.CA_REASONS,
         proposal=dual.open_for(session, authority=ca),
         moving=dual.open_for(session, authority=ca, kind=dual.MOVE_CA),

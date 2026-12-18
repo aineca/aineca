@@ -92,9 +92,11 @@ Decided by Max on 2026-12-18.
   proposal to revoke may be open at the same time.
 - After the upgrade, a CA already revoked by an imported CRL keeps its
   revocation, and every issuer's CRL still lists it, as before: the signer
-  accepts the import recorded then.
+  accepts the import, or the revocation by one CA administrator, recorded
+  then. A revoked CA whose revocation the signers find no record of can be
+  revoked again by two CA administrators.
 - Revoked again by two CA administrators, a CA revoked by a ceremony for its
   key keeps that reason. A renewal keeps the CA's name encoded byte for byte,
   and the signer checks what its CA issued under each of its certificates. A
-  CA whose key a signer holds or held is never removed, so that importing it
-  again cannot give it another issuer.
+  CA whose key a signer holds or held, or that has earlier certificates, is
+  never removed, so that importing it again cannot give it another issuer.

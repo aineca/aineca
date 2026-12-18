@@ -562,6 +562,21 @@ def issuers(session: Session, ca: CertificateAuthority) -> list[CertificateAutho
     return list(session.scalars(query.order_by(CertificateAuthority.id)))
 
 
+def relisted(session: Session, ca: CertificateAuthority) -> bool:
+    """Whether every issuer of a revoked CA lists it, on a record the signers accept.
+
+    Args:
+        session: The database session.
+        ca: The revoked CA.
+
+    Returns:
+        False if two CA administrators may still revoke it where a signer serves an issuer.
+    """
+    from aineca import dual  # noqa: PLC0415 - dual builds on this module
+
+    return ca.revoked_through_id is None and dual.has_revocation_record(session, ca)
+
+
 def check_revocable(session: Session, ca: CertificateAuthority, reason: str) -> None:
     """Check that a CA can be revoked here, for this reason; lock its row.
 
@@ -578,8 +593,9 @@ def check_revocable(session: Session, ca: CertificateAuthority, reason: str) -> 
     session.refresh(ca, with_for_update=True)
     if ca.parent is None:
         raise RevocationError("root", "nobody can revoke a root: stop trusting it instead")
-    # Revoked by a ceremony's CRL, it can still be revoked where a signer lists it.
-    if ca.revoked_at is not None and ca.revoked_through_id is None:
+    # Revoked by a ceremony's CRL, it can still be revoked where a signer
+    # lists it; so can a CA whose revocation the signers find no record of.
+    if ca.revoked_at is not None and ca.revoked_through_id is None and relisted(session, ca):
         raise RevocationError("revoked", "this CA is revoked already")
     if not any(registration.served_by(session, issuer) for issuer in issuers(session, ca)):
         raise RevocationError("offline", "its issuer is offline: make the CRL in a ceremony")

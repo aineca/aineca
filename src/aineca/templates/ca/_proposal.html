@@ -19,7 +19,8 @@
     <dt>{{ _("Valid until") }}</dt><dd>{{ proposal.content.not_after[:16] | replace("T", " ") }} UTC</dd>
     <dt>{{ _("New certificate SHA-256") }}</dt><dd><code class="hash">{{ proposal.content_sha256.hex() }}</code></dd>
     {%- elif proposal.authority %}
-    <dt>{{ _("Reason") }}</dt><dd>{{ labels[proposal.reason] }}</dd>
+    {%- set kept_reason = proposal.authority.revoked_at and proposal.authority.revocation_reason in ("key_compromise", "ca_compromise") %}
+    <dt>{{ _("Reason") }}</dt><dd>{{ labels[proposal.authority.revocation_reason if kept_reason else proposal.reason] }}{% if kept_reason %} {{ _("(revoked already for its key: that reason stays)") }}{% endif %}</dd>
     {%- else %}
     <dt>{{ _("From version") }}</dt><dd>{{ proposal.base_version }}</dd>
     <dt>{{ _("Key types below the floor") }}</dt><dd>{{ proposal.content.legacy_key_types | join(", ") }}</dd>

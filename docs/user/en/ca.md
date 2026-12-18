@@ -58,11 +58,11 @@ and keeps the former certificate. AINECA keeps it too: it stays valid until it
 expires, so revoking the CA lists it as well, in the CRL of the CA that issued
 it.
 
-A certificate from another issuer changes the CA's chain of trust: two CA administrators decide it. **Update the
-certificate** then proposes it, with its SHA-256, and a second CA administrator
-approves it on the CA's page or under **Second approvals**; the checks are made
-again then. In the API, `PUT /api/v1/authorities/<name>` answers `202` with the
-proposal.
+A certificate from another issuer changes the CA's chain of trust: two CA
+administrators decide it. **Update the certificate** then proposes it, with its
+SHA-256, and a second CA administrator approves it on the CA's page or under
+**Second approvals**; the checks are made again then. In the API, `PUT
+/api/v1/authorities/<name>` answers `202` with the proposal.
 
 AINECA refuses a certificate for another key, another name or another key
 identifier, one older than the certificate in place, and one that forbids the CAs
@@ -449,6 +449,10 @@ there too, by two CA administrators. A compromised key keeps its reason there.
 The new certificate of a renewal keeps the CA's name encoded exactly as before.
 AINECA keeps a CA whose key a signer holds or held: **Imported by mistake?** is
 refused for it.
+
+A CA revoked before two CA administrators were needed stays listed by every
+issuer. If a signer finds no record of its revocation that it accepts, the CA's
+page says so, and two CA administrators revoke it again there.
 
 Its earlier certificates, those that an update replaced, are revoked with it. If
 one was issued by another CA, that CA's next CRL lists it too once two CA

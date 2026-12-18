@@ -101,6 +101,9 @@ msgstr[1] ""
 msgid "%(prog)s: error: %(message)s\n"
 msgstr ""
 
+msgid "(revoked already for its key: that reason stays)"
+msgstr ""
+
 msgid "A CA above this one has expired."
 msgstr ""
 
@@ -3339,6 +3342,12 @@ msgid ""
 msgstr ""
 
 msgid ""
+"The signers find no record of this revocation that they accept: two CA "
+"administrators revoke it again below, so that the CRLs of its issuers "
+"list it."
+msgstr ""
+
+msgid ""
 "The signers renew this certificate every two weeks, and the answers twice"
 " a day."
 msgstr ""
@@ -3380,6 +3389,9 @@ msgid ""
 msgstr ""
 
 msgid "This CA cannot be removed: another CA or a profile version uses it."
+msgstr ""
+
+msgid "This CA cannot be removed: its earlier certificates must stay revocable."
 msgstr ""
 
 msgid "This CA does not exist in this hierarchy."
@@ -3500,7 +3512,9 @@ msgstr ""
 msgid "This certificate is already registered."
 msgstr ""
 
-msgid "This certificate is for another CA name."
+msgid ""
+"This certificate is for another CA name, or writes the name in another "
+"way: a renewal keeps it exactly as before."
 msgstr ""
 
 msgid ""

@@ -61,11 +61,12 @@ nouveau certificat est publié aux mêmes adresses. Le journal d'audit inscrit
 valide jusqu'à son expiration, donc révoquer l'AC le révoque aussi, dans la CRL
 de l'AC qui l'a émis.
 
-Un certificat d'une autre émettrice change la chaîne de confiance de l'AC : deux administrateurs d'AC
-en décident. **Mettre à jour le certificat** le propose alors, avec son SHA-256,
-et un second administrateur d'AC l'approuve sur la page de l'AC ou sous
-**Secondes approbations** ; les vérifications sont refaites à ce moment-là. Dans
-l'API, `PUT /api/v1/authorities/<name>` répond `202` avec la proposition.
+Un certificat d'une autre émettrice change la chaîne de confiance de l'AC : deux
+administrateurs d'AC en décident. **Mettre à jour le certificat** le propose
+alors, avec son SHA-256, et un second administrateur d'AC l'approuve sur la page
+de l'AC ou sous **Secondes approbations** ; les vérifications sont refaites à ce
+moment-là. Dans l'API, `PUT /api/v1/authorities/<name>` répond `202` avec la
+proposition.
 
 AINECA refuse un certificat fait pour une autre clé, un autre nom ou un autre
 identifiant de clé, un certificat plus ancien que celui en place, et un certificat
@@ -480,6 +481,11 @@ d'AC. Une clé compromise y garde son motif. Le nouveau certificat d'un
 renouvellement garde le nom de l'AC encodé exactement comme avant. AINECA garde
 une AC dont un service de signature détient ou a détenu la clé : **Importée par
 erreur ?** est refusé pour elle.
+
+Une AC révoquée avant qu'il faille deux administrateurs d'AC reste listée par
+toutes ses émettrices. Si un service de signature ne trouve aucune trace de sa
+révocation qu'il accepte, la page de l'AC le dit, et deux administrateurs d'AC
+l'y révoquent de nouveau.
 
 Ses anciens certificats, ceux qu'une mise à jour a remplacés, sont révoqués avec
 elle. Si l'un d'eux a été émis par une autre AC, la prochaine CRL de cette AC le

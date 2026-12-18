@@ -1157,7 +1157,7 @@ def test_a_ca_with_earlier_certificates_is_never_removed(app: Flask) -> None:
         session.commit()
         with pytest.raises(authorities.AuthorityError) as caught:
             authorities.remove(session, offline, actor=FIRST)
-        assert caught.value.code == "in-use"
+        assert caught.value.code == "earlier"
         session.rollback()
 
 
@@ -1247,4 +1247,76 @@ def test_an_import_before_the_upgrade_still_counts(app: Flask) -> None:
         ca.revoked_through_id = offline.id
         with pytest.raises(dual.DualError):
             dual.revocation_record(session, ca)
+        session.rollback()
+
+
+# What the fourth review found ------------------------------------------------------------
+
+
+def test_a_ca_its_signer_made_a_crl_for_is_never_removed(app: Flask, keys: SignerStore) -> None:
+    """Its signer gone from the list of keys, a CRL it made still tells."""
+    _elsewhere(app)
+    with app.app_context():
+        session = get_session()
+        offline = authorities.find(session, "offline")
+        assert offline is not None
+        last = session.scalars(select(CRL).order_by(CRL.id.desc()).limit(1)).first()
+        if last is None:
+            publish(app, keys.store)  # type: ignore[arg-type]
+            last = session.scalars(select(CRL).order_by(CRL.id.desc()).limit(1)).first()
+        assert last is not None
+        session.add(
+            CRL(
+                authority_id=offline.id,
+                number=1,
+                this_update=last.this_update,
+                next_update=last.next_update,
+                crl=last.crl,
+                fingerprint=b"\x05" * 32,
+                entries=0,
+                entries_sha256=last.entries_sha256,
+                imported=False,
+            )
+        )
+        session.flush()
+        with pytest.raises(authorities.AuthorityError) as caught:
+            authorities.remove(session, offline, actor=FIRST)
+        assert caught.value.code == "served"
+        session.rollback()
+
+
+def test_a_revocation_by_one_before_the_upgrade_still_counts(app: Flask) -> None:
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        entry = audit.record(
+            session,
+            actor=FIRST,
+            action="ca.revoke",
+            target="ca:issuing-classical",
+            details={"name": ca.name, "reason": "superseded", "same_key": []},
+        )
+        session.flush()
+        assert dual.revocation_record(session, ca) == [entry.seq]
+        session.rollback()
+
+
+def test_a_revocation_the_signers_find_no_record_of_is_done_again(app: Flask) -> None:
+    _sql(
+        app,
+        "UPDATE certificate_authorities SET revoked_at = now(), revocation_reason ="
+        " 'superseded' WHERE name = 'issuing-classical'",
+    )
+    shown = _client(app, FIRST).get("/ca/authorities/issuing-classical").get_data(as_text=True)
+    assert "find no record of this revocation" in shown
+    assert _approve(app, _propose_revocation(app), SECOND) == "done"
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        assert dual.has_revocation_record(session, ca)
+        with pytest.raises(revocation.RevocationError) as caught:
+            revocation.check_revocable(session, ca, "superseded")
+        assert caught.value.code == "revoked"
         session.rollback()

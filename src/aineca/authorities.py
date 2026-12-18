@@ -703,11 +703,14 @@ def remove(session: Session, ca: CertificateAuthority, *, actor: str) -> None:
     # and its own earlier ones stay revocable.
     signed = select(EarlierCACertificate.id).where(EarlierCACertificate.issuer_id == ca.id)
     earlier = select(EarlierCACertificate.id).where(EarlierCACertificate.authority_id == ca.id)
-    if any(session.scalars(q.limit(1)).first() for q in (child, named, signed, earlier)):
+    if any(session.scalars(q.limit(1)).first() for q in (child, named, signed)):
         raise AuthorityError("in-use", "a CA or a profile version uses it")
+    if session.scalars(earlier.limit(1)).first() is not None:
+        raise AuthorityError("earlier", "its earlier certificates stay revocable: it is kept")
     # Imported again, it could take another issuer with one CA administrator.
     served = select(SignerKey.key_store).where(SignerKey.public_key_sha256 == ca.public_key_sha256)
-    if session.scalars(served.limit(1)).first() is not None:
+    made = select(CRL.id).where(CRL.authority_id == ca.id, CRL.imported.is_(False))
+    if any(session.scalars(q.limit(1)).first() is not None for q in (served, made)):
         raise AuthorityError("served", "a signer holds its key: it was not imported by mistake")
     audit.record(
         session,

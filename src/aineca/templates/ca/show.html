@@ -17,6 +17,8 @@
   <p>{{ _("It issues nothing any more, and programs that check its issuer's CRL refuse all its certificates. Make another CA, with a new key.") }}</p>
   {%- if through %}
   <p>{{ _("The CRL of %(name)s, imported from a ceremony, revoked it: only that CRL lists it. To have the CRLs of its other issuers list it too, two CA administrators revoke it below.", name=through.name) }}</p>
+  {%- elif not relisted %}
+  <p>{{ _("The signers find no record of this revocation that they accept: two CA administrators revoke it again below, so that the CRLs of its issuers list it.") }}</p>
   {%- endif %}
 </section>
 {%- elif ca.distrusted %}
@@ -43,7 +45,7 @@
 {%- with proposal = moving, labels = revocation_labels, heading_level = 3 %}{% include "ca/_proposal.html" %}{% endwith %}
 {%- endif %}
 {%- endif %}
-{%- if ca.parent and (not ca.revoked_at or (through and served)) %}
+{%- if ca.parent and (not ca.revoked_at or (not relisted and served)) %}
 <section class="panel" aria-labelledby="revoke-heading">
   <h2 id="revoke-heading">{{ _("Revoke this CA") }}</h2>
   {%- if proposal %}

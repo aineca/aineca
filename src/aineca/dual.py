@@ -703,7 +703,8 @@ def revocation_record(session: Session, ca: CertificateAuthority) -> list[int]:
 
     They revoked it, or another CA with its key. The imported CRL of a
     ceremony does not count: it revokes only its own issuer's certificates.
-    One imported before that rule counts, for a CA that it revoked then.
+    A revocation recorded before two were needed, by one CA administrator
+    or an imported CRL, counts for the CA it revoked then.
 
     Args:
         session: The database session.
@@ -733,22 +734,47 @@ def revocation_record(session: Session, ca: CertificateAuthority) -> list[int]:
         pair = _pair(session, approved, REVOKE_CA)
         return [pair.proposed, pair.approved]
     if ca.revoked_through_id is None:
-        # Imported before an imported CRL revoked for its own issuer only:
-        # every issuer lists the CA, as it did then.
-        imported = session.scalar(
+        # Revoked before two CA administrators were needed, by one of them or
+        # by an imported CRL: every issuer lists the CA, as it did then.
+        earlier = session.scalar(
             select(AuditEntry.seq)
             .where(
-                AuditEntry.action == "crl.import",
                 AuditEntry.outcome == "done",
-                AuditEntry.details["revoked"].contains([ca.name]),
-                ~AuditEntry.details.has_key("scope"),
+                or_(
+                    (AuditEntry.action == "crl.import")
+                    & AuditEntry.details["revoked"].contains([ca.name])
+                    & ~AuditEntry.details.has_key("scope"),
+                    (AuditEntry.action == "ca.revoke")
+                    & ~AuditEntry.details.has_key("proposal")
+                    & or_(
+                        AuditEntry.details["name"] == func.to_jsonb(ca.name),
+                        AuditEntry.details["same_key"].contains([ca.name]),
+                    ),
+                ),
             )
             .order_by(AuditEntry.seq.desc())
             .limit(1)
         )
-        if imported is not None:
-            return [imported]
+        if earlier is not None:
+            return [earlier]
     raise DualError("missing", f"no second CA administrator approved revoking CA {ca.name}")
+
+
+def has_revocation_record(session: Session, ca: CertificateAuthority) -> bool:
+    """Whether the signers of a revoked CA's issuers find why to list it.
+
+    Args:
+        session: The database session.
+        ca: The revoked CA.
+
+    Returns:
+        True if :func:`revocation_record` finds the entries.
+    """
+    try:
+        revocation_record(session, ca)
+    except DualError:
+        return False
+    return True
 
 
 def _versions(session: Session, profile: Profile, upto: int) -> dict[int, ProfileVersion]:
