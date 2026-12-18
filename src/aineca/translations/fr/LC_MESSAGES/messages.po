@@ -319,6 +319,9 @@ msgstr "Une racine reste une racine, et une AC subordonnée reste subordonnée."
 msgid "A root valid for 25 years:"
 msgstr "Une racine valable 25 ans :"
 
+msgid "A second CA administrator approves it, not the one who proposed it."
+msgstr "Un second administrateur d'AC l'approuve, pas celui qui l'a proposée."
+
 msgid "A server certificate needs DNS names or IP addresses."
 msgstr "Un certificat de serveur a besoin de noms DNS ou d'adresses IP."
 
@@ -708,6 +711,16 @@ msgstr "Approuver"
 msgid "Approve and issue"
 msgstr "Approuver et émettre"
 
+msgid "Approve the exception"
+msgstr "Approuver l'exception"
+
+#, python-format
+msgid "Approve: revoke %(name)s"
+msgstr "Approuver : révoquer %(name)s"
+
+msgid "Approved and carried out."
+msgstr "Approuvé et exécuté."
+
 #, python-format
 msgid "Approved on %(time)s."
 msgstr "Approuvée le %(time)s."
@@ -717,6 +730,14 @@ msgstr "Approuver ses propres demandes"
 
 msgid "Approving your own requests"
 msgstr "Approuver vos propres demandes"
+
+msgid ""
+"As a second CA administrator, check it with the one who proposed it, by "
+"other means than AINECA, then approve it: it is carried out at once."
+msgstr ""
+"En second administrateur d'AC, vérifiez-la avec celui qui l'a proposée, "
+"par un autre moyen qu'AINECA, puis approuvez-la : elle est exécutée "
+"aussitôt."
 
 msgid "Ask for a revocation"
 msgstr "Demander une révocation"
@@ -797,6 +818,9 @@ msgstr "Auteur"
 
 msgid "Authorities"
 msgstr "Autorités"
+
+msgid "Awaiting a second CA administrator"
+msgstr "En attente d'un second administrateur d'AC"
 
 msgid "Back to my account"
 msgstr "Retour à mon compte"
@@ -1139,6 +1163,9 @@ msgstr "Confirmez votre adresse e-mail"
 msgid "Confirming a new application replaces the current one."
 msgstr "Confirmer une nouvelle application remplace l'actuelle."
 
+msgid "Content SHA-256"
+msgstr "SHA-256 du contenu"
+
 msgid "Content commitment (non-repudiation)"
 msgstr "Engagement sur le contenu (non-répudiation)"
 
@@ -1359,6 +1386,10 @@ msgstr ""
 msgid "Enable"
 msgstr "Activer"
 
+#, python-format
+msgid "Enabling profile %(name)s with its exception proposed"
+msgstr "Activation du profil %(name)s avec son exception proposée"
+
 msgid "Encryption"
 msgstr "Chiffrement"
 
@@ -1406,6 +1437,10 @@ msgstr "Exemple"
 
 msgid "Examples"
 msgstr "Exemples"
+
+#, python-format
+msgid "Exception to the floor in profile %(name)s proposed"
+msgstr "Exception au plancher proposée dans le profil %(name)s"
 
 msgid "Exception: keys below the crypto floor"
 msgstr "Exception : clés sous le plancher cryptographique"
@@ -1479,6 +1514,9 @@ msgid ""
 msgstr ""
 "Pour cette modification, reconnectez-vous : votre dernière connexion date"
 " de plus de 15 minutes."
+
+msgid "From version"
+msgstr "À partir de la version"
 
 msgid "General"
 msgstr "Général"
@@ -1723,6 +1761,13 @@ msgstr ""
 msgid "It stays in this page and is forgotten when you leave it."
 msgstr "Il reste dans cette page et disparaît quand vous la quittez."
 
+msgid ""
+"It waits for a second CA administrator. Nothing changes until one "
+"approves it."
+msgstr ""
+"Elle attend un second administrateur d'AC. Rien ne change tant qu'il ne "
+"l'a pas approuvée."
+
 #, python-format
 msgid "It works once, for %(hours)d hours."
 msgstr "Il fonctionne une seule fois, pendant %(hours)d heures."
@@ -1735,6 +1780,9 @@ msgstr "Son certificat"
 
 msgid "Its certificate is valid until"
 msgstr "Son certificat est valide jusqu'au"
+
+msgid "Its exception waits for a second CA administrator"
+msgstr "Son exception attend un second administrateur d'AC"
 
 #, python-format
 msgid ""
@@ -1792,6 +1840,9 @@ msgstr "Types de clé"
 
 msgid "Key types allowed"
 msgstr "Types de clé autorisés"
+
+msgid "Key types below the floor"
+msgstr "Types de clés sous le plancher"
 
 msgid "Key usage"
 msgstr "Utilisation de la clé"
@@ -2054,6 +2105,15 @@ msgstr ""
 "Aucune clé d'audit n'est configurée : voir la page d'aide de "
 "l'administration."
 
+msgid ""
+"No certificate is signed with a key below the floor until two CA "
+"administrators have approved this exception: one proposes it, another "
+"approves it."
+msgstr ""
+"Aucun certificat n'est signé pour une clé sous le plancher tant que deux "
+"administrateurs d'AC n'ont pas approuvé cette exception : l'un la "
+"propose, un autre l'approuve."
+
 msgid "No certificate."
 msgstr "Aucun certificat."
 
@@ -2229,6 +2289,9 @@ msgstr ""
 "Rien ne part : le service de tâches, qui envoie les messages, ne tourne "
 "pas. Sur le serveur :"
 
+msgid "Nothing waits."
+msgstr "Rien n'attend."
+
 #, python-format
 msgid ""
 "Nothing was imported: the log does not verify (%(reason)s). Keep the file"
@@ -2236,6 +2299,9 @@ msgid ""
 msgstr ""
 "Rien n'a été importé : le journal ne se vérifie pas (%(reason)s). "
 "Conservez le fichier et la machine hors ligne en l'état, et signalez-le."
+
+msgid "Nothing was proposed: type the name of the CA to confirm."
+msgstr "Rien n'a été proposé : tapez le nom de l'AC pour confirmer."
 
 msgid "Nothing was revoked: type the name of the CA to confirm."
 msgstr "Rien n'a été révoqué : tapez le nom de l'AC pour confirmer."
@@ -2284,6 +2350,9 @@ msgstr "Entrées plus anciennes"
 msgid "Older requests"
 msgstr "Demandes plus anciennes"
 
+msgid "On"
+msgstr "Le"
+
 msgid "On the offline root machine, with the key event log on a USB key:"
 msgstr ""
 "Sur la machine racine hors ligne, avec le journal d'événements de clés "
@@ -2326,11 +2395,17 @@ msgstr ""
 "Seul un relais sur cette machine (localhost) peut se passer de "
 "chiffrement."
 
+msgid "Only an active CA administrator may do this."
+msgstr "Seul un administrateur d'AC actif peut le faire."
+
 msgid "Only if entries are waiting, as the timer does:"
 msgstr "Seulement si des entrées attendent, comme le fait le minuteur :"
 
 msgid "Only if the server asks for one."
 msgstr "Seulement si le serveur en demande un."
+
+msgid "Only the one who proposed it may withdraw it."
+msgstr "Seul celui qui l'a proposée peut la retirer."
 
 msgid "Only those that are not in the request already, one per line."
 msgstr "Seulement ceux qui ne sont pas déjà dans la demande, un par ligne."
@@ -2492,6 +2567,13 @@ msgstr "Profil"
 msgid "Profile %(name)s"
 msgstr "Profil %(name)s"
 
+msgid ""
+"Profile created, disabled: its exception to the floor waits for two CA "
+"administrators. Enable it to propose it."
+msgstr ""
+"Profil créé, désactivé : son exception au plancher attend deux "
+"administrateurs d'AC. Activez-le pour la proposer."
+
 msgid "Profile created."
 msgstr "Profil créé."
 
@@ -2511,6 +2593,26 @@ msgstr ""
 
 msgid "Progress"
 msgstr "Avancement"
+
+msgid "Proposal withdrawn."
+msgstr "Proposition retirée."
+
+msgid "Propose this exception"
+msgstr "Proposer cette exception"
+
+#, python-format
+msgid "Propose to revoke %(name)s"
+msgstr "Proposer de révoquer %(name)s"
+
+msgid "Proposed by"
+msgstr "Proposée par"
+
+msgid ""
+"Proposed. A second CA administrator approves it on this page, or under "
+"Second approvals: nothing changes until then."
+msgstr ""
+"Proposé. Un second administrateur d'AC l'approuve sur cette page, ou sous"
+" Secondes approbations : rien ne change d'ici là."
 
 msgid "Protocols"
 msgstr "Protocoles"
@@ -2730,6 +2832,17 @@ msgstr "Liste de révocation (CRL)"
 msgid "Revocation list (CRL) of the CA that signs"
 msgstr "Liste de révocation (CRL) de l'AC qui signe"
 
+#, python-format
+msgid "Revocation of %(name)s proposed"
+msgstr "Révocation de %(name)s proposée"
+
+msgid ""
+"Revocation proposed. A second CA administrator approves it on this page, "
+"or under Second approvals."
+msgstr ""
+"Révocation proposée. Un second administrateur d'AC l'approuve sur cette "
+"page, ou sous Secondes approbations."
+
 msgid "Revocation refused: the certificate stays valid."
 msgstr "Révocation refusée : le certificat reste valide."
 
@@ -2760,6 +2873,15 @@ msgstr "Révoquer le certificat"
 
 msgid "Revoke this CA"
 msgstr "Révoquer cette AC"
+
+msgid ""
+"Revoking a CA, and opening or widening an exception to the cryptographic "
+"floor, take two CA administrators: one proposes, another approves. Only "
+"the one who proposed may withdraw it."
+msgstr ""
+"Révoquer une AC, et ouvrir ou élargir une exception au plancher "
+"cryptographique, demandent deux administrateurs d'AC : l'un propose, un "
+"autre approuve. Seul celui qui a proposé peut retirer sa proposition."
 
 #, python-format
 msgid "Role needed: %(roles)s."
@@ -2856,6 +2978,9 @@ msgstr "Scannez ce code avec votre application d'authentification :"
 
 msgid "Search"
 msgstr "Rechercher"
+
+msgid "Second approvals"
+msgstr "Secondes approbations"
 
 msgid "Second factor"
 msgstr "Second facteur"
@@ -3097,6 +3222,9 @@ msgstr ""
 "Quelqu'un a demandé à créer un compte avec cette adresse, mais un compte "
 "l'a déjà. Connectez-vous à ce compte. Si vous n'y arrivez pas, adressez-"
 "vous à l'autorité d'enregistrement de votre organisation."
+
+msgid "Someone else changed this profile meanwhile. Nothing was proposed."
+msgstr "Quelqu'un d'autre a modifié ce profil entre-temps. Rien n'a été proposé."
 
 msgid ""
 "Someone else changed this profile while you were editing it. Nothing was "
@@ -3518,6 +3646,13 @@ msgstr ""
 "réinitialisé ce compte il y a moins de %(days)d jours : un opérateur d'AE"
 " qui ne l'a pas fait doit l'approuver."
 
+msgid ""
+"The one who proposed it gave you your role: another CA administrator "
+"approves it."
+msgstr ""
+"Celui qui l'a proposée vous a donné votre rôle : un autre administrateur "
+"d'AC l'approuve."
+
 msgid "The other certificates of this key are revoked."
 msgstr "Les autres certificats de cette clé sont révoqués."
 
@@ -3561,6 +3696,9 @@ msgstr ""
 "Le profil %(name)s demanderait plus d'approbations qu'il n'a d'opérateurs"
 " actifs. Rattachez d'autres opérateurs, ou demandez moins d'approbations."
 
+msgid "The profile changed since it was proposed: propose it again."
+msgstr "Le profil a changé depuis la proposition : proposez-la de nouveau."
+
 msgid "The profile changed while you were reading. Check the request again."
 msgstr "Le profil a changé pendant votre lecture. Vérifiez à nouveau la demande."
 
@@ -3590,6 +3728,9 @@ msgstr "Le profil l'exige."
 
 msgid "The profile's CA is revoked: it issues nothing any more."
 msgstr "L'AC du profil est révoquée : elle n'émet plus rien."
+
+msgid "The profile's content is refused now: propose it again."
+msgstr "Le contenu du profil est maintenant refusé : proposez-le de nouveau."
 
 msgid ""
 "The profile's page says which registration officers approve requests, and"
@@ -3977,6 +4118,12 @@ msgstr "Ce code est faux ou a déjà servi. Attendez le suivant."
 msgid "This code is wrong. Check the time on your phone."
 msgstr "Ce code est faux. Vérifiez l'heure de votre téléphone."
 
+msgid "This content allows no key type below the floor."
+msgstr "Ce contenu n'autorise aucun type de clé sous le plancher."
+
+msgid "This content is refused now. Nothing was proposed."
+msgstr "Ce contenu est maintenant refusé. Rien n'a été proposé."
+
 msgid ""
 "This file holds a private key. Nothing was kept, but the key has "
 "travelled: import only the certificate, and consider replacing the key."
@@ -4015,6 +4162,9 @@ msgstr "Ce n'est pas une demande de certificat (PKCS#10) qu'AINECA sait lire."
 
 msgid "This is not an e-mail address AINECA can write to."
 msgstr "Ce n'est pas une adresse e-mail à laquelle AINECA peut écrire."
+
+msgid "This is proposed already: it waits for a second CA administrator."
+msgstr "C'est déjà proposé : cela attend un second administrateur d'AC."
 
 msgid "This is the CRL of another CA."
 msgstr "C'est la CRL d'une autre AC."
@@ -4129,6 +4279,9 @@ msgstr ""
 
 msgid "This proof has expired or was replaced: start again."
 msgstr "Cette preuve a expiré ou a été remplacée : recommencez."
+
+msgid "This proposal is no longer open."
+msgstr "Cette proposition n'est plus ouverte."
 
 msgid "This purpose needs the digital signature usage."
 msgstr "Cet usage nécessite la signature numérique."
@@ -4246,6 +4399,13 @@ msgstr "Essayez « {command} {option} » pour l'aide."
 
 msgid "Try the calls from this page"
 msgstr "Essayer les appels depuis cette page"
+
+msgid ""
+"Two CA administrators revoke a CA: you propose it, another one approves "
+"it."
+msgstr ""
+"Deux administrateurs d'AC révoquent une AC : vous le proposez, un autre "
+"l'approuve."
 
 msgid "Type"
 msgstr "Type"
@@ -4438,6 +4598,9 @@ msgstr "Qui approuve les demandes"
 msgid "Who asks"
 msgstr "Le demandeur"
 
+msgid "Why"
+msgstr "Pourquoi"
+
 msgid "Why the certificate stays valid"
 msgstr "Pourquoi le certificat reste valide"
 
@@ -4466,6 +4629,9 @@ msgid ""
 msgstr ""
 "Avec un compte, vous pouvez demander des certificats. Un opérateur d'AE "
 "approuve ou refuse chaque demande."
+
+msgid "Withdraw my proposal"
+msgstr "Retirer ma proposition"
 
 msgid "Withdraw the request"
 msgstr "Retirer la demande"
@@ -4533,6 +4699,13 @@ msgid ""
 msgstr ""
 "Vous l'avez demandée le %(time)s : un opérateur d'AE va décider. D'ici "
 "là, le certificat reste valide."
+
+msgid ""
+"You became a CA administrator after it was proposed: another one approves"
+" it."
+msgstr ""
+"Vous êtes devenu administrateur d'AC après la proposition : un autre "
+"l'approuve."
 
 msgid "You cannot disable your own account."
 msgstr "Vous ne pouvez pas désactiver votre propre compte."

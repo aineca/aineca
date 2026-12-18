@@ -1,0 +1,442 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Two CA administrators revoke a CA, or open or widen an exception (ADR 0040)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import ec
+from flask import Flask
+from flask.testing import FlaskClient
+from sqlalchemy import select, text
+
+from aineca import audit, authorities, dual
+from aineca.auth import accounts
+from aineca.db import get_engine, get_session
+from aineca.models.audit import AuditEntry
+from aineca.models.auth import User
+from aineca.models.ra import CertificateRequest, Proposal
+from aineca.models.status import CRL
+from aineca.profiles import store
+from aineca.signer import service
+from tests.conftest import api_headers, sign_in
+from tests.dual import FIRST, SECOND, allow_exception, ca_administrator
+from tests.registration import (
+    SignerStore,
+    add_profile,
+    allow,
+    approve,
+    attach_everywhere,
+    file_request,
+    install,
+    make_csr,
+    publish,
+    run_signer,
+    signer_store,
+)
+
+pytestmark = pytest.mark.services
+OLD_KEY = make_csr(
+    "old.example.org", ["old.example.org"], key=ec.generate_private_key(ec.SECP256R1())
+)
+LEGACY = {"legacy_key_types": ["ec-p256"], "legacy_reason": "Old servers, until 2028"}
+
+
+@pytest.fixture(scope="module")
+def keys(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SignerStore]:
+    with signer_store(tmp_path_factory.mktemp("signer") / "store") as made:
+        yield made
+
+
+@pytest.fixture
+def app(db_app: Flask, keys: SignerStore) -> Iterator[Flask]:
+    db_app.config["WTF_CSRF_ENABLED"] = False  # the pages' own tests check it
+    install(db_app, keys)
+    ca_administrator(db_app, FIRST)
+    ca_administrator(db_app, SECOND)
+    sign_in(db_app, db_app.test_client(), "sam", ("subscriber",))
+    sign_in(db_app, db_app.test_client(), "rita", ("ra",))
+    attach_everywhere(db_app, "rita")
+    yield db_app
+    service.detach()
+
+
+def _client(app: Flask, username: str) -> FlaskClient:
+    client = app.test_client()
+    sign_in(app, client, username, ("ca",))
+    return client
+
+
+def _sql(app: Flask, statement: str) -> None:
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(text(statement))
+
+
+def _user(username: str) -> User:
+    found = accounts.find(get_session(), username)
+    assert found is not None
+    return found
+
+
+def _status(app: Flask, number: int) -> tuple[str, str | None]:
+    with app.app_context():
+        request = get_session().get(CertificateRequest, number)
+        assert request is not None
+        return request.status, request.failure
+
+
+def _crl_lists(app: Flask, ca: str, revoked: str) -> bool:
+    with app.app_context():
+        session = get_session()
+        issuer, child = authorities.find(session, ca), authorities.find(session, revoked)
+        assert issuer is not None
+        assert child is not None
+        der = session.scalars(
+            select(CRL.crl).where(CRL.authority_id == issuer.id).order_by(CRL.number.desc())
+        ).first()
+        if der is None:
+            return False
+        found = x509.load_der_x509_crl(der)
+        return found.get_revoked_certificate_by_serial_number(int(child.serial, 16)) is not None
+
+
+def _actions(app: Flask, prefix: str) -> list[tuple[str, str, dict[str, Any]]]:
+    with app.app_context():
+        return [
+            (e.action, e.actor, e.details)
+            for e in get_session().scalars(
+                select(AuditEntry)
+                .where(AuditEntry.action.startswith(prefix))
+                .order_by(AuditEntry.seq)
+            )
+        ]
+
+
+# Revoking a CA ------------------------------------------------------------------------
+
+
+def _propose_revocation(app: Flask, by: str = FIRST) -> int:
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        proposal = dual.propose_revocation(
+            session, ca, user=_user(by), actor=by, reason="ca_compromise"
+        )
+        session.commit()
+        return proposal.id
+
+
+def _approve(app: Flask, number: int, by: str) -> str:
+    with app.app_context():
+        session = get_session()
+        proposal = session.get(Proposal, number)
+        assert proposal is not None
+        try:
+            dual.approve(session, proposal, user=_user(by), actor=by)
+        except dual.DualError as exc:
+            session.rollback()
+            return exc.code
+        session.commit()
+        return "done"
+
+
+def test_a_ca_is_revoked_only_once_a_second_administrator_approves(
+    app: Flask, keys: SignerStore
+) -> None:
+    number = _propose_revocation(app)
+    with app.app_context():
+        ca = authorities.find(get_session(), "issuing-classical")
+        assert ca is not None
+        assert ca.revoked_at is None
+    assert _approve(app, number, FIRST) == "own"
+    assert _approve(app, number, SECOND) == "done"
+    assert _approve(app, number, SECOND) == "closed"
+    publish(app, keys.store)  # type: ignore[arg-type]
+    assert _crl_lists(app, "root-classical", "issuing-classical")
+    (proposed, approved) = _actions(app, "dual.")
+    assert (proposed[0], proposed[1], approved[0], approved[1]) == (
+        "dual.propose",
+        FIRST,
+        "dual.approve",
+        SECOND,
+    )
+    assert approved[2]["proposed_by"] != approved[2]["approved_by"]
+    (revoked,) = _actions(app, "ca.revoke")
+    assert revoked[1] == SECOND
+    assert revoked[2]["proposal"] == number
+
+
+def test_the_second_is_really_a_second_person(app: Flask) -> None:
+    number = _propose_revocation(app)
+    # A CA administrator since after the proposal.
+    ca_administrator(app, "late")
+    assert _approve(app, number, "late") == "too-new"
+    # One the proposer made a CA administrator.
+    with app.app_context():
+        session = get_session()
+        accounts.create(session, actor=FIRST, username="friend", roles=["ca"])
+        session.commit()
+    with app.app_context():
+        session = get_session()
+        proposal = session.get(Proposal, number)
+        assert proposal is not None
+        dual.withdraw(session, proposal, user=_user(FIRST), actor=FIRST)
+        session.commit()
+    again = _propose_revocation(app)
+    assert _approve(app, again, "friend") == "given-by-proposer"
+    # An account whose role the audit chain does not show at all.
+    sign_in(app, app.test_client(), "nobody", ("ca",))
+    assert _approve(app, again, "nobody") == "too-new"
+
+
+def test_only_the_proposer_withdraws(app: Flask) -> None:
+    number = _propose_revocation(app)
+    for by, code in ((SECOND, "not-own"), (FIRST, "done")):
+        with app.app_context():
+            session = get_session()
+            proposal = session.get(Proposal, number)
+            assert proposal is not None
+            try:
+                dual.withdraw(session, proposal, user=_user(by), actor=by)
+                session.commit()
+                found = "done"
+            except dual.DualError as exc:
+                session.rollback()
+                found = exc.code
+        assert found == code
+    assert _approve(app, number, SECOND) == "closed"
+
+
+def test_the_signer_lists_no_ca_revoked_by_one_person(app: Flask, keys: SignerStore) -> None:
+    """A revocation written without the second approval is not published."""
+    _sql(
+        app,
+        "UPDATE certificate_authorities SET revoked_at = now(), "
+        "revocation_reason = 'superseded' WHERE name = 'issuing-classical'",
+    )
+    publish(app, keys.store)  # type: ignore[arg-type]
+    assert not _crl_lists(app, "root-classical", "issuing-classical")
+    failed = [d for a, _actor, d in _actions(app, "crl.sign") if "approved" in d.get("reason", "")]
+    assert failed
+    assert (
+        "no second CA administrator approved revoking CA issuing-classical" in (failed[0]["reason"])
+    )
+
+
+def test_the_signer_checks_both_entries(app: Flask, keys: SignerStore) -> None:
+    """Entries appended by one person, naming that person twice, do not count."""
+    _sql(
+        app,
+        "UPDATE certificate_authorities SET revoked_at = now(), "
+        "revocation_reason = 'superseded' WHERE name = 'issuing-classical'",
+    )
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        me = _user(FIRST).id
+        shared = {"proposal": 99, "kind": dual.REVOKE_CA, "proposed_by": me}
+        target = authorities.target(ca)
+        audit.record(session, actor=FIRST, action=dual.PROPOSE, target=target, details=shared)
+        audit.record(
+            session,
+            actor=FIRST,
+            action=dual.APPROVE,
+            target=target,
+            details={**shared, "approved_by": me, "authority": ca.id},
+        )
+        session.commit()
+    publish(app, keys.store)  # type: ignore[arg-type]
+    assert not _crl_lists(app, "root-classical", "issuing-classical")
+    reasons = [d.get("reason", "") for _a, _actor, d in _actions(app, "crl.sign")]
+    assert any("the same account proposed and approved" in r for r in reasons)
+
+
+def test_revocation_pages(app: Flask) -> None:
+    first, second = _client(app, FIRST), _client(app, SECOND)
+    path = "/ca/authorities/issuing-classical"
+    data = {"reason": "superseded", "confirm": "issuing-classical"}
+    assert first.post(f"{path}/revoke", data=data).status_code == 303
+    listed = second.get("/ca/proposals").get_data(as_text=True)
+    assert "Revocation of issuing-classical proposed" in listed
+    assert "Approve: revoke issuing-classical" in listed
+    assert "Withdraw my proposal" in first.get("/ca/proposals").get_data(as_text=True)
+    assert second.post("/ca/proposals/1/withdraw").status_code == 409
+    approved = second.post("/ca/proposals/1/approve", data={"confirm": "issuing-classical"})
+    assert approved.headers["Location"].endswith("issuing-classical?done=approved")
+    assert "This CA is revoked" in second.get(path).get_data(as_text=True)
+    assert "Nothing waits." in second.get("/ca/proposals").get_data(as_text=True)
+
+
+# An exception to the floor --------------------------------------------------------------
+
+
+def _old_profile(app: Flask) -> None:
+    add_profile(app, "old", **LEGACY)
+    allow(app, "sam", ["old"])
+
+
+def test_a_profile_with_an_exception_waits_to_be_enabled(app: Flask) -> None:
+    _old_profile(app)
+    with app.app_context():
+        profile = store.find(get_session(), "old")
+        assert profile is not None
+        assert not profile.active
+    first = _client(app, FIRST)
+    proposed = first.post("/ca/profiles/old/state", data={"active": "1"})
+    assert proposed.headers["Location"].endswith("old?done=proposed")
+    with app.app_context():
+        profile = store.find(get_session(), "old")
+        assert profile is not None
+        assert not profile.active
+    second = _client(app, SECOND)
+    assert "Approve the exception" in second.get("/ca/profiles/old").get_data(as_text=True)
+    assert second.post("/ca/proposals/1/approve").status_code == 303
+    with app.app_context():
+        profile = store.find(get_session(), "old")
+        assert profile is not None
+        assert profile.active
+
+
+def test_certificates_below_the_floor_need_the_second_approval(app: Flask) -> None:
+    _old_profile(app)
+    # Enabled by one person only, as by a change written straight to the database.
+    _sql(app, "UPDATE profiles SET active = true WHERE name = 'old'")
+    number = file_request(app, "sam", OLD_KEY, profile="old")
+    approve(app, number, "rita")
+    run_signer(app)
+    status, failure = _status(app, number)
+    assert status == "failed"
+    assert "no second CA administrator approved the exception of profile old" in (failure or "")
+    _sql(app, "UPDATE profiles SET active = false WHERE name = 'old'")
+    allow_exception(app, "old")
+    number = file_request(app, "sam", OLD_KEY, profile="old")
+    approve(app, number, "rita")
+    run_signer(app)
+    assert _status(app, number)[0] == "issued"
+
+
+def test_enabled_again_it_needs_a_second_approval_again(app: Flask) -> None:
+    _old_profile(app)
+    allow_exception(app, "old")
+    _sql(app, "UPDATE profiles SET active = false WHERE name = 'old'")
+    with app.app_context():
+        session = get_session()
+        profile = store.find(session, "old")
+        assert profile is not None
+        with pytest.raises(store.NeedsSecondError):
+            store.set_active(session, profile, actor=FIRST, active=True)
+        session.rollback()
+    # Enabled by one person, past the pages: the signer sees it in the chain.
+    with app.app_context():
+        session = get_session()
+        profile = store.find(session, "old")
+        assert profile is not None
+        store.set_active(session, profile, actor=FIRST, active=True, approved=True)
+        session.commit()
+    number = file_request(app, "sam", OLD_KEY, profile="old")
+    approve(app, number, "rita")
+    run_signer(app)
+    status, failure = _status(app, number)
+    assert status == "failed"
+    assert "enabled again" in (failure or "")
+
+
+def _content(app: Flask, **changes: Any) -> tuple[int, dict[str, Any]]:
+    with app.app_context():
+        profile = store.find(get_session(), "old")
+        assert profile is not None
+        return profile.version, {**profile.current.content, **changes}
+
+
+def test_narrowing_needs_one_person_and_widening_two(app: Flask) -> None:
+    _old_profile(app)
+    allow_exception(app, "old")
+    first = _client(app, FIRST)
+    base, wider = _content(app, legacy_key_types=["ec-p256", "rsa-2048"])
+    proposed = first.post("/ca/profiles/old/edit", data=_form(wider, base))
+    assert proposed.headers["Location"].endswith("old?done=proposed")
+    assert _content(app)[0] == base  # no version yet
+    # Another change to the profile meanwhile ends the proposal.
+    base, longer = _content(app, max_days=200)
+    assert first.post("/ca/profiles/old/edit", data=_form(longer, base)).status_code == 303
+    with app.app_context():
+        found = get_session().scalars(select(Proposal).order_by(Proposal.id)).all()
+        assert [p.status for p in found] == ["done", "ended"]
+    # Narrowed by one person, it still issues.
+    number = file_request(app, "sam", OLD_KEY, profile="old")
+    approve(app, number, "rita")
+    run_signer(app)
+    assert _status(app, number)[0] == "issued"
+    # A wider version written past the pages is refused by the signer.
+    base, wider = _content(app, legacy_key_types=["ec-p256", "rsa-2048"])
+    with app.app_context():
+        session = get_session()
+        profile = store.find(session, "old")
+        assert profile is not None
+        store.update(session, profile, actor=FIRST, base=base, content=wider, approved=True)
+        session.commit()
+    number = file_request(app, "sam", OLD_KEY, profile="old")
+    approve(app, number, "rita")
+    run_signer(app)
+    assert _status(app, number)[0] == "failed"
+
+
+def _form(content: dict[str, Any], base: int) -> dict[str, Any]:
+    """The profile form, as the browser posts it, from a content."""
+    form: dict[str, Any] = {
+        "base": str(base),
+        "title": content["title"],
+        "description": content.get("description", ""),
+        "max_days": str(content["max_days"]),
+        "default_days": str(content["default_days"]),
+        "domains": " ".join(content.get("domains") or ()),
+        "legacy_reason": content.get("legacy_reason", ""),
+    }
+    for many in ("key_types", "legacy_key_types", "key_usage", "extended_key_usage"):
+        form[many] = list(content.get(many) or ())
+    if content.get("wildcards"):
+        form["wildcards"] = "1"
+    for hierarchy, name in content["authorities"].items():
+        form[f"authority-{hierarchy}"] = name or ""
+    for attribute, rule in (content.get("subject") or {}).items():
+        form[f"subject-{attribute}-rule"] = rule["rule"]
+        form[f"subject-{attribute}-value"] = rule.get("value", "")
+    for kind, rule in (content.get("san") or {}).items():
+        form[f"san-{kind}"] = rule
+    return form
+
+
+def test_api(app: Flask) -> None:
+    _old_profile(app)
+    headers = api_headers(app, FIRST, ("ca",))
+    client = app.test_client()
+    enabling = client.patch("/api/v1/profiles/old", json={"active": True}, headers=headers)
+    assert enabling.status_code == 202
+    proposal = enabling.get_json()
+    assert (proposal["kind"], proposal["profile"], proposal["key_types"]) == (
+        "profile.exception",
+        "old",
+        ["ec-p256"],
+    )
+    listed = client.get("/api/v1/proposals", headers=headers).get_json()
+    assert [p["id"] for p in listed] == [proposal["id"]]
+    item = f"/api/v1/proposals/{proposal['id']}"
+    second = api_headers(app, SECOND, ("ca",))
+    as_json = {"content_type": "application/json"}
+    assert client.delete(item, headers=second, **as_json).status_code == 409
+    assert client.delete(item, headers=headers, **as_json).status_code == 204
+    assert client.get(item, headers=headers).get_json()["status"] == "withdrawn"
+    again = client.patch("/api/v1/profiles/old", json={"active": True}, headers=headers)
+    approval = f"/api/v1/proposals/{again.get_json()['id']}/approval"
+    done = client.post(approval, json={}, headers=second)
+    assert (done.status_code, done.get_json()["status"]) == (200, "done")
+    base, wider = _content(app, legacy_key_types=["ec-p256", "rsa-2048"])
+    put = client.put(
+        "/api/v1/profiles/old", json={"base_version": base, "content": wider}, headers=headers
+    )
+    assert (put.status_code, put.get_json()["key_types"]) == (202, ["ec-p256", "rsa-2048"])

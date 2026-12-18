@@ -1,6 +1,7 @@
 # ADR 0040: Two CA administrators to revoke a CA or to open a floor exception
 
-- Status: Proposed (decided by Max on 2026-12-17)
+- Status: Accepted (decided by Max on 2026-12-17; to apply as written, he
+  confirmed on 2026-12-18)
 - Date: 2026-12-17
 - Amends: "dual control left for later" in
   [ADR 0027](0027-accounts-sign-in-and-roles.md), and who sets the exception of
@@ -44,3 +45,21 @@ roadmap asks for dual control on such actions.
 - An installation needs two active CA administrators to revoke a CA. The help
   says so, so that the second is named before an emergency.
 - Per-CA rights and the key custodian role stay postponed, as ADR 0027 said.
+
+## Implementation (2026-12-18)
+
+- The proposals have their own page, **Second approvals**, beside the page of
+  the CA or the profile, and their own audit entries: `dual.propose`,
+  `dual.approve`, `dual.withdraw`, and `dual.end` when a change of the profile
+  ends one. The rules are those of the requests: never twice, never by the one
+  who proposed.
+- The second CA administrator's role is read from the audit chain: the last
+  entry that gave it must come before the proposal, written by another account
+  than the proposer's.
+- A profile created with an exception is created disabled; enabling it is a
+  proposal. Proposing the content in force approves its exception as it is:
+  after the upgrade that brought this rule, an exception already in place waits
+  for that second approval before the signer signs with a key below the floor.
+- The signer looks for both entries when it signs a certificate for a key
+  below the floor, and when a CRL would list a CA for the first time; a CA
+  that an earlier CRL lists stays listed.

@@ -5,7 +5,7 @@
 {% block content %}
 <h1>{{ _("CA %(name)s", name=ca.name) }}</h1>
 {% include "ca/_nav.html" %}
-{%- set messages = {"imported": _("CA imported. Compare its fingerprint with the ceremony record."), "updated": _("Certificate updated. Compare its fingerprint with the ceremony record."), "crl": _("CRL imported and published."), "asked": _("The signer was asked: the new CRL appears here in a moment."), "not-asked": _("The signer's queue is out of reach. The signer makes the CRL by itself once it runs."), "revoked": _("CA revoked. It issues nothing any more.")} %}
+{%- set messages = {"imported": _("CA imported. Compare its fingerprint with the ceremony record."), "updated": _("Certificate updated. Compare its fingerprint with the ceremony record."), "crl": _("CRL imported and published."), "asked": _("The signer was asked: the new CRL appears here in a moment."), "not-asked": _("The signer's queue is out of reach. The signer makes the CRL by itself once it runs."), "revoked": _("CA revoked. It issues nothing any more."), "proposed": _("Revocation proposed. A second CA administrator approves it on this page, or under Second approvals."), "approved": _("Approved and carried out."), "withdrawn": _("Proposal withdrawn.")} %}
 {%- if request.args.get("done") in messages %}
 <p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
 {%- endif %}
@@ -40,7 +40,10 @@
 {%- if ca.parent and not ca.revoked_at %}
 <section class="panel" aria-labelledby="revoke-heading">
   <h2 id="revoke-heading">{{ _("Revoke this CA") }}</h2>
-  {%- if parent_served %}
+  {%- if proposal %}
+  {%- with labels = revocation_labels, heading_level = 3 %}{% include "ca/_proposal.html" %}{% endwith %}
+  {%- elif parent_served %}
+  <p>{{ _("Two CA administrators revoke a CA: you propose it, another one approves it.") }}</p>
   <p>{{ _("For good: the CA issues nothing any more, and programs refuse every certificate it issued. The signer of %(name)s publishes it in its CRL.", name=ca.parent.name) }}</p>
   <form method="post" action="{{ url_for('ca.revoke', name=ca.name) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -57,7 +60,7 @@
       <label for="confirm">{{ _("Type the name of the CA to confirm: %(name)s", name=ca.name) }}</label>
       <input id="confirm" name="confirm" autocomplete="off" spellcheck="false" required>
     </div>
-    <button type="submit" class="button">{{ _("Revoke %(name)s", name=ca.name) }}</button>
+    <button type="submit" class="button">{{ _("Propose to revoke %(name)s", name=ca.name) }}</button>
   </form>
   {%- else %}
   <p>{{ _("Its issuer, %(name)s, is offline. Make a CRL that lists this CA in a ceremony, then import it on the page of %(name)s.", name=ca.parent.name) }} <a href="{{ url_for('ca.import_crl', name=ca.parent.name) }}">{{ _("Import a CRL") }}</a></p>

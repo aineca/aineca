@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime
 import functools
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -538,16 +538,12 @@ def issuers(session: Session, ca: CertificateAuthority) -> list[CertificateAutho
     return list(session.scalars(query.order_by(CertificateAuthority.id)))
 
 
-def revoke_authority(
-    session: Session, ca: CertificateAuthority, *, actor: str, reason: str
-) -> None:
-    """Revoke a CA whose issuer's key a signer serves.
+def check_revocable(session: Session, ca: CertificateAuthority, reason: str) -> None:
+    """Check that a CA can be revoked here, for this reason; lock its row.
 
     Args:
-        session: The database session; the caller commits, then calls
-            :func:`announce` for each of its :func:`issuers`.
+        session: The database session.
         ca: The CA.
-        actor: Who revokes it.
         reason: One of :data:`CA_REASONS`.
 
     Raises:
@@ -562,6 +558,32 @@ def revoke_authority(
         raise RevocationError("revoked", "this CA is revoked already")
     if not registration.served_by(session, ca.parent):
         raise RevocationError("offline", "its issuer is offline: make the CRL in a ceremony")
+
+
+def revoke_authority(
+    session: Session,
+    ca: CertificateAuthority,
+    *,
+    actor: str,
+    reason: str,
+    approval: Mapping[str, Any],
+) -> None:
+    """Revoke a CA whose issuer's key a signer serves, as two CA administrators decided.
+
+    Only :func:`aineca.dual.approve` calls it (ADR 0040).
+
+    Args:
+        session: The database session; the caller commits, then calls
+            :func:`announce` for each of its :func:`issuers`.
+        ca: The CA.
+        actor: Who approved it.
+        reason: One of :data:`CA_REASONS`.
+        approval: The proposal's number and who made it, for the audit chain.
+
+    Raises:
+        RevocationError: If it cannot be revoked here.
+    """
+    check_revocable(session, ca, reason)
     ca.revoked_at = now()
     ca.revocation_reason = reason
     twins = _revoke_twins(session, ca)
@@ -575,8 +597,9 @@ def revoke_authority(
             "name": ca.name,
             "serial": ca.serial,
             "reason": reason,
-            "issuer": ca.parent.name,
+            "issuer": ca.parent.name if ca.parent else None,
             "same_key": twins,
+            **approval,
         },
     )
 

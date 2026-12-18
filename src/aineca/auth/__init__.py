@@ -70,6 +70,7 @@ BLUEPRINT_PERMISSIONS: Final = {
     "ca-profiles-api": "ca.access",
     "profiles-api": "ca.access",
     "officers-api": "ca.access",
+    "proposals-api": "ca.access",
     "audit": "audit.read",
     "audit-log": "audit.read",
     "users": "users.read",

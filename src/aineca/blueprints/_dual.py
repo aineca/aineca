@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What the pages say about actions that two CA administrators take (ADR 0040)."""
+
+from __future__ import annotations
+
+from flask_babel import gettext as _
+
+from aineca.dual import DualError
+
+
+def refusal(error: DualError) -> str:
+    """The message for a proposal refused.
+
+    Args:
+        error: The refusal.
+
+    Returns:
+        What to tell the user.
+    """
+    messages = {
+        "not-ca": _("Only an active CA administrator may do this."),
+        "open": _("This is proposed already: it waits for a second CA administrator."),
+        "own": _("A second CA administrator approves it, not the one who proposed it."),
+        "too-new": _(
+            "You became a CA administrator after it was proposed: another one approves it."
+        ),
+        "given-by-proposer": _(
+            "The one who proposed it gave you your role: another CA administrator approves it."
+        ),
+        "closed": _("This proposal is no longer open."),
+        "not-own": _("Only the one who proposed it may withdraw it."),
+        "changed": _("The profile changed since it was proposed: propose it again."),
+        "no-exception": _("This content allows no key type below the floor."),
+    }
+    return str(messages.get(error.code, str(error)))

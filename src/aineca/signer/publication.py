@@ -29,7 +29,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
 
-from aineca import audit, authorities, registration, revocation
+from aineca import audit, authorities, dual, registration, revocation
 from aineca.audit.chain import now
 from aineca.cryptofloor import hierarchy, key_algorithm
 from aineca.db import get_engine
@@ -41,7 +41,7 @@ from aineca.models.status import CRL, OCSPResponder, OCSPResponse
 from aineca.revocation import Entry
 from aineca.signer import service, status
 from aineca.signer.certificates import CertificateError
-from aineca.signer.jobs import IssuanceError, key_of
+from aineca.signer.jobs import CheckpointError, IssuanceError, check_recorded, key_of
 from aineca.signer.stores import StoreConfigError, build, parse
 
 log = logging.getLogger("aineca.signer")
@@ -91,6 +91,7 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
         number, moment = (last.number + 1 if last else 1), now().replace(microsecond=0)
         details: dict[str, Any] = {"number": number, "entries": len(listed)}
         try:
+            _check_revoked_below(session, ca, last)
             crl = status.make_crl(
                 store,
                 key_of(store, ca),
@@ -132,6 +133,37 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
         session.commit()
         log.info("CRL %d of CA %s signed, %d entries", number, ca.name, len(listed))
         return {"number": number}
+
+
+def _check_revoked_below(session: Session, ca: CertificateAuthority, last: CRL | None) -> None:
+    """List a CA newly revoked only as two CA administrators decided (ADR 0040).
+
+    A CA that the last CRL lists already stays listed: no revocation is
+    taken back.
+
+    Raises:
+        IssuanceError: If the audit chain does not show it.
+    """
+    before = (
+        {entry.serial for entry in revocation.read_entries(x509.load_der_x509_crl(last.crl))}
+        if last is not None and last.entries
+        else set()
+    )
+    below = session.scalars(
+        select(CertificateAuthority).where(
+            CertificateAuthority.parent_id == ca.id, CertificateAuthority.revoked_at.is_not(None)
+        )
+    )
+    for child in below:
+        if int(child.serial, 16) in before:
+            continue
+        try:
+            approval = dual.revocation_approval(session, child)
+            check_recorded(session, [approval.proposed, approval.approved])
+        except dual.DualError as exc:
+            raise IssuanceError(str(exc)) from exc
+        except CheckpointError as exc:
+            raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
 
 
 def _failed(

@@ -230,6 +230,26 @@ L'exception demande un motif. Le profil est alors affiché en rouge, et le
 `profile.legacy.withdraw` quand vous la retirez. Les clés d'AINECA elle-même
 n'ont jamais d'exception.
 
+Ouvrir ou élargir une exception demande deux administrateurs d'AC. Quand vous
+enregistrez un profil qui autorise un type de clé sous le plancher qu'il
+n'autorisait pas, rien n'est encore enregistré : c'est proposé, et un second
+administrateur d'AC l'approuve sur la page du profil ou sous **Secondes
+approbations** ; la nouvelle version est créée à ce moment. Il en va de même pour
+activer un profil qui a une exception, y compris un nouveau : un tel profil est
+créé désactivé. Seul celui qui a proposé peut retirer sa proposition ; tout autre
+changement du profil y met fin. Restreindre ou fermer une exception, ou
+désactiver le profil, demande un seul administrateur d'AC.
+
+Le second administrateur d'AC doit avoir eu ce rôle avant la proposition, donné
+par un autre compte que celui de l'auteur. Vérifiez la proposition avec son
+auteur par un autre moyen qu'AINECA avant de l'approuver. Le service de signature
+ne signe un certificat pour une clé sous le plancher que si le journal d'audit
+contient les deux étapes, par deux comptes différents, pour la version en
+vigueur ou une version antérieure que les suivantes n'ont fait que restreindre,
+et si le profil n'a pas été réactivé depuis. Après la mise à jour qui a apporté
+cette règle, une exception déjà en place attend sa seconde approbation : la page
+de son profil propose **Proposer cette exception**.
+
 ## Magasins de clés
 
 Les clés privées sont dans des magasins de clés, que seul le service de
@@ -424,8 +444,15 @@ n'émet plus rien, et les programmes refusent tous les certificats qu'elle a ém
 - Si son émettrice est hors ligne, faites la prochaine CRL de l'émettrice avec
   `--revoke issuing-p384.pem --reason ca_compromise`, puis importez-la sur la page de
   l'émettrice.
-- Si un service de signature détient la clé de son émettrice, utilisez **Révoquer
-  cette AC** sur la page de l'AC.
+- Si un service de signature détient la clé de son émettrice, deux
+  administrateurs d'AC la révoquent : l'un utilise **Proposer de révoquer** sur
+  la page de l'AC, avec le motif ; un second l'approuve sur la même page ou sous
+  **Secondes approbations**, et l'AC est révoquée aussitôt. Seul celui qui a
+  proposé peut retirer sa proposition. Le second doit avoir eu ce rôle avant la
+  proposition, donné par un autre compte que celui de l'auteur : désignez le
+  second administrateur d'AC avant une urgence. Le service de signature n'inscrit
+  une AC dans la CRL de son émettrice que si le journal d'audit contient les deux
+  étapes, par deux comptes différents.
 
 Ses anciens certificats, ceux qu'une mise à jour a remplacés, sont révoqués avec
 elle. Si l'un d'eux a été émis par une autre AC, la prochaine CRL de cette AC le

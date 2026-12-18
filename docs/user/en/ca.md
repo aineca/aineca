@@ -217,6 +217,24 @@ The exception needs a reason. The profile is then shown in red, and the
 with your name and the reason. It records `profile.legacy.withdraw` when you
 remove it. The keys of AINECA itself never have an exception.
 
+Opening or widening an exception takes two CA administrators. When you save a
+profile that allows a key type below the floor that it did not, nothing is saved
+yet: it is proposed, and a second CA administrator approves it on the profile's
+page or under **Second approvals**; the new version is made then. The same goes
+for enabling a profile that has an exception, a new one included: such a profile
+is created disabled. Only the one who proposed may withdraw it; any other change
+to the profile ends the proposal. Narrowing or closing an exception, or
+disabling the profile, takes one CA administrator.
+
+The second CA administrator must have held the role before the proposal, given
+by another account than the proposer's. Check the proposal with its author by
+other means than AINECA before approving it. The signer signs a certificate for
+a key below the floor only when the audit log holds both steps, by two different
+accounts, for the version in force or an earlier one that later versions only
+narrowed, and the profile was not enabled again since. After the upgrade that
+brought this rule, an exception already in place waits for its second approval:
+its profile's page offers **Propose this exception**.
+
 ## Key stores
 
 Private keys live in key stores, which only the signer service opens. The web
@@ -400,7 +418,14 @@ issues nothing any more, and programs refuse every certificate it issued.
 - If its issuer is offline, make the issuer's next CRL with
   `--revoke issuing-p384.pem --reason ca_compromise`, then import it on the
   issuer's page.
-- If a signer serves its issuer's key, use **Revoke this CA** on the page of the CA.
+- If a signer serves its issuer's key, two CA administrators revoke it: one uses
+  **Propose to revoke** on the page of the CA, with the reason; a second one
+  approves it on the same page or under **Second approvals**, and the CA is
+  revoked at once. Only the one who proposed may withdraw it. The second must
+  have held the role before the proposal, given by another account than the
+  proposer's: name the second CA administrator before an emergency. The signer
+  lists a CA in its issuer's CRL only when the audit log holds both steps, by two
+  different accounts.
 
 Its earlier certificates, those that an update replaced, are revoked with it. If
 one was issued by another CA, that CA's next CRL lists it too. A CRL made in a

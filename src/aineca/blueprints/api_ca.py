@@ -8,22 +8,23 @@ from typing import Any, NoReturn
 import marshmallow as ma
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
-from flask import g
+from flask import Response, g, jsonify
 from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from sqlalchemy import select
 
 from aineca import authorities as cas
-from aineca import inputs, officers, revocation
+from aineca import dual, inputs, officers, revocation
 from aineca import profiles as rules
-from aineca.auth import current_actor
+from aineca.auth import current_actor, current_user
 from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._api_fields import Line, NamePageSchema, Prose, computed, lines
 from aineca.blueprints._certificates import pem
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
+from aineca.models.ra import Proposal
 from aineca.models.status import CRL
 from aineca.profiles import store, templates
 
@@ -44,6 +45,15 @@ profiles = ApiBlueprint(
     __name__,
     url_prefix="/api/v1/profiles",
     description="Certificate profiles and their versions.",
+)
+proposals = ApiBlueprint(
+    "proposals-api",
+    __name__,
+    url_prefix="/api/v1/proposals",
+    description=(
+        "What two CA administrators do: revoke a CA, open or widen an exception to the floor. "
+        "One proposes, another approves (ADR 0040)."
+    ),
 )
 people = ApiBlueprint(
     "officers-api",
@@ -140,6 +150,57 @@ class NewCRLSchema(ma.Schema):
     """A CRL made in a ceremony."""
 
     crl = Prose(revocation.MAX_CRL, required=True, metadata={"description": "PEM"})
+
+
+class ProposalSchema(ma.Schema):
+    """An action that waits for, or got, a second CA administrator."""
+
+    id = ma.fields.Integer(required=True)
+    kind = ma.fields.String(
+        required=True, metadata={"description": "ca.revoke or profile.exception"}
+    )
+    status = ma.fields.String(
+        required=True, metadata={"description": "open, done, withdrawn or ended"}
+    )
+    authority = computed(
+        ["string", "null"], lambda p: p.authority.name if p.authority else None, "The CA to revoke"
+    )
+    profile = computed(["string", "null"], lambda p: p.profile.name if p.profile else None)
+    base_version = ma.fields.Integer(allow_none=True)
+    content_sha256 = computed(
+        ["string", "null"],
+        lambda p: p.content_sha256.hex() if p.content_sha256 else None,
+        "Names the profile content proposed",
+    )
+    key_types = computed(
+        "array",
+        lambda p: list((p.content or {}).get("legacy_key_types") or ()),
+        "The key types below the floor that the content proposed allows",
+    )
+    reason = ma.fields.String(
+        required=True, metadata={"description": "The revocation reason; enable for a profile"}
+    )
+    proposed_by = computed("string", lambda p: p.proposed_by.username)
+    proposed_at = ma.fields.AwareDateTime(required=True)
+    decided_by = computed(
+        ["string", "null"], lambda p: p.decided_by.username if p.decided_by else None
+    )
+    closed_at = ma.fields.AwareDateTime(allow_none=True)
+
+
+def proposed(proposal: Proposal) -> Response:
+    """Answer 202 with the proposal, committed: a second CA administrator approves it."""
+    get_session().commit()
+    answer = jsonify(ProposalSchema().dump(proposal))
+    answer.status_code = 202
+    return answer
+
+
+def _user() -> User:
+    user = current_user()
+    if user is None:  # the blueprint needs an account
+        abort(401)
+    return user  # type: ignore[return-value]
 
 
 class AuthorityRevocationSchema(ma.Schema):
@@ -279,19 +340,22 @@ class AuthorityRevocation(MethodView):
     """Revoking a CA."""
 
     @authorities.arguments(AuthorityRevocationSchema)  # type: ignore[untyped-decorator]
-    @authorities.response(200, AuthoritySchema)  # type: ignore[untyped-decorator]
-    def post(self, data: dict[str, Any], name: str) -> CertificateAuthority:
-        """Revoke a CA for good, when a signer serves its issuer's key."""
+    @authorities.response(202, ProposalSchema)  # type: ignore[untyped-decorator]
+    def post(self, data: dict[str, Any], name: str) -> Response:
+        """Propose to revoke a CA, when a signer serves its issuer's key.
+
+        A second CA administrator approves it (``/api/v1/proposals``); only
+        then is the CA revoked.
+        """
         session, ca = get_session(), _authority(name)
         try:
-            revocation.revoke_authority(session, ca, actor=current_actor(), **data)
-        except revocation.RevocationError as exc:
+            found = dual.propose_revocation(
+                session, ca, user=_user(), actor=current_actor(), reason=data["reason"]
+            )
+        except (revocation.RevocationError, dual.DualError) as exc:
             session.rollback()
             abort(409, message=str(exc))
-        session.commit()
-        for issuer in revocation.issuers(session, ca):
-            revocation.announce(session, issuer)
-        return ca
+        return proposed(found)
 
 
 def whole_number() -> ma.fields.Integer:
@@ -550,8 +614,15 @@ class ProfileItem(MethodView):
 
     @profiles.arguments(ProfileChangeSchema)  # type: ignore[untyped-decorator]
     @profiles.response(200, ProfileSchema)  # type: ignore[untyped-decorator]
-    def put(self, data: dict[str, Any], name: str) -> Profile:
-        """Replace a profile's content, as a new version."""
+    @profiles.alt_response(  # type: ignore[untyped-decorator]
+        202, schema=ProposalSchema, description="It opens or widens the exception: proposed"
+    )
+    def put(self, data: dict[str, Any], name: str) -> Profile | Response:
+        """Replace a profile's content, as a new version.
+
+        A content that opens or widens the exception to the floor is proposed
+        instead, for a second CA administrator to approve.
+        """
         session = get_session()
         profile = _profile(name)
         try:
@@ -570,17 +641,113 @@ class ProfileItem(MethodView):
         except store.UnchangedError:
             session.rollback()
             return _profile(name)
+        except store.NeedsSecondError:
+            session.rollback()
+            return _propose(_profile(name), data["base_version"], data["content"], "")
         session.commit()
         return profile
 
     @profiles.arguments(ProfileStateSchema)  # type: ignore[untyped-decorator]
     @profiles.response(200, ProfileSchema)  # type: ignore[untyped-decorator]
-    def patch(self, data: dict[str, Any], name: str) -> Profile:
-        """Enable or disable a profile."""
-        profile = _profile(name)
-        store.set_active(get_session(), profile, actor=current_actor(), active=data["active"])
-        get_session().commit()
+    @profiles.alt_response(  # type: ignore[untyped-decorator]
+        202, schema=ProposalSchema, description="Enabled with an exception: proposed"
+    )
+    def patch(self, data: dict[str, Any], name: str) -> Profile | Response:
+        """Enable or disable a profile.
+
+        Enabling one with an exception to the floor is proposed instead, for a
+        second CA administrator to approve.
+        """
+        session, profile = get_session(), _profile(name)
+        try:
+            store.set_active(session, profile, actor=current_actor(), active=data["active"])
+        except store.NeedsSecondError:
+            session.rollback()
+            profile = _profile(name)
+            return _propose(profile, profile.version, dict(profile.current.content), "enable")
+        session.commit()
         return profile
+
+
+def _propose(profile: Profile, base: int, content: dict[str, Any], why: str) -> Response:
+    session = get_session()
+    try:
+        found = dual.propose_exception(
+            session,
+            profile,
+            user=_user(),
+            actor=current_actor(),
+            base=base,
+            content=content,
+            why=why,
+        )
+    except rules.ProfileError as exc:
+        refuse(exc)
+    except (store.StaleVersionError, dual.DualError) as exc:
+        session.rollback()
+        abort(409, message=str(exc))
+    return proposed(found)
+
+
+@proposals.route("")
+class Proposals(MethodView):
+    """What waits for a second CA administrator."""
+
+    @proposals.response(200, ProposalSchema(many=True))  # type: ignore[untyped-decorator]
+    def get(self) -> list[Proposal]:
+        """List the open proposals, oldest first."""
+        return dual.pending(get_session())
+
+
+def _proposal(number: int) -> Proposal:
+    found = get_session().get(Proposal, number)
+    if found is None:
+        abort(404, message="no such proposal")
+    return found  # type: ignore[return-value]
+
+
+@proposals.route("/<int:number>")
+class ProposalItem(MethodView):
+    """One proposal."""
+
+    @proposals.response(200, ProposalSchema)  # type: ignore[untyped-decorator]
+    def get(self, number: int) -> Proposal:
+        """Return a proposal, open or not."""
+        return _proposal(number)
+
+    @proposals.response(204)  # type: ignore[untyped-decorator]
+    def delete(self, number: int) -> None:
+        """Withdraw one's own proposal."""
+        session = get_session()
+        try:
+            dual.withdraw(session, _proposal(number), user=_user(), actor=current_actor())
+        except dual.DualError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        session.commit()
+
+
+@proposals.route("/<int:number>/approval")
+class ProposalApproval(MethodView):
+    """Approving a proposal."""
+
+    @proposals.response(200, ProposalSchema)  # type: ignore[untyped-decorator]
+    def post(self, number: int) -> Proposal:
+        """Approve a proposal as the second CA administrator, and carry it out."""
+        session, found = get_session(), _proposal(number)
+        ca = found.authority
+        try:
+            dual.approve(session, found, user=_user(), actor=current_actor())
+        except rules.ProfileError as exc:
+            refuse(exc)
+        except (dual.DualError, revocation.RevocationError) as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        session.commit()
+        if ca is not None:
+            for issuer in revocation.issuers(session, ca):
+                revocation.announce(session, issuer)
+        return found
 
 
 @profiles.route("/<name>/versions")

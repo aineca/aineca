@@ -5,7 +5,7 @@
 {% block content %}
 <h1>{{ spec.title }}</h1>
 {% include "ca/_nav.html" %}
-{%- set messages = {"created": _("Profile created."), "saved": _("Saved as version %(number)s.", number=profile.version), "unchanged": _("Nothing had changed: no version was added."), "enabled": _("Profile enabled."), "disabled": _("Profile disabled."), "approval": _("Approval rule saved.")} %}
+{%- set messages = {"created": _("Profile created."), "saved": _("Saved as version %(number)s.", number=profile.version), "unchanged": _("Nothing had changed: no version was added."), "enabled": _("Profile enabled."), "disabled": _("Profile disabled."), "approval": _("Approval rule saved."), "created-disabled": _("Profile created, disabled: its exception to the floor waits for two CA administrators. Enable it to propose it."), "proposed": _("Proposed. A second CA administrator approves it on this page, or under Second approvals: nothing changes until then."), "approved": _("Approved and carried out."), "withdrawn": _("Proposal withdrawn.")} %}
 {%- if request.args.get("done") in messages %}
 <p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
 {%- endif %}
@@ -13,6 +13,18 @@
 {% include "auth/_error.html" %}
 {%- if spec.missing_authorities %}
 <div class="notice"><p>{{ _("Some keys this profile allows belong to a hierarchy without an issuing CA: certificates cannot be issued for them yet. Choose a CA in the profile.") }}</p></div>
+{%- endif %}
+{%- if proposal %}
+{%- with labels = {} %}{% include "ca/_proposal.html" %}{% endwith %}
+{%- elif spec.legacy_key_types and profile.active and not exception_approved %}
+<section class="notice" aria-labelledby="exception-heading">
+  <h2 id="exception-heading">{{ _("Its exception waits for a second CA administrator") }}</h2>
+  <p>{{ _("No certificate is signed with a key below the floor until two CA administrators have approved this exception: one proposes it, another approves it.") }}</p>
+  <form method="post" action="{{ url_for('profiles.propose_exception', name=profile.name) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button button--secondary">{{ _("Propose this exception") }}</button>
+  </form>
+</section>
 {%- endif %}
 {% include "profiles/_content.html" %}
 <div class="actions">

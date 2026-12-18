@@ -55,7 +55,7 @@ Statuses:
 | [0037](0037-registration-officers-and-subscribers.md) | Registration officers and subscribers | Accepted |
 | [0038](0038-sign-in-lock-per-account-and-address.md) | Sign-in locks per account and client address | Accepted |
 | [0039](0039-root-exchange-by-verified-fingerprint.md) | In phase 1, the offline root exchange is checked by fingerprint | Accepted |
-| [0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md) | Two CA administrators to revoke a CA or to open a floor exception | Proposed |
+| [0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md) | Two CA administrators to revoke a CA or to open a floor exception | Accepted |
 | [0041](0041-approvals-backed-by-the-audit-chain.md) | The signer counts only approvals that the audit chain holds | Accepted |
 | [0042](0042-database-roles.md) | Three database roles, and a signer that remembers its checkpoints | Accepted |
 | [0043](0043-sessions-on-the-server-and-token-roles.md) | Sessions kept on the server, and API tokens with chosen roles | Proposed |

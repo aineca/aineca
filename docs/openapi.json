@@ -1275,6 +1275,90 @@
         ],
         "additionalProperties": false
       },
+      "Proposal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "description": "ca.revoke or profile.exception"
+          },
+          "status": {
+            "type": "string",
+            "description": "open, done, withdrawn or ended"
+          },
+          "authority": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The CA to revoke"
+          },
+          "profile": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "content_sha256": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Names the profile content proposed"
+          },
+          "key_types": {
+            "readOnly": true,
+            "type": "array",
+            "description": "The key types below the floor that the content proposed allows"
+          },
+          "reason": {
+            "type": "string",
+            "description": "The revocation reason; enable for a profile"
+          },
+          "proposed_by": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "proposed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decided_by": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "proposed_at",
+          "reason",
+          "status"
+        ],
+        "additionalProperties": false
+      },
       "CAProfile": {
         "type": "object",
         "properties": {
@@ -3868,12 +3952,12 @@
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
           },
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "Accepted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Authority"
+                  "$ref": "#/components/schemas/Proposal"
                 }
               }
             }
@@ -3892,7 +3976,8 @@
             }
           }
         },
-        "summary": "Revoke a CA for good, when a signer serves its issuer's key.",
+        "summary": "Propose to revoke a CA, when a signer serves its issuer's key.",
+        "description": "A second CA administrator approves it (``/api/v1/proposals``); only\nthen is the CA revoked.",
         "tags": [
           "authorities-api"
         ]
@@ -4262,6 +4347,16 @@
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
           },
+          "202": {
+            "description": "It opens or widens the exception: proposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -4287,6 +4382,7 @@
           }
         },
         "summary": "Replace a profile's content, as a new version.",
+        "description": "A content that opens or widens the exception to the floor is proposed\ninstead, for a second CA administrator to approve.",
         "tags": [
           "profiles-api"
         ]
@@ -4295,6 +4391,16 @@
         "responses": {
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "202": {
+            "description": "Enabled with an exception: proposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
           },
           "200": {
             "description": "OK",
@@ -4321,6 +4427,7 @@
           }
         },
         "summary": "Enable or disable a profile.",
+        "description": "Enabling one with an exception to the floor is proposed instead, for a\nsecond CA administrator to approve.",
         "tags": [
           "profiles-api"
         ]
@@ -4441,6 +4548,116 @@
           "schema": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/proposals": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Proposal"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the open proposals, oldest first.",
+        "tags": [
+          "proposals-api"
+        ]
+      }
+    },
+    "/api/v1/proposals/{number}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return a proposal, open or not.",
+        "tags": [
+          "proposals-api"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Withdraw one's own proposal.",
+        "tags": [
+          "proposals-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/proposals/{number}/approval": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Approve a proposal as the second CA administrator, and carry it out.",
+        "tags": [
+          "proposals-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0
           }
         }
       ]
@@ -5179,6 +5396,10 @@
     {
       "name": "profiles-api",
       "description": "Certificate profiles and their versions."
+    },
+    {
+      "name": "proposals-api",
+      "description": "What two CA administrators do: revoke a CA, open or widen an exception to the floor. One proposes, another approves (ADR 0040)."
     },
     {
       "name": "officers-api",

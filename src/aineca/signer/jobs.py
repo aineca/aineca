@@ -20,7 +20,7 @@ from flask import current_app
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from aineca import audit, openings, revocation, settings
+from aineca import audit, dual, openings, revocation, settings
 from aineca.audit.chain import (
     checkpoint_statement,
     entry_hash,
@@ -457,14 +457,38 @@ def _check_approvals_recorded(
     missing = officers - recorded.keys()
     if missing:
         raise IssuanceError(f"{len(missing)} approval(s) without their entry in the audit chain")
-    for officer in officers:  # each one's own hash, wherever it is
-        entry = session.get(AuditEntry, recorded[officer])
+    try:
+        check_recorded(session, [recorded[officer] for officer in officers])
+    except CheckpointError as exc:
+        raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
+
+
+def check_recorded(session: Session, entries: list[int]) -> None:
+    """Check that audit entries are in the chain, as written.
+
+    Each one's own hash is recomputed. The entries up to the newest are
+    checked from the last checkpoint, or from what this signer checked
+    already; entries before these are taken as the checkpoint rows say: only
+    the tables' owner may write them (ADR 0042).
+
+    Args:
+        session: The database session.
+        entries: The entries' numbers.
+
+    Raises:
+        CheckpointError: If one is missing or changed, or the chain up to
+            them does not verify.
+    """
+    if not entries:
+        return
+    for seq in entries:  # each one's own hash, wherever it is
+        entry = session.get(AuditEntry, seq)
         if entry is None or entry_hash(audit.entry_fields(entry)) != entry.hash:
-            raise IssuanceError(f"the audit chain does not verify: entry {recorded[officer]}")
+            raise CheckpointError(f"entry {seq} was changed")
     last = session.execute(
         select(AuditCheckpoint).order_by(AuditCheckpoint.seq.desc()).limit(1)
     ).scalar_one_or_none()
-    newest = max(recorded[officer] for officer in officers)
+    newest = max(entries)
     if last is not None and newest <= last.seq:
         return
     since = _checked[-1] if _checked else None
@@ -476,10 +500,27 @@ def _check_approvals_recorded(
             return
     try:
         found = _check_chain_between(session, last, newest, since)
-    except CheckpointError as exc:
+    except CheckpointError:
         _checked.clear()
-        raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
+        raise
     _checked[:] = [(newest, found)]
+
+
+def _check_exception(
+    session: Session, profile: Profile, version: ProfileVersion, key_type: str
+) -> None:
+    """Sign with a key below the floor only as two CA administrators allowed (ADR 0040).
+
+    Raises:
+        IssuanceError: If the audit chain does not show it.
+    """
+    try:
+        approval = dual.exception_approval(session, profile, version)
+        check_recorded(session, [approval.proposed, approval.approved])
+    except dual.DualError as exc:
+        raise IssuanceError(f"a {key_type} key is below the floor: {exc}") from exc
+    except CheckpointError as exc:
+        raise IssuanceError(f"the audit chain does not verify: {exc}") from exc
 
 
 def _issue(
@@ -549,6 +590,8 @@ def _issue(
         raise IssuanceError("the CA's key is revoked")
     if not 1 <= request.days <= spec.max_days:
         raise IssuanceError(f"the profile allows 1 to {spec.max_days} days")
+    if key_type.value in spec.legacy_key_types:
+        _check_exception(session, profile, version, key_type.value)
     # Last, so that the checks above say what is wrong with the request itself.
     _check_approvals_recorded(session, request, _approvers(session, request))
     certificate = certificates.issue(
