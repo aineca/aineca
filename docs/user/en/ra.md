@@ -158,8 +158,16 @@ On that certificate's page, **Report the key as compromised**: the revocation
 reason becomes a key compromise, with the same date, and the key is listed. Do
 the same for the key's other certificates revoked for another reason.
 
-AINECA publishes the revocation within minutes, in the CRL of the CA and through
-OCSP. Programs may keep the former answer for a while: a day at most with OCSP, a
+Programs learn of a revocation only through the addresses the certificate
+names, and the certificate page says which apply:
+
+- its CRL and OCSP: AINECA publishes the revocation within minutes, also when
+  the signer comes back after a while away;
+- a CRL made in a ceremony: the revocation reaches it at the next ceremony;
+- none, for a certificate issued before the validation address was set:
+  nothing tells programs of its revocation.
+
+Programs may keep the former answer for a while: a day at most with OCSP, a
 week with a CRL. If it is urgent, also remove the certificate from where it is
 accepted.
 

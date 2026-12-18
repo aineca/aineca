@@ -7,7 +7,7 @@ from flask import Blueprint, Response, abort, redirect, render_template, request
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response as BaseResponse
 
-from aineca import registration, subscribers
+from aineca import registration, revocation, subscribers
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
 from aineca.blueprints import _inputs as inputs
@@ -195,6 +195,7 @@ def _certificate_page(number: int, error: str = "") -> str:
         error=error,
         reasons=registration.REVOCATION_REASONS,
         unattended=registration.decided_by_nobody(get_session(), certificate),
+        reach=revocation.reach(get_session(), certificate),
     )
 
 

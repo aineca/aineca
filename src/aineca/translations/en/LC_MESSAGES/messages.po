@@ -183,6 +183,37 @@ msgid ""
 "accepted."
 msgstr ""
 
+msgid ""
+"A revocation cannot be undone. It is published within minutes in the CRL,"
+" but programs may keep the former list for up to a week: also remove the "
+"certificate from where it is accepted."
+msgstr ""
+
+msgid ""
+"A revocation cannot be undone. It is published within minutes through "
+"OCSP, and in the CRL when the next one is made in a ceremony. Programs "
+"may keep the former answer for up to a day: also remove the certificate "
+"from where it is accepted."
+msgstr ""
+
+msgid ""
+"A revocation cannot be undone. It is published within minutes through "
+"OCSP, but programs may keep the former answer for up to a day: also "
+"remove the certificate from where it is accepted."
+msgstr ""
+
+msgid ""
+"A revocation cannot be undone. It reaches the CRL only when the next one "
+"is made in a ceremony, and programs may keep the former list for up to a "
+"week after that: remove the certificate from where it is accepted."
+msgstr ""
+
+msgid ""
+"A revocation cannot be undone. This certificate names no place where its "
+"revocation is published: programs that check it will not learn of it. "
+"Remove it from where it is accepted."
+msgstr ""
+
 msgid "A revoked CA cannot be removed: its revocation must stay known."
 msgstr ""
 
@@ -1455,6 +1486,12 @@ msgstr ""
 msgid ""
 "Its registration officers would let themselves approve their own "
 "requests, but administrators do not allow it: nobody does."
+msgstr ""
+
+msgid ""
+"Its revocation reaches the CRL when the next one is made in a ceremony. "
+"Programs that check certificates refuse this one once their copy of the "
+"list is renewed after that."
 msgstr ""
 
 #, python-format
@@ -3306,6 +3343,12 @@ msgstr ""
 msgid "This certificate is valid: revoke it, for a key compromise."
 msgstr ""
 
+msgid ""
+"This certificate names no place where its revocation is published: "
+"programs that check it do not learn of it. Remove it from where it is "
+"accepted."
+msgstr ""
+
 #, python-format
 msgid ""
 "This code is good until %(time)s, for this account only. Use it in one of"
@@ -3453,6 +3496,11 @@ msgid ""
 "that is disabled."
 msgstr ""
 
+msgid ""
+"This step of the setup took too long, or was opened in another browser. "
+"Open the setup link again."
+msgstr ""
+
 msgid "This text is too long."
 msgstr ""
 
@@ -3489,6 +3537,11 @@ msgid "To accept, revoke the certificate below. To refuse, say why:"
 msgstr ""
 
 msgid "To create your account, open this link:"
+msgstr ""
+
+msgid ""
+"To keep what you typed, go back with your browser and copy it. Then sign "
+"in, open the form again and paste it."
 msgstr ""
 
 msgid ""
@@ -3836,6 +3889,11 @@ msgid ""
 "cannot approve."
 msgstr ""
 
+msgid ""
+"Your account may not open this page or do this: it lacks the role, or "
+"this is not in its charge. If your work needs it, ask an administrator."
+msgstr ""
+
 msgid "Your account was reset"
 msgstr ""
 
@@ -3874,6 +3932,9 @@ msgid "Your requests and certificates"
 msgstr ""
 
 msgid "Your second factors"
+msgstr ""
+
+msgid "Your session ended, or you are not signed in. What you sent was not saved."
 msgstr ""
 
 msgid "Your session ended. Sign in again."

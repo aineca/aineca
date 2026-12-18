@@ -46,11 +46,14 @@ from anywhere, your second factor is locked for a while: someone may have
 your password, change it once signed in. Give the second factor from the
 place you gave the password: if your address changes in between, sign in
 again. Too many failures from the same address are also slowed down for a
-quarter of an hour.
+quarter of an hour. Give the second factor within five minutes of the
+password; when the sign-in must start again, the page says why.
 
 You are signed out after 30 minutes without activity, and after 12 hours in
 any case. **Sign out** at the top right ends the session at once, on the server too:
-a copy of its cookie no longer opens anything.
+a copy of its cookie no longer opens anything. A form sent after the session
+ended is not saved: the page says so. Go back with your browser to copy what
+you typed, sign in, open the form again and paste it.
 
 ## Your account page
 

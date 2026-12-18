@@ -7,6 +7,12 @@
 <p>{{ _("This page does not exist.") }}</p>
 {% elif hint %}
 <p>{{ hint }}</p>
+{% elif code == 401 %}
+<p>{{ _("Your session ended, or you are not signed in. What you sent was not saved.") }}</p>
+<p>{{ _("To keep what you typed, go back with your browser and copy it. Then sign in, open the form again and paste it.") }}</p>
+<p><a href="{{ url_for('auth.login') }}">{{ _("Sign in") }}</a></p>
+{% elif code == 403 %}
+<p>{{ _("Your account may not open this page or do this: it lacks the role, or this is not in its charge. If your work needs it, ask an administrator.") }}</p>
 {% elif code == 400 %}
 <p>{{ _("The request could not be understood. If you submitted a form, reload the page and try again.") }}</p>
 {% else %}

@@ -40,7 +40,7 @@
 {%- endif %}
 <section class="panel" aria-labelledby="revoke-heading">
   <h2 id="revoke-heading">{{ _("Revoke") }}</h2>
-  <p>{{ _("A revocation cannot be undone. It is published within minutes (CRL and OCSP), but programs may keep the former answer, for up to a day with OCSP and a week with the CRL: also remove the certificate from where it is accepted.") }}</p>
+  <p>{% include "registration/_reach.html" %}</p>
   <form method="post" action="{{ url_for('ra.revoke', number=certificate.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {%- with chosen = asked.reason if asked else "" %}

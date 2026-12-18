@@ -20,6 +20,7 @@ from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.x509 import ocsp
+from cryptography.x509.oid import AuthorityInformationAccessOID
 from flask import current_app
 from redis.exceptions import RedisError
 from sqlalchemy import Text, any_, bindparam, func, or_, select
@@ -135,6 +136,57 @@ def addresses(ca: CertificateAuthority, *, ocsp_ready: bool) -> Addresses | None
         issuer=f"{base}/pki/ca/{ca.name}.crt",
         ocsp=f"{base}/pki/ocsp" if ocsp_ready else "",
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Reach:
+    """How the revocation of a certificate reaches the programs that check it.
+
+    Attributes:
+        crl: ``soon`` when the certificate names its CRL and a signer makes
+            it (or the CRL lists it already), ``ceremony`` when it names a
+            CRL made in a ceremony, empty when it names none.
+        ocsp: Whether it names OCSP, and OCSP answers for its CA.
+    """
+
+    crl: str
+    ocsp: bool
+
+
+def reach(session: Session, certificate: Certificate) -> Reach:
+    """Say how the revocation of a certificate is published.
+
+    What the certificate names counts, not what AINECA is set to now: an
+    address set later is not in the certificates issued before.
+
+    Args:
+        session: The database session.
+        certificate: The certificate.
+
+    Returns:
+        Where its revocation is published.
+    """
+    found = x509.load_der_x509_certificate(certificate.certificate).extensions
+    try:
+        crl_named = bool(found.get_extension_for_class(x509.CRLDistributionPoints).value)
+    except x509.ExtensionNotFound:
+        crl_named = False
+    try:
+        access = found.get_extension_for_class(x509.AuthorityInformationAccess).value
+        ocsp_named = any(a.access_method == AuthorityInformationAccessOID.OCSP for a in access)
+    except x509.ExtensionNotFound:
+        ocsp_named = False
+    ca = certificate.authority
+    # A signer away for a while makes the CRL when it is back.
+    online = registration.served_by(session, ca, within=registration.EXPECTED_BACK)
+    last = latest_crl(session, ca)
+    listed = (
+        certificate.revoked_at is not None
+        and last is not None
+        and last.this_update >= certificate.revoked_at
+    )
+    crl = "" if not crl_named else "soon" if online or listed else "ceremony"
+    return Reach(crl=crl, ocsp=ocsp_named and responder(session, ca) is not None)
 
 
 # CRLs ---------------------------------------------------------------------------------

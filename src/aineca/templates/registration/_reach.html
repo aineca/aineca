@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{#- What a revocation will do, from what the certificate names (revocation.reach). -#}
+{%- if reach.ocsp and reach.crl == "soon" -%}
+{{ _("A revocation cannot be undone. It is published within minutes (CRL and OCSP), but programs may keep the former answer, for up to a day with OCSP and a week with the CRL: also remove the certificate from where it is accepted.") }}
+{%- elif reach.crl == "soon" -%}
+{{ _("A revocation cannot be undone. It is published within minutes in the CRL, but programs may keep the former list for up to a week: also remove the certificate from where it is accepted.") }}
+{%- elif reach.ocsp and reach.crl == "ceremony" -%}
+{{ _("A revocation cannot be undone. It is published within minutes through OCSP, and in the CRL when the next one is made in a ceremony. Programs may keep the former answer for up to a day: also remove the certificate from where it is accepted.") }}
+{%- elif reach.ocsp -%}
+{{ _("A revocation cannot be undone. It is published within minutes through OCSP, but programs may keep the former answer for up to a day: also remove the certificate from where it is accepted.") }}
+{%- elif reach.crl == "ceremony" -%}
+{{ _("A revocation cannot be undone. It reaches the CRL only when the next one is made in a ceremony, and programs may keep the former list for up to a week after that: remove the certificate from where it is accepted.") }}
+{%- else -%}
+{{ _("A revocation cannot be undone. This certificate names no place where its revocation is published: programs that check it will not learn of it. Remove it from where it is accepted.") }}
+{%- endif -%}
