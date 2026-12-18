@@ -587,7 +587,7 @@ class Signing(MethodView):
         found = _request(number)
         if found.status != "approved":
             abort(409, message=f"the request is {found.status}")
-        if not registration.send(get_session(), found):
+        if not registration.resend(get_session(), found, actor=current_actor()):
             abort(503, message="the signer's queue is out of reach")
         return found
 

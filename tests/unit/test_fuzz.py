@@ -420,23 +420,25 @@ def test_poisoned_jobs(app: Flask, tmp_path: Path) -> None:
 
 
 @services
-def test_offline_logs(app: Flask) -> None:
+def test_offline_logs(app: Flask, targets: dict[str, fuzzing.Target]) -> None:
     """What an import accepts is stored, and the chain still verifies."""
-    line = (
-        b'{"action":"key.generate","actor":"a","target":"key:r/1","outcome":"done","x":{"y":[1]}}'
-    )
+    target = targets["offline-log"]
+    changed_and_taken = 0
     for rng in _rounds(150):
-        data = b"\n".join(fuzzing.change_json_bytes(rng, line) for _ in range(2))
+        data = target.change(rng, target.seeds[0]) if rng.random() < 0.9 else target.seeds[0]
         if rng.random() < 0.1:
             depth = rng.choice([40, 60, 900])
             data = b'{"action":"a","d":' + b"[" * depth + b"]" * depth + b"}"
         with app.app_context():
             session = get_session()
             try:
-                audit.import_key_event_log(session, data, actor="tests", name="log")
+                result = audit.import_key_event_log(session, data, actor="tests", name="log")
                 session.commit()
             except audit.LogImportError:
                 session.rollback()
+            else:
+                changed_and_taken += data != target.seeds[0] and result.added > 0
+    assert changed_and_taken, "no changed log was imported: the test looks at nothing"
     with app.app_context():
         assert not audit.verify(get_session()).problems
 

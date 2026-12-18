@@ -180,7 +180,9 @@ def send(number: int) -> BaseResponse:
     Returns:
         A redirect to the request.
     """
-    done = "sent" if registration.send(get_session(), _request(number)) else "not-sent"
+    found = _request(number)
+    sent = registration.resend(get_session(), found, actor=current_actor())
+    done = "sent" if sent else "not-sent"
     return redirect(url_for("ra.show_request", number=number, done=done), code=303)
 
 

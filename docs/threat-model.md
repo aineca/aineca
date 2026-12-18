@@ -121,7 +121,7 @@ Trust boundaries:
 | --- | --- | --- |
 | S | A process with Valkey access enqueues forged jobs | Services refuse to start on a Valkey open without a password **[P1]**; TLS across a network (help); every worker accepts only its allow-listed functions, with no callback, webhook, dependency or repetition **[P1]**; a job only carries a request's number, and the signer checks the request and its approval in the database **[P1]**, counting an approval only with its entry in the audit chain, checked up to it (ADR 0041) **[P1]**; approvals signed by the officer **[later]** |
 | T | Malicious job payload runs code in a worker | JSON serializer, never pickle, on every queue **[P0]**; allow-list on every worker, checked before anything is imported **[P1]** |
-| R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]** |
+| R | Lost evidence of who requested a signature | Job state mirrored to PostgreSQL and audit chain (ADR 0005) **[P1]**; a request sent again, a CRL asked for and a checkpoint asked for are recorded and committed before their job is queued **[P1]** |
 | I | Job data readable in Valkey | No secrets or personal data in job arguments, only identifiers **[P1 rule]** |
 | D | Queue flooding; Valkey restart loses jobs | Demo job page off by default **[P0]**; job TTLs **[P0]**; state mirrored to PostgreSQL **[P1]**; the signer takes up approved requests the queue lost, once each **[P1]** |
 | E | Compromised Valkey leads to the signer | Signer validates every job against the database and approval records, not against queue contents alone **[P1]** |
@@ -173,7 +173,7 @@ Trust boundaries:
 | T | CA profile altered on the way to the ceremony | The command needs the file's SHA-256, written apart in the ceremony record, and checks the content against the same rules as the web pages (ADR 0032) **[P1]** |
 | T | Another CA put in place of a known one | An update needs the same public key, name and key identifier, and a valid signature; the audit log keeps the former certificate (ADR 0032) **[P1]** |
 | T | Bundle altered on the medium | SHA-256 of the request and of the certificate, written in the ceremony record and required at the other end (ADR 0039) **[P1]**; signatures over the whole bundle later |
-| R | Ceremony without record | Ceremony steps and fingerprints appended, chained and synced to the key event log (ADR 0025, 0026) **[P1]**; imported into the online audit chain after a check of the whole file, the refusal itself recorded **[P1]** |
+| R | Ceremony without record | Ceremony steps and fingerprints appended, chained and synced to the key event log (ADR 0025, 0026) **[P1]**; imported into the online audit chain after a check of the whole file, the refusal itself recorded **[P1]**; imported entries carry the `offline.` prefix, only the actions `aineca-signer` writes are taken, unchained lines only at the start of a log that a chained line covers, and a log has at most 2,000 lines **[P1]** |
 | I | Root key copied during a ceremony | Key locked except during ceremonies; passphrase or HSM; LUKS USB only as backup medium **[P1]** |
 | E | Malware via removable media | Minimal instance, no network, plain-file bundle format parsed strictly **[P1]** |
 
@@ -271,3 +271,4 @@ Trust boundaries:
 | 2026-12-18 | Self-approval needs the administrators' switch, off by default, as well as the profile's officers, outside its versions; the signer checks both again. |
 | 2026-12-18 | Taking the officer role away detaches the account from its profiles and their open requests; a reset is confirmed, and a disabled account's link opens only once it is enabled. |
 | 2026-12-18 | A signer counts as serving its keys for 30 minutes after it last listed them; it takes up approved requests the queue lost; workers forgotten by Valkey register again. |
+| 2026-12-18 | Imported offline entries are marked `offline.`, limited to ceremony actions, chained lines and 2,000 lines; sending a request again, asking for a CRL and asking for a checkpoint are recorded before the job is queued. |

@@ -148,21 +148,11 @@ def checkpoint() -> Response | str:
     Returns:
         A message fragment for htmx, or a redirect to the status page.
     """
-    session = get_session()
     try:
-        job = request_checkpoint()
+        request_checkpoint(get_session(), actor=current_actor())
     except CheckpointNotConfiguredError:
         message, ok = _("No audit key is configured: see the administration help page."), False
     else:
-        audit.record(
-            session,
-            actor=current_actor(),
-            action="audit.checkpoint",
-            outcome="requested",
-            target="audit:chain",
-            details={"job": job},
-        )
-        session.commit()
         message, ok = _("Checkpoint requested. The signer adds it in a few seconds."), True
     if _is_htmx():
         return render_template("audit/_message.html", message=message, ok=ok)

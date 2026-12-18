@@ -39,6 +39,7 @@ from aineca.profiles import ProfileError, identity, parse
 from aineca.profiles import ca as ca_profiles
 from aineca.proxies import TrustedProxies
 from aineca.signer import certificates
+from aineca.signer.audit import JsonLinesAudit
 from tests.pki import TestCA, make_ca
 
 TEXTS = [
@@ -674,13 +675,27 @@ def targets(  # noqa: PLR0915
                 accepted = True
         return accepted
 
-    log_lines = (
-        b'{"action":"key.generate","actor":"a","target":"key:root/1","outcome":"done"}\n'
-        b'{"event":"x","store":"root","key_id":"1"}\n'
+    logs = scratch / "logs"
+    logs.mkdir(exist_ok=True)
+
+    def chained_after(head: bytes) -> bytes:
+        """A log of ``head``, unchained as before step 4, then a chained line covering it."""
+        path = logs / f"{hashlib.sha256(head).hexdigest()}.jsonl"
+        path.write_bytes(head.rstrip(b"\n") + b"\n")
+        JsonLinesAudit(path, "a").write("ca.create-root", target="ca:CN=R", details={"x": [1]})
+        data = path.read_bytes()
+        path.unlink()
+        return data
+
+    log_lines = chained_after(
+        b'{"action":"key.generate","actor":"a","store":"root","key_id":"1","outcome":"done"}'
     )
 
     def change_log(rng: random.Random, seed: bytes) -> bytes:
         lines = seed.splitlines()
+        if rng.random() < 0.5:
+            # Any head the chain then covers: what the import keeps must be stored as is.
+            return chained_after(change_json_bytes(rng, lines[0]))
         at = rng.randrange(len(lines))
         lines[at] = change_json_bytes(rng, lines[at])
         return b"\n".join(lines)

@@ -554,6 +554,43 @@ def ask(key_store: str, job: str, authority_id: int) -> bool:
     return True
 
 
+def publish_now(session: Session, ca: CertificateAuthority, *, actor: str) -> bool:
+    """Record that someone asks for a CA's CRL, commit, then ask its signer.
+
+    Nothing is recorded when no signer serves the CA. A queue out of reach
+    is recorded as a failure.
+
+    Args:
+        session: The database session; committed here, before the job is queued.
+        ca: The CA.
+        actor: Who asks.
+
+    Returns:
+        Whether a signer's queue took it.
+    """
+    if not registration.served_by(session, ca):
+        return False
+    audit.record(
+        session,
+        actor=actor,
+        action="ca.publish",
+        outcome="requested",
+        target=authorities.target(ca),
+    )
+    session.commit()
+    if announce(session, ca):
+        return True
+    audit.record(
+        session,
+        actor=actor,
+        action="ca.publish",
+        outcome="failed",
+        target=authorities.target(ca),
+    )
+    session.commit()
+    return False
+
+
 def announce(session: Session, ca: CertificateAuthority) -> bool:
     """Have a CA's CRL and OCSP responses brought up to date.
 

@@ -180,7 +180,7 @@ approvals. If a key leaked, do not wait.
 ## Audit log
 
 The [audit log](/admin/audit/) records `request.create`, `request.approve`,
-`request.reject`, `request.cancel`, `certificate.issue`, `certificate.revoke`,
+`request.reject`, `request.cancel`, `request.send` (sent to the signer again), `certificate.issue`, `certificate.revoke`,
 `certificate.key-compromise`, `request.start-over`, `revocation.request`, `revocation.refuse`,
 `subscriber.profiles` and `profile.self-registration`. It names requests by their number. Comments, reasons
 and notes stay with the request only, since the log can never forget what

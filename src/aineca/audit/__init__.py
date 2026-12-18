@@ -401,6 +401,41 @@ class LogImportError(ValueError):
     """An offline key event log cannot be imported; the message says where."""
 
 
+# What the signer's command line writes to an offline key event log: an import
+# takes only these, each under ``offline.``, so that no line passes for an
+# entry of AINECA's own.
+OFFLINE_ACTIONS: Final = frozenset(
+    {
+        "keystore.create",
+        "key.generate",
+        "key.destroy",
+        "ca.create-root",
+        "ca.sign-subordinate",
+        "ca.create-request",
+        "ca.create-crl",
+        "signer.start",
+        "signer.stop",
+        "audit.syslog.failed",
+        "audit.syslog.restored",
+    }
+)
+# What it wrote before logs were chained (ADR 0026): taken only on unchained lines.
+UNCHAINED_ACTIONS: Final = frozenset(
+    {
+        "ceremony.init-store",
+        "ceremony.create-root",
+        "ceremony.sign-subordinate",
+        "ceremony.create-request",
+        "key.generate",
+        "key.destroy",
+    }
+)
+OFFLINE_PREFIX: Final = "offline."
+# The most lines a log may hold: each becomes an entry, written while the
+# chain's head is held. A longer log is split on the offline machine.
+MAX_OFFLINE_LINES: Final = 2000
+
+
 @dataclass(frozen=True)
 class ImportResult:
     """What an import added.
@@ -426,7 +461,9 @@ def _offline_lines(data: bytes) -> list[tuple[int, bytes, dict[str, Any], bool]]
     Each chained line carries ``prev``, the SHA-256 of every byte before it,
     and ``hash``, its entry hash: so no earlier line can be changed, removed
     or reordered unnoticed. Lines written before logs were chained have
-    neither, and are kept as they are.
+    neither: they are taken only at the start of a log, and only when a
+    chained line follows and so covers them. Every action is one the
+    signer's command line writes.
 
     Args:
         data: The log file.
@@ -435,39 +472,62 @@ def _offline_lines(data: bytes) -> list[tuple[int, bytes, dict[str, Any], bool]]
         For each line: its number, its bytes, its fields, whether chained.
 
     Raises:
-        LogImportError: If the log is not UTF-8 JSON Lines, or a chained line
-            does not verify.
+        LogImportError: If the log is not UTF-8 JSON Lines, holds too many
+            lines, or a line is not chained, does not verify or names
+            another action.
     """
-    lines = []
+    lines: list[tuple[int, bytes, dict[str, Any], bool]] = []
     offset = 0
-    for number, raw in enumerate(data.splitlines(keepends=True), start=1):
-        if not raw.strip():
-            offset += len(raw)
-            continue
-        try:
-            fields = json.loads(raw)
-        except (ValueError, RecursionError):
-            raise LogImportError(f"line {number} is not JSON") from None
-        if not isinstance(fields, dict):
-            raise LogImportError(f"line {number} is not a JSON object")
-        chained = "hash" in fields
-        if chained:
-            claimed = fields.get("hash")
-            body = {key: value for key, value in fields.items() if key != "hash"}
-            if body.get("prev") != hashlib.sha256(data[:offset]).hexdigest():
-                raise LogImportError(f"line {number}: the lines before it were changed")
-            try:
-                if entry_hash(body).hex() != claimed:
-                    raise LogImportError(f"line {number} was changed after it was written")
-            except AuditFormatError as exc:
-                raise LogImportError(f"line {number}: {exc}") from None
-        elif "prev" in fields:
-            raise LogImportError(f"line {number} has lost its hash")
-        lines.append((number, raw.rstrip(b"\r\n"), fields, chained))
+    split = data.splitlines(keepends=True)
+    if sum(1 for raw in split if raw.strip()) > MAX_OFFLINE_LINES:
+        raise LogImportError(
+            f"the log has more than {MAX_OFFLINE_LINES} lines: start a new log file "
+            "on the offline machine, and import each"
+        )
+    for number, raw in enumerate(split, start=1):
+        if raw.strip():
+            fields = _offline_fields(number, raw)
+            chained = "hash" in fields
+            if fields["action"] not in (OFFLINE_ACTIONS if chained else UNCHAINED_ACTIONS):
+                raise LogImportError(f"line {number}: not an action of the offline machine")
+            if chained:
+                _check_chained(number, fields, hashlib.sha256(data[:offset]).hexdigest())
+            elif "prev" in fields:
+                raise LogImportError(f"line {number} has lost its hash")
+            elif lines and lines[-1][3]:
+                raise LogImportError(f"line {number} is not chained")
+            lines.append((number, raw.rstrip(b"\r\n"), fields, chained))
         offset += len(raw)
     if not lines:
         raise LogImportError("the log is empty")
+    if not lines[-1][3]:
+        raise LogImportError(f"line {lines[-1][0]} is not chained")
     return lines
+
+
+def _offline_fields(number: int, raw: bytes) -> dict[str, Any]:
+    """Read one line of an offline log: a JSON object with an offline action."""
+    try:
+        fields = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise LogImportError(f"line {number} is not JSON") from None
+    if not isinstance(fields, dict):
+        raise LogImportError(f"line {number} is not a JSON object")
+    if _text(fields.get("action")) not in OFFLINE_ACTIONS | UNCHAINED_ACTIONS:
+        raise LogImportError(f"line {number}: not an action of the offline machine")
+    return fields
+
+
+def _check_chained(number: int, fields: dict[str, Any], before: str) -> None:
+    """Check a chained line against the bytes before it and its own hash."""
+    body = {key: value for key, value in fields.items() if key != "hash"}
+    if body.get("prev") != before:
+        raise LogImportError(f"line {number}: the lines before it were changed")
+    try:
+        if entry_hash(body).hex() != fields.get("hash"):
+            raise LogImportError(f"line {number} was changed after it was written")
+    except AuditFormatError as exc:
+        raise LogImportError(f"line {number}: {exc}") from None
 
 
 def _text(value: Any) -> str:
@@ -506,7 +566,7 @@ def import_key_event_log(session: Session, data: bytes, *, actor: str, name: str
     for (number, raw, fields, chained), line_hash in zip(lines, line_hashes, strict=True):
         if line_hash in known:
             continue
-        action = _text(fields.get("action")) or "offline.unknown"
+        action = OFFLINE_PREFIX + _text(fields.get("action"))
         target = _text(fields.get("target"))
         if not target and fields.get("store"):
             target = f"key:{fields['store']}/{fields.get('key_id', '')}".rstrip("/")
@@ -518,7 +578,7 @@ def import_key_event_log(session: Session, data: bytes, *, actor: str, name: str
             original = {"line": raw.decode("utf-8", "replace")}
         record(
             session,
-            actor=_text(fields.get("actor")) or "offline",
+            actor=OFFLINE_PREFIX + (_text(fields.get("actor")) or "unknown"),
             action=action,
             target=target,
             outcome=outcome if outcome in OUTCOMES else "done",

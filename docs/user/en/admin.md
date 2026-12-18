@@ -525,6 +525,11 @@ its rights. For a database on another machine, create a role there, run
 **Sign a checkpoint now** on the audit log page asks for one at once, for
 example before an inspection.
 
+Each request for a checkpoint is recorded (`audit.checkpoint`, requested)
+before it goes to the signer. While a checkpoint the timer asked for still
+waits, as when the signer is stopped, the timer asks for no other, so a long
+outage does not fill the log.
+
 ### Offline root machine
 
 A machine without a database, such as the offline root machine, records its
@@ -535,6 +540,17 @@ way. Bring it back on removable media and import it from
 checks the whole file first: if any line was changed, nothing is imported and
 the refusal is itself recorded. Importing a newer copy of the same file adds
 only its new lines.
+
+Imported entries are kept apart from AINECA's own: their action and their
+actor start with `offline.`, such as `offline.ca.create-root` by
+`offline.max via aineca-signer create-root`. A
+log holds only the steps `aineca-signer` records (key stores, keys, root and
+subordinate certificates, requests, CRLs, key destructions, starts and
+stops, and syslog outages), each line chained to the one before; any other line refuses the
+whole file. Lines written before logs were chained are kept only at the start
+of a log that a chained line then covers. A log holds at most 2,000 lines:
+when it grows past that, start a new file on the offline machine
+(`--audit-log` with another name), and import each.
 
 ## Copy of the audit log to syslog
 

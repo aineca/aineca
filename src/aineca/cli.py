@@ -567,9 +567,12 @@ def audit_checkpoint(*, if_unsigned: bool) -> None:
     if if_unsigned and audit.status(get_session()).unsigned == 0:
         return
     try:
-        job = request_checkpoint()
+        job = request_checkpoint(get_session(), actor=_cli_actor(), timer=if_unsigned)
     except CheckpointNotConfiguredError as exc:
         raise click.ClickException(str(exc)) from exc
+    if job is None:
+        click.echo("the checkpoint asked for before still waits for the signer")
+        return
     click.echo(f"checkpoint requested: job {job}")
 
 
