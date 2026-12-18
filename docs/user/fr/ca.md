@@ -199,7 +199,7 @@ donc un avertissement jaune. Le journal d'audit inscrit
 `profile.self-approval.allow` ou `profile.self-approval.withdraw`.
 
 La case ne compte que si un administrateur permet l'auto-approbation, dans les
-[réglages](admin) : elle est coupée à l'installation d'AINECA. Coupée, aucun
+[réglages](admin), ce qui n'est pas le cas à l'installation d'AINECA. Sinon, aucun
 opérateur d'AE n'approuve sa propre demande, quoi que dise le profil, et la page
 du profil l'indique.
 

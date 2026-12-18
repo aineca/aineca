@@ -798,6 +798,7 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("ocsp_responses", "INSERT"),
         ("ocsp_responses", "UPDATE"),
         ("ocsp_responses", "DELETE"),
+        ("settings", "SELECT"),
     }
     # It never moves the head of the chain itself: it locks it through
     # the owner's function, and the owner's trigger moves it.

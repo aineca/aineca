@@ -93,6 +93,15 @@ def test_the_signer_checks_the_switch_again(app: Flask) -> None:
     _switch(app, False)
     run_signer(app)
     assert _status(app, number) == "failed"
+    with app.app_context():
+        found = get_session().get(CertificateRequest, number)
+        assert found is not None
+        assert "administrators no longer allow" in (found.failure or "")
+    # Turned on again, the officer approves it again and it is issued.
+    _switch(app, True)
+    assert approve(app, number, "both")
+    run_signer(app)
+    assert _status(app, number) == "issued"
 
 
 def test_administrators_turn_it_and_it_is_audited(app: Flask) -> None:

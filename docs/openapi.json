@@ -1650,7 +1650,7 @@
           "self_approval": {
             "type": "boolean",
             "default": false,
-            "description": "Whether an officer may approve their own requests"
+            "description": "Whether an officer may approve their own requests; it counts only while administrators allow self-approval in the settings"
           },
           "max_days": {
             "type": "integer",

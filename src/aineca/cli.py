@@ -292,7 +292,9 @@ def _grant_signer(engine: Engine, role: str) -> None:
     To issue, it reads the request, its approvals, profile and CA, adds the
     certificate and says how the request ended. It also lists the keys it
     serves, and makes the CRLs and OCSP responses. Of the accounts, it reads
-    only whether they are active, their roles and who opened them.
+    only whether they are active, their roles and who opened them. It reads
+    the settings for the administrators' switch over self-approval; none of
+    them is a secret.
     Tables that a pending migration will create are left for ``db upgrade``, which calls this again.
 
     Args:
@@ -322,9 +324,10 @@ def _grant_signer(engine: Engine, role: str) -> None:
             f"GRANT SELECT, INSERT ON certificates TO {quoted}",
             f"GRANT USAGE ON SEQUENCE certificates_id_seq TO {quoted}",
             f"GRANT SELECT, INSERT, DELETE ON signer_keys TO {quoted}",
-            # The administrators' switch over self-approval, checked again.
-            f"GRANT SELECT ON settings TO {quoted}",
         ]
+        if connection.scalar(text("SELECT to_regclass('public.settings')")):
+            # The administrators' switch over self-approval, checked again.
+            statements.append(f"GRANT SELECT ON settings TO {quoted}")
         if connection.scalar(text("SELECT to_regclass('public.request_approvals')")):
             statements.append(f"GRANT SELECT ON request_approvals, request_officers TO {quoted}")
         if connection.scalar(text("SELECT to_regclass('public.crls')")):

@@ -204,7 +204,9 @@ under a profile, when one approval is enough (see [profiles](ca)). That choice
 counts only while the box **Allow self-approval in the profiles that say so** is
 ticked here; it is not when AINECA is installed. Untick it and no officer
 approves their own request any more, whatever the profiles say: requests filed
-meanwhile wait for another officer, and the signer refuses those approved before.
+meanwhile need another officer attached to their profile (attach one, or turn
+the setting on again), and the signer refuses those approved before; approve
+them again once another officer can.
 The audit log records `settings.change` with `setting:self_approval`. The API
 reads and changes it as `self_approval` in `/api/v1/settings`.
 

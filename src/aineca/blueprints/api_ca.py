@@ -351,7 +351,10 @@ class ProfileContentSchema(ma.Schema):
     wildcards = ma.fields.Boolean(load_default=False)
     self_approval = ma.fields.Boolean(
         load_default=False,
-        metadata={"description": "Whether an officer may approve their own requests"},
+        metadata={
+            "description": "Whether an officer may approve their own requests; it counts only "
+            "while administrators allow self-approval in the settings"
+        },
     )
     max_days = whole_number()
     default_days = whole_number()
