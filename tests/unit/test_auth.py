@@ -311,6 +311,13 @@ def test_wrong_api_tokens_count_and_are_logged_once(app: Flask, ready: bytes) ->
         assert response.status_code == 401
     logged = [a for a, o, _u in _actions(app) if a == "auth.token"]
     assert logged == ["auth.token"]
+    # A header that is no token at all is refused and counted alike.
+    for odd in ("Bearer " + "a" * 2000, "Bearer a\u202eb"):
+        sent = client.get("/api/v1/me", headers={"Authorization": odd}, environ_base=HERE)
+        assert sent.status_code == 401
+    with app.test_request_context(environ_base=HERE):
+        counted = int(get_redis().get(f"aineca:auth:failed:{flows.client_key()}") or 0)
+    assert counted == 5
     with app.test_request_context(environ_base=HERE):
         get_redis().set(f"aineca:auth:failed:{flows.client_key()}", flows.ADDRESS_LIMIT)
     assert client.get("/api/v1/me", headers=headers, environ_base=HERE).status_code == 429

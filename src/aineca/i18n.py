@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from flask import Flask, Response, request
+from flask import Flask, Response
 from flask_babel import Babel, get_locale
 
 from aineca.config import LANGUAGES
@@ -23,10 +23,10 @@ def select_locale() -> str:
     Returns:
         A code from :data:`aineca.config.LANGUAGES`.
     """
-    for candidate in (request.args.get("lang"), request.cookies.get(LANG_COOKIE)):
-        if candidate in LANGUAGES:
-            return candidate
-    return request.accept_languages.best_match(LANGUAGES) or LANGUAGES[0]
+    from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this module)
+
+    asked, kept = _inputs.language(LANGUAGES, LANG_COOKIE)
+    return asked or kept or _inputs.browser_language(LANGUAGES) or LANGUAGES[0]
 
 
 def remember_language(response: Response) -> Response:
@@ -38,8 +38,10 @@ def remember_language(response: Response) -> Response:
     Returns:
         The same response.
     """
-    lang = request.args.get("lang")
-    if lang in LANGUAGES and request.cookies.get(LANG_COOKIE) != lang:
+    from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this module)
+
+    lang, kept = _inputs.language(LANGUAGES, LANG_COOKIE)
+    if lang is not None and kept != lang:
         response.set_cookie(
             LANG_COOKIE,
             lang,

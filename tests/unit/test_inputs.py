@@ -364,6 +364,105 @@ def test_fetch_metadata_headers_are_refused_not_repaired(app: Flask, name: str, 
             reader()
 
 
+# Headers, cookies, bodies and numbers of the address ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "secret"),
+    [
+        (None, None),
+        ("Bearer abc.def", "abc.def"),
+        ("bearer  abc ", "abc"),
+        ("Basic dXNlcjpwdw==", ""),
+        ("Bearer", ""),
+    ],
+)
+def test_bearer_secrets(app: Flask, value: str | None, secret: str | None) -> None:
+    headers = {} if value is None else {"Authorization": value}
+    with app.test_request_context("/api/v1/me", headers=headers):
+        assert _inputs.bearer() == secret
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("Authorization", "Bearer " + "a" * inputs.LINE),
+        ("Authorization", f"Bearer a{OVERRIDE}b"),
+        ("Referer", "https://a.example/" + "a" * 8 * inputs.LINE),
+        ("Referer", f"https://a.example/{OVERRIDE}"),
+    ],
+)
+def test_headers_are_refused_not_repaired(app: Flask, name: str, value: str) -> None:
+    with app.test_request_context("/", headers={name: value}):
+        reader = _inputs.bearer if name == "Authorization" else _inputs.referrer
+        with pytest.raises(_inputs.RefusedInputError):
+            reader()
+
+
+def test_htmx_headers(app: Flask) -> None:
+    with app.test_request_context("/", headers={"HX-Request": "true", "HX-Target": "list"}):
+        assert _inputs.is_htmx()
+        assert _inputs.is_htmx("list")
+        assert not _inputs.is_htmx("other")
+    for sent in ({}, {"HX-Request": "TRUE"}, {"HX-Request": "true "}):
+        with app.test_request_context("/", headers=sent):
+            assert not _inputs.is_htmx()
+
+
+@pytest.mark.parametrize(
+    ("address", "cookie", "accepted", "chosen"),
+    [
+        ("/?lang=fr", "", "", ("fr", None)),
+        ("/?lang=xx", "en", "", (None, "en")),
+        ("/?lang=fr%00", "fr\u200b", "", (None, None)),
+        ("/", "../en", "fr;q=0.9", (None, None)),
+    ],
+)
+def test_languages_are_only_ever_known_ones(
+    app: Flask, address: str, cookie: str, accepted: str, chosen: tuple[str | None, str | None]
+) -> None:
+    headers = {"Accept-Language": accepted} if accepted else {}
+    if cookie:
+        headers["Cookie"] = f"lang={cookie}"
+    with app.test_request_context(address, headers=headers):
+        assert _inputs.language(("en", "fr"), "lang") == chosen
+        assert _inputs.browser_language(("en", "fr")) in (None, "en", "fr")
+
+
+def test_bodies_keep_to_their_limit(app: Flask) -> None:
+    with app.test_request_context("/", method="POST", data=b"x" * 10):
+        assert _inputs.body(10) == b"x" * 10
+    with app.test_request_context("/", method="POST", data=b"x" * 11):
+        assert _inputs.body(10) is None
+    with app.test_request_context("/", method="POST", data='{"a": "é"}'.encode()):
+        assert _inputs.json_text(100) == '{"a": "é"}'
+    for sent, limit in ((b"\xff\xfe{}", 100), (b"{}" * 60, 100), (b'{"a": "\x00"}', 100)):
+        with (
+            app.test_request_context("/", method="POST", data=sent),
+            pytest.raises(_inputs.RefusedInputError),
+        ):
+            _inputs.json_text(limit)
+
+
+@pytest.mark.parametrize(
+    ("sent", "number"),
+    [
+        (None, None),
+        ("0", 0),
+        ("42", 42),
+        ("9223372036854775807", 2**63 - 1),
+        ("9223372036854775808", 2**63 - 1),
+        ("9" * 5000, 2**63 - 1),
+        *((odd, None) for odd in ("", "-1", "1e3", "٣", "²", "0x10", "1 ", "+1")),
+    ],
+)
+def test_numbers_of_the_address(app: Flask, sent: str | None, number: int | None) -> None:
+    """Only digits give a number, at most the column's; a list opens from its start else."""
+    query = {} if sent is None else {"before": sent}
+    with app.test_request_context("/", query_string=query):
+        assert _inputs.query_number("before", 2**63 - 1) == number
+
+
 # What is added later ------------------------------------------------------------------------
 
 
@@ -417,13 +516,18 @@ def test_every_field_of_the_api_has_a_limit() -> None:
 
 
 def test_views_read_requests_through_the_checks() -> None:
-    """``request.form`` and the like stay in the modules that check them."""
-    readers = {"form", "args", "values", "files", "json", "get_json"}
-    allowed = {
-        "blueprints/_inputs.py": readers,
-        "blueprints/_numbers.py": {"args"},  # a number only
-        "i18n.py": {"args"},  # compared with the languages known
+    """``request.form``, headers, cookies and bodies stay in the module that checks them."""
+    readers = {
+        *("form", "args", "values", "files", "json", "get_json", "data", "get_data"),
+        *("headers", "cookies", "stream", "input_stream", "referrer", "authorization"),
+        *("accept_languages", "accept_mimetypes", "accept_charsets", "accept_encodings"),
+        *("user_agent", "range", "if_match", "if_none_match", "if_modified_since"),
+        *("if_unmodified_since", "if_range", "cache_control", "pragma", "origin"),
+        # ``host`` and ``host_url`` come from the Host header, which check_shape checks.
+        *("access_route", "query_string", "url", "base_url", "url_root"),
+        *("content_md5", "mimetype_params", "authorization"),
     }
+    allowed = {"blueprints/_inputs.py": readers}
     source = ROOT / "src" / "aineca"
     found = []
     for path in sorted(source.rglob("*.py")):
@@ -436,4 +540,15 @@ def test_views_read_requests_through_the_checks() -> None:
                 and node.attr in readers - allowed.get(name, set())
             ):
                 found.append(f"{name}:{node.lineno} request.{node.attr}")
+            # Under another name, the reads above would not be seen.
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr == "request"
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "flask"
+            ) or (
+                isinstance(node, ast.ImportFrom)
+                and any(n.name == "request" and n.asname for n in node.names)
+            ):
+                found.append(f"{name}:{node.lineno} request under another name")
     assert not found, "read them through aineca.blueprints._inputs"
