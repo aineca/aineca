@@ -232,8 +232,17 @@ n'ont jamais d'exception.
 ## Magasins de clés
 
 Les clés privées sont dans des magasins de clés, que seul le service de
-signature ouvre. Les pages web ne voient jamais une clé. Chaque magasin est
-déclaré dans `/etc/aineca/aineca.toml` :
+signature ouvre. Les pages web ne voient jamais une clé. Chaque magasin a son
+propre service de signature, `aineca-signer@<nom>`, avec son propre fichier de
+réglages, `/etc/aineca-signer/<nom>.toml` (propriétaire root, groupe
+`aineca-signer`, mode 0640) ; les services de signature ne lisent jamais
+`/etc/aineca/aineca.toml`. Ce fichier contient la table du magasin, et les
+réglages que le service partage avec les pages web : `public_url`,
+`validation_url`, la base et Valkey, `ocsp_keystore`, `audit_keystore`,
+`audit_key_id`, les réglages `audit_syslog` et `demo_mode`.
+Gardez-les identiques à ceux d'`aineca.toml` : le paquet le signale quand ils
+diffèrent. Un exemple se trouve dans
+`/usr/share/doc/aineca/examples/signer.toml`. Les tables :
 
 ```toml
 [keystores.issuing]
@@ -288,8 +297,8 @@ avec son résultat. Si la demande ne peut pas être consignée, par exemple parc
 que la base refuse le service de signature, la commande s'arrête et rien n'est
 fait.
 
-Sur une machine racine hors ligne, utilisez un fichier de configuration qui ne
-déclare que les magasins des racines. Comme elle n'a pas de base de données,
+Sur une machine racine hors ligne, donnez à chaque magasin de racine son fichier,
+`/etc/aineca-signer/<magasin>.toml`, qui ne déclare que ce magasin. Comme elle n'a pas de base de données,
 donnez `--audit-log FICHIER` avant la commande, par exemple
 `aineca-signer --audit-log /var/lib/aineca-signer/key-events.jsonl init-store root-p384`.
 Chaque étape est alors ajoutée à ce fichier chaîné, que vous importez ensuite
@@ -440,7 +449,9 @@ Une racine ne se révoque pas : retirez-la des machines qui lui font confiance.
 Les réponses OCSP sont signées par une clé à part, dans un magasin qui ne contient
 rien d'autre. Les AC certifient cette clé d'elles-mêmes, par périodes de 30 jours.
 
-1. Déclarez le magasin dans `/etc/aineca/aineca.toml` :
+1. Donnez au magasin son fichier de réglages, `/etc/aineca-signer/ocsp.toml`, et
+   nommez-le dans `/etc/aineca/aineca.toml` et dans le fichier de chaque
+   service de signature :
 
    ```toml
    ocsp_keystore = "ocsp"
@@ -449,7 +460,10 @@ rien d'autre. Les AC certifient cette clé d'elles-mêmes, par périodes de 30 j
    backend = "software"
    ```
 
-   `ocsp_keystore` se place au-dessus de la première table `[keystores.…]`.
+   `ocsp_keystore` se place au-dessus de la première table `[keystores.…]`. Les
+   services de signature des AC ont aussi besoin de la table
+   `[keystores.ocsp]` : ils lisent les clés OCSP dans ce magasin pour les
+   certifier.
 
 2. Créez le magasin, et une clé par hiérarchie :
 

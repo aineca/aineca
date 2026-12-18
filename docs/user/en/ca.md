@@ -219,7 +219,16 @@ remove it. The keys of AINECA itself never have an exception.
 ## Key stores
 
 Private keys live in key stores, which only the signer service opens. The web
-pages never see a key. Each store is declared in `/etc/aineca/aineca.toml`:
+pages never see a key. Each store has its own signer service,
+`aineca-signer@<name>`, with its own settings file,
+`/etc/aineca-signer/<name>.toml` (owner root, group `aineca-signer`, mode
+0640); the signers never read `/etc/aineca/aineca.toml`. That file holds the
+store's table, and the settings the signer shares with the web pages:
+`public_url`, `validation_url`, the database and Valkey, `ocsp_keystore`,
+`audit_keystore`, `audit_key_id`, the `audit_syslog` settings and
+`demo_mode`. Keep them as in `aineca.toml`: the package says so when they
+differ. An example is in `/usr/share/doc/aineca/examples/signer.toml`. The
+tables:
 
 ```toml
 [keystores.issuing]
@@ -269,8 +278,8 @@ Each step is recorded twice: as *requested* before anything is done, then with
 its result. If the request cannot be recorded, for example because the database
 refuses the signer, the command stops and nothing is done.
 
-On an offline root machine, use a configuration file that only declares the
-root key stores. With no database there, give `--audit-log FILE` before the
+On an offline root machine, give each root key store its file,
+`/etc/aineca-signer/<store>.toml`, which declares only that store. With no database there, give `--audit-log FILE` before the
 command, for example
 `aineca-signer --audit-log /var/lib/aineca-signer/key-events.jsonl init-store root-p384`.
 Each step is then added to that chained file, which you import into the
@@ -414,7 +423,8 @@ A root cannot be revoked: remove it from the machines that trust it.
 OCSP answers are signed by a key of their own, in a key store that holds nothing
 else. The CAs certify this key by themselves, for 30 days at a time.
 
-1. Declare the store in `/etc/aineca/aineca.toml`:
+1. Give the store its settings file, `/etc/aineca-signer/ocsp.toml`, and name
+   it in `/etc/aineca/aineca.toml` and in every signer's file:
 
    ```toml
    ocsp_keystore = "ocsp"
@@ -423,7 +433,9 @@ else. The CAs certify this key by themselves, for 30 days at a time.
    backend = "software"
    ```
 
-   `ocsp_keystore` goes above the first `[keystores.…]` table.
+   `ocsp_keystore` goes above the first `[keystores.…]` table. The signers of
+   the CAs need the `[keystores.ocsp]` table too: they read the OCSP keys from
+   that store to certify them.
 
 2. Create the store, and one key per hierarchy:
 

@@ -284,8 +284,16 @@ sudo chmod 640 /etc/aineca/redis_url
 ```
 
 Puis, dans `/etc/aineca/aineca.toml`, remplacez la ligne `redis_url` par
-`redis_url_file = "/etc/aineca/redis_url"`. À travers un réseau, utilisez aussi
-TLS (`rediss://`). Un compte des ACL de Valkey
+`redis_url_file = "/etc/aineca/redis_url"`. Les services de signature lisent leur
+propre copie : placez le même fichier dans `/etc/aineca-signer`, lisible par root
+et le groupe `aineca-signer`, et nommez-le dans chaque
+`/etc/aineca-signer/<magasin>.toml`
+(`redis_url_file = "/etc/aineca-signer/redis_url"`). Quand le mot de passe change,
+changez les deux copies ensemble : rien ne compare ce que contiennent les
+fichiers. À travers un réseau, utilisez aussi TLS (`rediss://`). Un fichier
+nommé dans une adresse, comme un certificat d'AC pour TLS, se copie de même dans
+`/etc/aineca-signer` : les services de signature ne peuvent pas lire
+`/etc/aineca`, et une mise à jour liste les réglages qui y renvoient encore. Un compte des ACL de Valkey
 (`redis://aineca:<mot de passe>@…`) doit aussi avoir un mot de passe : AINECA
 refuse un compte qui en accepte n'importe lequel (`nopass`).
 
@@ -324,7 +332,9 @@ Elle est en **HTTP** simple, sans le `s` : ce qu'elle sert est public et signé,
 programme pourrait avoir besoin de ces fichiers pour vérifier un serveur HTTPS.
 Réglez-la avant d'émettre les premiers certificats : elle est inscrite dans chacun et
 ne peut plus y être changée. Tant qu'elle n'est pas réglée, les certificats ne disent
-pas où les vérifier. Après un changement, redémarrez les services de signature :
+pas où les vérifier. Réglez-la dans `/etc/aineca/aineca.toml` et dans chaque
+`/etc/aineca-signer/<magasin>.toml` : ce sont les services de signature qui
+l'inscrivent dans les certificats. Après un changement, redémarrez-les :
 `sudo systemctl restart 'aineca-signer@*'`.
 
 Le nom peut être le même que dans `public_url`. Le mandataire doit alors transmettre
@@ -541,7 +551,8 @@ de contrôle, s'il y en a.
    sudo aineca-signer generate-key issuing audit-2026 ec-p384
    ```
 
-2. Dans `/etc/aineca/aineca.toml` :
+2. Dans `/etc/aineca/aineca.toml`, et dans chaque
+   `/etc/aineca-signer/<magasin>.toml` :
 
    ```toml
    audit_keystore = "issuing"          # le magasin qui détient la clé d'audit
@@ -564,7 +575,9 @@ demande. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
 et `aineca-manage db upgrade` renouvelle ses droits. Pour une base sur une
 autre machine, créez-y un rôle, lancez
 `sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url_file`
-(voir « Rôles de la base de données » plus bas).
+dans `/etc/aineca/aineca.toml` et dans le fichier de chaque service de signature,
+`/etc/aineca-signer/<magasin>.toml` (voir « Rôles de la base de données » plus
+bas).
 
 **Signer un point de contrôle maintenant**, sur la page du journal d'audit, en
 demande un tout de suite, par exemple avant une inspection.
@@ -741,11 +754,13 @@ installation faite quand le rôle du web possédait les tables, il les transmet 
 Pour une base sur une autre machine, créez-y les trois rôles, faites
 d'`aineca-owner` le propriétaire de la base, et donnez l'adresse de chacun, avec
 son mot de passe, dans un fichier nommé dans `/etc/aineca/aineca.toml` :
-`owner_database_url_file` et `signer_database_url_file`. Seul le processus qui
+`owner_database_url_file` et `signer_database_url_file`, et ce dernier aussi dans
+le fichier de chaque service de signature, `/etc/aineca-signer/<magasin>.toml`. Seul le processus qui
 utilise un identifiant lit son fichier : les pages web ne les détiennent donc
 jamais. Rendez chaque fichier lisible par son seul utilisateur, par exemple
 `sudo install -o root -g aineca-owner -m 0640 owner-url /etc/aineca/owner-url`,
-et de même avec `aineca-signer` pour le service de signature. Pour transmettre
+et `sudo install -o root -g aineca-signer -m 0640 signer-url /etc/aineca-signer/signer-url`
+pour les services de signature. Pour transmettre
 les tables d'une installation plus ancienne, donnez la sortie de
 `aineca-manage db handover` à `psql` en superutilisateur, dans la base
 d'AINECA, puis lancez `aineca-manage db upgrade`.

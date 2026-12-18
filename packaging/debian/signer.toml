@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Settings of one AINECA signer: /etc/aineca-signer/<store>.toml, owned by
+# root, group aineca-signer, mode 0640. The service aineca-signer@<store>
+# reads this file, and so do the ceremony commands for that store; never
+# /etc/aineca/aineca.toml. Keep the settings above the tables as in
+# aineca.toml. Secrets go in files in /etc/aineca-signer, through "<key>_file".
+
+# As in aineca.toml.
+database_url = "postgresql+psycopg://aineca@/aineca"
+redis_url = "unix:///run/valkey/valkey-server.sock?db=0"
+# redis_url_file = "/etc/aineca-signer/redis_url"
+# public_url = "https://pki.example.org"
+# validation_url = "http://pki.example.org"
+# ocsp_keystore = "ocsp"
+# audit_keystore = "issuing-p384"
+# audit_key_id = "<key identifier printed by aineca-signer generate-key>"
+# audit_syslog = "journald"
+
+# The signer's own PostgreSQL address, for a PostgreSQL on another machine:
+# signer_database_url_file = "/etc/aineca-signer/signer-url"
+
+# This signer's store. The passphrase or PIN comes from a systemd encrypted
+# credential (see the CA help page), never from this file.
+[keystores.issuing-p384]
+backend = "software"
+
+# A hardware module would be:
+# [keystores.issuing-hsm]
+# backend = "pkcs11"
+# module = "/usr/lib/softhsm/libsofthsm2.so"
+# token_label = "aineca-issuing"
+
+# The signers of CAs also name the OCSP store (ocsp_keystore), whose public
+# keys they certify:
+# [keystores.ocsp]
+# backend = "software"

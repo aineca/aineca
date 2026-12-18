@@ -16,8 +16,8 @@ from cryptography.hazmat.primitives import serialization
 from aineca import revocation
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.profiles import ca
+from aineca.signer import configs, service, stores
 from aineca.signer import main as signer_main
-from aineca.signer import service, stores
 from tests.softhsm import PIN, SoftHsm, softhsm
 
 __all__ = ["softhsm"]  # the session fixture, imported for pytest
@@ -427,6 +427,54 @@ def test_serve_says_when_the_audit_signer_has_no_state_directory(  # noqa: PLR09
         _ok(run("serve", "ca"))
     said = [r for r in caplog.records if "no state directory" in r.getMessage()]
     assert len(said) == warned
+
+
+def test_a_command_reads_its_store_own_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    """Without AINECA_CONFIG, a ceremony reads /etc/aineca-signer/<store>.toml."""
+    _setup(tmp_path, monkeypatch, ONE_STORE)
+    own = tmp_path / "signers"
+    own.mkdir()
+    (own / "ca.toml").write_text((tmp_path / "aineca.toml").read_text())
+    (tmp_path / "aineca.toml").write_text("not = [toml")
+    monkeypatch.setattr(configs, "SIGNER_DIRECTORY", own)
+    # The default file is broken: only the store's own file can work.
+    monkeypatch.setattr("aineca.config.DEFAULT_CONFIG_PATH", tmp_path / "aineca.toml")
+    monkeypatch.delenv("AINECA_CONFIG")
+    _ok(run("init-store", "ca"))
+    assert os.environ["AINECA_CONFIG"] == str(own / "ca.toml")
+    # A store without a file of its own reads the default file, as offline.
+    monkeypatch.delenv("AINECA_CONFIG")
+    status, _, err = run("list-keys", "other")
+    assert status == 1
+    assert "AINECA_CONFIG" not in os.environ
+    assert f"cannot read {tmp_path / 'aineca.toml'}" in err
+    assert f"write {own / 'other.toml'}" in err
+
+
+def test_serve_needs_no_secret_key_of_the_web(
+    one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    monkeypatch.delenv("AINECA_SECRET_KEY", raising=False)
+    keys: list[str] = []
+
+    class Worker:
+        def __init__(self, queues: list[str], **_kwargs: object) -> None:
+            pass
+
+        def work(self, **_kwargs: object) -> None:
+            from flask import current_app
+
+            keys.append(current_app.config["SECRET_KEY"])
+
+    monkeypatch.setattr(signer_main, "SignerWorker", Worker)
+    monkeypatch.setattr("aineca.jobs.get_redis", lambda: None)
+    monkeypatch.setattr(signer_main, "check_closed", lambda _url: None)
+    _ok(run("serve", "ca"))
+    # Its own, made for this run only.
+    assert len(keys) == 1
+    assert len(keys[0]) >= 32
 
 
 PKCS11_STORE = """

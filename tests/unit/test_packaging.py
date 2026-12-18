@@ -205,3 +205,105 @@ def test_postinst_moves_no_link(tmp_path: Path) -> None:
     _move_notes(tmp_path)
     assert not (tmp_path / "aineca-signer-state").exists()
     assert elsewhere.read_text() == "not a note"
+
+
+def test_signers_read_only_their_own_settings() -> None:
+    directives = _directives(DEBIAN / "systemd" / "aineca-signer@.service")
+    assert ("Environment", "AINECA_CONFIG=/etc/aineca-signer/%i.toml") in directives
+    assert [v for k, v in directives if k == "SupplementaryGroups"] == []
+    script = (DEBIAN / "postinst").read_text()
+    # Earlier versions put the signer in the web tier's group: it leaves it.
+    assert "adduser --quiet aineca-signer aineca" not in script
+    assert "deluser --quiet aineca-signer aineca" in script
+    assert "install -d -o root -g aineca-signer -m 0750 /etc/aineca-signer" in script
+    assert "split_signer_settings\n" in script
+    # Not the web tier's environment, which may name its own files.
+    assert [v for k, v in directives if k == "EnvironmentFile"] == []
+    # Only signers that have their file restart; purge takes the files away.
+    assert "'aineca-signer@*.service' >/dev/null" not in script
+    assert "            restart_signers\n" in script
+    assert "rm -rf /etc/aineca-signer\n" in (DEBIAN / "postrm").read_text()
+    assert (
+        'signer.toml" "$STAGE/usr/share/doc/aineca/examples/signer.toml"'
+        in (DEBIAN / "build.sh").read_text()
+    )
+
+
+def test_the_sample_signer_file_loads(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aineca.config import load_settings
+
+    for name in list(os.environ):
+        if name.startswith("AINECA_"):
+            monkeypatch.delenv(name)
+    settings = load_settings(
+        environ={"AINECA_CONFIG": str(DEBIAN / "signer.toml")}, require_secret_key=False
+    )
+    assert list(settings["KEYSTORES"]) == ["issuing-p384"]
+    assert settings["SECRET_KEY"] == ""
+
+
+def _stub(path: Path, text: str) -> None:
+    path.write_text("#!/bin/sh\n" + text)
+    path.chmod(0o755)
+
+
+def test_postinst_restarts_only_signers_that_read_their_file(tmp_path: Path) -> None:
+    """A signer whose file is missing or unreadable keeps running as it is."""
+    script = (DEBIAN / "postinst").read_text()
+    found = [
+        re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", script, re.S | re.M)
+        for name in ("say", "split_signer_settings", "restart_signers")
+    ]
+    assert all(found)
+    etc, bin_ = tmp_path / "etc", tmp_path / "bin"
+    (etc / "aineca-signer").mkdir(parents=True)
+    (etc / "default").mkdir()
+    (bin_ / "venv" / "bin").mkdir(parents=True)
+    for store in ("good", "bad"):
+        (etc / "aineca-signer" / f"{store}.toml").write_text(store)
+    (etc / "default" / "aineca").write_text(
+        "AINECA_GUNICORN_WORKERS=5\n#AINECA_OFF=1\nAINECA_REDIS_URL=redis://:secret@h\n"
+        "export AINECA_PUBLIC_URL=https://x\n"
+    )
+    log = tmp_path / "restarted"
+    _stub(
+        bin_ / "systemctl",
+        f'[ "$1" = try-restart ] && echo "$2" >>{log}\n'
+        '[ "$1" = list-units ] && printf "%s loaded active running x\\n" '
+        "aineca-signer@good.service aineca-signer@bad.service aineca-signer@none.service\n"
+        "exit 0\n",
+    )
+    _stub(bin_ / "runuser", 'shift 3\nexec "$@"\n')
+    _stub(bin_ / "env", 'export "$1"; shift; exec "$@"\n')
+    _stub(
+        bin_ / "venv" / "bin" / "python",
+        'case "$*" in\n'
+        '  *out-of-reach*) echo "good database_url" ;;\n'
+        "  *-c*) case \"$AINECA_CONFIG\" in *bad.toml) echo 'no such key'; exit 1 ;; esac ;;\n"
+        "esac\nexit 0\n",
+    )
+    body = "".join(f.group(0) for f in found if f)
+    body = body.replace("/etc/", f"{etc}/")
+    run = subprocess.run(
+        [
+            "/bin/sh",
+            "-c",
+            f"set -e\nVENV={bin_}/venv\nSPLIT_DONE={etc}/aineca-signer/.split\n"
+            f"unreadable_signers=\n{body}split_signer_settings\nrestart_signers",
+        ],
+        env={"PATH": f"{bin_}:{os.environ['PATH']}", "LANGUAGE": "en"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert log.read_text() == "aineca-signer@good.service\n"
+    assert "aineca-signer@bad.service is not restarted: it cannot read" in run.stderr
+    assert "aineca-signer@none.service is not restarted" in run.stderr
+    assert "no longer read " in run.stderr
+    assert "AINECA_REDIS_URL AINECA_PUBLIC_URL" in run.stderr
+    assert "secret" not in run.stderr
+    assert "GUNICORN" not in run.stderr
+    assert "AINECA_OFF" not in run.stderr
+    assert "(store and setting): good database_url" in run.stderr, run.stderr
+    # The settings are taken from aineca.toml once.
+    assert (etc / "aineca-signer" / ".split").exists()

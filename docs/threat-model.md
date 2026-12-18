@@ -277,3 +277,4 @@ Trust boundaries:
 | 2026-12-18 | Headers, cookies, raw bodies and numbers of the address are read only through the central checks. |
 | 2026-12-18 | Services leave no core file and run with a system call filter and no writable executable memory; signer services cannot change the key stores and write only their own state. |
 | 2026-12-18 | A CA certificate whose issuer's key no signer here holds is imported or replaced only with the fingerprint from its ceremony record. |
+| 2026-12-18 | Each signer reads its own settings in `/etc/aineca-signer`, never the web tier's secret key or mail password. |

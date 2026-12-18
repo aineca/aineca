@@ -59,6 +59,7 @@ install -D -m 0644 SECURITY.md "$STAGE/usr/share/doc/aineca/SECURITY.md"
 for sample in deploy/*/*; do
     install -D -m 0644 "$sample" "$STAGE/usr/share/doc/aineca/examples/$sample"
 done
+install -D -m 0644 "$HERE/signer.toml" "$STAGE/usr/share/doc/aineca/examples/signer.toml"
 
 # 5. Control files.
 for script in postinst prerm postrm; do
