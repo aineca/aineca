@@ -79,7 +79,7 @@ Trust boundaries:
 | Threat | Example | Mitigations |
 | --- | --- | --- |
 | S | Phishing site imitating the portal; stolen session cookie | TLS with HSTS **[P0]**; `__Host-` session cookie, `Secure`, `HttpOnly`, `SameSite=Lax` **[P0]**; WebAuthn passkeys, phishing-resistant **[P1]** |
-| T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**, and a view acts only on POST, never on HEAD **[P1]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
+| T | Request tampering, CSRF, clickjacking | TLS **[P0]**; CSRF tokens on every form **[P0]**, and a view acts only on POST, never on HEAD **[P1]**; API writes refused when `Sec-Fetch-Site` or `Origin` names another site, and without `Content-Type: application/json` (`multipart/form-data` for files) **[P1]**; `frame-ancestors 'none'` and `X-Frame-Options: DENY` **[P0]** |
 | R | User denies having approved a request | Audit hash chain with signed checkpoints **[P1]** |
 | I | Sensitive pages cached; referrer leaks; server banners | `Cache-Control: no-store` on HTML **[P0]**; `Referrer-Policy: same-origin` **[P0]**; `server_tokens off` in the Nginx sample **[P0]** |
 | D | Request floods; large bodies; password guessing | Request size limit (1 MiB) in app and proxies, 17 MiB for importing a CRL only **[P0]**; gunicorn request-line and header limits **[P0]**; lock per account and client address with growing delays, counted in one statement even for attempts at the same time, the same answer while locked, second factors and API tokens counted too, and a per-address limit on failed sign-ins (ADR 0027, ADR 0038) **[P1]** |
@@ -272,3 +272,4 @@ Trust boundaries:
 | 2026-12-18 | Taking the officer role away detaches the account from its profiles and their open requests; a reset is confirmed, and a disabled account's link opens only once it is enabled. |
 | 2026-12-18 | A signer counts as serving its keys for 30 minutes after it last listed them; it takes up approved requests the queue lost; workers forgotten by Valkey register again. |
 | 2026-12-18 | Imported offline entries are marked `offline.`, limited to ceremony actions, chained lines and 2,000 lines; sending a request again, asking for a CRL and asking for a checkpoint are recorded before the job is queued. |
+| 2026-12-18 | API writes must declare JSON (or a form for files) and are refused when a browser sends them from another site. |

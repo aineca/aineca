@@ -332,7 +332,10 @@ def test_officers_cannot_touch_other_accounts(app: Flask, rita: FlaskClient) -> 
     assert rita.post("/ra/subscribers/mixed/profiles", data={"profiles": "web"}).status_code == 303
     client, headers = app.test_client(), _officer_headers(app)
     base = "/api/v1/subscribers/mixed"
-    assert client.post(f"{base}/reset", headers=headers).status_code == 403
+    assert (
+        client.post(f"{base}/reset", headers=headers, content_type="application/json").status_code
+        == 403
+    )
     assert client.patch(base, headers=headers, json={"active": False}).status_code == 403
     assert client.patch(base, headers=headers, json={"roles": ["ra"]}).status_code == 422
 
@@ -370,9 +373,13 @@ def test_the_whole_way_through_the_api(app: Flask) -> None:
     assert opened.status_code == 409
     approved = client.post(f"{url}/approval", json={"profile_version": 1}, **other)
     assert approved.status_code == 202
-    assert client.post(f"{url}/signing", **officer).status_code == 202
+    assert (
+        client.post(f"{url}/signing", **officer, content_type="application/json").status_code == 202
+    )
     run_signer(app)
-    assert client.post(f"{url}/signing", **officer).status_code == 409
+    assert (
+        client.post(f"{url}/signing", **officer, content_type="application/json").status_code == 409
+    )
     done = client.get(f"/api/v1/my/requests/{filed['id']}", **mine).get_json()
     assert done["status"] == "issued"
     certificate = client.get(f"/api/v1/my/certificates/{done['certificate']}", **mine).get_json()
@@ -398,8 +405,11 @@ def test_api_rejection_and_withdrawal(app: Flask, sam: FlaskClient) -> None:
     assert client.post(url, json={"reason": ""}, **officer).status_code == 422
     assert client.post(url, json={"reason": "No"}, **officer).get_json()["status"] == "rejected"
     url = f"/api/v1/my/requests/{second}/withdrawal"
-    assert client.post(url, **mine).get_json()["status"] == "cancelled"
-    assert client.post(url, **mine).status_code == 409
+    assert (
+        client.post(url, **mine, content_type="application/json").get_json()["status"]
+        == "cancelled"
+    )
+    assert client.post(url, **mine, content_type="application/json").status_code == 409
 
 
 # Messages ------------------------------------------------------------------------------

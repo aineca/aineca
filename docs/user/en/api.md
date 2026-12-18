@@ -38,6 +38,14 @@ ignores the browser's session, so a signed-in page cannot be used to call it.
   That address serves only the API and the enrolment protocols. On the usual
   address, certificates are not looked at.
 
+Every call that changes something (`POST`, `PUT`, `PATCH`, `DELETE`) sends
+`Content-Type: application/json`, even when it has no body; calls that send a
+file use `multipart/form-data` (`curl -F`). Any other type is answered with
+`415`. A call that a browser sends from a page of another site, as current
+browsers show in their `Sec-Fetch-Site` or `Origin` header, is answered with `403`. Scripts and
+programs send neither header and are not concerned. The examples on the API
+page already include the right type.
+
 Without valid credentials the answer is `401`, with a
 `WWW-Authenticate: Bearer` header; with credentials but without the role
 needed, it is `403`. Errors are JSON objects with `code`, `status` and,

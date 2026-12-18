@@ -23,9 +23,12 @@ async function send(form) {
     headers.Authorization = `Bearer ${token.value.trim()}`;
   }
   const options = { method: form.dataset.method, headers, credentials: "omit", cache: "no-store" };
+  if (form.dataset.method !== "GET") {
+    // Every write says it sends JSON, even without a body.
+    headers["Content-Type"] = "application/json";
+  }
   const body = form.querySelector("textarea[data-place=body]");
   if (body) {
-    headers["Content-Type"] = "application/json";
     options.body = body.value;
   }
   status.textContent = "…";

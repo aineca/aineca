@@ -447,11 +447,16 @@ def test_api_tokens(app: Flask, ready: bytes) -> None:
         assert match.group(1).encode() not in token.token_hash
         token_id = token.id
     response = client.post(
-        "/api/v1/audit/verifications", headers=headers
+        "/api/v1/audit/verifications", headers=headers, content_type="application/json"
     )  # no CSRF needed: no cookie
     assert response.status_code == 200
     assert ("audit.verify", "done", "max (API token backup script)") in _actions(app)
-    assert client.delete(f"/api/v1/me/tokens/{token_id}", headers=headers).status_code == 204
+    assert (
+        client.delete(
+            f"/api/v1/me/tokens/{token_id}", headers=headers, content_type="application/json"
+        ).status_code
+        == 204
+    )
     assert client.get("/api/v1/me", headers=headers).status_code == 401
 
 
@@ -533,7 +538,12 @@ def test_auditor_reads_but_does_not_change(app: Flask) -> None:
     headers = api_headers(app, "auditor-bot", ("auditor",))
     assert client.get("/api/v1/users", headers=headers).status_code == 200
     assert client.post("/api/v1/users", headers=headers, json={"username": "x"}).status_code == 403
-    assert client.post("/api/v1/audit/imports", headers=headers).status_code == 403
+    assert (
+        client.post(
+            "/api/v1/audit/imports", headers=headers, content_type="multipart/form-data"
+        ).status_code
+        == 403
+    )
 
 
 def test_every_private_route_refuses_anonymous_requests(app: Flask) -> None:
@@ -765,7 +775,9 @@ def test_users_api(app: Flask) -> None:
     response = client.patch("/api/v1/users/bob", headers=headers, json={"roles": ["ra", "ca"]})
     assert response.get_json()["roles"] == ["ca", "ra"]
     assert client.get("/api/v1/users/nobody", headers=headers).status_code == 404
-    response = client.post("/api/v1/users/bob/reset", headers=headers)
+    response = client.post(
+        "/api/v1/users/bob/reset", headers=headers, content_type="application/json"
+    )
     assert response.status_code == 200
     names = [u["username"] for u in client.get("/api/v1/users", headers=headers).get_json()]
     assert names == ["bob", "root"]
@@ -819,6 +831,45 @@ def _certificate() -> tuple[bytes, bytes]:
     )
 
 
+def test_a_page_of_another_site_cannot_write_with_a_certificate(app: Flask, ready: bytes) -> None:
+    """A browser presents its client certificate by itself: whatever page asks."""
+    app.config.update(MTLS_BIND="[::]:8443", PUBLIC_URL="https://pki.example.org")
+    der, pem = _certificate()
+    on_mtls = {"gunicorn.socket": FakeTlsSocket(der)}
+    owner = app.test_client()
+    _sign_in(owner, ready)
+    sent = owner.post(
+        "/account/certificates",
+        data={"certificate": (io.BytesIO(pem), "max.pem")},
+        content_type="multipart/form-data",
+    )
+    assert sent.status_code == 303
+    api = app.test_client()
+    json = "application/json"
+    calls = [
+        ("post", "/api/v1/audit/verifications"),
+        ("delete", "/api/v1/me/tokens/999"),
+        ("patch", "/api/v1/users/nobody"),
+    ]
+    for headers in (
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Origin": "https://evil.example"},
+        # The portal's address is not the listener's: no page of AINECA writes there.
+        {"Origin": "https://pki.example.org"},
+    ):
+        for method, path in calls:
+            response = getattr(api, method)(
+                path, environ_base=on_mtls, headers=headers, content_type=json
+            )
+            assert response.status_code == 403, (headers, method)
+    for method, path in calls:
+        bare = getattr(api, method)(path, environ_base=on_mtls)
+        assert bare.status_code == 415, method
+    own = {"Origin": "https://localhost", "Sec-Fetch-Site": "same-origin"}
+    response = api.post(calls[0][1], environ_base=on_mtls, headers=own, content_type=json)
+    assert response.status_code == 200
+
+
 def test_client_certificate_on_the_mtls_listener(app: Flask, ready: bytes) -> None:
     app.config["MTLS_BIND"] = "[::]:8443"
     der, pem = _certificate()
@@ -837,7 +888,12 @@ def test_client_certificate_on_the_mtls_listener(app: Flask, ready: bytes) -> No
     assert response.status_code == 303
     me = api.get("/api/v1/me", environ_base=on_mtls).get_json()
     assert me["via"] == "certificate"
-    assert api.post("/api/v1/audit/verifications", environ_base=on_mtls).status_code == 200
+    assert (
+        api.post(
+            "/api/v1/audit/verifications", environ_base=on_mtls, content_type="application/json"
+        ).status_code
+        == 200
+    )
     assert ("audit.verify", "done", "max (client certificate)") in _actions(app)
     # The protocols are served there too.
     assert api.get("/protocols/", environ_base=on_mtls).status_code == 200

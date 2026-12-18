@@ -152,3 +152,16 @@ def test_two_officers_approve(
     expect(page.locator("#progress")).to_contain_text("2 of 2 approvals")
     expect(page.get_by_role("link", name="See the certificate")).to_be_visible()
     allow(live_app, ra.subscriber, [ra.profile])
+
+
+def test_a_write_without_a_body_from_the_reference(
+    page: Page, live_app: Flask, live_server: str
+) -> None:
+    """The form says it sends JSON even when there is no body."""
+    secret = api_headers(live_app, "api-audit", ("auditor",))["Authorization"].split()[1]
+    page.goto(f"{live_server}/api/?lang=en")
+    page.get_by_label("API token").fill(secret)
+    call = page.locator("#post-api-v1-audit-verifications")
+    call.locator("summary").click()
+    call.get_by_role("button", name="Send").click()
+    expect(call.get_by_role("status")).to_contain_text("200")

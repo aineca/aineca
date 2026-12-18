@@ -388,11 +388,18 @@ def test_a_command_needs_an_address_and_the_ca_role(made: Flask, client: FlaskCl
 def test_the_api_allows_a_download(made: Flask) -> None:
     headers = api_headers(made, "robot", ("ca",))
     url = "/api/v1/ca-profiles/issuing/versions"
-    found = made.test_client().post(f"{url}/1/downloads", headers=headers)
+    found = made.test_client().post(
+        f"{url}/1/downloads", headers=headers, content_type="application/json"
+    )
     assert found.status_code == 201
     body = found.json
     path = body["url"].removeprefix("https://pki.example.org")
     file = _fetch(made, path, body["token"])
     assert hashlib.sha256(file.data).hexdigest() == body["file_sha256"]
     assert body["filename"] == "issuing-v1.json"
-    assert made.test_client().post(f"{url}/9/downloads", headers=headers).status_code == 404
+    assert (
+        made.test_client()
+        .post(f"{url}/9/downloads", headers=headers, content_type="application/json")
+        .status_code
+        == 404
+    )

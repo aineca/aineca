@@ -125,7 +125,7 @@ def targets(tmp_path_factory: pytest.TempPathFactory) -> dict[str, fuzzing.Targe
 NAMES = (
     "csr", "crl", "certificate", "ca-profile-file", "profile", "ca-name", "offline-log",
     "passkey", "syslog-settings", "settings-file", "forwarded-headers", "syslog-message",
-    "key-file", "key-store", "markdown", "texts", "job-data",
+    "key-file", "key-store", "markdown", "texts", "job-data", "origin",
 )  # fmt: skip
 
 

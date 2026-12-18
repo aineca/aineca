@@ -132,6 +132,41 @@ def log_refusal(error: RefusedInputError) -> None:
     )
 
 
+# What browsers send in Sec-Fetch-Site (Fetch Metadata).
+FETCH_SITES: Final = frozenset({"same-origin", "same-site", "cross-site", "none"})
+
+
+def fetch_site() -> str | None:
+    """Read ``Sec-Fetch-Site``, which browsers send and other clients do not.
+
+    Returns:
+        One of :data:`FETCH_SITES`, or None when the header is absent.
+
+    Raises:
+        RefusedInputError: If it holds anything else.
+    """
+    value = request.headers.get("Sec-Fetch-Site")
+    if value is not None and value not in FETCH_SITES:
+        raise RefusedInputError("Sec-Fetch-Site", "not a value browsers send")
+    return value
+
+
+def origin() -> str | None:
+    """Read ``Origin``, which browsers send with writes and other clients do not.
+
+    Returns:
+        The header, or None when it is absent.
+
+    Raises:
+        RefusedInputError: If it is longer than a line or holds unusable
+            characters.
+    """
+    value = request.headers.get("Origin")
+    if value is not None and (len(value) > inputs.LINE or not inputs.is_usable(value)):
+        raise RefusedInputError("Origin", "not an origin")
+    return value
+
+
 def line(name: str, limit: int = inputs.LINE, default: str = "") -> str:
     """Read a form field of one line.
 

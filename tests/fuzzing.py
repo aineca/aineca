@@ -27,7 +27,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding
 
-from aineca import authorities, inputs, markdown, readx509, revocation
+from aineca import authorities, inputs, markdown, readx509, revocation, security
 from aineca.audit import LogImportError, _offline_lines, syslog
 from aineca.audit.chain import AuditFormatError, canonical
 from aineca.auth import mtls, webauthn
@@ -481,6 +481,20 @@ def targets(  # noqa: PLR0915
         name.public_bytes()
         return True
 
+    def origin(data: bytes) -> bool:
+        try:
+            text = data.decode()
+        except UnicodeDecodeError:
+            return False
+        found = security._origin(text)
+        if found is None:
+            return False
+        scheme, host, port = found
+        assert scheme
+        assert host == host.lower()
+        assert port is None or 0 <= port <= 65535
+        return True
+
     def log(data: bytes) -> bool:
         try:
             _offline_lines(data)
@@ -712,6 +726,7 @@ def targets(  # noqa: PLR0915
             profile_content, change_json_bytes,
         ),
         "ca-name": Target([b"CN=Root CA,O=Org,C=FR", rb"CN=a\,b+OU=\23x"], subject),
+        "origin": Target([b"https://pki.example.org", b"https://[::1]:8443", b"null"], origin),
         "offline-log": Target([log_lines], log, change_log),
         "passkey": Target([created, answered], passkey, change_passkey),
         "syslog-settings": Target(
