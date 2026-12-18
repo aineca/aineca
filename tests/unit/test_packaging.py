@@ -453,13 +453,18 @@ def test_postinst_keeps_an_environment_a_service_runs_from(tmp_path: Path) -> No
     assert len(_environments(venv)) == 2
 
 
-def _restart(
+def _restart(  # noqa: PLR0917
     tmp_path: Path,
     status: int,
     before: str = "0.1.0",
     units: str = "aineca-web.service aineca-signer@issuing.service",
     unreadable: str = "",
+    active: str = "",
 ) -> tuple[str, str]:
+    """Run the configure steps around the restart, with systemctl stubbed.
+
+    ``units`` are those listed as running; ``active`` those ``is-active`` finds.
+    """
     bin_, venv, etc = tmp_path / "bin", tmp_path / "venv", tmp_path / "etc"
     (venv / "bin").mkdir(parents=True, exist_ok=True)
     bin_.mkdir(exist_ok=True)
@@ -472,24 +477,32 @@ def _restart(
         bin_ / "systemctl",
         f'echo "$*" >>{log}\n'
         f'[ "$1" = list-units ] && for unit in {units}; do '
-        'echo "$unit loaded active running x"; done\nexit 0\n',
+        'echo "$unit loaded active running x"; done\n'
+        f'if [ "$1" = is-active ]; then case " {active} " in *" $3 "*) exit 0 ;; esac; exit 3; fi\n'
+        "exit 0\n",
     )
     _stub(bin_ / "runuser", 'shift 3\nexec "$@"\n')
+    _stub(bin_ / "install", 'for last; do :; done\nmkdir -p "$last"\n')
     _stub(venv / "bin" / "aineca-manage", f"exit {status}\n")
     script = (DEBIAN / "postinst").read_text()
-    services = re.search(r"^SERVICES=.*\n", script, re.M)
-    assert services
-    function = _functions("restart_or_wait_for_migrations").replace(
-        "/etc/aineca-signer/", f"{etc}/"
+    settings = re.search(r"^SERVICES=.*?^START=\n", script, re.M | re.S)
+    assert settings
+    names = (
+        "say",
+        "schema_status",
+        "remembered",
+        "stop_for_schema",
+        "restart_or_wait_for_migrations",
     )
+    functions = _functions(*names).replace("/etc/aineca-signer/", f"{etc}/")
     run = subprocess.run(
         [
             "/bin/sh",
             "-c",
             f"set -e\nVENV={venv}\nRUN={venv}\nunreadable_signers='{unreadable}'\n"
-            f"{services.group(0)}STOPPED={tmp_path / 'stopped'}\n"
-            f"restart_signers() {{ echo signers >>{log}; }}\n"
-            f"{_functions('say')}{function}"
+            + settings.group(0).replace("/run/aineca-package", str(tmp_path / "run"))
+            + f"restart_signers() {{ echo signers >>{log}; }}\n{functions}"
+            "schema_status\ncase $SCHEMA_STATUS in 3|4) stop_for_schema ;; esac\n"
             f"restart_or_wait_for_migrations '{before}'\necho done",
         ],
         env={"PATH": f"{bin_}:{os.environ['PATH']}", "LANGUAGE": "en"},
@@ -558,7 +571,7 @@ def test_postinst_restarts_the_services_otherwise(
 def test_postinst_starts_again_what_it_stopped(tmp_path: Path) -> None:
     """Even when another installation comes between: nothing runs any more then."""
     _restart(tmp_path, 3)
-    assert (tmp_path / "stopped").read_text() == (
+    assert (tmp_path / "run" / "stopped-for-schema").read_text() == (
         "aineca-web.service aineca-signer@issuing.service\n"
     )
     calls, said = _restart(tmp_path, 3, units="")
@@ -567,7 +580,7 @@ def test_postinst_starts_again_what_it_stopped(tmp_path: Path) -> None:
     calls, said = _restart(tmp_path, 0, units="")
     assert "start aineca-web.service aineca-signer@issuing.service\n" in calls
     assert "services started again: aineca-web.service aineca-signer@issuing.service" in said
-    assert not (tmp_path / "stopped").exists()
+    assert not (tmp_path / "run" / "stopped-for-schema").exists()
     calls, said = _restart(tmp_path, 0)
     assert "\nstart " not in calls
     assert not said
@@ -600,4 +613,74 @@ def test_postinst_moves_the_link_only_when_told(tmp_path: Path) -> None:
     new = built.stdout.split()[-1]
     assert new.startswith(f"{venv}-")
     assert Path(new).name != str(current)
-    assert "\n    sync\n" in _functions("switch_venv")
+    assert '\n    sync -f "$RUN"\n' in _functions("switch_venv")
+
+
+def test_postinst_stops_before_the_link_moves() -> None:
+    """Nothing runs the new code on the old schema, nor the old code in between."""
+    script = (DEBIAN / "postinst").read_text()
+    configure = script[script.index("    configure)") :]
+    configure = configure[: configure.index(";;")]
+    order = [
+        configure.index(step)
+        for step in (
+            "build_venv",
+            "setup_signer_role",
+            "schema_status",
+            "stop_for_schema",
+            "switch_venv",
+            'restart_or_wait_for_migrations "$2"',
+        )
+    ]
+    assert order == sorted(order)
+    # Before the link moves, every step runs the new environment.
+    assert '"$VENV/bin/' not in script
+
+
+def test_postinst_trusts_only_its_own_note(tmp_path: Path) -> None:
+    """Only root writes it, and only names of AINECA's units are read from it."""
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "stopped-for-schema").write_text(
+        "debug-shell.service aineca-web.service poweroff.target aineca-signer@../x.service\n"
+    )
+    calls, said = _restart(tmp_path, 0, units="")
+    assert "start aineca-web.service\n" in calls
+    assert "debug-shell" not in calls + said
+    assert "poweroff" not in calls + said
+    assert not run.exists()
+    # A link, or a directory where the note should be, is not followed.
+    victim = tmp_path / "victim"
+    victim.write_text("aineca-mtls.service\n")
+    run.mkdir()
+    (run / "stopped-for-schema").symlink_to(victim)
+    calls, _said = _restart(tmp_path, 0, units="")
+    assert "\nstart " not in calls
+    assert victim.read_text() == "aineca-mtls.service\n"
+    run.mkdir()
+    (run / "stopped-for-schema").mkdir()
+    _restart(tmp_path, 3)
+    assert (run / "stopped-for-schema").read_text() == (
+        "aineca-web.service aineca-signer@issuing.service\n"
+    )
+
+
+def test_postinst_leaves_services_someone_started_since(tmp_path: Path) -> None:
+    _restart(tmp_path, 3)
+    calls, said = _restart(tmp_path, 0, units="", active="aineca-web.service")
+    assert "\nstart " not in calls
+    assert not said
+    assert not (tmp_path / "run").exists()
+
+
+def test_postinst_knows_the_environment_in_service_behind_a_link(tmp_path: Path) -> None:
+    """/opt on a larger disk: the one in service is still the one in service."""
+    (tmp_path / "disk" / "aineca").mkdir(parents=True)
+    (tmp_path / "opt").symlink_to(tmp_path / "disk")
+    venv = tmp_path / "opt" / "aineca" / "venv"
+    assert _build(tmp_path, venv).returncode == 0
+    in_service = str(venv.readlink())
+    failed = _build(tmp_path, venv, pip_status=1)
+    assert failed.returncode != 0
+    assert (venv / "bin" / "python").exists()
+    assert str(venv.readlink()) == in_service

@@ -100,15 +100,11 @@ build_venv() {
     # Beside the one in service, which the services keep: a build that fails
     # leaves it as it was. switch_venv moves the link $VENV to it later.
     install -d -o root -g root -m 0755 "${VENV%/*}"
-    current=
-    if [ -L "$VENV" ]; then
-        current=$(readlink -f "$VENV")
-    fi
     # Before the build, so as not to need room for three: the environments
     # that neither the link nor any process uses any more. One a service
     # still runs from stays, even when an interrupted upgrade moved the link.
     for old in "$VENV"-*; do
-        if [ -d "$old" ] && [ ! -L "$old" ] && [ "$old" != "$current" ] \
+        if [ -d "$old" ] && [ ! -L "$old" ] && [ ! "$old" -ef "$VENV" ] \
                 && ! in_use "$old"; then
             rm -rf "$old"
         fi
@@ -129,7 +125,7 @@ build_venv() {
 switch_venv() {
     # On disk before it is in service: after a power cut, the link names a
     # whole environment, the old one or the new one.
-    sync
+    sync -f "$RUN"
     if [ -d "$VENV" ] && [ ! -L "$VENV" ]; then
         # Built in place by an earlier version: kept under a name of its own
         # while its processes run. They still find their files under $VENV,
@@ -280,44 +276,32 @@ SQL
 }
 
 # New code never runs on another schema: when migrations wait, or when the
-# database comes from a later version, the services stop, and the package says
-# what to run before starting them again.
+# database comes from a later version, the services stop before the link moves
+# to the new code, and the package says what to run before starting them again.
 SERVICES="aineca-web.service aineca-mtls.service aineca-worker.service"
-STOPPED=/var/lib/aineca/stopped-for-schema
-restart_or_wait_for_migrations() {
-    # $1: the version configured before, empty on a first installation.
-    status=0
+# What this package stopped: root's alone, and gone at a reboot, when the
+# enabled services start by themselves and wait for the schema.
+STOPPED_DIR=/run/aineca-package
+STOPPED=$STOPPED_DIR/stopped-for-schema
+UNIT_NAME='^(aineca-(web|mtls|worker)\.service|aineca-audit-checkpoint\.timer|aineca-signer@[a-z0-9][a-z0-9-]{0,62}\.service)$'
+SCHEMA_STATUS=0
+START=
+
+schema_status() {
+    SCHEMA_STATUS=0
     (cd / && runuser -u aineca-owner -- "$RUN/bin/aineca-manage" db status) >/dev/null 2>&1 \
-        || status=$?
-    case $status in
-        0)
-            # shellcheck disable=SC2086
-            systemctl try-restart $SERVICES >/dev/null || true
-            restart_signers
-            # Those this package stopped while migrations waited.
-            if [ -s "$STOPPED" ]; then
-                stopped=$(cat "$STOPPED")
-                # shellcheck disable=SC2086
-                systemctl start $stopped >/dev/null || true
-                say "la base de données est à jour : services redémarrés : $stopped" \
-                    "the database is up to date: services started again: $stopped"
-            fi
-            rm -f "$STOPPED"
-            return 0 ;;
-        3|4) ;;
-        *)
-            # No database to ask: they restart, and the web tier and the
-            # worker check the schema themselves as they start. On a first
-            # installation the database usually waits to be set up: no word.
-            if [ -n "$1" ]; then
-                say "le schéma de la base n'a pas pu être vérifié. Vérifiez avec : sudo aineca-manage db status" \
-                    "the database's schema could not be checked. Check with: sudo aineca-manage db status"
-            fi
-            # shellcheck disable=SC2086
-            systemctl try-restart $SERVICES >/dev/null || true
-            restart_signers
-            return 0 ;;
-    esac
+        || SCHEMA_STATUS=$?
+}
+
+remembered() {
+    # Only names of AINECA's units, from a file root wrote.
+    if [ -d "$STOPPED_DIR" ] && [ ! -L "$STOPPED_DIR" ] && [ -f "$STOPPED" ] \
+            && [ ! -L "$STOPPED" ]; then
+        tr ' ' '\n' < "$STOPPED" | grep -E "$UNIT_NAME" | paste -sd' ' - || true
+    fi
+}
+
+stop_for_schema() {
     # Starting, or restarting after a failure, counts as running.
     # shellcheck disable=SC2086
     running=$(systemctl list-units --plain --no-legend --state=active,activating,reloading \
@@ -329,9 +313,9 @@ restart_or_wait_for_migrations() {
     fi
     # Signers that cannot read their settings would not start: said apart.
     # The one-shot checkpoint is left to its timer.
-    start=
-    for unit in $running $(cat "$STOPPED" 2>/dev/null); do
-        case " $start " in *" $unit "*) continue ;; esac
+    START=
+    for unit in $running $(remembered); do
+        case " $START " in *" $unit "*) continue ;; esac
         case $unit in
             aineca-audit-checkpoint.service) ;;
             aineca-signer@*)
@@ -343,29 +327,78 @@ restart_or_wait_for_migrations() {
                             "$unit is stopped: it cannot read /etc/aineca-signer/$store.toml. Fix it before starting it." ;;
                     *)
                         if [ -f "/etc/aineca-signer/$store.toml" ]; then
-                            start="$start $unit"
+                            START="$START $unit"
                         else
                             say "$unit est arrêté : /etc/aineca-signer/$store.toml manque. Écrivez-le avant de le démarrer." \
                                 "$unit is stopped: /etc/aineca-signer/$store.toml is missing. Write it before starting it."
                         fi ;;
                 esac ;;
-            *) start="$start $unit" ;;
+            *) START="$START $unit" ;;
         esac
     done
     # Remembered, so that the package starts them again once the schema is
     # right, even after another installation in between.
-    if [ -n "$start" ]; then
-        printf '%s\n' "${start# }" > "$STOPPED"
+    if [ -n "$START" ]; then
+        rm -rf "$STOPPED_DIR"
+        install -d -o root -g root -m 0700 "$STOPPED_DIR"
+        printf '%s\n' "${START# }" > "$STOPPED_DIR/.next"
+        mv -f "$STOPPED_DIR/.next" "$STOPPED"
     fi
-    if [ "$status" -eq 4 ] && [ -z "$start" ]; then
+}
+
+restart_or_wait_for_migrations() {
+    # $1: the version configured before, empty on a first installation.
+    case $SCHEMA_STATUS in
+        0)
+            # shellcheck disable=SC2086
+            systemctl try-restart $SERVICES >/dev/null || true
+            restart_signers
+            # Those this package stopped while migrations waited, unless
+            # someone started some of them since: then the rest is theirs.
+            stopped=$(remembered)
+            if [ -n "$stopped" ]; then
+                active=
+                for unit in $stopped; do
+                    if systemctl is-active --quiet "$unit"; then
+                        active=yes
+                    fi
+                done
+                if [ -z "$active" ]; then
+                    # shellcheck disable=SC2086
+                    if systemctl start $stopped >/dev/null; then
+                        say "la base de données est à jour : services redémarrés : $stopped" \
+                            "the database is up to date: services started again: $stopped"
+                    else
+                        say "la base de données est à jour, mais ces services n'ont pas redémarré : $stopped. Voir : journalctl -xe" \
+                            "the database is up to date, but these services did not start again: $stopped. See: journalctl -xe"
+                    fi
+                fi
+            fi
+            rm -rf "$STOPPED_DIR"
+            return 0 ;;
+        3|4) ;;
+        *)
+            # No database to ask: they restart, and they check the schema
+            # themselves as they start. On a first installation the database
+            # usually waits to be set up: no word.
+            if [ -n "$1" ]; then
+                say "le schéma de la base n'a pas pu être vérifié. Vérifiez avec : sudo aineca-manage db status" \
+                    "the database's schema could not be checked. Check with: sudo aineca-manage db status"
+            fi
+            # shellcheck disable=SC2086
+            systemctl try-restart $SERVICES >/dev/null || true
+            restart_signers
+            return 0 ;;
+    esac
+    if [ "$SCHEMA_STATUS" -eq 4 ] && [ -z "$START" ]; then
         say "la base de données vient d'une version d'AINECA plus récente que celle-ci. Réinstallez cette version-là." \
             "the database comes from a later version of AINECA than this one. Install that version again."
-    elif [ "$status" -eq 4 ]; then
-        say "la base de données vient d'une version d'AINECA plus récente que celle-ci : ses services restent arrêtés. Réinstallez cette version-là : elle redémarre$start." \
-            "the database comes from a later version of AINECA than this one: its services stay stopped. Install that version again: it starts$start again."
-    elif [ -n "$start" ]; then
-        say "la base de données attend ses migrations : les services sont arrêtés. Lancez : sudo aineca-manage db upgrade && sudo systemctl start$start" \
-            "the database waits for its migrations: the services are stopped. Run: sudo aineca-manage db upgrade && sudo systemctl start$start"
+    elif [ "$SCHEMA_STATUS" -eq 4 ]; then
+        say "la base de données vient d'une version d'AINECA plus récente que celle-ci : ses services restent arrêtés. Réinstallez cette version-là : elle redémarre$START." \
+            "the database comes from a later version of AINECA than this one: its services stay stopped. Install that version again: it starts$START again."
+    elif [ -n "$START" ]; then
+        say "la base de données attend ses migrations : les services sont arrêtés. Lancez : sudo aineca-manage db upgrade && sudo systemctl start$START" \
+            "the database waits for its migrations: the services are stopped. Run: sudo aineca-manage db upgrade && sudo systemctl start$START"
     else
         say "la base de données attend ses migrations. Lancez : sudo aineca-manage db upgrade" \
             "the database waits for its migrations. Run: sudo aineca-manage db upgrade"
@@ -545,9 +578,16 @@ case "$1" in
         split_signer_settings
         setup_owner_role
         setup_signer_role
-        switch_venv
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
+            # Asked with the new code, and stopped before the link moves.
+            schema_status
+            if [ "$SCHEMA_STATUS" -eq 3 ] || [ "$SCHEMA_STATUS" -eq 4 ]; then
+                stop_for_schema
+            fi
+        fi
+        switch_venv
+        if [ -d /run/systemd/system ]; then
             restart_or_wait_for_migrations "$2"
         fi
         warn_retired_settings

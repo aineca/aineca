@@ -757,15 +757,17 @@ sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-
 Run it as printed: the list holds the services that were running. A signer that
 cannot read its settings file is left out of it, and named apart. Migrate while
 the services are stopped: code of the version before must not write to the new
-schema. The package remembers what it stopped: if it is configured again once
-the schema is right, for example by `sudo dpkg --configure -a` or another
-upgrade, it starts them again itself.
+schema. Until the machine restarts, the package remembers what it stopped: once
+the schema is right, `sudo dpkg-reconfigure aineca` or the next upgrade starts
+them again, unless someone started some of them since.
 
 If they start before the migrations, for example at a reboot, the web pages,
 the mTLS listener, the job worker, the audit checkpoint and the signers refuse
 to run on a schema other than their own, and say why in the journal. A signer
-checks before it opens its keys. They start unchecked only when the database is
-out of reach as they start: they wait for it 5 seconds.
+checks before it opens its keys. The enabled services keep trying, and run once
+the schema is right. They start unchecked only when the database is out of
+reach as they start: they wait for it 5 seconds, unless `connect_timeout` in
+its address or `PGCONNECT_TIMEOUT` says otherwise.
 
 `aineca-manage db status` says at any time whether the schema is the one this
 version needs: exit status 0 when it is, 3 when migrations wait, 4 when the

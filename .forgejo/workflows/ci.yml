@@ -460,7 +460,7 @@ jobs:
           status=0
           aineca-manage db status || status=$?
           test "$status" -eq 3
-          if runuser -u aineca -- /opt/aineca/venv/bin/aineca-worker > /tmp/old-schema.log 2>&1; then
+          if timeout 60 runuser -u aineca -- /opt/aineca/venv/bin/aineca-worker > /tmp/old-schema.log 2>&1; then
             exit 1
           fi
           grep -q 'aineca-worker: the database is at 0001.*db upgrade' /tmp/old-schema.log

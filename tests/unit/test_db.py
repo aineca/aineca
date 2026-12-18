@@ -189,7 +189,13 @@ def test_the_schema_check_does_not_wait_long(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(schema, "create_engine", lambda _url, **options: made.append(options))
     schema.connect("postgresql+psycopg://aineca@192.0.2.1/aineca")
     schema.connect("postgresql+psycopg://aineca@192.0.2.1/aineca?connect_timeout=30")
-    assert made == [{"connect_args": {"connect_timeout": 5}}, {"connect_args": {}}]
+    monkeypatch.setenv("PGCONNECT_TIMEOUT", "20")
+    schema.connect("postgresql+psycopg://aineca@192.0.2.1/aineca")
+    assert made == [
+        {"connect_args": {"connect_timeout": 5}},
+        {"connect_args": {}},
+        {"connect_args": {}},
+    ]
 
 
 def test_a_database_that_will_not_say_stops_the_service(
@@ -200,12 +206,19 @@ def test_a_database_that_will_not_say_stops_the_service(
 
     from aineca import schema
 
+    class DeniedError(Exception):
+        sqlstate = "42501"
+
     def denied(_engine: object) -> None:
-        raise ProgrammingError("SELECT", {}, Exception("permission denied for table x"))
+        raise ProgrammingError("SELECT", {}, DeniedError("permission denied for table x"))
 
     monkeypatch.setattr(schema, "read", denied)
-    with pytest.raises(SystemExit, match="aineca-web: the database's schema could not be checked"):
+    with pytest.raises(
+        SystemExit, match="aineca-web: the database's schema could not be checked"
+    ) as refused:
         schema.refuse_another_schema("aineca-web", db_app.config["DATABASE_URL"])
+    # A role without its rights: the command that gives them.
+    assert "aineca-manage db upgrade gives each role its rights" in str(refused.value.code)
 
 
 def test_the_checkpoint_timer_waits_for_the_migrations(db_app: Flask) -> None:

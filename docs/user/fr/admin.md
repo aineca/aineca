@@ -808,17 +808,19 @@ sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-
 Lancez-le tel qu'il est affiché : la liste reprend les services qui tournaient.
 Un service de signature qui ne peut pas lire son fichier de réglages n'y figure
 pas, et il est nommé à part. Migrez pendant que les services sont arrêtés : le
-code de la version d'avant ne doit pas écrire dans le nouveau schéma. Le paquet
-retient ce qu'il a arrêté : s'il est configuré de nouveau une fois le schéma
-à jour, par exemple par `sudo dpkg --configure -a` ou une autre mise à jour, il
-les redémarre lui-même.
+code de la version d'avant ne doit pas écrire dans le nouveau schéma. Jusqu'au
+redémarrage de la machine, le paquet retient ce qu'il a arrêté : une fois le
+schéma à jour, `sudo dpkg-reconfigure aineca` ou la mise à jour suivante les
+redémarre, sauf si quelqu'un en a démarré certains entre-temps.
 
 S'ils démarrent avant les migrations, par exemple au redémarrage de la
 machine, les pages web, l'écoute mTLS, le traitement des tâches, le point de
 contrôle d'audit et les services de signature refusent de tourner sur un autre
 schéma que le leur, et disent pourquoi dans le journal. Un service de
-signature vérifie avant d'ouvrir ses clés. Ils ne démarrent sans vérifier que
-si la base est injoignable à leur démarrage : ils l'attendent 5 secondes.
+signature vérifie avant d'ouvrir ses clés. Les services activés réessaient, et
+tournent dès que le schéma est le bon. Ils ne démarrent sans vérifier que si la
+base est injoignable à leur démarrage : ils l'attendent 5 secondes, sauf si
+`connect_timeout` dans son adresse ou `PGCONNECT_TIMEOUT` dit autrement.
 
 `aineca-manage db status` dit à tout moment si le schéma est celui qu'il faut à
 cette version : code de sortie 0 s'il l'est, 3 quand des migrations attendent, 4

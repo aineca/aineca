@@ -9,6 +9,7 @@ the tables of another (ADR 0014).
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from typing import Final
 
@@ -24,6 +25,8 @@ from aineca.paths import data_dir
 BEHIND: Final = 3
 #: Exit status when the database comes from a later version than this one.
 NEWER: Final = 4
+#: PostgreSQL's SQLSTATE for a right the role lacks.
+INSUFFICIENT_PRIVILEGE: Final = "42501"
 
 
 @dataclass(frozen=True)
@@ -68,7 +71,8 @@ class Schema:
 
 
 #: Seconds to wait for the database: less than systemd waits for a service to
-#: start, and dpkg for the package's scripts. A URL may set its own.
+#: start, and dpkg for the package's scripts. The URL's connect_timeout, or
+#: PGCONNECT_TIMEOUT, may set another.
 CONNECT_TIMEOUT: Final = 5
 
 
@@ -81,11 +85,8 @@ def connect(database_url: str) -> Engine:
     Returns:
         A new engine; the caller disposes of it.
     """
-    timeout = (
-        {}
-        if "connect_timeout" in make_url(database_url).query
-        else {"connect_timeout": CONNECT_TIMEOUT}
-    )
+    chosen = "connect_timeout" in make_url(database_url).query or "PGCONNECT_TIMEOUT" in os.environ
+    timeout = {} if chosen else {"connect_timeout": CONNECT_TIMEOUT}
     return create_engine(database_url, connect_args=timeout)
 
 
@@ -147,8 +148,11 @@ def refuse_another_schema(name: str, database_url: str) -> None:
         return
     except SQLAlchemyError as exc:
         # Reached, but refusing to say: no reason to believe the schema is right.
+        hint = ""
+        if getattr(getattr(exc, "orig", None), "sqlstate", "") == INSUFFICIENT_PRIVILEGE:
+            hint = "; aineca-manage db upgrade gives each role its rights"
         raise SystemExit(
-            f"{name}: the database's schema could not be checked: {first_line(exc)}"
+            f"{name}: the database's schema could not be checked: {first_line(exc)}{hint}"
         ) from None
     finally:
         engine.dispose()
