@@ -3768,6 +3768,9 @@ msgstr ""
 msgid "[OPTIONS]"
 msgstr ""
 
+msgid "a CA above is revoked"
+msgstr ""
+
 msgid "a CA certificate profile, downloaded from the web pages"
 msgstr ""
 

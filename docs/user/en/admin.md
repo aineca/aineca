@@ -335,6 +335,13 @@ In the access log (`journalctl -u aineca-web`), each line starts with the client
 address. It ends with `peer=`, who really connected, and `forwarded-for=`, the header as
 it came: a client can write anything there, so use it for investigations only.
 
+One-time links (account setup, sign-up, e-mail change) carry their secret in the
+address: AINECA writes `[hidden]` in its place, in the address and the referrer.
+The error log of a request that failed hides them too. A proxy in front writes
+its own log, which the samples do not clean: leave out `/setup/`, `/register/`
+and `/account/email/` from it, as the samples do for `/pki/`, or clean them, in
+the address and the referrer.
+
 ### Behind a proxy that terminates TLS
 
 When another proxy (the NetBird reverse proxy, Cloudflare Tunnel, a load

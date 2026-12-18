@@ -362,6 +362,14 @@ l'adresse du client. Elle se termine par `peer=`, la machine qui s'est vraiment
 connectée, et `forwarded-for=`, l'en-tête tel que reçu : un client peut y écrire
 n'importe quoi, ne vous en servez que pour une enquête.
 
+Les liens à usage unique (configuration d'un compte, inscription, changement
+d'adresse e-mail) portent leur secret dans l'adresse : AINECA écrit `[hidden]` à
+sa place, dans l'adresse et dans la page d'origine (referrer).
+Le journal des erreurs d'une requête qui a échoué les masque aussi. Un mandataire
+placé devant tient son propre journal, que les exemples ne nettoient pas : excluez-en
+`/setup/`, `/register/` et `/account/email/`, comme les exemples le font pour
+`/pki/`, ou nettoyez-les, dans l'adresse et dans la page d'origine.
+
 ### Derrière un mandataire qui termine TLS
 
 Quand un autre mandataire (le reverse proxy de NetBird, Cloudflare Tunnel,

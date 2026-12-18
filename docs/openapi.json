@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev34"
+    "version": "0.1.0.dev35"
   },
   "security": [
     {
@@ -602,7 +602,11 @@
           },
           "state": {
             "type": "string",
-            "description": "valid, expired or revoked"
+            "description": "Its own state: valid, expired or revoked; see also ca_revoked"
+          },
+          "ca_revoked": {
+            "type": "boolean",
+            "description": "Its CA, or one above, is revoked: nobody should trust it"
           },
           "not_before": {
             "type": "string",
@@ -632,6 +636,7 @@
           }
         },
         "required": [
+          "ca_revoked",
           "id",
           "not_after",
           "not_before",
@@ -672,7 +677,11 @@
           },
           "state": {
             "type": "string",
-            "description": "valid, expired or revoked"
+            "description": "Its own state: valid, expired or revoked; see also ca_revoked"
+          },
+          "ca_revoked": {
+            "type": "boolean",
+            "description": "Its CA, or one above, is revoked: nobody should trust it"
           },
           "not_before": {
             "type": "string",
@@ -707,6 +716,7 @@
           }
         },
         "required": [
+          "ca_revoked",
           "id",
           "not_after",
           "not_before",

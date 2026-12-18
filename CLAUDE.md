@@ -115,6 +115,7 @@ src/aineca/
   blueprints/      public, ra, ca, admin, api, protocols, help, ops
   cryptofloor.py   the crypto floor (key types), usable by any process
   lookalikes.py    letters that look like others, to warn whoever reads a name
+  logsecrets.py    secrets of one-time links kept out of every log
   inputs.py        what a text from outside may hold, usable by any process
   readx509.py      certificates, requests and CRLs from outside, read in full
   keystore/        KeyStore interface and backends (signer only)

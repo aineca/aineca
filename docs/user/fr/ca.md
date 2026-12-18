@@ -404,6 +404,11 @@ pour ces deux motifs.
 Révoquer seulement un ancien certificat, par exemple pour `superseded`, laisse
 l'AC en service.
 
+Les AC placées sous une AC révoquée indiquent *une AC au-dessus est révoquée*, et
+chaque certificat qu'elles ont émis affiche *AC révoquée* au lieu de *valide*, sur
+les pages et dans l'API (`ca_revoked`). Un tel certificat n'ouvre plus l'API sur
+l'écoute mTLS, même avant que le mandataire n'apprenne la révocation.
+
 Une racine ne se révoque pas : retirez-la des machines qui lui font confiance.
 
 ### Mettre en place OCSP
