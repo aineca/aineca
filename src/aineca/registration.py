@@ -372,12 +372,27 @@ def decides(session: Session, request: CertificateRequest, officer: User) -> boo
     return session.get(RequestOfficer, (request.id, officer.id)) is not None
 
 
-def opened_by(session: Session, request: CertificateRequest, officer: User) -> bool:
-    """Whether an officer opened the requester's account lately.
+@dataclass(frozen=True)
+class Standing:
+    """What an officer's approval of a request would be, now."""
+
+    refusal: str
+    """Why it would not count (:func:`aineca.openings.refusal`), or ``""``."""
+    own: bool
+    """Whether it counts as the requester's own."""
+    opened: bool
+    """Whether the officer opened the requester's account lately."""
+    other: bool
+    """Whether an officer who did not open it approved already."""
+
+
+def standing(session: Session, request: CertificateRequest, officer: User) -> Standing:
+    """Whether an officer's approval would count, under the rules on one's own requests.
 
     Who created or reset the account got its setup link: for
     :data:`aineca.openings.OPENED_FOR`, their approval counts as the
-    requester's own.
+    requester's own under a profile that asks for one approval; under one that
+    asks for several, it needs an officer who did not open the account beside it.
 
     Args:
         session: The database session.
@@ -385,11 +400,36 @@ def opened_by(session: Session, request: CertificateRequest, officer: User) -> b
         officer: The officer.
 
     Returns:
-        True if they did.
+        What it would be.
     """
     # The database's clock, as for the openings and the signer's check.
-    at = session.scalars(select(func.now())).one()
-    return officer.id in openings.openers(session, request.requester_id, at)
+    # A request the signer refused starts a new round, with no approval yet.
+    when = (
+        {}
+        if request.status == "failed"
+        else dict(
+            session.execute(
+                select(RequestApproval.officer_id, RequestApproval.created).where(
+                    RequestApproval.request_id == request.id, RequestApproval.round == request.round
+                )
+            ).all()
+        )
+    )
+    earlier = set(when) - {officer.id}
+    when[officer.id] = session.scalars(select(func.now())).one()
+    opened = openings.opened_when(session, request.requester_id, when)
+    single = request.approvals_required <= 1
+    why = openings.refusal(
+        request.requester_id,
+        when,
+        opened,
+        required=request.approvals_required,
+        alone=request.profile.self_approval and settings.self_approval(session),
+        complete=len(when) >= request.approvals_required,
+    )
+    mine = officer.id in opened
+    other = bool(earlier - opened - {request.requester_id})
+    return Standing(why, officer.id == request.requester_id or (mine and single), mine, other)
 
 
 def _require_decider(session: Session, request: CertificateRequest, officer: User) -> None:
@@ -397,6 +437,26 @@ def _require_decider(session: Session, request: CertificateRequest, officer: Use
         raise RegistrationError(
             "not-attached", "you were not attached to the profile when the request was filed"
         )
+
+
+def _hold_officer(session: Session, officer: User) -> None:
+    """Take the officer's row before the request's, as a change of the account does.
+
+    A reset or a change under way finishes first, and is seen. A reset gives
+    the account a new setup link: then this approval goes too, as the
+    approvals it sent back did.
+    """
+    seen = officer.setup_hash
+    session.refresh(officer, with_for_update={"read": True, "key_share": True})
+    if officer.setup_hash not in {None, seen}:
+        raise RegistrationError("not-officer", "your account was reset meanwhile")
+
+
+def _require_active_decider(session: Session, request: CertificateRequest, officer: User) -> None:
+    _require_decider(session, request, officer)
+    session.refresh(officer)
+    if not officer.active or RA not in officer.role_names:
+        raise RegistrationError("not-officer", "your account may no longer approve")
 
 
 def _check_text(text: str) -> str:
@@ -433,27 +493,12 @@ def served_by(
     return session.scalars(query.limit(1)).first() or ""
 
 
-def _own(
-    session: Session, request: CertificateRequest, officer: User, spec: ProfileSpec
-) -> tuple[bool, bool]:
-    """Whether an approval is the requester's own, and whether through :func:`opened_by`.
-
-    Raises:
-        RegistrationError: If the profile does not let it count.
-    """
-    opened = opened_by(session, request, officer)
-    own = officer.id == request.requester_id or opened
-    if own and (
-        request.approvals_required > 1
-        or not request.profile.self_approval
-        or not settings.self_approval(session)
-    ):
-        if officer.id != request.requester_id:
-            raise RegistrationError(
-                "opened-account", "you opened this account lately: another officer must approve"
-            )
-        raise RegistrationError("self-approval", "you cannot approve your own request")
-    return own, opened
+REFUSALS: Final = {
+    "self-approval": "you cannot approve your own request",
+    "opened-account": "you opened this account lately: another officer must approve",
+    "opened-only": "the officers who approved opened this account lately: "
+    "an officer who did not must approve it",
+}
 
 
 def approve(
@@ -484,11 +529,9 @@ def approve(
         ProfileError: If the profile does not allow it any more.
     """
     reason = _check_text(reason)
+    _hold_officer(session, officer)
     _lock(session, request, DECIDABLE)
-    _require_decider(session, request, officer)
-    session.refresh(officer)
-    if not officer.active or RA not in officer.role_names:
-        raise RegistrationError("not-officer", "your account may no longer approve")
+    _require_active_decider(session, request, officer)
     if request.status == "failed":
         # The signer refused it: everyone approves again.
         request.round += 1
@@ -510,7 +553,9 @@ def approve(
     if not request.requester.active or profile.id not in granted:
         raise RegistrationError("not-allowed", "the subscriber may no longer use this profile")
     found = assess(session, request)
-    own, opened = _own(session, request, officer, found.spec)
+    stands = standing(session, request, officer)
+    if stands.refusal:
+        raise RegistrationError(stands.refusal, REFUSALS[stands.refusal])
     if found.problems or found.identity is None or found.authority is None:
         raise ProfileError(found.problems)
     if found.authority.distrusted:
@@ -535,7 +580,7 @@ def approve(
         request.decided_by_id = officer.id
         request.decided_at = now()
         request.decision_reason = reason
-        request.self_approved = own
+        request.self_approved = stands.own
         request.status = "approved"
     session.flush()
     session.expire(request, ["approvals", "decided_by", "authority", "profile_version"])
@@ -548,8 +593,8 @@ def approve(
             "profile": profile.name,
             "version": version,
             "authority": found.authority.name,
-            "self_approved": own,
-            "opened_account": opened,
+            "self_approved": stands.own,
+            "opened_account": stands.opened,
             "approval": given,
             "approvals_required": request.approvals_required,
             # What the signer looks for before it counts this approval (ADR 0041).
@@ -694,18 +739,20 @@ def cancel(session: Session, request: CertificateRequest, *, actor: str) -> None
     audit.record(session, actor=actor, action="request.cancel", target=target(request))
 
 
-def start_over(session: Session, user: User, *, actor: str) -> list[int]:
+def start_over(session: Session, user: User, *, actor: str, reset: bool = False) -> list[int]:
     """Send back for approval the requests an account can no longer stand for.
 
-    An officer disabled or no longer an officer: the requests waiting with
-    their approval in the current round. A subscriber disabled: their
+    An officer disabled, reset or no longer an officer: the requests waiting
+    with their approval in the current round. A subscriber disabled: their
     requests waiting. Everyone approves these again, in a new round, as after
-    a refusal of the signer, which checks the same before it signs.
+    a refusal of the signer, which checks again the accounts' state and roles
+    before it signs, though not the resets.
 
     Args:
         session: The database session; the caller commits.
         user: The account, as changed.
         actor: Who changed it, for the audit log.
+        reset: Whether its credentials were just removed.
 
     Returns:
         The numbers of the requests sent back, for whoever changed the account.
@@ -718,7 +765,7 @@ def start_over(session: Session, user: User, *, actor: str) -> list[int]:
         .exists()
     )
     concerned: list[ColumnElement[bool]] = []
-    if not user.active or RA not in user.role_names:
+    if reset or not user.active or RA not in user.role_names:
         concerned.append(approved_by)
     if not user.active:
         concerned.append(CertificateRequest.requester_id == user.id)

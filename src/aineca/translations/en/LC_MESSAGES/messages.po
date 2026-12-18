@@ -110,6 +110,17 @@ msgstr ""
 msgid "A CA above this one is revoked: it issues nothing any more."
 msgstr ""
 
+msgid ""
+"A CA administrator lets officers approve their own requests under some of"
+" your profiles, but administrators do not allow self-approval: nobody "
+"does."
+msgstr ""
+
+msgid ""
+"A CA administrator lets officers approve their own requests under these "
+"profiles:"
+msgstr ""
+
 msgid "A CA needs a common name: make it required or fixed."
 msgstr ""
 
@@ -474,11 +485,6 @@ msgid "An account has this address by now. Sign in to it."
 msgstr ""
 
 msgid ""
-"An administrator has not allowed self-approval: your choice below has no "
-"effect until they do."
-msgstr ""
-
-msgid ""
 "An administrator has not allowed self-registration: your choice below has"
 " no effect until they do."
 msgstr ""
@@ -502,6 +508,14 @@ msgstr ""
 msgid ""
 "An issuing CA needs none. An intermediate CA, which certifies issuing "
 "CAs, needs 1. It must stay below what the CA that signs allows."
+msgstr ""
+
+msgid "An officer may approve their own request under this profile"
+msgstr ""
+
+msgid ""
+"An officer may approve their own requests under this profile only if it "
+"asks for one approval: ask for one, or untick self-approval."
 msgstr ""
 
 msgid ""
@@ -562,6 +576,9 @@ msgstr ""
 
 #, python-format
 msgid "Approved on %(time)s."
+msgstr ""
+
+msgid "Approving one's own requests"
 msgstr ""
 
 msgid "Approving your own requests"
@@ -1148,7 +1165,8 @@ msgstr ""
 
 msgid ""
 "Each one from a different officer, never the requester when there are "
-"several."
+"several. An officer who created or reset the subscriber's account lately "
+"may be one of them, beside an officer who did not."
 msgstr ""
 
 msgid "Enable"
@@ -1482,16 +1500,6 @@ msgstr ""
 msgid ""
 "Its issuer, %(name)s, is offline. Make a CRL that lists this CA in a "
 "ceremony, then import it on the page of %(name)s."
-msgstr ""
-
-msgid ""
-"Its registration officers let themselves approve their own requests under"
-" this profile."
-msgstr ""
-
-msgid ""
-"Its registration officers would let themselves approve their own "
-"requests, but administrators do not allow it: nobody does."
 msgstr ""
 
 msgid ""
@@ -1839,9 +1847,10 @@ msgid "Nobody can revoke a root: programs must stop trusting it."
 msgstr ""
 
 msgid ""
-"Nobody else then checks these requests: only for a profile that asks for "
-"one approval, for example when it has one officer. The profile shows a "
-"warning, and the audit log says who approved their own request."
+"Nobody else then checks these requests: only with one approval, for "
+"example when the profile has one officer. It counts only while "
+"administrators allow self-approval on the Settings page, and the audit "
+"log says who approved their own request."
 msgstr ""
 
 msgid "None"
@@ -2132,9 +2141,6 @@ msgstr ""
 msgid "Profiles that people who register by themselves may use"
 msgstr ""
 
-msgid "Profiles under which an officer may approve their own request"
-msgstr ""
-
 msgid "Programs can do what the web pages do, with the same roles."
 msgstr ""
 
@@ -2235,6 +2241,9 @@ msgid "Registration authority"
 msgstr ""
 
 msgid "Registration officers"
+msgstr ""
+
+msgid "Registration officers may approve their own requests under this profile."
 msgstr ""
 
 msgid "Reject"
@@ -2993,6 +3002,13 @@ msgstr ""
 msgid "The next one, which revokes an issuing CA:"
 msgstr ""
 
+#, python-format
+msgid ""
+"The officers who approved this request, and you, created or reset this "
+"account less than %(days)d days ago: a registration officer who did not "
+"must approve it."
+msgstr ""
+
 msgid "The other certificates of this key are revoked."
 msgstr ""
 
@@ -3022,12 +3038,6 @@ msgid "The password needs at least %(num)d characters."
 msgstr ""
 
 msgid "The port must be a number between 1 and 65535."
-msgstr ""
-
-#, python-format
-msgid ""
-"The profile %(name)s asks for several approvals: officers cannot approve "
-"their own requests under it."
 msgstr ""
 
 #, python-format
@@ -3496,8 +3506,8 @@ msgid ""
 msgstr ""
 
 msgid ""
-"This profile lets officers approve their own requests, so it can only ask"
-" for one approval. Its officers must withdraw that first."
+"This profile would let registration officers approve their own requests, "
+"but administrators do not allow it: nobody does."
 msgstr ""
 
 msgid "This proof has expired or was replaced: start again."
@@ -3862,6 +3872,20 @@ msgstr ""
 
 #, python-format
 msgid ""
+"You created or reset this account less than %(days)d days ago: you may "
+"approve it beside the registration officer who did not and approved it "
+"already. The audit log will say so."
+msgstr ""
+
+#, python-format
+msgid ""
+"You created or reset this account less than %(days)d days ago: you may be"
+" one of its approvers, but a registration officer who did not must "
+"approve it too. The audit log will say so."
+msgstr ""
+
+#, python-format
+msgid ""
 "You created or reset this account less than %(days)d days ago: your "
 "approval counts as the subscriber's own, so another registration officer "
 "must approve it."
@@ -4164,9 +4188,6 @@ msgid "roles:"
 msgstr ""
 
 msgid "self-registration and outgoing e-mail"
-msgstr ""
-
-msgid "several approvals"
 msgstr ""
 
 msgid "show this help message and exit"

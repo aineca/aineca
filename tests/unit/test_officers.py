@@ -88,9 +88,11 @@ def _refused(app: Flask, number: int, officer: str, **more: Any) -> str:
     return caught.value.code
 
 
-def _rule_refused(app: Flask, approvals: int, names: list[str], profile: str = "web") -> str:
+def _rule_refused(
+    app: Flask, approvals: int, names: list[str], profile: str = "web", **more: bool | None
+) -> str:
     with pytest.raises(officers.OfficerError) as caught:
-        rule(app, profile, approvals, names)
+        rule(app, profile, approvals, names, **more)
     return caught.value.code
 
 
@@ -425,18 +427,13 @@ def test_self_approval_excludes_several_approvals(app: Flask) -> None:
     add_profile(app, "lax", self_approval=True)
     assert _rule_refused(app, 10**30, ["ana", "bob"]) == "not-enough"
     assert _rule_refused(app, 2, ["ana", "bob"], "lax") == "self-approval"
-    rule(app, "web", 2, ["ana", "bob"])
+    assert _rule_refused(app, 2, ["ana", "bob"], self_approval=True) == "self-approval"
+    # Unticked at the same time, several approvals are fine.
+    rule(app, "lax", 2, ["ana", "bob"], self_approval=False)
     with app.app_context():
-        session = get_session()
-        ana = accounts.find(session, "ana")
-        assert ana is not None
-        with pytest.raises(officers.OfficerError) as caught:
-            officers.set_self_approval(session, ana, actor="ana", names=["web"])
-        assert caught.value.code == "several-approvals"
-        with pytest.raises(officers.OfficerError) as caught:
-            officers.set_self_approval(session, ana, actor="ana", names=["lax"])
-        assert caught.value.code == "profile"
-        session.rollback()
+        lax = profile_store.find(get_session(), "lax")
+        assert lax is not None
+        assert (lax.approvals, lax.self_approval) == (2, False)
 
 
 def test_the_profile_versions_no_longer_hold_self_approval(app: Flask) -> None:
@@ -489,7 +486,15 @@ def test_the_rule_through_the_api(app: Flask) -> None:
         "approvals": 1,
         "officers": ["ana", "bob"],
         "every_profile": [],
+        "self_approval": False,
     }
+    own = {"approvals": 1, "officers": ["ana", "bob"], "self_approval": True}
+    assert client.put(url, json=own, **carole).get_json()["self_approval"] is True
+    # Left out, it stays: several approvals are refused while it is on.
+    two = {"approvals": 2, "officers": ["ana", "bob"]}
+    assert client.put(url, json=two, **carole).status_code == 409
+    own["self_approval"] = False
+    assert client.put(url, json=own, **carole).get_json()["self_approval"] is False
     body: dict[str, Any] = {"approvals": 3, "officers": ["ana", "bob"]}
     assert client.put(url, json=body, **carole).status_code == 409
     assert client.put(url, json={**body, "officers": ["sam"]}, **carole).status_code == 422
@@ -605,7 +610,7 @@ def test_an_officer_and_a_ca_administrator_changing_profiles_at_once(
             try:
                 ana = accounts.find(session, "ana")
                 assert ana is not None
-                officers.set_self_approval(session, ana, actor="ana", names=["web", "other"])
+                signup.set_profiles(session, ana, actor="ana", names=["web", "other"])
                 session.commit()
             except Exception as exc:  # noqa: BLE001 - what the test looks for
                 session.rollback()
@@ -636,15 +641,11 @@ def test_an_officer_and_a_ca_administrator_changing_profiles_at_once(
     assert errors == []
 
 
-def test_officers_allow_and_withdraw_self_approval(app: Flask) -> None:
+def test_ca_administrators_allow_and_withdraw_self_approval(app: Flask) -> None:
+    for value in (True, True, None, False):
+        rule(app, "web", 1, ["ana", "bob"], self_approval=value)
     with app.app_context():
         session = get_session()
-        ana = accounts.find(session, "ana")
-        assert ana is not None
-        officers.set_self_approval(session, ana, actor="ana", names=["web"])
-        officers.set_self_approval(session, ana, actor="ana", names=["web"])
-        officers.set_self_approval(session, ana, actor="ana", names=[])
-        session.commit()
         found = profile_store.find(session, "web")
         assert found is not None
         assert found.self_approval is False
@@ -653,14 +654,12 @@ def test_officers_allow_and_withdraw_self_approval(app: Flask) -> None:
     assert actions == ["profile.self-approval.allow", "profile.self-approval.withdraw"]
 
 
-def test_the_api_sets_self_approval(app: Flask) -> None:
+def test_officers_read_self_approval_but_do_not_set_it(app: Flask) -> None:
     client, path = app.test_client(), "/api/v1/registration/self-approval-profiles"
     ana = api_headers(app, "ana", ("ra",))
-    answer = client.put(path, json={"profiles": ["web"]}, headers=ana)
-    assert answer.status_code == 200
-    assert answer.json == {"profiles": ["web"]}
-    assert client.put(path, json={"profiles": ["other"]}, headers=ana).status_code == 422
+    assert client.put(path, json={"profiles": ["web"]}, headers=ana).status_code == 405
+    rule(app, "web", 1, ["ana", "bob"], self_approval=True)
+    assert client.get(path, headers=ana).json == {"profiles": ["web"]}
     for roles in (("subscriber",), ("ca",)):
         stranger = api_headers(app, "x-" + roles[0], roles)
         assert client.get(path, headers=stranger).status_code == 403
-        assert client.put(path, json={"profiles": []}, headers=stranger).status_code == 403

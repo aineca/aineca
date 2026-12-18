@@ -9,7 +9,7 @@
     <div class="field">
       <label for="approvals">{{ _("Approvals needed for each request") }}</label>
       <input id="approvals" name="approvals" type="number" min="1" max="{{ [officers|length, 1]|max }}" value="{{ approvals }}" required aria-describedby="approvals-hint">
-      <p id="approvals-hint" class="hint">{{ _("Each one from a different officer, never the requester when there are several.") }}</p>
+      <p id="approvals-hint" class="hint">{{ _("Each one from a different officer, never the requester when there are several. An officer who created or reset the subscriber's account lately may be one of them, beside an officer who did not.") }}</p>
     </div>
     <fieldset class="field">
       <legend>{{ _("Registration officers") }}</legend>
@@ -21,6 +21,14 @@
       {%- else %}
       <p>{{ _("There is no registration officer yet: an administrator gives this role to an account.") }}</p>
       {%- endfor %}
+    </fieldset>
+    <fieldset class="field notice">
+      <legend>{{ _("Approving one's own requests") }}</legend>
+      <div class="check">
+        <input id="self_approval" name="self_approval" type="checkbox" value="1"{% if own %} checked{% endif %} aria-describedby="self-approval-hint">
+        <label for="self_approval">{{ _("An officer may approve their own request under this profile") }}</label>
+      </div>
+      <p id="self-approval-hint" class="hint">{{ _("Nobody else then checks these requests: only with one approval, for example when the profile has one officer. It counts only while administrators allow self-approval on the Settings page, and the audit log says who approved their own request.") }}</p>
     </fieldset>
     <p>{{ _("Requests already filed keep the officers and the number of approvals they had.") }} <a href="{{ url_for('officers.index') }}">{{ _("Attach an officer to every profile") }}</a></p>
     <button type="submit" class="button">{{ _("Save the approval rule") }}</button>

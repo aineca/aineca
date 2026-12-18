@@ -24,9 +24,9 @@
   </form>
 </div>
 {%- if profile.self_approval and self_approval %}
-<div class="notice"><p>{{ _("Its registration officers let themselves approve their own requests under this profile.") }}</p></div>
+<div class="notice"><p>{{ _("Registration officers may approve their own requests under this profile.") }}</p></div>
 {%- elif profile.self_approval %}
-<p>{{ _("Its registration officers would let themselves approve their own requests, but administrators do not allow it: nobody does.") }}</p>
+<p>{{ _("This profile would let registration officers approve their own requests, but administrators do not allow it: nobody does.") }}</p>
 {%- endif %}
 {% include "profiles/_approval.html" %}
 <h2 id="versions-heading">{{ _("Versions") }}</h2>

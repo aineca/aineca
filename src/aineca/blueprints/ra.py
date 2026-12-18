@@ -10,7 +10,7 @@ from __future__ import annotations
 from flask import Blueprint, Response, abort, redirect, render_template, url_for
 from werkzeug.wrappers import Response as BaseResponse
 
-from aineca import officers, openings, registration, revocation, settings
+from aineca import officers, openings, registration, revocation
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
 from aineca.blueprints import _inputs as inputs
@@ -79,20 +79,18 @@ def _request_page(number: int, error: str = "") -> str:
     found = _request(number)
     decidable = found.status in registration.DECIDABLE
     assessment = registration.assess(session, found) if decidable else None
-    opened = decidable and registration.opened_by(session, found, _officer())
+    stands = registration.standing(session, found, _officer()) if decidable else None
     return render_template(
         "ra/request.html",
         req=found,
         error=error,
         assessment=assessment,
         problems=[problem_label(p) for p in assessment.problems] if assessment else [],
-        own=found.requester_id == _officer().id or opened,
-        opened=opened,
+        stands=stands,
         opened_days=openings.OPENED_FOR.days,
         decides=registration.decides(session, found, _officer()),
         approved=_officer().id in {a.officer_id for a in found.approvals},
         same_key=registration.same_key(session, found, _officer()),
-        self_approval=settings.self_approval(session),
     )
 
 

@@ -1,8 +1,9 @@
 # ADR 0037: Registration officers and subscribers
 
-- Status: Proposed (the model Max set on 2026-12-15, written down on 2026-12-17;
+- Status: Accepted (the model Max set on 2026-12-15, written down on 2026-12-17;
   the reach of an officer over subscribers and the self-approval switch decided
-  on 2026-12-17)
+  on 2026-12-17; who sets self-approval, the officer who opened an account and
+  resets decided on 2026-12-18)
 - Date: 2026-12-17
 - Completes: [ADR 0027](0027-accounts-sign-in-and-roles.md),
   [ADR 0029](0029-authorities-and-certificate-profiles.md),
@@ -40,16 +41,26 @@ to approve their own request.
   - the administrators allow it on the Settings page; it is off by default;
   - the profile's request settings allow it, and the profile needs a single
     approval. Like the opening to self-registration, this setting is kept
-    outside the profile's versions: the officers attached to the profile
-    change it, it is shown in yellow and every change is audited.
+    outside the profile's versions: a CA administrator changes it, with the
+    profile's approval rule (decided on 2026-12-18; until then the officers
+    attached to the profile did), it is shown in yellow and every change is
+    audited. The officers see it, and do not change it.
   The administrators' switch wins over the profile. The signer checks both
   again before it signs, whatever the web tier says. This is the decision of
   15 December; phase 1 had first built the setting inside the versioned
   profile, set by a CA administrator, and moved it out before its end.
-- **An account an officer opened is not theirs to approve.** An officer who
-  created a subscriber, or reset it, in the last 14 days counts as its
-  requester: approving that subscriber's request alone is self-approval, under
-  the rule above.
+- **An account an officer opened is not theirs to approve alone.** An officer
+  who created a subscriber, or reset it, in the last 14 days counts as its
+  requester under a profile that asks for one approval: approving that
+  subscriber's request alone is self-approval, under the rule above. Under a
+  profile that asks for two approvals or more, that officer may be one of the
+  approvers, never the only one: among the approvals, at least one comes from
+  an officer who neither created nor reset the account in those 14 days
+  (decided on 2026-12-18; until then that officer could not approve at all).
+  The signer checks it again before it signs.
+- **A reset withdraws an officer's approvals.** Resetting an officer's account
+  sends the requests they approved, still waiting, back for approval, as
+  disabling it does (decided on 2026-12-18).
 - **An officer manages subscribers within their profiles only.** An officer
   creates, changes, disables and resets accounts whose only role is
   subscriber, and among those only the ones whose every profile is also one of
@@ -71,6 +82,8 @@ to approve their own request.
   an officer attached to both, or by an administrator.
 - An installation that wants self-approval must turn on the administrators'
   switch first: profiles that already allow it stop doing so until then.
+- Officers no longer change self-approval: the page and the API call they used
+  are gone; they read which of their profiles allow it.
 - The setting leaves the profile's versions: an upgrade carries the value of
   each profile's current version over to its request settings, and older
   versions keep it as history only.

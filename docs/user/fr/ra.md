@@ -110,22 +110,28 @@ décident.
 ### Votre propre demande
 
 Vous ne pouvez pas approuver votre propre demande, sauf si le profil le permet.
-Ce n'est possible que si une seule approbation suffit. Les opérateurs rattachés
-au profil en décident, sous **Approuver vos propres demandes** sur la page
-Abonnés, et cela ne compte que si un administrateur permet l'auto-approbation dans
-les réglages. La page du profil affiche alors un cadre jaune. Le journal d'audit indique
-alors que le demandeur a approuvé lui-même la demande.
+Ce n'est possible que si une seule approbation suffit. Un administrateur d'AC en
+décide sur la page du profil ; la page Abonnés liste ceux de vos profils qui le
+permettent, sous **Approuver vos propres demandes**, et cela ne compte que si un
+administrateur permet l'auto-approbation dans les réglages. La page du profil
+affiche alors un cadre jaune. Le journal d'audit indique alors que le demandeur
+a approuvé lui-même la demande.
 
-Il en va de même pour un compte que vous avez créé ou réinitialisé il y a moins
-de 14 jours : vous en avez remis le lien de configuration, votre approbation
-compte donc comme celle de l'abonné. La page de la demande le signale, et un
-autre opérateur l'approuve.
+Pour un compte que vous avez créé ou réinitialisé il y a moins de 14 jours, vous
+en avez remis le lien de configuration. Dans un profil qui demande une seule
+approbation, votre approbation compte comme celle de l'abonné : un autre
+opérateur l'approuve. Dans un profil qui en demande plusieurs, vous pouvez être
+l'un des approbateurs, mais jamais sans un opérateur qui n'a ni créé ni
+réinitialisé le compte : la page de la demande le signale. Le journal
+d'audit dit que vous avez ouvert le compte.
 
 Une approbation ne compte que tant que le compte de son opérateur est actif et
 a le rôle d'opérateur, et tant que le compte de l'abonné est actif. Quand un
-administrateur désactive l'un d'eux, ou retire le rôle d'opérateur, les demandes
-concernées reviennent en approbation, auprès de tous les opérateurs. Le service
-de signature vérifie la même chose avant de signer.
+administrateur désactive l'un d'eux, réinitialise le compte de l'opérateur, ou
+retire le rôle d'opérateur, les demandes concernées reviennent en approbation,
+auprès de tous les opérateurs. Avant de signer, le service de signature vérifie
+à nouveau que les comptes sont actifs et que les opérateurs ont toujours le
+rôle ; une réinitialisation n'est vérifiée qu'ici.
 
 ## Quand le certificat n'arrive pas
 

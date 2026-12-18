@@ -103,21 +103,25 @@ list, but the earlier officers decide.
 ### Your own request
 
 You cannot approve your own request, unless the profile allows it. This is only
-possible when one approval is enough. The officers attached to the profile
-decide it, under **Approving your own requests** on the Subscribers page, and it
-counts only while an administrator allows self-approval in the settings. The
-profile's page then shows a yellow warning. The audit log then says that the
-requester approved the request.
+possible when one approval is enough. A CA administrator decides it on the
+profile's page; the Subscribers page lists your profiles that allow it, under
+**Approving your own requests**, and it counts only while an administrator
+allows self-approval in the settings. The profile's page then shows a yellow
+warning. The audit log then says that the requester approved the request.
 
-The same holds for an account you created or reset less than 14 days ago: you
-gave out its setup link, so your approval counts as the subscriber's own. The
-request's page says so, and another officer approves it.
+For an account you created or reset less than 14 days ago, you gave out its
+setup link. Under a profile that asks for one approval, your approval counts as
+the subscriber's own: another officer approves it. Under a profile that asks for
+several, you may be one of the approvers, but never without an officer who did
+not create or reset the account: the request's page says so. The audit log
+says that you opened the account.
 
 An approval counts only while its officer's account is active and holds the
 officer role, and while the subscriber's account is active. When an
-administrator disables one of them, or takes away the officer role, the
-requests concerned go back for approval, by every officer again. The signer
-checks the same before it signs.
+administrator disables one of them, resets the officer's account, or takes away
+the officer role, the requests concerned go back for approval, by every officer
+again. Before it signs, the signer checks again that the accounts are active
+and that the officers still hold the role; a reset is checked only here.
 
 ## When the certificate does not come
 

@@ -70,12 +70,14 @@ def _index(error: str = "") -> str:
     session = get_session()
     after = inputs.query("after", NAME)
     found = subscribers.list_all(session, _officer(), after=after, limit=PAGE + 1)
+    choices = _choices()
     return render_template(
         "subscribers/index.html",
         users=found[:PAGE],
         more=found[PAGE - 1].username if len(found) > PAGE else None,
         after=after,
-        choices=_choices(),
+        choices=choices,
+        own=[(profile, title) for profile, title in choices if profile.self_approval],
         allowed=mail.ready(session) and settings.get(session, settings.SELF_REGISTRATION),
         self_approval=settings.self_approval(session),
         error=error,
@@ -100,33 +102,6 @@ def self_registration() -> Response | tuple[str, int]:
         return _index(_("This profile does not exist, or you are not attached to it.")), 400
     session.commit()
     return redirect(url_for("subscribers.index", done="self-registration"), code=303)
-
-
-@bp.post("/-/self-approval")
-def self_approval() -> Response | tuple[str, int]:
-    """Choose the profiles under which officers may approve their own requests.
-
-    Returns:
-        A redirect to the subscribers, or the page with an error.
-    """
-    session = get_session()
-    try:
-        officers.set_self_approval(
-            session, _officer(), actor=current_actor(), names=inputs.several("profiles")
-        )
-    except officers.OfficerError as exc:
-        session.rollback()
-        if exc.code == "several-approvals":
-            message = _(
-                "The profile %(name)s asks for several approvals: officers cannot approve "
-                "their own requests under it.",
-                name=exc.profile,
-            )
-        else:
-            message = _("This profile does not exist, or you are not attached to it.")
-        return _index(message), 400
-    session.commit()
-    return redirect(url_for("subscribers.index", done="self-approval"), code=303)
 
 
 @bp.route("/new", methods=["GET", "POST"])

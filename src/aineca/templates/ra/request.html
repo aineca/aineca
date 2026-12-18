@@ -76,19 +76,23 @@
 {%- if approved and req.status == "pending" %}
 <div class="notice"><p>{{ _("You approved this request. Another registration officer must approve it too.") }}</p></div>
 {%- elif not problems %}
-{%- if own and (req.approvals_required > 1 or not req.profile.self_approval or not self_approval) %}
-{%- if opened %}
+{%- if stands.refusal == "opened-account" %}
 <div class="notice"><p>{{ _("You created or reset this account less than %(days)d days ago: your approval counts as the subscriber's own, so another registration officer must approve it.", days=opened_days) }}</p></div>
-{%- else %}
+{%- elif stands.refusal == "opened-only" %}
+<div class="notice"><p>{{ _("The officers who approved this request, and you, created or reset this account less than %(days)d days ago: a registration officer who did not must approve it.", days=opened_days) }}</p></div>
+{%- elif stands.refusal %}
 <div class="notice"><p>{{ _("This is your own request: another registration officer must approve it.") }}</p></div>
-{%- endif %}
 {%- else %}
 <form class="panel" method="post" action="{{ url_for('ra.approve', number=req.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="version" value="{{ req.version.number }}">
-  {%- if opened %}
+  {%- if stands.opened and req.approvals_required > 1 and stands.other %}
+  <div class="notice"><p>{{ _("You created or reset this account less than %(days)d days ago: you may approve it beside the registration officer who did not and approved it already. The audit log will say so.", days=opened_days) }}</p></div>
+  {%- elif stands.opened and req.approvals_required > 1 %}
+  <div class="notice"><p>{{ _("You created or reset this account less than %(days)d days ago: you may be one of its approvers, but a registration officer who did not must approve it too. The audit log will say so.", days=opened_days) }}</p></div>
+  {%- elif stands.opened %}
   <div class="notice"><p>{{ _("You created or reset this account less than %(days)d days ago: your approval counts as the subscriber's own. The profile lets you approve it, and the audit log will say so.", days=opened_days) }}</p></div>
-  {%- elif own %}
+  {%- elif stands.own %}
   <div class="notice"><p>{{ _("This is your own request. The profile lets you approve it, and the audit log will say so.") }}</p></div>
   {%- endif %}
   <p>{{ _("Check that the subscriber is who they claim to be, and controls the names above. AINECA only checks them against the profile.") }}</p>

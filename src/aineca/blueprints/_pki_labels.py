@@ -230,8 +230,8 @@ def officer_error(error: OfficerError) -> str:
             name=error.profile,
         ),
         "self-approval": _(
-            "This profile lets officers approve their own requests, so it can only ask for "
-            "one approval. Its officers must withdraw that first."
+            "An officer may approve their own requests under this profile only if it asks "
+            "for one approval: ask for one, or untick self-approval."
         ),
         "unknown": _("This account is not a registration officer."),
     }

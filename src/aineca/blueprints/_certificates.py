@@ -96,6 +96,11 @@ def message(error: registration.RegistrationError) -> str:
             "counts as the subscriber's own, so another registration officer must approve it.",
             days=openings.OPENED_FOR.days,
         ),
+        "opened-only": _(
+            "The officers who approved this request, and you, created or reset this account "
+            "less than %(days)d days ago: a registration officer who did not must approve it.",
+            days=openings.OPENED_FOR.days,
+        ),
         "not-officer": _(
             "Your account is disabled, or no longer a registration officer's: you cannot approve."
         ),
