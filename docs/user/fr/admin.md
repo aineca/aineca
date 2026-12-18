@@ -11,7 +11,8 @@ Fonctions prévues :
 ## Comptes et rôles
 
 **Administration › Utilisateurs et rôles** liste les comptes, leurs rôles et
-leur état. Les administrateurs créent et modifient les comptes ; les auditeurs
+leur état, 50 à la fois par nom d'utilisateur (**Comptes suivants**). Les
+administrateurs créent et modifient les comptes ; les auditeurs
 lisent seulement la liste. Les rôles sont décrits dans la page
 [Votre compte](account).
 

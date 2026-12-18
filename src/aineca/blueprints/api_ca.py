@@ -8,6 +8,7 @@ from typing import Any, NoReturn
 import marshmallow as ma
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
+from flask import g
 from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
@@ -18,7 +19,7 @@ from aineca import inputs, officers, revocation
 from aineca import profiles as rules
 from aineca.auth import current_actor
 from aineca.blueprints import _numbers as numbers
-from aineca.blueprints._api_fields import Line, Prose, computed, lines
+from aineca.blueprints._api_fields import Line, NamePageSchema, Prose, computed, lines
 from aineca.blueprints._certificates import pem
 from aineca.db import get_session
 from aineca.models.auth import User
@@ -399,15 +400,29 @@ class ApprovalRuleSchema(ma.Schema):
     )
 
 
+def _everywhere() -> set[int]:
+    """The officers attached to every profile, read once per request."""
+    if "officers_everywhere" not in g:
+        g.officers_everywhere = officers.everywhere(get_session())
+    found: set[int] = g.officers_everywhere
+    return found
+
+
+def _officer_profiles(officer: User) -> list[Profile]:
+    listed = g.get("listed_officer_profiles", {})
+    if officer.id in listed:
+        found: list[Profile] = listed[officer.id]
+        return found
+    return officers.profiles_of(get_session(), officer)
+
+
 class OfficerSchema(ma.Schema):
     """A registration officer."""
 
     username = ma.fields.String(required=True)
     active = ma.fields.Boolean(required=True)
-    every_profile = computed(
-        "boolean", lambda o: o.id in officers.everywhere(get_session()), "Later ones included"
-    )
-    profiles = computed("array", lambda o: [p.name for p in officers.profiles_of(get_session(), o)])
+    every_profile = computed("boolean", lambda o: o.id in _everywhere(), "Later ones included")
+    profiles = computed("array", lambda o: [p.name for p in _officer_profiles(o)])
 
 
 class OfficerChangeSchema(ma.Schema):
@@ -608,10 +623,13 @@ class ProfileApproval(MethodView):
 class Officers(MethodView):
     """The registration officers."""
 
+    @people.arguments(NamePageSchema, location="query")  # type: ignore[untyped-decorator]
     @people.response(200, OfficerSchema(many=True))  # type: ignore[untyped-decorator]
-    def get(self) -> list[User]:
-        """List the registration officers."""
-        return officers.list_all(get_session())
+    def get(self, page: dict[str, Any]) -> list[User]:
+        """List the registration officers by user name, a page at a time."""
+        found = officers.list_all(get_session(), **page)
+        g.listed_officer_profiles = officers.profiles_of_all(get_session(), found)
+        return found
 
 
 @people.route("/<username>")

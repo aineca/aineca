@@ -14,7 +14,7 @@ import secrets
 from collections.abc import Iterable
 from typing import Any, Final
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -185,6 +185,23 @@ def find_by_setup_secret(session: Session, secret: str) -> User | None:
     if user is None or user.setup_expires is None or user.setup_expires <= chain.now():
         return None
     return user if user.active else None
+
+
+def by_name(query: Select[Any], *, after: str = "", limit: int | None = None) -> Select[Any]:
+    """Order a list of accounts by user name, one page of it.
+
+    Args:
+        query: The accounts.
+        after: Only the names after this one.
+        limit: The most accounts; all of them when None.
+
+    Returns:
+        The query, ordered and cut to the page.
+    """
+    if after:
+        query = query.where(User.username > after)
+    query = query.order_by(User.username)
+    return query if limit is None else query.limit(limit)
 
 
 def create(

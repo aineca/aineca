@@ -76,6 +76,17 @@ when there is one, `message`.
 | `/api/v1/subscribers` | Subscribers: list, invite (returns the setup link), read, change, reset | RA officers |
 | `/api/v1/audit/...` | Audit log: entries, verification, checkpoints, import | see [Administration](admin) |
 
+## Lists
+
+The lists of requests, certificates, accounts, subscribers, officers and
+revocation requests come a page at a time: 50 entries unless `limit` asks for
+up to 500, also for a program that used to read them whole. Those of
+requests and certificates, newest first, continue with `before`, the
+smallest id received; those of accounts, subscribers and officers, by user
+name, with `after`, the last name received; revocation requests, oldest
+first, with `after`, the largest id received. An answer shorter than the limit
+is the last page.
+
 ## What is accepted
 
 Each field has a limit, shown in its description: longest text, smallest and largest

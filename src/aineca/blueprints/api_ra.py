@@ -17,7 +17,7 @@ from flask_smorest import abort
 from aineca import inputs, lookalikes, mail, officers, registration, revocation, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _numbers as numbers
-from aineca.blueprints._api_fields import Line, Prose, computed, lines
+from aineca.blueprints._api_fields import Line, NamePageSchema, Prose, computed, lines
 from aineca.blueprints._certificates import pem
 from aineca.blueprints.api_users import ERRORS
 from aineca.db import get_session
@@ -200,6 +200,17 @@ class PageSchema(ma.Schema):
     limit = ma.fields.Integer(load_default=50, validate=ma.validate.Range(1, 500))
 
 
+class AfterSchema(ma.Schema):
+    """Where a list, oldest first, starts."""
+
+    after = ma.fields.Integer(
+        load_default=0,
+        validate=ma.validate.Range(min=0, max=numbers.INTEGER),
+        metadata={"description": "Only ids larger than this one"},
+    )
+    limit = ma.fields.Integer(load_default=50, validate=ma.validate.Range(1, 500))
+
+
 class RequestPageSchema(PageSchema):
     """Which requests."""
 
@@ -288,9 +299,25 @@ def _my_profile_ids() -> set[int]:
     return found
 
 
+def _listed(users: list[User]) -> list[User]:
+    """Read what the list shows of each subscriber at once, for the schema below."""
+    session = get_session()
+    g.listed_charged = subscribers.charged(session, _caller(), users)
+    g.listed_profiles = subscribers.profiles_of_all(session, users)
+    return users
+
+
+def _manageable(user: User) -> bool:
+    if user.id in g.get("listed_profiles", {}):
+        return user.id in g.listed_charged
+    return subscribers.in_charge(get_session(), _caller(), user)
+
+
 def _shown_profiles(user: User) -> list[str]:
     mine = _my_profile_ids()
-    return [p.name for p in subscribers.profiles_of(get_session(), user) if p.id in mine]
+    listed = g.get("listed_profiles", {})
+    found = listed[user.id] if user.id in listed else subscribers.profiles_of(get_session(), user)
+    return [p.name for p in found if p.id in mine]
 
 
 class SubscriberSchema(ma.Schema):
@@ -308,7 +335,7 @@ class SubscriberSchema(ma.Schema):
     lookalikes = _lookalikes(lookalikes.in_account)
     manageable = computed(
         "boolean",
-        lambda user: subscribers.in_charge(get_session(), _caller(), user),
+        _manageable,
         "False if the account has other roles, no profile, or profiles that are not yours",
     )
     profiles = computed("array", _shown_profiles, "Only those you are attached to")
@@ -654,13 +681,14 @@ class Revocation(MethodView):
 class RevocationRequests(MethodView):
     """The subscribers' revocation requests."""
 
+    @registry.arguments(AfterSchema, location="query")  # type: ignore[untyped-decorator]
     @registry.response(200, RevocationRequestSchema(many=True))  # type: ignore[untyped-decorator]
-    def get(self) -> list[RevocationRequest]:
-        """List those waiting for your decision, the oldest first.
+    def get(self, page: dict[str, Any]) -> list[RevocationRequest]:
+        """List those waiting for your decision, the oldest first, a page at a time.
 
         To accept one, revoke its certificate.
         """
-        return registration.revocation_requests(get_session(), _caller())
+        return registration.revocation_requests(get_session(), _caller(), **page)
 
 
 @registry.route("/revocation-requests/<int:number>/refusal")
@@ -753,10 +781,11 @@ def _account_error(error: accounts.AccountError) -> NoReturn:
 class Subscribers(MethodView):
     """The subscribers."""
 
+    @people.arguments(NamePageSchema, location="query")  # type: ignore[untyped-decorator]
     @people.response(200, SubscriberSchema(many=True))  # type: ignore[untyped-decorator]
-    def get(self) -> list[User]:
-        """List the subscribers."""
-        return subscribers.list_all(get_session(), _caller())
+    def get(self, page: dict[str, Any]) -> list[User]:
+        """List the subscribers by user name, a page at a time."""
+        return _listed(subscribers.list_all(get_session(), _caller(), **page))
 
     @people.arguments(NewSubscriberSchema)  # type: ignore[untyped-decorator]
     @people.response(201, SubscriberSetupSchema)  # type: ignore[untyped-decorator]

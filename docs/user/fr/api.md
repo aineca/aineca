@@ -83,6 +83,18 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | `/api/v1/subscribers` | Abonnés : lister, inviter (renvoie le lien de configuration), lire, modifier, réinitialiser | opérateurs d'AE |
 | `/api/v1/audit/...` | Journal d'audit : entrées, vérification, points de contrôle, import | voir [Administration](admin) |
 
+## Listes
+
+Les listes de demandes, de certificats, de comptes, d'abonnés, d'opérateurs
+d'AE et de demandes de révocation arrivent page par page : 50 entrées, sauf
+si `limit` en demande jusqu'à 500, y compris pour un programme qui les
+lisait en entier. Celles des demandes et des certificats, les plus récents
+d'abord, continuent avec `before`, le plus petit numéro reçu ; celles des
+comptes, des abonnés et des opérateurs d'AE, par nom d'utilisateur, avec
+`after`, le dernier nom reçu ; les demandes de révocation, les plus
+anciennes d'abord, avec `after`, le plus grand numéro reçu. Une réponse plus
+courte que la limite est la dernière page.
+
 ## Ce qui est accepté
 
 Chaque champ a une limite, indiquée dans sa description : longueur maximale, plus

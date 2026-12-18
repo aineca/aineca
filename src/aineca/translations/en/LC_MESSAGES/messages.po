@@ -1244,6 +1244,12 @@ msgstr ""
 msgid "Finished"
 msgstr ""
 
+msgid "First accounts"
+msgstr ""
+
+msgid "First subscribers"
+msgstr ""
+
 msgid "Fixed value"
 msgstr ""
 
@@ -1705,7 +1711,13 @@ msgstr ""
 msgid "New password again"
 msgstr ""
 
+msgid "Next accounts"
+msgstr ""
+
 msgid "Next entry"
+msgstr ""
+
+msgid "Next subscribers"
 msgstr ""
 
 msgid "No CA yet."
@@ -1754,6 +1766,12 @@ msgid "No limit"
 msgstr ""
 
 msgid "No longer used"
+msgstr ""
+
+msgid "No more accounts."
+msgstr ""
+
+msgid "No more subscribers."
 msgstr ""
 
 msgid "No other valid certificate under your profiles has this key."

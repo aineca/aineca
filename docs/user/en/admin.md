@@ -11,7 +11,8 @@ Planned features:
 ## Accounts and roles
 
 **Administration › Users and roles** lists the accounts, their roles and their
-state. Administrators create and change accounts; auditors only read the list.
+state, 50 at a time by user name (**Next accounts**). Administrators create and
+change accounts; auditors only read the list.
 The roles are described on the [Your account](account) page.
 
 ### The first administrator

@@ -11,7 +11,9 @@ from werkzeug.wrappers import Response
 from aineca import mail, officers, settings, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._certificates import PAGE
 from aineca.db import get_session
+from aineca.inputs import NAME
 from aineca.models.auth import User
 from aineca.models.pki import Profile
 from aineca.profiles import store
@@ -66,9 +68,13 @@ def index() -> str:
 
 def _index(error: str = "") -> str:
     session = get_session()
+    after = inputs.query("after", NAME)
+    found = subscribers.list_all(session, _officer(), after=after, limit=PAGE + 1)
     return render_template(
         "subscribers/index.html",
-        users=subscribers.list_all(session, _officer()),
+        users=found[:PAGE],
+        more=found[PAGE - 1].username if len(found) > PAGE else None,
+        after=after,
         choices=_choices(),
         allowed=mail.ready(session) and settings.get(session, settings.SELF_REGISTRATION),
         self_approval=settings.self_approval(session),

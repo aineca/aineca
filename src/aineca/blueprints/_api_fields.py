@@ -75,3 +75,12 @@ def lines(limit: int, most: int = inputs.LIST, **options: Any) -> ma.fields.List
         The field.
     """
     return ma.fields.List(Line(limit), validate=ma.validate.Length(max=most), **options)
+
+
+class NamePageSchema(ma.Schema):
+    """Where a list of accounts, ordered by user name, starts."""
+
+    after = Line(
+        inputs.NAME, load_default="", metadata={"description": "Only the names after this one"}
+    )
+    limit = ma.fields.Integer(load_default=50, validate=ma.validate.Range(1, 500))

@@ -149,18 +149,60 @@ def find(session: Session, username: str, officer: Officer) -> User | None:
     return user if may_see(session, officer, user) else None
 
 
-def list_all(session: Session, officer: Officer) -> list[User]:
+def list_all(
+    session: Session, officer: Officer, *, after: str = "", limit: int | None = None
+) -> list[User]:
     """The subscribers, by user name.
 
     Args:
         session: The database session.
         officer: Who looks, or :data:`UNLIMITED`.
+        after: Only the names after this one.
+        limit: The most subscribers; all of them when None.
 
     Returns:
-        Every account with the subscriber role that the officer sees.
+        The accounts with the subscriber role that the officer sees.
     """
     query = select(User).join(UserRole).where(UserRole.role == SUBSCRIBER, _visible(officer))
-    return list(session.scalars(query.order_by(User.username)))
+    return list(session.scalars(accounts.by_name(query, after=after, limit=limit)))
+
+
+def charged(session: Session, officer: Officer, users: Iterable[User]) -> set[int]:
+    """Which of these subscribers an officer is in charge of, in one query.
+
+    Args:
+        session: The database session.
+        officer: The officer, or :data:`UNLIMITED`.
+        users: The subscribers.
+
+    Returns:
+        The ids of those :func:`in_charge` would say yes to.
+    """
+    ids = [u.id for u in users if manageable(u)]
+    if not ids:
+        return set()
+    return set(session.scalars(select(User.id).where(User.id.in_(ids), _charge(officer))))
+
+
+def profiles_of_all(session: Session, users: Iterable[User]) -> dict[int, list[Profile]]:
+    """The profiles of these subscribers, in one query.
+
+    Args:
+        session: The database session.
+        users: The subscribers.
+
+    Returns:
+        Each one's profiles, as :func:`profiles_of` gives them, by user id.
+    """
+    found: dict[int, list[Profile]] = {u.id: [] for u in users}
+    query = (
+        select(SubscriberProfile.user_id, Profile)
+        .join(Profile, SubscriberProfile.profile_id == Profile.id)
+        .where(SubscriberProfile.user_id.in_(found))
+    )
+    for user_id, profile in session.execute(query.order_by(Profile.name)):
+        found[user_id].append(profile)
+    return found
 
 
 def profiles_of(session: Session, user: User) -> list[Profile]:

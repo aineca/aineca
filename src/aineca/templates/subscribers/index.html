@@ -35,8 +35,16 @@
     {%- endfor %}
   </tbody>
 </table>
+{%- if more %}
+<p><a href="{{ url_for('subscribers.index', after=more) }}">{{ _("Next subscribers") }}</a></p>
+{%- endif %}
+{%- elif after %}
+<p>{{ _("No more subscribers.") }}</p>
 {%- else %}
 <p>{{ _("No subscriber yet.") }}</p>
+{%- endif %}
+{%- if after %}
+<p><a href="{{ url_for('subscribers.index') }}">{{ _("First subscribers") }}</a></p>
 {%- endif %}
 <section class="panel" aria-labelledby="self-heading">
   <h2 id="self-heading">{{ _("Self-registration") }}</h2>
