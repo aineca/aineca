@@ -523,8 +523,9 @@ def _check_same_ca(ca: CertificateAuthority, certificate: x509.Certificate) -> N
     present = x509.load_der_x509_certificate(ca.certificate)
     if _key_sha256(certificate) != ca.public_key_sha256:
         raise AuthorityError("other-key", "this certificate is for another key")
-    if certificate.subject != present.subject:
-        raise AuthorityError("other-subject", f"this CA's name is {ca.subject}")
+    # Byte for byte: programs match the issuer of what it signed that way.
+    if certificate.subject.public_bytes() != present.subject.public_bytes():
+        raise AuthorityError("other-subject", f"this CA's name is {ca.subject}, encoded as before")
     identifiers = [
         c.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
         for c in (present, certificate)
@@ -688,8 +689,8 @@ def remove(session: Session, ca: CertificateAuthority, *, actor: str) -> None:
         actor: Who removes it.
 
     Raises:
-        AuthorityError: If another CA or any version of a profile needs it, or
-            if it is revoked.
+        AuthorityError: If another CA or any version of a profile needs it, if
+            it is revoked, has earlier certificates, or a signer ever held its key.
     """
     session.refresh(ca, with_for_update=True)
     if ca.revoked_at is not None:
@@ -698,10 +699,16 @@ def remove(session: Session, ca: CertificateAuthority, *, actor: str) -> None:
     named = select(ProfileVersion.id).where(
         ProfileVersion.content["authorities"][ca.hierarchy].astext == ca.name
     )
-    # The certificates it issued before an update stay listed in its CRLs.
+    # The certificates it issued before an update stay listed in its CRLs,
+    # and its own earlier ones stay revocable.
     signed = select(EarlierCACertificate.id).where(EarlierCACertificate.issuer_id == ca.id)
-    if any(session.scalars(query.limit(1)).first() for query in (child, named, signed)):
+    earlier = select(EarlierCACertificate.id).where(EarlierCACertificate.authority_id == ca.id)
+    if any(session.scalars(q.limit(1)).first() for q in (child, named, signed, earlier)):
         raise AuthorityError("in-use", "a CA or a profile version uses it")
+    # Imported again, it could take another issuer with one CA administrator.
+    served = select(SignerKey.key_store).where(SignerKey.public_key_sha256 == ca.public_key_sha256)
+    if session.scalars(served.limit(1)).first() is not None:
+        raise AuthorityError("served", "a signer holds its key: it was not imported by mistake")
     audit.record(
         session,
         actor=actor,

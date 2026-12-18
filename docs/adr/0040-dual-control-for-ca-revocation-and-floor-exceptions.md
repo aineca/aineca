@@ -85,10 +85,16 @@ Decided by Max on 2026-12-18.
   there; the CA's page offers it. The ordinary ceremony does not change.
 - **Another issuer takes two CA administrators.** A new certificate for the
   same key and name, from the same issuer, still needs one. From another
-  issuer, or none, it changes the CA's chain of trust: it becomes a proposal,
+  issuer, it changes the CA's chain of trust: it becomes a proposal,
   `ca.update`, with the certificate's SHA-256, carried out when a second CA
   administrator approves it, after the same checks as at the start. The API
   answers 202 with the proposal. Revoking the CA ends that proposal; a
   proposal to revoke may be open at the same time.
 - After the upgrade, a CA already revoked by an imported CRL keeps its
-  revocation, and every issuer's CRL still lists it, as before.
+  revocation, and every issuer's CRL still lists it, as before: the signer
+  accepts the import recorded then.
+- Revoked again by two CA administrators, a CA revoked by a ceremony for its
+  key keeps that reason. A renewal keeps the CA's name encoded byte for byte,
+  and the signer checks what its CA issued under each of its certificates. A
+  CA whose key a signer holds or held is never removed, so that importing it
+  again cannot give it another issuer.

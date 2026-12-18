@@ -58,8 +58,7 @@ and keeps the former certificate. AINECA keeps it too: it stays valid until it
 expires, so revoking the CA lists it as well, in the CRL of the CA that issued
 it.
 
-A certificate from another issuer, or a root's certificate for a subordinate CA,
-changes the CA's chain of trust: two CA administrators decide it. **Update the
+A certificate from another issuer changes the CA's chain of trust: two CA administrators decide it. **Update the
 certificate** then proposes it, with its SHA-256, and a second CA administrator
 approves it on the CA's page or under **Second approvals**; the checks are made
 again then. In the API, `PUT /api/v1/authorities/<name>` answers `202` with the
@@ -446,10 +445,14 @@ issues nothing any more, and programs refuse every certificate it issued.
 A signer lists in its CRL only the certificates its CA issued. A CRL imported
 from a ceremony revokes the CA, and lists it, only for its own issuer: if a
 signer serves one of the CA's other issuers, the CA's page offers to revoke it
-there too, by two CA administrators.
+there too, by two CA administrators. A compromised key keeps its reason there.
+The new certificate of a renewal keeps the CA's name encoded exactly as before.
+AINECA keeps a CA whose key a signer holds or held: **Imported by mistake?** is
+refused for it.
 
 Its earlier certificates, those that an update replaced, are revoked with it. If
-one was issued by another CA, that CA's next CRL lists it too. A CRL made in a
+one was issued by another CA, that CA's next CRL lists it too once two CA
+administrators revoke it. A CRL made in a
 ceremony that revokes a CA for `ca_compromise` or `key_compromise` must list
 every certificate of its key (repeat `--revoke`), or the import is refused.
 Another CA with the same key, imported before AINECA refused that, is revoked

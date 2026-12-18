@@ -67,6 +67,10 @@ def _message(error: authorities.AuthorityError) -> str:
         ),
         "issuer-revoked": _("A CA above this one is revoked."),
         "issuer-expired": _("A CA above this one has expired."),
+        "served": _(
+            "A signer holds or held the key of this CA: it was not imported by mistake, "
+            "and AINECA keeps it."
+        ),
         "needs-second": _("Another issuer needs a second CA administrator: it is proposed."),
         "known-key": _(
             "Another CA already has this key. A new certificate for the same key updates that "

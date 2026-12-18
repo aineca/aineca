@@ -34,7 +34,7 @@ def upgrade() -> None:
         "certificate_authorities",
         ["revoked_through_id"],
         ["id"],
-        ondelete="SET NULL",
+        ondelete="RESTRICT",
     )
     op.create_table(
         "proposals",

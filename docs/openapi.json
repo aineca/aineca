@@ -1228,7 +1228,7 @@
               "string",
               "null"
             ],
-            "description": "For ca.update: the CA's new issuer, none for a root"
+            "description": "For ca.update: the CA's new issuer"
           },
           "profile": {
             "readOnly": true,

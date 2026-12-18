@@ -171,7 +171,7 @@ class ProposalSchema(ma.Schema):
     issuer = computed(
         ["string", "null"],
         lambda p: (p.content or {}).get("issuer") if p.kind == "ca.update" else None,
-        "For ca.update: the CA's new issuer, none for a root",
+        "For ca.update: the CA's new issuer",
     )
     profile = computed(["string", "null"], lambda p: p.profile.name if p.profile else None)
     base_version = ma.fields.Integer(allow_none=True)

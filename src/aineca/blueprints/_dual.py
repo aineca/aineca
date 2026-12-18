@@ -34,7 +34,7 @@ def refusal(error: DualError) -> str:
         "same-issuer": _("This certificate keeps the CA's issuer: no second is needed."),
         "stale": _(
             "The CA or its new issuer changed since it was proposed, and the certificate is "
-            "refused now. Nothing was done: propose it again."
+            "refused now. Nothing was done: the one who proposed it withdraws it."
         ),
         "opened": _(
             "Your account was opened or last reset by the one who proposed it, or reset since: "

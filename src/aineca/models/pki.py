@@ -64,7 +64,7 @@ class CertificateAuthority(Base):
     # issuer gave it are listed. None when two CA administrators revoked it
     # (ADR 0040), or before this was kept.
     revoked_through_id: Mapped[int | None] = mapped_column(
-        ForeignKey("certificate_authorities.id", ondelete="SET NULL")
+        ForeignKey("certificate_authorities.id", ondelete="RESTRICT")
     )
 
     parent: Mapped[CertificateAuthority | None] = relationship(

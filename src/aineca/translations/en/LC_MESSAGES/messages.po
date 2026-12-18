@@ -4556,3 +4556,14 @@ msgstr ""
 msgid "none (a root)"
 msgstr ""
 
+msgid ""
+"A signer holds or held the key of this CA: it was not imported by "
+"mistake, and AINECA keeps it."
+msgstr ""
+
+msgid ""
+"The CA or its new issuer changed since it was proposed, and the "
+"certificate is refused now. Nothing was done: the one who proposed it "
+"withdraws it."
+msgstr ""
+

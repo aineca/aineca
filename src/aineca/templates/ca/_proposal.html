@@ -14,8 +14,9 @@
     <dt>{{ _("Proposed by") }}</dt><dd>{{ proposal.proposed_by.username }}</dd>
     <dt>{{ _("On") }}</dt><dd>{{ utc(proposal.proposed_at) }}</dd>
     {%- if proposal.kind == "ca.update" %}
-    <dt>{{ _("Issuer now") }}</dt><dd>{{ proposal.authority.parent.name if proposal.authority.parent else _("none (a root)") }}</dd>
-    <dt>{{ _("New issuer") }}</dt><dd>{{ proposal.content.issuer or _("none (a root)") }}</dd>
+    <dt>{{ _("Issuer now") }}</dt><dd>{{ proposal.authority.parent.name if proposal.authority.parent }}</dd>
+    <dt>{{ _("New issuer") }}</dt><dd>{{ proposal.content.issuer }}</dd>
+    <dt>{{ _("Valid until") }}</dt><dd>{{ proposal.content.not_after[:16] | replace("T", " ") }} UTC</dd>
     <dt>{{ _("New certificate SHA-256") }}</dt><dd><code class="hash">{{ proposal.content_sha256.hex() }}</code></dd>
     {%- elif proposal.authority %}
     <dt>{{ _("Reason") }}</dt><dd>{{ labels[proposal.reason] }}</dd>

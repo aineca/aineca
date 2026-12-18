@@ -220,7 +220,11 @@ def propose_update(
     proposal = Proposal(
         kind=MOVE_CA,
         authority=ca,
-        content={"certificate": base64.b64encode(der).decode(), "issuer": issuer},
+        content={
+            "certificate": base64.b64encode(der).decode(),
+            "issuer": issuer,
+            "not_after": update.certificate.not_valid_after_utc.isoformat(),
+        },
         content_sha256=update.fingerprint,
         reason="",
         proposed_by_id=user.id,
@@ -506,13 +510,7 @@ def _revoke(
     twins = revocation.revoke_authority(
         session, ca, actor=actor, reason=proposal.reason, approval=approval
     )
-    # A revoked CA gets no other issuer.
-    moving = open_for(session, authority=ca, kind=MOVE_CA)
-    if moving is not None:
-        session.refresh(moving, with_for_update=True)
-        if moving.status == "open":
-            moving.status, moving.closed_at = "ended", now()
-            _record(session, moving, actor=actor, action=END)
+    end_moves(session, [ca, *twins], actor=actor)
     _record(
         session,
         proposal,
@@ -565,6 +563,24 @@ def _apply_exception(
         content_sha256=content_sha256(profile.current.content).hex(),
         key_types=list(parse(profile.current.content).legacy_key_types),
     )
+
+
+def end_moves(session: Session, cas: list[CertificateAuthority], *, actor: str) -> None:
+    """End the other issuer proposed for CAs just revoked: a revoked CA gets none.
+
+    Args:
+        session: The database session; the caller commits.
+        cas: The CAs, locked.
+        actor: Who revoked them.
+    """
+    for ca in cas:
+        moving = open_for(session, authority=ca, kind=MOVE_CA)
+        if moving is None:
+            continue
+        session.refresh(moving, with_for_update=True)
+        if moving.status == "open":
+            moving.status, moving.closed_at = "ended", now()
+            _record(session, moving, actor=actor, action=END)
 
 
 def withdraw(session: Session, proposal: Proposal, *, user: User, actor: str) -> None:
@@ -687,6 +703,7 @@ def revocation_record(session: Session, ca: CertificateAuthority) -> list[int]:
 
     They revoked it, or another CA with its key. The imported CRL of a
     ceremony does not count: it revokes only its own issuer's certificates.
+    One imported before that rule counts, for a CA that it revoked then.
 
     Args:
         session: The database session.
@@ -715,6 +732,22 @@ def revocation_record(session: Session, ca: CertificateAuthority) -> list[int]:
     if approved is not None:
         pair = _pair(session, approved, REVOKE_CA)
         return [pair.proposed, pair.approved]
+    if ca.revoked_through_id is None:
+        # Imported before an imported CRL revoked for its own issuer only:
+        # every issuer lists the CA, as it did then.
+        imported = session.scalar(
+            select(AuditEntry.seq)
+            .where(
+                AuditEntry.action == "crl.import",
+                AuditEntry.outcome == "done",
+                AuditEntry.details["revoked"].contains([ca.name]),
+                ~AuditEntry.details.has_key("scope"),
+            )
+            .order_by(AuditEntry.seq.desc())
+            .limit(1)
+        )
+        if imported is not None:
+            return [imported]
     raise DualError("missing", f"no second CA administrator approved revoking CA {ca.name}")
 
 

@@ -196,19 +196,40 @@ def _given_to_cas(
         .where(EarlierCACertificate.issuer_id == ca.id)
     ):
         held.append((der, serial, holder))
-    issuer = x509.load_der_x509_certificate(ca.certificate)
+    # Its own certificates, current and earlier: the same key, and the name
+    # as each one wrote it, which the certificates it issued then repeat.
+    issuers = [
+        x509.load_der_x509_certificate(der)
+        for der in [
+            ca.certificate,
+            *session.scalars(
+                select(EarlierCACertificate.certificate).where(
+                    EarlierCACertificate.authority_id == ca.id
+                )
+            ),
+        ]
+    ]
     found: dict[int, list[CertificateAuthority]] = {}
     for der, filed, holder in held:
         try:
             certificate = x509.load_der_x509_certificate(der)
-            certificate.verify_directly_issued_by(issuer)
-            mine = int(filed, 16) == certificate.serial_number
-        except (ValueError, TypeError, InvalidSignature, UnsupportedAlgorithm):
+            mine = int(filed, 16) == certificate.serial_number and any(
+                _issued_by(certificate, issuer) for issuer in issuers
+            )
+        except (ValueError, TypeError):
             mine = False
         if not mine:
             raise IssuanceError(f"CA {holder.name} holds a certificate this CA did not issue")
         found.setdefault(certificate.serial_number, []).append(holder)
     return found
+
+
+def _issued_by(certificate: x509.Certificate, issuer: x509.Certificate) -> bool:
+    try:
+        certificate.verify_directly_issued_by(issuer)
+    except (ValueError, TypeError, InvalidSignature, UnsupportedAlgorithm):
+        return False
+    return True
 
 
 def _failed(

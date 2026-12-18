@@ -61,8 +61,7 @@ nouveau certificat est publié aux mêmes adresses. Le journal d'audit inscrit
 valide jusqu'à son expiration, donc révoquer l'AC le révoque aussi, dans la CRL
 de l'AC qui l'a émis.
 
-Un certificat d'une autre émettrice, ou le certificat d'une racine pour une AC
-subordonnée, change la chaîne de confiance de l'AC : deux administrateurs d'AC
+Un certificat d'une autre émettrice change la chaîne de confiance de l'AC : deux administrateurs d'AC
 en décident. **Mettre à jour le certificat** le propose alors, avec son SHA-256,
 et un second administrateur d'AC l'approuve sur la page de l'AC ou sous
 **Secondes approbations** ; les vérifications sont refaites à ce moment-là. Dans
@@ -477,11 +476,15 @@ Un service de signature n'inscrit dans sa CRL que les certificats que son AC a
 émis. Une CRL importée d'une cérémonie révoque l'AC, et la liste, seulement pour
 sa propre émettrice : si un service de signature détient une autre émettrice de
 l'AC, la page de l'AC propose de l'y révoquer aussi, par deux administrateurs
-d'AC.
+d'AC. Une clé compromise y garde son motif. Le nouveau certificat d'un
+renouvellement garde le nom de l'AC encodé exactement comme avant. AINECA garde
+une AC dont un service de signature détient ou a détenu la clé : **Importée par
+erreur ?** est refusé pour elle.
 
 Ses anciens certificats, ceux qu'une mise à jour a remplacés, sont révoqués avec
 elle. Si l'un d'eux a été émis par une autre AC, la prochaine CRL de cette AC le
-liste aussi. Une CRL faite en cérémonie qui révoque une AC pour `ca_compromise`
+liste aussi, une fois que deux administrateurs d'AC l'y ont révoquée. Une CRL
+faite en cérémonie qui révoque une AC pour `ca_compromise`
 ou `key_compromise` doit lister tous les certificats de sa clé (répétez
 `--revoke`), sinon l'import est refusé. Une autre AC
 ayant la même clé, importée avant qu'AINECA ne le refuse, est révoquée avec elle

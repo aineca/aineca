@@ -468,6 +468,9 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
         child.revoked_through_id = ca.id
         revoked.extend([child, *_revoke_twins(session, child, through=ca)])
     session.flush()
+    from aineca import dual  # noqa: PLC0415 - dual builds on this module
+
+    dual.end_moves(session, revoked, actor=actor)
     # What it revoked brings in their other certificates: listed too, or refused.
     left_out = sorted(e.serial for e in entries(session, ca, last) if e.serial not in kept)
     if left_out:
@@ -487,6 +490,8 @@ def import_crl(session: Session, ca: CertificateAuthority, *, actor: str, data: 
             "entries": found.entries,
             "next_update": next_update.isoformat(),
             "revoked": [found_ca.name for found_ca in revoked],
+            # For its own issuer only (ADR 0040); before, for every issuer.
+            "scope": "issuer",
         },
     )
     return found
@@ -609,6 +614,9 @@ def revoke_authority(
     check_revocable(session, ca, reason)
     if ca.revoked_at is None:
         ca.revoked_at = now()
+    elif ca.revocation_reason in KEY_REASONS:
+        # Revoked by a ceremony for its key: the other issuers say the same.
+        reason = ca.revocation_reason
     ca.revocation_reason = reason
     ca.revoked_through_id = None
     twins = _revoke_twins(session, ca)
