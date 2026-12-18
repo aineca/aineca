@@ -448,7 +448,7 @@ class MyWithdrawal(MethodView):
 
     @my.response(200, RequestSchema)  # type: ignore[untyped-decorator]
     def post(self, number: int) -> CertificateRequest:
-        """Withdraw a request before it is approved."""
+        """Withdraw a request before the signer signs it."""
         session = get_session()
         found = _request(number, _caller())
         try:

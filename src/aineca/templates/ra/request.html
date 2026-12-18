@@ -77,12 +77,18 @@
 <div class="notice"><p>{{ _("You approved this request. Another registration officer must approve it too.") }}</p></div>
 {%- elif not problems %}
 {%- if own and (req.approvals_required > 1 or not assessment.spec.self_approval) %}
+{%- if opened %}
+<div class="notice"><p>{{ _("You created or reset this account less than %(days)d days ago: your approval counts as the subscriber's own, so another registration officer must approve it.", days=opened_days) }}</p></div>
+{%- else %}
 <div class="notice"><p>{{ _("This is your own request: another registration officer must approve it.") }}</p></div>
+{%- endif %}
 {%- else %}
 <form class="panel" method="post" action="{{ url_for('ra.approve', number=req.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="version" value="{{ req.version.number }}">
-  {%- if own %}
+  {%- if opened %}
+  <div class="notice"><p>{{ _("You created or reset this account less than %(days)d days ago: your approval counts as the subscriber's own. The profile lets you approve it, and the audit log will say so.", days=opened_days) }}</p></div>
+  {%- elif own %}
   <div class="notice"><p>{{ _("This is your own request. The profile lets you approve it, and the audit log will say so.") }}</p></div>
   {%- endif %}
   <p>{{ _("Check that the subscriber is who they claim to be, and controls the names above. AINECA only checks them against the profile.") }}</p>

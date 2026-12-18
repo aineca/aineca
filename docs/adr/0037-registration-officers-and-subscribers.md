@@ -47,7 +47,7 @@ to approve their own request.
   15 December; phase 1 had built the setting inside the versioned profile, set
   by a CA administrator.
 - **An account an officer opened is not theirs to approve.** An officer who
-  created a subscriber, or reset it, in the last 30 days counts as its
+  created a subscriber, or reset it, in the last 14 days counts as its
   requester: approving that subscriber's request alone is self-approval, under
   the rule above.
 - **An officer manages subscribers within their profiles only.** An officer

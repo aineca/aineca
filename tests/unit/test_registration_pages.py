@@ -323,6 +323,8 @@ def test_officers_cannot_touch_other_accounts(app: Flask, rita: FlaskClient) -> 
 def test_the_whole_way_through_the_api(app: Flask) -> None:
     client = app.test_client()
     officer = {"headers": _officer_headers(app)}
+    other = {"headers": api_headers(app, "ra-other", ("ra",))}
+    attach_everywhere(app, "ra-other")
     created = client.post(
         "/api/v1/subscribers", json={"username": "bot", "profiles": ["web"]}, **officer
     )
@@ -343,7 +345,10 @@ def test_the_whole_way_through_the_api(app: Flask) -> None:
     url = f"/api/v1/registration/requests/{filed['id']}"
     stale = client.post(f"{url}/approval", json={"profile_version": 9}, **officer)
     assert stale.status_code == 409
-    approved = client.post(f"{url}/approval", json={"profile_version": 1}, **officer)
+    # The officer who created the account gave out its link: another approves.
+    opened = client.post(f"{url}/approval", json={"profile_version": 1}, **officer)
+    assert opened.status_code == 409
+    approved = client.post(f"{url}/approval", json={"profile_version": 1}, **other)
     assert approved.status_code == 202
     assert client.post(f"{url}/signing", **officer).status_code == 202
     run_signer(app)
@@ -362,7 +367,7 @@ def test_the_whole_way_through_the_api(app: Flask) -> None:
     assert again.status_code == 409
     assert client.post("/api/v1/my/requests", json=body, **mine).status_code == 422
     listed = client.get("/api/v1/registration/requests?status=issued", **officer).get_json()
-    assert [r["decided_by"] for r in listed] == ["ra-bot"]
+    assert [r["decided_by"] for r in listed] == ["ra-other"]
 
 
 def test_api_rejection_and_withdrawal(app: Flask, sam: FlaskClient) -> None:

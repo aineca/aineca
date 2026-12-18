@@ -350,6 +350,7 @@ def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(
     with app.app_context():
         session = get_session()
         for statement in (
+            "DROP TABLE account_openings",
             "DROP TABLE earlier_ca_certificates",
             "DROP INDEX ix_certificate_authorities_public_key_sha256",
             "UPDATE alembic_version SET version_num = '0014'",
@@ -388,6 +389,7 @@ def test_the_upgrade_revokes_a_key_condemned_under_another_name(
             )
         )
         for statement in (
+            "DROP TABLE account_openings",
             "DROP TABLE earlier_ca_certificates",
             "DROP INDEX ix_certificate_authorities_public_key_sha256",
             "UPDATE alembic_version SET version_num = '0014'",

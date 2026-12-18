@@ -431,6 +431,8 @@ def test_the_signer_role_is_enough_and_no_more(app: Flask, database_url: str) ->
             assert jobs.issue_certificate(number)
             for statement in (
                 "SELECT * FROM users",
+                "SELECT password_hash FROM users",
+                "SELECT * FROM web_sessions",
                 "UPDATE certificate_requests SET decided_by_id = 1",
                 "UPDATE certificates SET revoked_at = NULL",
                 "INSERT INTO profiles (name) VALUES ('x')",

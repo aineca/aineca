@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aineca"
-version = "0.1.0.dev30"
+version = "0.1.0.dev31"
 description = "AINECA (Ancre Is Not EjbCA): a web PKI"
 readme = "README.md"
 license = "GPL-3.0-or-later"

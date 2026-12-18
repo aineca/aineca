@@ -217,6 +217,7 @@ def create(
         roles=[SUBSCRIBER],
         display_name=display_name,
         email=email,
+        opened_by=officer,
     )
     if officer is not None and not profiles:
         raise accounts.AccountError("no-profile", "choose at least one of your profiles")
@@ -272,7 +273,7 @@ def reset(session: Session, user: User, *, actor: str, officer: Officer) -> str:
             that is not the officer's.
     """
     _require_in_charge(session, officer, user)
-    return accounts.reset(session, user, actor=actor)
+    return accounts.reset(session, user, actor=actor, opened_by=officer)
 
 
 def set_profiles(

@@ -247,9 +247,10 @@ def _grant_lock(connection: Connection, quoted: str, before: str) -> None:
 def _grant_web(engine: Engine, role: str) -> None:
     """Give the web tier's role its rights, now that it no longer owns the tables.
 
-    It reads and writes AINECA's tables, but only appends to the audit chain:
-    it cannot change or delete an entry, write a checkpoint or move the head
-    itself (ADR 0042). It never truncates a table, nor touches the schema.
+    It reads and writes AINECA's tables, but only appends to the audit chain
+    and to the record of who opened an account: it cannot change or delete an
+    entry, write a checkpoint or move the head itself (ADR 0042). It never
+    truncates a table, nor touches the schema.
 
     Args:
         engine: The database, as the owner of the tables.
@@ -270,6 +271,9 @@ def _grant_web(engine: Engine, role: str) -> None:
         ]
         if connection.scalar(text("SELECT to_regclass('public.alembic_version')")):
             statements.append(f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {quoted}")
+        # Who opened an account: kept as written, the signer reads it too.
+        if connection.scalar(text("SELECT to_regclass('public.account_openings')")):
+            statements.append(f"REVOKE UPDATE, DELETE ON account_openings FROM {quoted}")
         _run_grants(connection, statements)
         _grant_lock(connection, quoted, "UPDATE")
 
@@ -283,7 +287,8 @@ def _grant_signer(engine: Engine, role: str) -> None:
 
     To issue, it reads the request, its approvals, profile and CA, adds the
     certificate and says how the request ended. It also lists the keys it
-    serves, and makes the CRLs and OCSP responses. It never reads the accounts.
+    serves, and makes the CRLs and OCSP responses. Of the accounts, it reads
+    only whether they are active, their roles and who opened them.
     Tables that a pending migration will create are left for ``db upgrade``, which calls this again.
 
     Args:
@@ -326,6 +331,14 @@ def _grant_signer(engine: Engine, role: str) -> None:
         # What its CRLs list of the CAs below.
         if connection.scalar(text("SELECT to_regclass('public.earlier_ca_certificates')")):
             statements.append(f"GRANT SELECT ON earlier_ca_certificates TO {quoted}")
+        # Whether the requester and the officers still stand for a request,
+        # and nothing else of their accounts.
+        statements += [
+            f"GRANT SELECT (id, active) ON users TO {quoted}",
+            f"GRANT SELECT ON user_roles TO {quoted}",
+        ]
+        if connection.scalar(text("SELECT to_regclass('public.account_openings')")):
+            statements.append(f"GRANT SELECT ON account_openings TO {quoted}")
         _run_grants(connection, statements)
 
 

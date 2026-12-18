@@ -103,6 +103,16 @@ possible when one approval is enough. A CA administrator decides this in the
 profile, where a yellow box warns about it. The audit log then says that the
 requester approved the request.
 
+The same holds for an account you created or reset less than 14 days ago: you
+gave out its setup link, so your approval counts as the subscriber's own. The
+request's page says so, and another officer approves it.
+
+An approval counts only while its officer's account is active and holds the
+officer role, and while the subscriber's account is active. When an
+administrator disables one of them, or takes away the officer role, the
+requests concerned go back for approval, by every officer again. The signer
+checks the same before it signs.
+
 ## When the certificate does not come
 
 - **No signer serves the key of this profile's CA**: the signer that holds the

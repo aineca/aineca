@@ -26,7 +26,7 @@
   <dt>{{ _("Comment") }}</dt><dd class="reason">{{ req.comment }}</dd>
   {%- endif %}
 </dl>
-{%- if req.status in ("pending", "failed") %}
+{%- if req.status in ("pending", "failed", "approved") %}
 <form method="post" action="{{ url_for('my.cancel', number=req.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button type="submit" class="button button--secondary">{{ _("Withdraw the request") }}</button>

@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev30"
+    "version": "0.1.0.dev31"
   },
   "security": [
     {
@@ -2640,7 +2640,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Withdraw a request before it is approved.",
+        "summary": "Withdraw a request before the signer signs it.",
         "tags": [
           "my-api"
         ]

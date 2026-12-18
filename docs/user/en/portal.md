@@ -45,8 +45,8 @@ make a new one.
 ## Following a request
 
 A registration officer approves or rejects the request. Its page shows its
-state, and the reason if it is rejected. You can withdraw it until it is
-approved.
+state, and the reason if it is rejected. You can withdraw it until its
+certificate is signed, even once it is approved.
 
 Once the certificate is issued, download it:
 

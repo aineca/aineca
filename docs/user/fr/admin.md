@@ -52,7 +52,9 @@ e-mail et ses rôles, ou décocher **Le compte peut se connecter** pour le
 désactiver. La désactivation met fin à ses sessions et arrête ses jetons
 d'API. Pour éviter qu'AINECA ne se retrouve sans administrateur, vous ne
 pouvez ni retirer votre propre rôle d'administrateur ni désactiver votre
-propre compte, et le dernier administrateur actif le reste.
+propre compte, et le dernier administrateur actif le reste. Désactiver un
+opérateur ou un abonné, ou retirer le rôle d'opérateur, renvoie en approbation
+les demandes de certificat concernées ; la page les énumère.
 
 **Réinitialiser et créer un lien de configuration** sert quand une clé de
 sécurité ou un téléphone est perdu, ou qu'un moyen d'authentification a pu
@@ -63,7 +65,10 @@ nouveau lien de configuration.
 Les mêmes actions existent en ligne de commande : `aineca-manage user list`,
 `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`) et
 `reset`. Chaque modification, d'où qu'elle vienne, est inscrite au journal
-d'audit avec ses valeurs avant et après.
+d'audit avec ses valeurs avant et après. Sur les pages et par l'API, qui crée ou
+réinitialise un compte ne peut pas approuver seul ses demandes de certificat
+pendant 14 jours ; la ligne de commande ne nomme personne, remettez donc
+vous-même à leurs titulaires les liens de configuration qu'elle affiche.
 
 ### Sessions et limites de connexion
 

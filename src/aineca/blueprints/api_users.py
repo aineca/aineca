@@ -235,7 +235,9 @@ class Users(MethodView):
     def post(self, data: dict[str, Any]) -> dict[str, Any]:
         """Create an account; its owner sets it up from the link returned."""
         try:
-            user, secret = accounts.create(get_session(), actor=current_actor(), **data)
+            user, secret = accounts.create(
+                get_session(), actor=current_actor(), opened_by=current_user(), **data
+            )
         except accounts.AccountError as exc:
             get_session().rollback()
             abort(409 if exc.code == "exists" else 422, message=ERRORS[exc.code])
@@ -278,7 +280,9 @@ class UserReset(MethodView):
     def post(self, username: str) -> dict[str, Any]:
         """Remove the password and second factors, and return a new setup link."""
         user = _load(username)
-        secret = accounts.reset(get_session(), user, actor=current_actor())
+        secret = accounts.reset(
+            get_session(), user, actor=current_actor(), opened_by=current_user()
+        )
         get_session().commit()
         signup.tell_reset(get_session(), user, language=str(get_locale()))
         return {"user": user, "setup_link": flows.setup_link(secret)}

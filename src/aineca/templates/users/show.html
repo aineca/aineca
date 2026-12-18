@@ -5,7 +5,16 @@
 {% block content %}
 <h1>{{ _("Account %(name)s", name=user.username) }}</h1>
 {% include "users/_nav.html" %}
-{%- if request.args.get("done") %}
+{%- if sent_back %}
+<div class="status-message status-message--ok" role="status">
+  <p>{{ _("Saved.") }} {{ ngettext("A certificate request this account approved or filed goes back for approval, by every officer again:", "Certificate requests this account approved or filed go back for approval, by every officer again:", sent_back|length) }}</p>
+  <ul>
+    {%- for number in sent_back %}
+    <li>{{ _("Request %(number)s", number=number) }}</li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- elif request.args.get("done") %}
 <p class="status-message status-message--ok" role="status">{{ _("Saved.") if request.args.get("done") == "saved" else _("Token revoked.") }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}

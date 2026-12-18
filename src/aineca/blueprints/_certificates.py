@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives import serialization
 from flask import Response, abort
 from flask_babel import gettext as _
 
-from aineca import registration
+from aineca import openings, registration
 from aineca.blueprints import _pki_labels as labels
 from aineca.models.ra import Certificate
 
@@ -90,6 +90,14 @@ def message(error: registration.RegistrationError) -> str:
         "not-allowed": _("The account is disabled, or may no longer use this profile."),
         "self-approval": _(
             "This is your own request: another registration officer must approve it."
+        ),
+        "opened-account": _(
+            "You created or reset this account less than %(days)d days ago: your approval "
+            "counts as the subscriber's own, so another registration officer must approve it.",
+            days=openings.OPENED_FOR.days,
+        ),
+        "not-officer": _(
+            "Your account is disabled, or no longer a registration officer's: you cannot approve."
         ),
         "not-attached": _(
             "You were not attached to this profile when the request was filed: the officers "
