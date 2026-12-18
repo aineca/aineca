@@ -682,10 +682,12 @@ def test_api(audit_app: Flask, tmp_path: Path) -> None:
         "unsigned": 3,
         "last_checkpoint": None,
     }
-    report = client.post("/api/v1/audit/verifications").get_json()
+    report = client.post("/api/v1/audit/verifications", content_type="application/json").get_json()
     assert report["ok"] is True
     assert report["entries"] == 3
-    assert client.post("/api/v1/audit/checkpoints").status_code == 409
+    assert (
+        client.post("/api/v1/audit/checkpoints", content_type="application/json").status_code == 409
+    )
     response = client.post(
         "/api/v1/audit/imports",
         data={"log": (io.BytesIO(_offline_log(tmp_path, 1)), "k.jsonl")},

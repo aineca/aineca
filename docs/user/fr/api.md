@@ -42,6 +42,16 @@ L'API ignore la session du navigateur : une page connectée ne peut pas servir
   Cette adresse ne sert que l'API et les protocoles d'inscription. Sur
   l'adresse habituelle, les certificats ne sont pas examinés.
 
+Tout appel qui modifie quelque chose (`POST`, `PUT`, `PATCH`, `DELETE`)
+envoie `Content-Type: application/json`, même sans corps ; les appels qui
+envoient un fichier utilisent `multipart/form-data` (`curl -F`). Tout autre
+type reçoit la réponse `415`. Un appel qu'un navigateur envoie depuis une page
+d'un autre site, comme les navigateurs actuels l'indiquent dans leur en-tête
+`Sec-Fetch-Site` ou `Origin`,
+reçoit la réponse `403`. Les scripts et programmes n'envoient aucun de ces
+en-têtes et ne sont pas concernés. Les exemples de la page de l'API indiquent
+déjà le bon type.
+
 Sans identifiants valides, la réponse est `401`, avec un en-tête
 `WWW-Authenticate: Bearer` ; avec des identifiants mais sans le rôle
 nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,

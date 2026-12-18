@@ -3,7 +3,8 @@
 - Status: Accepted (decided by Max on 2026-12-15); "No self-registration" amended
   by [ADR 0031](0031-mail-and-self-registration.md), "Brute force" by
   [ADR 0038](0038-sign-in-lock-per-account-and-address.md), dual control by
-  [ADR 0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md)
+  [ADR 0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md),
+  "API" after the end-of-phase-1 audit (2026-12-18)
 - Date: 2026-12-15
 
 ## Context
@@ -84,7 +85,11 @@ settles the details and states what is left for later.
   4 and up to 60 minutes. Only someone who gives the right password learns that
   the account is locked. An address with 30 failures in 15 minutes gets HTTP
   429; this count is kept in Valkey and is skipped if Valkey is down.
-- **API.** The API ignores the session cookie, so it needs no CSRF token. It
+- **API.** The API ignores the session cookie, so it needs no CSRF token.
+  A browser presents a registered client certificate by itself, though: so
+  any write must send `Content-Type: application/json`, even without a body
+  (`multipart/form-data` where a file is expected), or get 415, and a write
+  whose `Sec-Fetch-Site` or `Origin` names another site gets 403. It
   accepts bearer tokens (`aineca_` and 43 random characters, stored as SHA-256,
   valid for at most 365 days, revocable, each with the roles of its owner) and,
   on the mTLS listener, registered client certificates. Requests without

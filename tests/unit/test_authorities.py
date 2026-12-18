@@ -681,7 +681,10 @@ def test_api(app: Flask, root: TestCA, issuing: TestCA) -> None:
     assert [(c["name"], c["parent"]) for c in listed] == [("root", None), ("issuing", "root")]
     assert client.get(f"{cas}/issuing", headers=headers).json["certificate"] == issuing.pem.decode()
     assert client.get(f"{cas}/nobody", headers=headers).status_code == 404
-    assert client.delete(f"{cas}/root", headers=headers).status_code == 409
+    assert (
+        client.delete(f"{cas}/root", headers=headers, content_type="application/json").status_code
+        == 409
+    )
 
     content = _api_content(authorities={"classical": "issuing"})
     body = {"name": "web", "content": content}
@@ -709,7 +712,12 @@ def test_api(app: Flask, root: TestCA, issuing: TestCA) -> None:
     assert versions[0]["author"] == "robot (API token tests)"
     assert [p["name"] for p in client.get(profiles, headers=headers).json] == ["web"]
     assert client.get(f"{profiles}/nothing", headers=headers).status_code == 404
-    assert client.delete(f"{cas}/issuing", headers=headers).status_code == 409
+    assert (
+        client.delete(
+            f"{cas}/issuing", headers=headers, content_type="application/json"
+        ).status_code
+        == 409
+    )
 
 
 def test_api_templates_can_be_posted_back(app: Flask) -> None:
@@ -729,7 +737,12 @@ def test_api_removes_an_unused_ca(app: Flask, root: TestCA) -> None:
     headers = api_headers(app, "robot", ("ca",))
     body = {"name": "root", "certificate": root.pem.decode()}
     client.post("/api/v1/authorities", json=body, headers=headers)
-    assert client.delete("/api/v1/authorities/root", headers=headers).status_code == 204
+    assert (
+        client.delete(
+            "/api/v1/authorities/root", headers=headers, content_type="application/json"
+        ).status_code
+        == 204
+    )
 
 
 def test_every_refusal_has_a_message(app: Flask) -> None:

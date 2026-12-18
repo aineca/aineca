@@ -10,6 +10,8 @@ from typing import Final
 from flask import Flask, Request, Response, current_app, g, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
+from aineca import proxies
+
 csrf = CSRFProtect()
 
 # Reasons for refusing a form whose token is valid (see check_form_origin).
@@ -111,7 +113,9 @@ def _origin(url: str) -> tuple[str, str, int | None] | None:
     """
     try:
         parts = urllib.parse.urlsplit(url)
-        port = parts.port or {"https": 443, "http": 80}.get(parts.scheme)
+        port = parts.port
+        if port is None:
+            port = {"https": 443, "http": 80}.get(parts.scheme)
     except ValueError:
         return None
     if not parts.scheme or not parts.hostname:
@@ -135,19 +139,51 @@ def check_form_origin() -> None:
     """
     if not g.get("csrf_valid"):
         return
-    public = current_app.config["PUBLIC_URL"]
-    if public:
-        expected = _origin(public)
-    elif request.is_secure:
-        # Only compared with Origin, never used as an address to go to.
-        expected = _origin(f"https://{request.host}")  # nosemgrep: tainted-url-host
-    else:
+    expected = _own_origin()
+    if expected is None:
         return
     sent = request.headers.get("Origin") or request.referrer
     if not sent:
         raise CSRFError(ORIGIN_MISSING)
     if _origin(sent) != expected:
         raise CSRFError(ORIGIN_WRONG)
+
+
+def _own_origin() -> tuple[str, str, int | None] | None:
+    """AINECA's own origin: ``PUBLIC_URL``, else the address of an HTTPS request.
+
+    On the mTLS listener it is that listener's address, never ``PUBLIC_URL``:
+    no page of AINECA is served there.
+
+    Returns:
+        The origin, or None for plain HTTP without ``PUBLIC_URL``.
+    """
+    if proxies.on_mtls_listener(request.environ):
+        # Only compared with Origin; gunicorn checked the TLS name.
+        return _origin(f"https://{request.host}")  # nosemgrep: tainted-url-host
+    public = current_app.config["PUBLIC_URL"]
+    if public:
+        return _origin(public)
+    if request.is_secure:
+        # Only compared with Origin, never used as an address to go to.
+        return _origin(f"https://{request.host}")  # nosemgrep: tainted-url-host
+    return None
+
+
+def is_foreign_origin(sent: str) -> bool:
+    """Tell whether an ``Origin`` header names another site than AINECA.
+
+    Args:
+        sent: The header's value.
+
+    Returns:
+        ``True`` for any other origin, ``null`` included; ``False`` for
+        AINECA's own, or when AINECA cannot know its own (plain HTTP without
+        ``PUBLIC_URL``, as in development), where ``Sec-Fetch-Site`` alone
+        is checked.
+    """
+    expected = _own_origin()
+    return expected is not None and _origin(sent) != expected
 
 
 # Requests larger than MAX_CONTENT_LENGTH, by endpoint and method: CRLs made in a

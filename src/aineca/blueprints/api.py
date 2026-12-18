@@ -3,16 +3,24 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 import marshmallow as ma
-from flask import Blueprint, Flask, current_app, render_template
+from flask import Blueprint, Flask, current_app, render_template, request
 from flask.views import MethodView
-from flask_smorest import Api
+from flask_smorest import Api, abort
 from flask_smorest import Blueprint as ApiBlueprint
 
-from aineca import __version__, db, jobs
-from aineca.blueprints import _api_reference, api_audit, api_ca, api_ca_profiles, api_ra, api_users
+from aineca import __version__, db, jobs, security
+from aineca.blueprints import (
+    _api_reference,
+    _inputs,
+    api_audit,
+    api_ca,
+    api_ca_profiles,
+    api_ra,
+    api_users,
+)
 from aineca.security import csrf
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -71,6 +79,36 @@ class Health(MethodView):
         return report, 200 if healthy else 503
 
 
+# Endpoints that take a file, sent as multipart/form-data; every other write is JSON.
+FILE_ENDPOINTS: Final = frozenset({"audit-log.Imports"})
+# The API's blueprints, as registered: check_write looks at these only.
+_GUARDED: set[str] = set()
+
+
+def check_write() -> None:
+    """Refuse an API write that a browser sends from another site (``before_request``).
+
+    Any method but GET, HEAD and OPTIONS counts as a write.
+
+    The API takes no session cookie, but a browser presents a registered
+    client certificate by itself. So a write must not come from another
+    site, by ``Sec-Fetch-Site`` or ``Origin``, and must say it sends JSON
+    (or a file where one is expected), even without a body: a page of
+    another site cannot send that without asking first, and AINECA allows
+    no such cross-origin request.
+    """
+    if request.blueprint not in _GUARDED or request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    if _inputs.fetch_site() not in (None, "same-origin", "none"):
+        abort(403, message="the API refuses writes sent by a page of another site")
+    sent = _inputs.origin()
+    if sent is not None and security.is_foreign_origin(sent):
+        abort(403, message="the API refuses writes sent by a page of another site")
+    expected = "multipart/form-data" if request.endpoint in FILE_ENDPOINTS else "application/json"
+    if request.mimetype != expected:
+        abort(415, message=f"send Content-Type: {expected}, even without a body")
+
+
 def init_app(app: Flask) -> Api:
     """Register the API page and the flask-smorest API.
 
@@ -92,7 +130,11 @@ def init_app(app: Flask) -> Api:
                     "AINECA REST API. Authenticate with an API token created on your "
                     "account page (Authorization: Bearer), or with a client certificate "
                     "registered on your account when the reverse proxy passes them on. "
-                    "The token or certificate acts with its account's roles."
+                    "The token or certificate acts with its account's roles. "
+                    "Writes (POST, PUT, PATCH, DELETE) send Content-Type: application/json, "
+                    "even without a body, or multipart/form-data where a file is expected; "
+                    "any other type gets 415. Writes a browser sends from a page of another "
+                    "site (Sec-Fetch-Site, Origin) get 403."
                 ),
                 "license": {"name": "GPL-3.0-or-later", "identifier": "GPL-3.0-or-later"},
             },
@@ -123,8 +165,12 @@ def init_app(app: Flask) -> Api:
         api_audit.blp,
     ):
         api.register_blueprint(blueprint)
+        _GUARDED.add(blueprint.name)
         # The API authenticates with client certificates or tokens, never with the
-        # session cookie (aineca.auth ignores it there), so CSRF cannot apply.
+        # session cookie (aineca.auth ignores it there), so it takes no CSRF token;
+        # a browser presents a client certificate by itself, though, which
+        # check_write answers.
         csrf.exempt(blueprint)
+    app.before_request(check_write)
     app.extensions[EXTENSION] = api
     return api

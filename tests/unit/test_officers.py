@@ -149,7 +149,12 @@ def test_the_api_filters_too(app: Flask) -> None:
         (f"requests/{number}/signing", None),
         ("certificates/1/revocation", {"reason": "superseded"}),
     ):
-        assert client.post(f"{base}/{path}", json=body, **eve).status_code == 404
+        assert (
+            client.post(
+                f"{base}/{path}", json=body, **eve, content_type="application/json"
+            ).status_code
+            == 404
+        )
     ana = {"headers": api_headers(app, "ana")}
     assert len(client.get(f"{base}/requests", **ana).get_json()) == 2
     assert len(client.get(f"{base}/certificates", **ana).get_json()) == 1
@@ -196,7 +201,12 @@ def test_an_officer_resets_only_subscribers_of_their_profiles(
     assert eve.post("/ra/subscribers/sam", data={"display_name": "x"}).status_code == 403
     api = app.test_client()
     eve_api = api_headers(app, "eve")
-    assert api.post("/api/v1/subscribers/sam/reset", headers=eve_api).status_code == 403
+    assert (
+        api.post(
+            "/api/v1/subscribers/sam/reset", headers=eve_api, content_type="application/json"
+        ).status_code
+        == 403
+    )
     assert (
         api.patch("/api/v1/subscribers/sam", json={"active": False}, headers=eve_api).status_code
         == 403

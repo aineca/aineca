@@ -28,6 +28,7 @@ from werkzeug.test import TestResponse
 from aineca import audit, inputs
 from aineca.audit import chain, syslog
 from aineca.auth import accounts
+from aineca.blueprints import _inputs
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.profiles import ProfileError
@@ -324,6 +325,43 @@ def test_file_names(app: Flask) -> None:
     with app.app_context():
         last = audit.list_entries(get_session(), audit.EntryFilter(), 1)[0]
         assert last.target == "file:events.jsonl"
+
+
+@pytest.mark.parametrize(
+    ("headers", "site", "origin"),
+    [
+        ({}, None, None),
+        (
+            {"Sec-Fetch-Site": "cross-site", "Origin": "https://a.example"},
+            "cross-site",
+            "https://a.example",
+        ),
+        ({"Sec-Fetch-Site": "same-origin", "Origin": "null"}, "same-origin", "null"),
+    ],
+)
+def test_fetch_metadata_headers(
+    app: Flask, headers: dict[str, str], site: str | None, origin: str | None
+) -> None:
+    with app.test_request_context("/api/v1/me", headers=headers):
+        assert _inputs.fetch_site() == site
+        assert _inputs.origin() == origin
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("Sec-Fetch-Site", "CROSS-SITE"),
+        ("Sec-Fetch-Site", "cross-site "),
+        ("Sec-Fetch-Site", ""),
+        ("Origin", "https://a.example/" + "a" * inputs.LINE),
+        ("Origin", f"https://a{OVERRIDE}.example"),
+    ],
+)
+def test_fetch_metadata_headers_are_refused_not_repaired(app: Flask, name: str, value: str) -> None:
+    with app.test_request_context("/api/v1/me", headers={name: value}):
+        reader = _inputs.fetch_site if name == "Sec-Fetch-Site" else _inputs.origin
+        with pytest.raises(_inputs.RefusedInputError):
+            reader()
 
 
 # What is added later ------------------------------------------------------------------------

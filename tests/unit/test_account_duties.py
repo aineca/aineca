@@ -165,7 +165,12 @@ def test_a_disabled_account_is_reset_and_its_link_waits(app: Flask) -> None:
         session.commit()
     assert app.test_client().get(link.group()).status_code == 200
     headers = api_headers(app, "robot")
-    assert app.test_client().post("/api/v1/users/dora/reset", headers=headers).status_code == 200
+    assert (
+        app.test_client()
+        .post("/api/v1/users/dora/reset", headers=headers, content_type="application/json")
+        .status_code
+        == 200
+    )
     assert app.test_cli_runner().invoke(args=["user", "reset", "dora"]).exit_code == 0
 
 

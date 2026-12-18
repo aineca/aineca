@@ -178,7 +178,9 @@ def test_sending_again_is_recorded_before_it_is_done(
         # Not approved: nothing sent, nothing recorded.
         rita.post(f"/ra/requests/{other}/send")
         api = rita.post(
-            f"/api/v1/registration/requests/{other}/signing", headers=api_headers(db_app, "rita")
+            f"/api/v1/registration/requests/{other}/signing",
+            headers=api_headers(db_app, "rita"),
+            content_type="application/json",
         )
         assert api.status_code == 409
         assert queue.seen == [1]

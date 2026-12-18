@@ -84,6 +84,9 @@ class Operation:
             lines += ['-H "Content-Type: application/json"', f"-d {shlex.quote(self.example)}"]
         elif self.body_type == "file":
             lines += [f"-F {f.name}=@file" for f in self.body]
+        elif self.method != "GET":
+            # Every write says it sends JSON, even without a body.
+            lines.append('-H "Content-Type: application/json"')
         lines.append(f'"$AINECA{self.path}"')
         return " \\\n  ".join(lines)
 
