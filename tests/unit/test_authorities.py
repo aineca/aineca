@@ -352,6 +352,7 @@ def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(
         for statement in (
             "DROP TABLE compromised_keys",
             "DROP TABLE account_openings",
+            "ALTER TABLE profiles DROP COLUMN self_approval",
             "DROP TABLE earlier_ca_certificates",
             "DROP INDEX ix_certificate_authorities_public_key_sha256",
             "UPDATE alembic_version SET version_num = '0014'",
@@ -392,6 +393,7 @@ def test_the_upgrade_revokes_a_key_condemned_under_another_name(
         for statement in (
             "DROP TABLE compromised_keys",
             "DROP TABLE account_openings",
+            "ALTER TABLE profiles DROP COLUMN self_approval",
             "DROP TABLE earlier_ca_certificates",
             "DROP INDEX ix_certificate_authorities_public_key_sha256",
             "UPDATE alembic_version SET version_num = '0014'",

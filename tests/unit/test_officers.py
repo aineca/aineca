@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -561,3 +564,92 @@ def test_an_officer_gives_new_subscribers_one_of_their_profiles(app: Flask) -> N
     page = eve.post("/ra/subscribers/new", data={"username": "newbie", "display_name": "N"})
     assert page.status_code == 400
     assert "Choose at least one of your profiles." in page.get_data(as_text=True)
+
+
+def test_an_officer_and_a_ca_administrator_changing_profiles_at_once(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """They wait for each other, whatever order they reach the audit log in."""
+    rule(app, "other", 1, ["ana", "eve"])
+    both = threading.Barrier(2)
+    record = audit.record
+    seen: set[str] = set()
+
+    def record_after_both(session: Any, **entry: Any) -> Any:
+        name = threading.current_thread().name
+        if name not in seen:
+            seen.add(name)
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both.wait(2)
+            if name == "admin":
+                time.sleep(0.3)
+        return record(session, **entry)
+
+    monkeypatch.setattr(audit, "record", record_after_both)
+    errors: list[str] = []
+
+    def officer() -> None:
+        with app.app_context():
+            session = get_session()
+            try:
+                ana = accounts.find(session, "ana")
+                assert ana is not None
+                officers.set_self_approval(session, ana, actor="ana", names=["web", "other"])
+                session.commit()
+            except Exception as exc:  # noqa: BLE001 - what the test looks for
+                session.rollback()
+                errors.append(type(exc).__name__)
+
+    def admin() -> None:
+        with app.app_context():
+            session = get_session()
+            try:
+                found = profile_store.find(session, "other")
+                assert found is not None
+                officers.set_approval(
+                    session, found, actor="carl", approvals=1, names=["ana", "bob", "eve"]
+                )
+                session.commit()
+            except Exception as exc:  # noqa: BLE001 - what the test looks for
+                session.rollback()
+                errors.append(type(exc).__name__)
+
+    threads = [
+        threading.Thread(target=officer, name="officer"),
+        threading.Thread(target=admin, name="admin"),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert errors == []
+
+
+def test_officers_allow_and_withdraw_self_approval(app: Flask) -> None:
+    with app.app_context():
+        session = get_session()
+        ana = accounts.find(session, "ana")
+        assert ana is not None
+        officers.set_self_approval(session, ana, actor="ana", names=["web"])
+        officers.set_self_approval(session, ana, actor="ana", names=["web"])
+        officers.set_self_approval(session, ana, actor="ana", names=[])
+        session.commit()
+        found = profile_store.find(session, "web")
+        assert found is not None
+        assert found.self_approval is False
+        entries = audit.list_entries(session, audit.EntryFilter(), 500)
+        actions = [e.action for e in reversed(entries) if e.action.startswith("profile.self-")]
+    assert actions == ["profile.self-approval.allow", "profile.self-approval.withdraw"]
+
+
+def test_the_api_sets_self_approval(app: Flask) -> None:
+    client, path = app.test_client(), "/api/v1/registration/self-approval-profiles"
+    ana = api_headers(app, "ana", ("ra",))
+    answer = client.put(path, json={"profiles": ["web"]}, headers=ana)
+    assert answer.status_code == 200
+    assert answer.json == {"profiles": ["web"]}
+    assert client.put(path, json={"profiles": ["other"]}, headers=ana).status_code == 422
+    for roles in (("subscriber",), ("ca",)):
+        stranger = api_headers(app, "x-" + roles[0], roles)
+        assert client.get(path, headers=stranger).status_code == 403
+        assert client.put(path, json={"profiles": []}, headers=stranger).status_code == 403

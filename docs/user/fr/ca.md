@@ -204,8 +204,8 @@ Il ne compte que si un administrateur permet l'auto-approbation, dans les
 [réglages](admin), ce qui n'est pas le cas à l'installation d'AINECA. Sinon, aucun
 opérateur d'AE n'approuve sa propre demande, quoi que permette le profil, et la
 page du profil l'indique. Les versions enregistrées avant que ce réglage ne quitte
-les versions du profil montrent encore leur ancienne valeur, pour mémoire
-seulement.
+les versions du profil gardent leur ancienne valeur dans leur contenu, pour
+mémoire seulement.
 
 ### Clés sous le plancher cryptographique
 

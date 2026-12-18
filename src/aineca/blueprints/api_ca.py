@@ -427,7 +427,7 @@ class ProfileSchema(ma.Schema):
         lambda p: bool(p.current.content["legacy_key_types"]),
         "Whether it allows keys below the crypto floor",
     )
-    content = computed("object", lambda p: p.current.content)
+    content = computed("object", lambda p: store.spec_of(p.current).content())
     self_approval = ma.fields.Boolean(
         required=True,
         metadata={

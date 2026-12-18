@@ -3392,6 +3392,9 @@
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
           },
+          "409": {
+            "description": "A profile asks for several approvals"
+          },
           "200": {
             "description": "OK",
             "content": {

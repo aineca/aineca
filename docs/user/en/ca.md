@@ -196,8 +196,8 @@ warning. The audit log records `profile.self-approval.allow` or
 It counts only while an administrator allows self-approval, in the
 [settings](admin): it is off when AINECA is installed. Off, no officer approves
 their own request, whatever the profile allows, and the profile's page says so.
-Versions saved before this setting left the profile's versions still show their
-old value, as history only.
+Versions saved before this setting left the profile's versions keep their old
+value in their stored content, as history only.
 
 ### Keys below the crypto floor
 

@@ -267,14 +267,22 @@ def set_self_approval(session: Session, officer: User, *, actor: str, names: Ite
         OfficerError: If a profile is not one of the officer's, or asks for
             several approvals.
     """
+    # All locked at once, before any audit entry, in the order every change to
+    # profiles takes; then read again, so that a change committed meanwhile
+    # counts: the officers, or the approvals asked for.
+    session.execute(
+        select(Profile)
+        .where(_profile_ids(officer))
+        .order_by(Profile.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
     mine = sorted(profiles_of(session, officer), key=lambda found: found.id)
     wanted = set(names)
     strangers = wanted - {profile.name for profile in mine}
     if strangers:
         raise OfficerError("profile", f"not one of your profiles: {', '.join(sorted(strangers))}")
     for profile in mine:
-        # Locked, so that the approvals it asks for do not change meanwhile.
-        session.refresh(profile, with_for_update=True)
         value = profile.name in wanted
         if profile.self_approval == value:
             continue

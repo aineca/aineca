@@ -710,6 +710,7 @@ class SelfApproval(MethodView):
 
     @registry.arguments(SelfApprovalProfilesSchema)  # type: ignore[untyped-decorator]
     @registry.response(200, SelfApprovalProfilesSchema)  # type: ignore[untyped-decorator]
+    @registry.alt_response(409, description="A profile asks for several approvals")  # type: ignore[untyped-decorator]
     def put(self, data: dict[str, Any]) -> dict[str, Any]:
         """Choose which of your profiles let officers approve their own requests."""
         session = get_session()

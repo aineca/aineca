@@ -46,6 +46,7 @@ def app(db_app: Flask, keys: SignerStore) -> Iterator[Flask]:
     install(db_app, keys)
     sign_in(db_app, db_app.test_client(), "both", ("ra", "subscriber"))
     attach_everywhere(db_app, "both")
+    add_profile(db_app)
     add_profile(db_app, "lax", self_approval=True)
     allow(db_app, "both", ["lax"])
     yield db_app
@@ -155,6 +156,22 @@ def test_an_upgrade_carries_the_current_version_over(app: Flask) -> None:
                 "WHERE profile_id = (SELECT id FROM profiles WHERE name = 'lax')"
             )
         )
+        # An older version allowed it, the current one no longer does.
+        connection.execute(
+            text(
+                "INSERT INTO profile_versions (profile_id, number, content, author) "
+                "SELECT profile_id, 2, content || '{\"self_approval\": false}', author "
+                "FROM profile_versions WHERE profile_id = (SELECT id FROM profiles "
+                "WHERE name = 'web') AND number = 1"
+            )
+        )
+        connection.execute(
+            text(
+                "UPDATE profile_versions SET content = content || '{\"self_approval\": true}' "
+                "WHERE number = 1 AND profile_id = (SELECT id FROM profiles WHERE name = 'web')"
+            )
+        )
+        connection.execute(text("UPDATE profiles SET version = 2 WHERE name = 'web'"))
         connection.execute(text("ALTER TABLE profile_versions ENABLE TRIGGER USER"))
         connection.execute(text("ALTER TABLE profiles DROP COLUMN self_approval"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0017'"))
