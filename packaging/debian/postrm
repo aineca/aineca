@@ -4,14 +4,16 @@ set -e
 
 case "$1" in
     remove)
-        rm -rf /opt/aineca/venv
+        # The link, and the environments it pointed to.
+        rm -rf /opt/aineca/venv /opt/aineca/venv-* /opt/aineca/venv.next
         rmdir /opt/aineca 2>/dev/null || true
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
         fi
         ;;
     purge)
-        rm -rf /opt/aineca/venv
+        # The link, and the environments it pointed to.
+        rm -rf /opt/aineca/venv /opt/aineca/venv-* /opt/aineca/venv.next
         rmdir /opt/aineca 2>/dev/null || true
         rm -f /etc/aineca/secret_key
         rm -rf /var/lib/aineca

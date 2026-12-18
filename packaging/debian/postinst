@@ -87,11 +87,38 @@ prepare_files() {
 
 build_venv() {
     # Offline, from the wheels in this package, each checked against its hash.
-    rm -rf "$VENV"
-    python3.13 -m venv "$VENV"
-    "$VENV/bin/python" -m pip install --quiet --no-index --no-cache-dir \
-        --disable-pip-version-check --find-links "$SHARE/wheels" \
-        --only-binary=:all: --require-hashes -r "$SHARE/requirements.txt"
+    # Beside the one in use, which the services keep until they restart: a
+    # build that fails leaves it as it was. $VENV is then a link to the new one;
+    # the one before stays until the next upgrade, for a service that was not
+    # restarted.
+    install -d -o root -g root -m 0755 "${VENV%/*}"
+    new=$(mktemp -d "$VENV-XXXXXX")
+    chmod 0755 "$new"
+    if ! python3.13 -m venv "$new" || ! "$new/bin/python" -m pip install --quiet --no-index \
+            --no-cache-dir --disable-pip-version-check --find-links "$SHARE/wheels" \
+            --only-binary=:all: --require-hashes -r "$SHARE/requirements.txt"; then
+        rm -rf "$new"
+        say "l'environnement Python de cette version n'a pas pu être construit ; celui d'avant reste en service." \
+            "this version's Python environment could not be built; the one before stays in service."
+        return 1
+    fi
+    before=
+    if [ -L "$VENV" ]; then
+        before=$(readlink "$VENV")
+    elif [ -d "$VENV" ]; then
+        # Built in place by an earlier version: kept under a name of its own.
+        before=$(mktemp -u "$VENV-XXXXXX")
+        mv "$VENV" "$before"
+        before=${before##*/}
+    fi
+    ln -sfn "${new##*/}" "$VENV.next"
+    mv -T "$VENV.next" "$VENV"
+    for old in "$VENV"-*; do
+        case "${old##*/}" in
+            "${new##*/}"|"$before") ;;
+            *) [ -d "$old" ] && [ ! -L "$old" ] && rm -rf "$old" ;;
+        esac
+    done
 }
 
 # Settings an earlier version accepted and AINECA now refuses: the services
@@ -229,6 +256,35 @@ SQL
     if ! (cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db grant-web "$web") >/dev/null 2>&1; then
         say "les droits du rôle $web seront donnés par : sudo aineca-manage db upgrade" \
             "the rights of the $web role will be given by: sudo aineca-manage db upgrade"
+    fi
+}
+
+# New code never runs on the old schema: when migrations wait, the services
+# stop, and the administrator runs them, then starts the services again. With
+# no database to ask, the services restart as before.
+SERVICES="aineca-web.service aineca-mtls.service aineca-worker.service"
+restart_or_wait_for_migrations() {
+    behind=0
+    (cd / && runuser -u aineca-owner -- "$VENV/bin/aineca-manage" db status) >/dev/null 2>&1 \
+        || behind=$?
+    if [ "$behind" -ne 3 ]; then
+        # shellcheck disable=SC2086
+        systemctl try-restart $SERVICES >/dev/null || true
+        restart_signers
+        return 0
+    fi
+    # shellcheck disable=SC2086
+    running=$(systemctl list-units --plain --no-legend --state=active $SERVICES \
+        'aineca-signer@*.service' aineca-audit-checkpoint.timer 2>/dev/null \
+        | awk '{print $1}' | paste -sd' ' -) || running=
+    if [ -n "$running" ]; then
+        # shellcheck disable=SC2086
+        systemctl stop $running >/dev/null || true
+        say "la base de données attend ses migrations : les services sont arrêtés. Lancez : sudo aineca-manage db upgrade && sudo systemctl start $running" \
+            "the database waits for its migrations: the services are stopped. Run: sudo aineca-manage db upgrade && sudo systemctl start $running"
+    else
+        say "la base de données attend ses migrations. Lancez : sudo aineca-manage db upgrade" \
+            "the database waits for its migrations. Run: sudo aineca-manage db upgrade"
     fi
 }
 
@@ -407,9 +463,7 @@ case "$1" in
         setup_signer_role
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
-            systemctl try-restart aineca-web.service aineca-mtls.service aineca-worker.service \
-                >/dev/null || true
-            restart_signers
+            restart_or_wait_for_migrations
         fi
         warn_retired_settings
         warn_open_valkey

@@ -877,6 +877,9 @@ msgstr ""
 msgid "Change the profile %(name)s"
 msgstr ""
 
+msgid "Check before starting the services:"
+msgstr ""
+
 msgid "Check it in the ceremony"
 msgstr ""
 
@@ -2604,6 +2607,12 @@ msgid "Saved by %(author)s on"
 msgstr ""
 
 msgid "Saved."
+msgstr ""
+
+msgid ""
+"Say whether the database's schema is the one this version needs. Exits "
+"with 3 when migrations wait for 'aineca-manage db upgrade', 0 when there "
+"is none."
 msgstr ""
 
 msgid "Say why keys below the crypto floor are needed."

@@ -737,7 +737,26 @@ When roles are shared, AINECA still works, but `aineca-manage db upgrade` and
 the signer say so each time they start: the protection of the audit chain then
 rests on the signed checkpoints and the syslog copy alone.
 
-## Command line
+## Upgrading AINECA
+
+Install the new package as the first one: `sudo apt install ./aineca_<version>_amd64.deb`.
+The package builds the new version's Python environment beside the one in use,
+and switches to it only once it is complete: if the build fails, the services go
+on with the version before.
+
+When the new version needs its database migrations, the package stops the
+services instead of restarting them on the old schema, and prints what to run,
+for example:
+
+```sh
+sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-worker.service
+```
+
+Run it as printed: the list holds the services that were running.
+`aineca-manage db status` says at any time whether migrations wait (exit status
+3) or not (0). Migrate while the services are stopped: code of the version
+before must not write to the new schema.
+
 
 `aineca-manage` runs the server-side commands: `db` for the database schema,
 as the `aineca-owner` user, then `audit` for the audit chain and `user` for

@@ -787,7 +787,26 @@ Quand des rôles sont partagés, AINECA fonctionne encore, mais
 démarrage : la protection de la chaîne d'audit repose alors sur les seuls points
 de contrôle signés et la copie syslog.
 
-## Ligne de commande
+## Mettre AINECA à jour
+
+Installez le nouveau paquet comme le premier : `sudo apt install ./aineca_<version>_amd64.deb`.
+Le paquet construit l'environnement Python de la nouvelle version à côté de
+celui en service, et ne bascule qu'une fois qu'il est complet : si la
+construction échoue, les services continuent avec la version d'avant.
+
+Quand la nouvelle version a besoin de ses migrations de base, le paquet arrête
+les services au lieu de les redémarrer sur l'ancien schéma, et affiche quoi
+lancer, par exemple :
+
+```sh
+sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-worker.service
+```
+
+Lancez-le tel qu'il est affiché : la liste reprend les services qui tournaient.
+`aineca-manage db status` dit à tout moment si des migrations attendent (code de
+sortie 3) ou non (0). Migrez pendant que les services sont arrêtés : le code de
+la version d'avant ne doit pas écrire dans le nouveau schéma.
+
 
 `aineca-manage` exécute les commandes côté serveur : `db` pour le schéma de la
 base de données, sous l'utilisateur `aineca-owner`, puis `audit` pour la chaîne

@@ -11,10 +11,13 @@ import contextlib
 import re
 import sys
 from collections.abc import Callable
+from typing import Final
 
 import click
 from alembic import command
 from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from flask import current_app
 from sqlalchemy import Connection, Engine, create_engine, text
 
@@ -189,6 +192,39 @@ def _renew_rights(engine: Engine) -> None:
             f"set {what}_database_url (see 'Database roles' in the administration help)",
             err=True,
         )
+
+
+#: The exit status of "db status" when migrations wait: the package stops the
+#: services rather than run new code on the old schema.
+BEHIND: Final = 3
+
+
+@db_cli.command(
+    "status",
+    help=N_(
+        "Say whether the database's schema is the one this version needs. Exits with 3 when "
+        "migrations wait for 'aineca-manage db upgrade', 0 when there is none."
+    ),
+    examples=[(N_("Check before starting the services:"), "aineca-manage db status")],
+)
+def status() -> None:
+    """Say whether the schema is the one this version needs; exit 3 if not."""
+    heads = set(ScriptDirectory.from_config(alembic_config()).get_heads())
+    engine = owner_engine()
+    try:
+        with engine.connect() as connection:
+            found = set(MigrationContext.configure(connection).get_current_heads())
+    finally:
+        engine.dispose()
+    wanted = ", ".join(sorted(heads))
+    if found == heads:
+        click.echo(f"the database is up to date ({wanted})")
+        return
+    click.echo(
+        f"the database is at {', '.join(sorted(found)) or 'no schema'}; this version needs "
+        f"{wanted}: run aineca-manage db upgrade"
+    )
+    sys.exit(BEHIND)
 
 
 @db_cli.command(

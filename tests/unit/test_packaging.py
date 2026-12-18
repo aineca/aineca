@@ -273,7 +273,8 @@ def test_signers_read_only_their_own_settings() -> None:
     assert [v for k, v in directives if k == "EnvironmentFile"] == []
     # Only signers that have their file restart; purge takes the files away.
     assert "'aineca-signer@*.service' >/dev/null" not in script
-    assert "            restart_signers\n" in script
+    assert "        restart_signers\n" in _functions("restart_or_wait_for_migrations")
+    assert "            restart_or_wait_for_migrations\n" in script
     assert "rm -rf /etc/aineca-signer\n" in (DEBIAN / "postrm").read_text()
     assert (
         'signer.toml" "$STAGE/usr/share/doc/aineca/examples/signer.toml"'
@@ -359,3 +360,113 @@ def test_postinst_restarts_only_signers_that_read_their_file(tmp_path: Path) -> 
     assert "(store and setting): good database_url" in run.stderr, run.stderr
     # The settings are taken from aineca.toml once.
     assert (etc / "aineca-signer" / ".split").exists()
+
+
+def _functions(*names: str) -> str:
+    script = (DEBIAN / "postinst").read_text()
+    found = [re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", script, re.S | re.M) for name in names]
+    assert all(found)
+    return "".join(f.group(0) for f in found if f)
+
+
+def _build(tmp_path: Path, venv: Path, pip_status: int) -> subprocess.CompletedProcess[str]:
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    _stub(bin_ / "install", 'for last; do :; done\nmkdir -p "$last"\n')
+    _stub(
+        bin_ / "python3.13",
+        'mkdir -p "$3/bin"\n'
+        f'printf "#!/bin/sh\\nexit {pip_status}\\n" > "$3/bin/python"\n'
+        'chmod +x "$3/bin/python"\n',
+    )
+    return subprocess.run(
+        [
+            "/bin/sh",
+            "-c",
+            f"set -e\nVENV={venv}\nSHARE={tmp_path}\n{_functions('say', 'build_venv')}build_venv",
+        ],
+        env={"PATH": f"{bin_}:{os.environ['PATH']}", "LANGUAGE": "en"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _environments(venv: Path) -> set[str]:
+    return {path.name for path in venv.parent.glob("venv-*")}
+
+
+def test_postinst_builds_the_environment_beside_the_one_in_use(tmp_path: Path) -> None:
+    """The services keep theirs until they restart; the one before stays one upgrade."""
+    venv = tmp_path / "opt" / "aineca" / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "built-in-place").write_text("")
+    assert _build(tmp_path, venv, 0).returncode == 0
+    first = str(venv.readlink())
+    assert (venv / "bin" / "python").exists()
+    (kept,) = _environments(venv) - {first}
+    assert (venv.parent / kept / "built-in-place").exists()
+    assert _build(tmp_path, venv, 0).returncode == 0
+    second = str(venv.readlink())
+    assert _environments(venv) == {first, second}
+    # A build that fails changes nothing, and leaves nothing behind.
+    failed = _build(tmp_path, venv, 1)
+    assert failed.returncode != 0
+    assert "the one before stays in service" in failed.stderr
+    assert str(venv.readlink()) == second
+    assert _environments(venv) == {first, second}
+
+
+def _restart(tmp_path: Path, status: int) -> tuple[str, str]:
+    bin_, venv = tmp_path / "bin", tmp_path / "venv"
+    (venv / "bin").mkdir(parents=True)
+    bin_.mkdir()
+    log = tmp_path / "systemctl"
+    _stub(
+        bin_ / "systemctl",
+        f'echo "$*" >>{log}\n'
+        '[ "$1" = list-units ] && printf "%s loaded active running x\\n" '
+        "aineca-web.service aineca-signer@issuing.service\n"
+        "exit 0\n",
+    )
+    _stub(bin_ / "runuser", 'shift 3\nexec "$@"\n')
+    _stub(venv / "bin" / "aineca-manage", f"exit {status}\n")
+    script = (DEBIAN / "postinst").read_text()
+    services = re.search(r"^SERVICES=.*\n", script, re.M)
+    assert services
+    run = subprocess.run(
+        [
+            "/bin/sh",
+            "-c",
+            f"set -e\nVENV={venv}\n{services.group(0)}"
+            f"restart_signers() {{ echo signers >>{log}; }}\n"
+            f"{_functions('say', 'restart_or_wait_for_migrations')}"
+            "restart_or_wait_for_migrations",
+        ],
+        env={"PATH": f"{bin_}:{os.environ['PATH']}", "LANGUAGE": "en"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return log.read_text(), run.stderr
+
+
+def test_postinst_stops_the_services_while_migrations_wait(tmp_path: Path) -> None:
+    calls, said = _restart(tmp_path, 3)
+    assert "stop aineca-web.service aineca-signer@issuing.service" in calls
+    assert "try-restart" not in calls
+    assert "signers" not in calls
+    assert (
+        "Run: sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service "
+        "aineca-signer@issuing.service" in said
+    )
+
+
+@pytest.mark.parametrize("status", [0, 1])
+def test_postinst_restarts_the_services_otherwise(tmp_path: Path, status: int) -> None:
+    """Up to date, or no database to ask: as before."""
+    calls, said = _restart(tmp_path, status)
+    assert "try-restart aineca-web.service aineca-mtls.service aineca-worker.service" in calls
+    assert "signers" in calls
+    assert "stop" not in calls
+    assert not said

@@ -70,3 +70,24 @@ def test_migrations_check_what_the_models_check(db_app: Flask) -> None:
         connection.rollback()
     assert modelled
     assert migrated == modelled
+
+
+def test_db_status_says_when_migrations_wait(db_app: Flask) -> None:
+    """The package stops the services on 3, rather than run new code on the old schema."""
+    runner = db_app.test_cli_runner()
+    result = runner.invoke(args=["db", "status"])
+    assert (result.exit_code, "up to date" in result.output) == (0, True)
+    with db_app.app_context(), db.get_engine().begin() as connection:
+        head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        connection.execute(text("UPDATE alembic_version SET version_num = '0001'"))
+    result = runner.invoke(args=["db", "status"])
+    assert result.exit_code == 3, result.output
+    assert f"the database is at 0001; this version needs {head}" in result.output
+    assert "aineca-manage db upgrade" in result.output
+    with db_app.app_context(), db.get_engine().begin() as connection:
+        connection.execute(text("DELETE FROM alembic_version"))
+    result = runner.invoke(args=["db", "status"])
+    assert (result.exit_code, "at no schema" in result.output) == (3, True)
+    with db_app.app_context(), db.get_engine().begin() as connection:
+        connection.execute(text("INSERT INTO alembic_version VALUES (:v)"), {"v": head})
+    assert runner.invoke(args=["db", "status"]).exit_code == 0

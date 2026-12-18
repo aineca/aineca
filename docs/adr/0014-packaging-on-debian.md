@@ -40,6 +40,12 @@ for PostgreSQL, Valkey or Redis, SoftHSM and the web server.
   `/var/lib/aineca-signer-state/<store>`. The signers still
   share the `aineca-signer` account and PostgreSQL role: one account and one
   role per store is for phase 2 (decided on 2026-12-18).
+- Upgrades (2026-12-18): `postinst` builds each version's environment beside
+  the one in use, in `/opt/aineca/venv-<random>`, and only then moves the
+  link `/opt/aineca/venv`; a build that fails leaves the one in use. The one
+  before stays until the next upgrade. When `aineca-manage db status` says
+  that migrations wait, the services are stopped rather than restarted, and
+  the package prints the commands that migrate and start them again.
 - Sample Apache, Nginx and HAProxy configurations ship under
   `/usr/share/doc/aineca/examples/`.
 - Each build also produces a CycloneDX SBOM of exactly the environment that
