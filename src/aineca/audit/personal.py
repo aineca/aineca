@@ -16,7 +16,7 @@ import hashlib
 import hmac
 import re
 import secrets
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -29,7 +29,7 @@ REF: Final = "personal"
 MAC: Final = "hmac_sha256"
 #: The fields kept apart, at the top of an entry's details, each a value or
 #: ``{"before": ..., "after": ...}``.
-FIELDS: Final = ("display_name", "email", "subject")
+FIELDS: Final = ("display_name", "email", "subject", "issuer")
 #: The actions whose entries hold them. Only these are looked into: the
 #: details of others, such as an imported log's lines, are not this code's.
 ACTIONS: Final = frozenset(
@@ -50,12 +50,13 @@ def _mac(key: bytes, value: str) -> bytes:
     return hmac.new(key, value.encode(), hashlib.sha256).digest()
 
 
-def hide(session: Session, value: Any, *, user_id: int | None) -> Any:
+def hide(session: Session, field: str, value: Any, *, user_id: int | None) -> Any:
     """What an entry holds in place of a personal value.
 
     Args:
         session: The database session; the row goes with the entry's
             transaction.
+        field: Which value it is: one of :data:`FIELDS`.
         value: The value; anything but a non-empty string is kept as it is.
         user_id: The account the value belongs to, if any.
 
@@ -64,7 +65,9 @@ def hide(session: Session, value: Any, *, user_id: int | None) -> Any:
     """
     if not isinstance(value, str) or not value:
         return value
-    row = PersonalValue(ref=secrets.token_urlsafe(16), key=secrets.token_bytes(32), value=value)
+    row = PersonalValue(
+        ref=secrets.token_urlsafe(16), key=secrets.token_bytes(32), field=field, value=value
+    )
     row.user_id = user_id
     session.add(row)
     return {REF: row.ref, MAC: _mac(row.key, value).hex()}
@@ -87,10 +90,16 @@ def apart(session: Session, details: Mapping[str, Any], *, user_id: int | None) 
             continue
         value = kept[name]
         if isinstance(value, Mapping) and set(value) == set(_WHEN):
-            kept[name] = {when: hide(session, value[when], user_id=user_id) for when in _WHEN}
+            kept[name] = {when: hide(session, name, value[when], user_id=user_id) for when in _WHEN}
         else:
-            kept[name] = hide(session, value, user_id=user_id)
+            kept[name] = hide(session, name, value, user_id=user_id)
     return kept
+
+
+@dataclass(frozen=True)
+class _Entry:
+    action: str
+    details: Mapping[str, Any]
 
 
 @dataclass(frozen=True)
@@ -135,7 +144,33 @@ def _markers(details: Mapping[str, Any]) -> Iterator[tuple[str, str, str, bytes]
                     yield name, when, *found
 
 
-def reveal(session: Session, action: str, details: Mapping[str, Any]) -> list[Shown]:
+def _refs(action: str, details: Mapping[str, Any]) -> list[tuple[str, str, str, bytes]]:
+    return list(_markers(details)) if action in ACTIONS else []
+
+
+def load(session: Session, entries: Iterable[Any]) -> dict[str, PersonalValue]:
+    """The values that entries refer to, in one query.
+
+    Args:
+        session: The database session.
+        entries: Audit entries, with ``action`` and ``details``.
+
+    Returns:
+        The rows found, by reference: to give :func:`reveal` as ``rows``.
+    """
+    refs = {item[2] for entry in entries for item in _refs(entry.action, entry.details)}
+    if not refs:
+        return {}
+    found = session.scalars(select(PersonalValue).where(PersonalValue.ref.in_(refs)))
+    return {row.ref: row for row in found}
+
+
+def reveal(
+    session: Session,
+    action: str,
+    details: Mapping[str, Any],
+    rows: Mapping[str, PersonalValue] | None = None,
+) -> list[Shown]:
     """The personal values an entry refers to, in the order of :data:`FIELDS`.
 
     The details themselves stay as stored: their hash is the chain's.
@@ -144,21 +179,17 @@ def reveal(session: Session, action: str, details: Mapping[str, Any]) -> list[Sh
         session: The database session.
         action: The entry's action; only :data:`ACTIONS` hold such values.
         details: The entry's details.
+        rows: What :func:`load` found for entries including this one, if
+            already read.
 
     Returns:
         One item per reference.
     """
-    if action not in ACTIONS:
-        return []
-    found = list(_markers(details))
+    found = _refs(action, details)
     if not found:
         return []
-    rows = {
-        row.ref: row
-        for row in session.scalars(
-            select(PersonalValue).where(PersonalValue.ref.in_({item[2] for item in found}))
-        )
-    }
+    if rows is None:
+        rows = load(session, [_Entry(action, details)])
     shown = []
     for name, when, ref, mac in found:
         row = rows.get(ref)

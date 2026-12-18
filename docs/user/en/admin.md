@@ -504,7 +504,7 @@ written meanwhile are left for the next one.
 
 An entry cannot be changed, while a person's data must be erasable. So the
 entries about accounts hold the user name, which says who did what, but not the
-e-mail address nor the display name, nor the subject of a client certificate.
+e-mail address nor the display name, nor the subject or issuer of a client certificate.
 In their place, an entry holds a reference and an HMAC of the value; the value
 itself is kept beside the chain, under **Personal values** on the entry's page,
 and in the `personal` field of the API. Once a value is erased, the entry no
@@ -708,7 +708,7 @@ audit chain, even if someone takes control of them:
 | Role | Who uses it | What it may do |
 | --- | --- | --- |
 | `aineca-owner` | `aineca-manage db` | Owns the tables, runs the migrations, gives the rights |
-| `aineca` | the web pages, `aineca-worker`, `aineca-manage audit` and `user` | Reads and writes AINECA's tables, but only appends to the audit chain |
+| `aineca` | the web pages, `aineca-worker`, `aineca-manage audit` and `user` | Reads and writes AINECA's tables, but only appends to the audit chain and to the personal values it refers to |
 | `aineca-signer` | `aineca-signer` | Appends audit entries and checkpoints, issues, publishes |
 
 Only the owner of a table can turn off what refuses to change an audit entry,

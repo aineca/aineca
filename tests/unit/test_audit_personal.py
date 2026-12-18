@@ -114,6 +114,25 @@ def test_erased_and_altered_values(db_app: Flask) -> None:
         }
         # The chain itself is whole.
         assert audit.verify(session).ok
+        seq = _entry("user.create").seq
+    client = db_app.test_client()
+    sign_in(db_app, client, "auditor1", ("auditor",))
+    page = client.get(f"/admin/audit/entries/{seq}?lang=en").get_data(as_text=True)
+    assert '<strong class="outcome outcome--failed">altered: no longer the value' in page
+    assert "Someone Else" not in page
+    with db_app.app_context():
+        session = get_session()
+        auditor = accounts.find(session, "auditor1")
+        assert auditor is not None
+        _token, secret = tokens.create(session, auditor, "script", 1, ["auditor"])
+        session.commit()
+    answer = client.get(
+        f"/api/v1/audit/entries/{seq}", headers={"Authorization": f"Bearer {secret}"}
+    ).get_json()
+    assert {(i["field"], i["state"], i["value"]) for i in answer["personal"]} == {
+        ("display_name", "altered", None),
+        ("email", "erased", None),
+    }
 
 
 def test_the_entry_page_and_the_api_show_the_values(db_app: Flask) -> None:
@@ -155,6 +174,16 @@ def test_the_entry_page_and_the_api_show_the_values(db_app: Flask) -> None:
         "value": "sam@example.org",
     } in answer["personal"]
     assert "example.org" not in json.dumps(answer["details"])
+    # The list reads the values of all its entries at once, the same.
+    listed = (
+        db_app.test_client()
+        .get("/api/v1/audit/entries?limit=50", headers={"Authorization": f"Bearer {secret}"})
+        .get_json()
+    )
+    [same] = [item for item in listed if item["seq"] == seq]
+    assert same["personal"] == answer["personal"]
+    with db_app.app_context():
+        assert get_session().get(PersonalValue, address).field == "email"  # type: ignore[union-attr]
     with db_app.app_context():
         session = get_session()
         session.execute(text("DELETE FROM audit_personal_values"))

@@ -25,6 +25,7 @@ def upgrade() -> None:
         "audit_personal_values",
         sa.Column("ref", sa.Text(), nullable=False),
         sa.Column("key", sa.LargeBinary(length=32), nullable=False),
+        sa.Column("field", sa.Text(), nullable=False),
         sa.Column("value", sa.Text(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=True),
         sa.Column(

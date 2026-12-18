@@ -540,7 +540,7 @@ vérification lit la chaîne telle qu'elle était à son début : les entrées
 Une entrée ne peut pas être modifiée, alors que les données d'une personne
 doivent pouvoir être effacées. Les entrées sur les comptes gardent donc le nom
 d'utilisateur, qui dit qui a fait quoi, mais ni l'adresse e-mail, ni le nom
-affiché, ni le sujet d'un certificat client. À leur place, une entrée garde une
+affiché, ni le sujet ou l'émetteur d'un certificat client. À leur place, une entrée garde une
 référence et un HMAC de la valeur ; la valeur elle-même est conservée à côté de
 la chaîne, sous **Valeurs personnelles** sur la page de l'entrée, et dans le
 champ `personal` de l'API. Une fois une valeur effacée, l'entrée ne la dit
@@ -757,7 +757,7 @@ réécrire la chaîne d'audit, même si quelqu'un en prend le contrôle :
 | Rôle | Qui l'utilise | Ce qu'il peut faire |
 | --- | --- | --- |
 | `aineca-owner` | `aineca-manage db` | Possède les tables, passe les migrations, donne les droits |
-| `aineca` | les pages web, `aineca-worker`, `aineca-manage audit` et `user` | Lit et écrit les tables d'AINECA, mais ne fait qu'ajouter à la chaîne d'audit |
+| `aineca` | les pages web, `aineca-worker`, `aineca-manage audit` et `user` | Lit et écrit les tables d'AINECA, mais ne fait qu'ajouter à la chaîne d'audit et aux valeurs personnelles auxquelles elle renvoie |
 | `aineca-signer` | `aineca-signer` | Ajoute des entrées d'audit et des points de contrôle, émet, publie |
 
 Seul le propriétaire d'une table peut désactiver ce qui refuse de modifier une

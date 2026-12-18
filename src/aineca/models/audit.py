@@ -70,7 +70,7 @@ class AuditCheckpoint(Base):
 
 
 class PersonalValue(Base):
-    """A person's e-mail address or name that an audit entry speaks of.
+    """A person's e-mail address, name or certificate name that an audit entry speaks of.
 
     The entry holds only :attr:`ref` and the HMAC-SHA256 of the value under
     :attr:`key`: the row may be erased (ADR 0019), and the entry then tells
@@ -83,6 +83,9 @@ class PersonalValue(Base):
 
     ref: Mapped[str] = mapped_column(Text, primary_key=True)
     key: Mapped[bytes] = mapped_column(LargeBinary(32))
+    # Which value: display_name, email, subject or issuer, to answer a
+    # request for one's data without reading every entry.
+    field: Mapped[str] = mapped_column(Text)
     value: Mapped[str] = mapped_column(Text)
     # The account it belongs to, so that it can be found and erased with the
     # account's data: an account is not deleted while values point to it.

@@ -108,10 +108,15 @@ def test_a_signature_proves_the_key(db_app: Flask, max_client: FlaskClient, make
         entry = audit.list_entries(get_session(), audit.EntryFilter(), 1)[0]
         assert entry.action == "auth.certificate.add"
         assert entry.details["proof"] == "signature"
-        # The subject names a person, often: kept apart from the chain.
-        assert "robot" not in str(entry.details["subject"])
-        [shown] = personal.reveal(get_session(), entry.action, entry.details)
-        assert (shown.field, shown.value) == ("subject", "CN=robot")
+        # The subject names a person, often, and so may the issuer of one
+        # made by that person: kept apart from the chain.
+        assert "robot" not in str(entry.details)
+        assert "Client CA" not in str(entry.details)
+        shown = personal.reveal(get_session(), entry.action, entry.details)
+        assert [(item.field, item.value) for item in shown] == [
+            ("subject", "CN=robot"),
+            ("issuer", "CN=Client CA"),
+        ]
         assert get_session().scalars(select(CertificateChallenge)).first() is None
     assert row.subject == "CN=robot"
 

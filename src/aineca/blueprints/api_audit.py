@@ -7,6 +7,7 @@ import hashlib
 from typing import Any, Final, cast
 
 import marshmallow as ma
+from flask import g
 from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
@@ -50,8 +51,8 @@ class EntrySchema(ma.Schema):
     details = ma.fields.Dict(
         required=True,
         metadata={
-            "description": "As in the chain. An e-mail address or name is a reference: "
-            '{"personal": ref, "hmac_sha256": hex}'
+            "description": "As in the chain. An e-mail address, a name, or the subject or "
+            'issuer of a client certificate is a reference: {"personal": ref, "hmac_sha256": hex}'
         },
     )
     personal = computed(
@@ -64,9 +65,11 @@ class EntrySchema(ma.Schema):
                 "state": item.state,
                 "value": item.value,
             }
-            for item in personal_values.reveal(get_session(), entry.action, entry.details)
+            for item in personal_values.reveal(
+                get_session(), entry.action, entry.details, g.get("audit_personal")
+            )
         ],
-        "The values the references stand for: field (display_name, email or subject), "
+        "The values the references stand for: field (display_name, email, subject or issuer), "
         "when (before, after or empty), ref, state (present, erased or altered), and the "
         "value when present",
     )
@@ -176,7 +179,10 @@ class Entries(MethodView):
     def get(self, query: dict[str, Any]) -> list[audit.AuditEntry]:
         """List entries, newest first; page with ``before``."""
         limit = query.pop("limit")
-        return audit.list_entries(get_session(), audit.EntryFilter(**query), limit)
+        entries = audit.list_entries(get_session(), audit.EntryFilter(**query), limit)
+        # The values they refer to, read at once rather than entry by entry.
+        g.audit_personal = personal_values.load(get_session(), entries)
+        return entries
 
 
 @blp.route("/entries/<bigint:seq>")

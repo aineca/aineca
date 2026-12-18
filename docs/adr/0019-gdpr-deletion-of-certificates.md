@@ -25,10 +25,12 @@ entries are pseudonymised rather than removed. The privacy notice must say so.
 
 The audit chain cannot be changed, so it holds no value that must be erasable.
 An account's e-mail address and display name, in the entries that create or
-change an account, and the subject of a client certificate added or removed,
+change an account, and the subject and issuer of a client certificate added or removed,
 are replaced by a reference and an HMAC-SHA256 of the value
-under a random key. The value and its key go into `audit_personal_values`,
-with the account they belong to. Erasing the row pseudonymises the entry: the
+under a random key. The value, its key and which field it is go into
+`audit_personal_values`, with the account they belong to. The subject of a
+certificate presented with an unknown code belongs to no known account: such
+rows are erased by their age. Erasing the row pseudonymises the entry: the
 reference and the HMAC tell nothing of the value without the key. While the row
 is there, the HMAC shows whether it still holds the value recorded. The user
 name stays in the chain, to tell who did what, and so does the address of a
