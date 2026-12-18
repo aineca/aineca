@@ -55,8 +55,17 @@
 <section class="panel" aria-labelledby="reset-heading">
   <h2 id="reset-heading">{{ _("Lost factor") }}</h2>
   <p>{{ _("When the owner lost a security key or phone, or a credential may have leaked: remove the password, second factors, API tokens and client certificates, end every session, and make a new setup link.") }}</p>
+  {%- if not user.active %}
+  <div class="notice"><p>{{ _("The account is disabled: its setup link will open only once you enable it, within 72 hours. Reset it first if its credentials leaked.") }}</p></div>
+  {%- endif %}
   <form method="post" action="{{ url_for('subscribers.reset', username=user.username) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <div class="check">
+        <input id="confirm-reset" name="confirm" type="checkbox" value="1" required>
+        <label for="confirm-reset">{{ _("I understand: the owner has to set the account up again, and nothing removed comes back.") }}</label>
+      </div>
+    </div>
     <button type="submit" class="button button--secondary">{{ _("Reset and make a setup link") }}</button>
   </form>
 </section>

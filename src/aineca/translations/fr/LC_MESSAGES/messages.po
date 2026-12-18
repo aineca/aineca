@@ -671,6 +671,13 @@ msgstr "Demander au service de signature"
 msgid "Ask to revoke the certificate"
 msgstr "Demander la révocation du certificat"
 
+msgid ""
+"Ask whoever gave it to you for a new one. If you set your account up "
+"already, sign in."
+msgstr ""
+"Demandez-en un nouveau à la personne qui vous l'a donné. Si vous avez "
+"déjà configuré votre compte, connectez-vous."
+
 msgid "At least 12 characters. A sentence you will remember works well."
 msgstr ""
 "Au moins 12 caractères. Une phrase dont vous vous souviendrez fait très "
@@ -1487,6 +1494,13 @@ msgstr "S'authentifier auprès de l'API et comprendre ses erreurs"
 msgid "I already have an account"
 msgstr "J'ai déjà un compte"
 
+msgid ""
+"I understand: the owner has to set the account up again, and nothing "
+"removed comes back."
+msgstr ""
+"Je comprends : la personne devra configurer de nouveau son compte, et "
+"rien de ce qui est supprimé ne revient."
+
 msgid "IP addresses"
 msgstr "Adresses IP"
 
@@ -1750,6 +1764,9 @@ msgstr "Lignes"
 
 msgid "Lines imported before"
 msgstr "Lignes déjà importées"
+
+msgid "Link no longer valid"
+msgstr "Lien qui n'est plus valable"
 
 msgid "List a store's keys: identifier, label, algorithm and fingerprint."
 msgstr ""
@@ -3067,6 +3084,21 @@ msgstr ""
 msgid "The account is disabled, or may no longer use this profile."
 msgstr "Le compte est désactivé, ou ne peut plus utiliser ce profil."
 
+msgid ""
+"The account is disabled: its setup link will open only once you enable "
+"it, within 72 hours. Reset it first if its credentials leaked."
+msgstr ""
+"Le compte est désactivé : son lien de configuration ne s'ouvrira qu'une "
+"fois le compte réactivé, dans les 72 heures. Réinitialisez-le d'abord si "
+"ses moyens d'authentification ont fuité."
+
+msgid ""
+"The account is disabled: the link opens only once you enable it. Enable "
+"it within 72 hours, after giving the link."
+msgstr ""
+"Le compte est désactivé : le lien ne s'ouvre qu'une fois le compte "
+"réactivé. Réactivez-le dans les 72 heures, après avoir remis le lien."
+
 msgid "The account may sign in"
 msgstr "Le compte peut se connecter"
 
@@ -3670,6 +3702,15 @@ msgstr ""
 "Ce compte n'est pas encore configuré. Demandez un lien de configuration à"
 " un administrateur."
 
+msgid ""
+"This account no longer decides on the profiles it was attached to as an "
+"officer, nor on the requests filed under them that are still open. Giving"
+" the role back attaches it to none."
+msgstr ""
+"Ce compte ne décide plus des profils auxquels il était rattaché comme "
+"opérateur, ni des demandes encore ouvertes déposées sous ceux-ci. Lui "
+"rendre le rôle ne le rattache à aucun."
+
 msgid "This address is confirmed already."
 msgstr "Cette adresse est déjà confirmée."
 
@@ -3902,6 +3943,13 @@ msgstr "Cet usage nécessite la signature numérique."
 msgid "This request was decided or withdrawn already."
 msgstr "Cette demande a déjà été traitée ou retirée."
 
+msgid ""
+"This setup link has expired, was already used, or belongs to an account "
+"that is disabled."
+msgstr ""
+"Ce lien de configuration a expiré, a déjà servi, ou appartient à un "
+"compte désactivé."
+
 msgid "This text is too long."
 msgstr "Ce texte est trop long."
 
@@ -3925,6 +3973,9 @@ msgstr "Cette valeur est trop longue ou n'est pas valide."
 
 msgid "This value is unknown or not allowed."
 msgstr "Cette valeur est inconnue ou interdite."
+
+msgid "Tick the box to confirm: the reset cannot be undone."
+msgstr "Cochez la case pour confirmer : la réinitialisation ne se défait pas."
 
 msgid "Time"
 msgstr "Date"

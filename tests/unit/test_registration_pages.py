@@ -314,17 +314,20 @@ def test_officers_invite_subscribers(app: Flask, rita: FlaskClient) -> None:
     assert "disabled" in rita.get("/ra/subscribers/").get_data(as_text=True)
     assert rita.post("/ra/subscribers/nina/profiles", data={}).status_code == 303
     assert rita.post("/ra/subscribers/nina/profiles", data={"profiles": "x"}).status_code == 400
-    assert "/setup/" in rita.post("/ra/subscribers/nina/reset").get_data(as_text=True)
+    # Disabled above: reset all the same, its link waits until it is enabled.
+    reset = rita.post("/ra/subscribers/nina/reset", data={"confirm": "1"}).get_data(as_text=True)
+    assert "/setup/" in reset
+    assert "the link opens only once you enable it" in reset
 
 
 def test_officers_cannot_touch_other_accounts(app: Flask, rita: FlaskClient) -> None:
     _client(app, "boss", "admin")
     _client(app, "mixed", "admin", "subscriber")
     assert rita.get("/ra/subscribers/boss").status_code == 404
-    assert rita.post("/ra/subscribers/boss/reset").status_code == 404
+    assert rita.post("/ra/subscribers/boss/reset", data={"confirm": "1"}).status_code == 404
     page = rita.get("/ra/subscribers/mixed").get_data(as_text=True)
     assert "only an administrator can change or reset it" in page
-    assert rita.post("/ra/subscribers/mixed/reset").status_code == 403
+    assert rita.post("/ra/subscribers/mixed/reset", data={"confirm": "1"}).status_code == 403
     assert rita.post("/ra/subscribers/mixed", data={"active": "0"}).status_code == 403
     assert rita.post("/ra/subscribers/mixed/profiles", data={"profiles": "web"}).status_code == 303
     client, headers = app.test_client(), _officer_headers(app)

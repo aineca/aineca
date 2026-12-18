@@ -49,12 +49,17 @@ and stops its API tokens. To protect AINECA from a lock-out, you cannot remove
 your own administrator role or disable your own account, and the last active
 administrator stays one. Disabling an officer or a subscriber, or taking away
 the officer role, sends the certificate requests concerned back for approval;
-the page lists them.
+the page lists them. Taking the officer role away also detaches the account
+from its profiles and from the open requests filed under them: giving the role
+back later attaches it to none.
 
 **Reset and make a setup link** is for a lost security key or phone, or a
 credential that may have leaked. It removes the password, second factors, API
 tokens and client certificates, ends every session, and gives a new setup
-link.
+link. Tick the box first: nothing removed comes back. If credentials leaked,
+disable the account, reset it, then enable it: its link opens only once it is
+enabled, within the 72 hours. A link that expired, was used, or belongs to a
+disabled account says so, and asks for a new one.
 
 The same actions are available on the command line: `aineca-manage user
 list`, `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`)

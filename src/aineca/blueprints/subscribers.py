@@ -252,17 +252,22 @@ def set_profiles(username: str) -> Response | tuple[str, int]:
 
 
 @bp.post("/<username>/reset")
-def reset(username: str) -> str:
+def reset(username: str) -> str | tuple[str, int]:
     """Remove a subscriber's credentials, and show a new setup link.
 
     Args:
         username: The user name.
 
     Returns:
-        The page with the setup link.
+        The page with the setup link, or the subscriber's page with an error.
     """
     session = get_session()
     user = _load(username)
+    # Who may not reset learns no more than before; the others confirm.
+    if not subscribers.in_charge(session, _officer(), user):
+        abort(403)
+    if not inputs.ticked("confirm"):
+        return _page(username, _("Tick the box to confirm: the reset cannot be undone.")), 400
     try:
         secret = subscribers.reset(session, user, actor=current_actor(), officer=_officer())
     except subscribers.NotManageableError:

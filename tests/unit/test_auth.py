@@ -603,7 +603,7 @@ def test_account_page_shows_the_chosen_account(app: Flask) -> None:
         assert 'action="/admin/users/alice/reset"' in html
         assert "/admin/users/root" not in html
         assert ">root</a>" in html  # the header still names who is signed in
-    html = client.post("/admin/users/alice/reset").get_data(as_text=True)
+    html = client.post("/admin/users/alice/reset", data={"confirm": "1"}).get_data(as_text=True)
     assert re.search(r"<h1>[^<]*alice", html)
     assert "/admin/users/root" not in html
 
@@ -615,7 +615,7 @@ def test_auditor_reads_the_chosen_account(app: Flask) -> None:
     html = client.get("/admin/users/alice").get_data(as_text=True)
     assert re.search(r"<h1>[^<]*alice", html)
     assert "/reset" not in html
-    assert client.post("/admin/users/alice/reset").status_code == 403
+    assert client.post("/admin/users/alice/reset", data={"confirm": "1"}).status_code == 403
 
 
 def test_layout_does_not_replace_page_variables(app: Flask) -> None:
@@ -736,7 +736,7 @@ def test_reset_removes_every_credential_and_ends_sessions(app: Flask, ready: byt
     assert token
     admin = app.test_client()
     sign_in(app, admin, "root", ("admin",))
-    html = admin.post("/admin/users/max/reset").get_data(as_text=True)
+    html = admin.post("/admin/users/max/reset", data={"confirm": "1"}).get_data(as_text=True)
     link = re.search(rf"{re.escape(ORIGIN)}(/setup/[A-Za-z0-9_-]+)", html)
     assert link
     assert owner.get("/account/").status_code == 302

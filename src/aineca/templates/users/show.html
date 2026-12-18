@@ -5,14 +5,20 @@
 {% block content %}
 <h1>{{ _("Account %(name)s", name=user.username) }}</h1>
 {% include "users/_nav.html" %}
-{%- if sent_back %}
+{%- if sent_back or detached %}
 <div class="status-message status-message--ok" role="status">
-  <p>{{ _("Saved.") }} {{ ngettext("A certificate request this account approved or filed goes back for approval, by every officer again:", "Certificate requests this account approved or filed go back for approval, by every officer again:", sent_back|length) }}</p>
+  <p>{{ _("Saved.") }}</p>
+  {%- if detached %}
+  <p>{{ _("This account no longer decides on the profiles it was attached to as an officer, nor on the requests filed under them that are still open. Giving the role back attaches it to none.") }}</p>
+  {%- endif %}
+  {%- if sent_back %}
+  <p>{{ ngettext("A certificate request this account approved or filed goes back for approval, by every officer again:", "Certificate requests this account approved or filed go back for approval, by every officer again:", sent_back|length) }}</p>
   <ul>
     {%- for number in sent_back %}
     <li>{{ _("Request %(number)s", number=number) }}</li>
     {%- endfor %}
   </ul>
+  {%- endif %}
 </div>
 {%- elif request.args.get("done") %}
 <p class="status-message status-message--ok" role="status">{{ _("Saved.") if request.args.get("done") == "saved" else _("Token revoked.") }}</p>
@@ -80,8 +86,17 @@
 <section class="panel" aria-labelledby="reset-heading">
   <h2 id="reset-heading">{{ _("Lost factor") }}</h2>
   <p>{{ _("When the owner lost a security key or phone, or a credential may have leaked: remove the password, second factors, API tokens and client certificates, end every session, and make a new setup link.") }}</p>
+  {%- if not user.active %}
+  <div class="notice"><p>{{ _("The account is disabled: its setup link will open only once you enable it, within 72 hours. Reset it first if its credentials leaked.") }}</p></div>
+  {%- endif %}
   <form method="post" action="{{ url_for('users.reset', username=user.username) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <div class="check">
+        <input id="confirm-reset" name="confirm" type="checkbox" value="1" required>
+        <label for="confirm-reset">{{ _("I understand: the owner has to set the account up again, and nothing removed comes back.") }}</label>
+      </div>
+    </div>
     <button type="submit" class="button button--secondary">{{ _("Reset and make a setup link") }}</button>
   </form>
 </section>
