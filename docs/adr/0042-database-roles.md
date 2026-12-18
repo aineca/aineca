@@ -1,6 +1,6 @@
 # ADR 0042: Three database roles, and a signer that remembers its checkpoints
 
-- Status: Proposed (decided by Max on 2026-12-17)
+- Status: Accepted (decided by Max on 2026-12-17)
 - Date: 2026-12-17
 - Completes: [ADR 0026](0026-audit-chain.md)
 
