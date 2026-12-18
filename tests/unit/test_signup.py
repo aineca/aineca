@@ -23,6 +23,7 @@ from aineca.db import get_session
 from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, get_redis
 from aineca.jobs import mail as mail_jobs
 from aineca.models.auth import EmailConfirmation, User
+from aineca.models.pki import Profile
 from aineca.subscribers import profiles_of
 from tests.conftest import api_headers, make_app, sign_in
 from tests.pki import make_ca
@@ -183,6 +184,9 @@ def _audit(app: Flask, prefix: str) -> list[tuple[str, str, dict[str, Any]]]:
         return [(e.action, e.target, e.details) for e in found]
 
 
+SAM = {"username": "sam", "profile": "web"}
+
+
 def _ask(app: Flask, address: str) -> FlaskClient:
     client = app.test_client()
     response = client.post("/register/", data={"email": address})
@@ -211,12 +215,16 @@ def test_register_from_the_portal_to_the_second_factor(app: Flask, mailbox: Mail
 
     link = mailbox.link()
     page = client.get(f"{link}?lang=en").get_data(as_text=True)
+    # The only profile open is chosen already.
+    assert 'value="web" aria-describedby="profile-hint" required checked' in page
     assert "sam@example.org" in page
     for bad, message in (("olga", "is taken"), ("Sam!", "lower-case")):
-        refused = client.post(link, data={"username": bad})
+        refused = client.post(link, data={"username": bad, "profile": "web"})
         assert refused.status_code == 400
         assert message in refused.get_data(as_text=True)
-    done = client.post(link, data={"username": "sam", "display_name": "Sam Martin"})
+    done = client.post(
+        link, data={"username": "sam", "display_name": "Sam Martin", "profile": "web"}
+    )
     assert done.status_code == 303
     assert done.location.startswith("/setup/")
     assert "Sam Martin" in client.get(done.location).get_data(as_text=True)
@@ -230,6 +238,66 @@ def test_register_from_the_portal_to_the_second_factor(app: Flask, mailbox: Mail
     assert client.get(link).status_code == 404, "the link works once"
     actions = [a for a, target, _d in _audit(app, "") if target == "user:sam"]
     assert actions == ["user.create", "user.email.confirm", "subscriber.profiles"]
+
+
+def test_a_registrant_chooses_one_open_profile(app: Flask, mailbox: Mailbox) -> None:
+    _open(app)
+    with app.app_context():
+        session = get_session()
+        olga = accounts.find(session, "olga")
+        assert olga is not None
+        signup.set_profiles(session, olga, actor="olga", names=["web", "mail"])
+        session.commit()
+    client = _ask(app, "sam@example.org")
+    run_jobs(app)
+    link = mailbox.link()
+    page = client.get(link).get_data(as_text=True)
+    assert 'id="profile-web"' in page
+    assert 'id="profile-mail"' in page
+    assert "checked" not in page.split('id="profile-mail"')[1].split(">")[0]
+    with app.app_context():
+        session = get_session()
+        hidden = session.scalar(select(Profile).where(Profile.name == "mail"))
+        assert hidden is not None
+        hidden.active = False  # open, but disabled meanwhile
+        session.commit()
+    for chosen in ({}, {"profile": "other"}, {"profile": ["web", "mail"]}, {"profile": "mail"}):
+        refused = client.post(link, data={"username": "sam", **chosen})
+        assert refused.status_code == 400
+        assert "Choose one of the profiles offered." in refused.get_data(as_text=True)
+    with app.app_context():
+        session = get_session()
+        assert accounts.find(session, "sam") is None
+        hidden = session.scalar(select(Profile).where(Profile.name == "mail"))
+        assert hidden is not None
+        hidden.active = True
+        session.commit()
+    # A refusal keeps what was chosen.
+    kept = client.post(link, data={"username": "Bad Name", "profile": "mail"})
+    assert 'value="mail" aria-describedby="profile-hint" required checked' in kept.get_data(
+        as_text=True
+    )
+    assert client.post(link, data={"username": "sam", "profile": "mail"}).status_code == 303
+    with app.app_context():
+        session = get_session()
+        sam = accounts.find(session, "sam")
+        assert sam is not None
+        assert [p.name for p in profiles_of(session, sam)] == ["mail"]
+
+
+def test_a_profile_closed_meanwhile_is_refused(app: Flask, mailbox: Mailbox) -> None:
+    _open(app)
+    client = _ask(app, "sam@example.org")
+    run_jobs(app)
+    with app.app_context():
+        session = get_session()
+        olga = accounts.find(session, "olga")
+        assert olga is not None
+        signup.set_profiles(session, olga, actor="olga", names=["mail"])
+        session.commit()
+    refused = client.post(mailbox.link(), data=SAM)
+    assert refused.status_code == 400
+    assert "Choose one of the profiles offered." in refused.get_data(as_text=True)
 
 
 def test_registration_is_closed_until_everyone_agrees(app: Flask) -> None:
@@ -314,7 +382,7 @@ def test_an_unfinished_registration_can_go_on(app: Flask, mailbox: Mailbox) -> N
     _open(app)
     client = _ask(app, "sam@example.org")
     run_jobs(app)
-    first = client.post(mailbox.link(), data={"username": "sam"}).location
+    first = client.post(mailbox.link(), data={"username": "sam", "profile": "web"}).location
     _ask(app, "sam@example.org")
     run_jobs(app)
     assert mailbox.last()[1] == "[AINECA] Finish creating your account"
@@ -357,7 +425,7 @@ def test_links_expire(app: Flask, mailbox: Mailbox) -> None:
         get_session().execute(update(EmailConfirmation).values(expires=past))
         get_session().commit()
     assert client.get(link).status_code == 404
-    assert client.post(link, data={"username": "sam"}).status_code == 404
+    assert client.post(link, data={"username": "sam", "profile": "web"}).status_code == 404
 
 
 def test_two_links_make_one_account(app: Flask, mailbox: Mailbox) -> None:
@@ -367,8 +435,8 @@ def test_two_links_make_one_account(app: Flask, mailbox: Mailbox) -> None:
     run_jobs(app)
     second = mailbox.link()
     mailbox.messages.pop()
-    assert client.post(mailbox.link(), data={"username": "sam"}).status_code == 303
-    refused = client.post(second, data={"username": "sam2"})
+    assert client.post(mailbox.link(), data=SAM).status_code == 303
+    refused = client.post(second, data={"username": "sam2", "profile": "web"})
     assert refused.status_code == 400
     assert "An account has this address by now" in refused.get_data(as_text=True)
 
@@ -378,7 +446,7 @@ def test_a_used_link_is_not_sent_again(app: Flask, mailbox: Mailbox) -> None:
     _open(app)
     client = _ask(app, "sam@example.org")
     run_jobs(app)
-    assert client.post(mailbox.link(), data={"username": "sam"}).status_code == 303
+    assert client.post(mailbox.link(), data=SAM).status_code == 303
     with app.app_context():
         (number,) = get_session().scalars(select(EmailConfirmation.id))
     sent = len(mailbox.messages)

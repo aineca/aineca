@@ -10,7 +10,9 @@ Si votre organisation le permet, le [portail](/) propose **Créer un compte** :
 
 1. Indiquez votre adresse e-mail. AINECA y envoie un lien qui fonctionne une seule
    fois, pendant 24 heures.
-2. Ouvrez le lien et choisissez un nom d'utilisateur.
+2. Ouvrez le lien, choisissez un nom d'utilisateur et l'un des profils proposés :
+   le type de certificat que vous demanderez. Un opérateur pourra vous en donner
+   d'autres ensuite, parmi ses propres profils.
 3. Choisissez un mot de passe et un second facteur, comme ci-dessous.
 
 Si vous avez fermé la page avant la fin, redemandez le lien : le nouveau message
@@ -78,9 +80,9 @@ rôles et vous permet de :
   sécurité en secours, ou remplacer votre application d'authentification.
   Vous ne pouvez pas retirer le dernier ;
 - **vous déconnecter partout ailleurs**, si vous avez laissé une session
-  ouverte sur un autre ordinateur ; vous pouvez révoquer vos jetons d'API en
-  même temps. Comme les autres changements, cela demande une connexion de
-  moins de 15 minutes, et votre session garde l'âge de cette connexion ;
+  ouverte sur un autre ordinateur ; vos jetons d'API sont révoqués en même
+  temps, sauf si vous décochez la case. Comme les autres changements, cela
+  demande une connexion de moins de 15 minutes, et votre session garde l'âge de cette connexion ;
 - **créer des jetons d'API** pour vos scripts (voir [API REST](api)). Un
   jeton n'est affiché qu'une fois, à sa création : copiez-le à ce moment-là.
   Il agit avec les rôles que vous lui avez choisis parmi les vôtres, jusqu'à

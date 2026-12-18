@@ -8,7 +8,9 @@ creates it and gives you a **setup link**, which works once, for 72 hours.
 If your organisation allows it, the [portal](/) offers **Create an account**:
 
 1. Give your e-mail address. AINECA sends it a link that works once, for 24 hours.
-2. Open the link and choose a user name.
+2. Open the link, choose a user name and one of the profiles offered: the kind
+   of certificate you will ask for. An officer can give you others later, among
+   their own profiles.
 3. Choose a password and a second factor, as below.
 
 If you closed the page before the end, ask for the link again: the new message
@@ -68,7 +70,8 @@ lets you:
 - **add or remove second factors**: add a second security key as a spare, or
   replace your authenticator application. You cannot remove your last one;
 - **sign out everywhere else**, if you left a session open on another
-  computer; you may revoke your API tokens at the same time. Like the other
+  computer; your API tokens are revoked at the same time, unless you untick
+  the box. Like the other
   changes, it needs a sign-in less than 15 minutes old, and your session
   keeps the age of that sign-in;
 - **create API tokens** for scripts (see [REST API](api)). A token is shown

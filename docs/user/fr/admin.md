@@ -213,8 +213,9 @@ Personne ne peut s'inscrire tant que :
 3. un [opérateur d'AE](ra) n'y a pas ouvert au moins un profil de certificat.
 
 La personne prouve qu'elle lit son adresse e-mail, puis choisit un nom
-d'utilisateur, un mot de passe et un second facteur. Elle ne peut demander des
-certificats que sous les profils ouverts, et un opérateur approuve toujours chaque
+d'utilisateur et l'un des profils ouverts, puis un mot de passe et un second
+facteur. Elle ne peut demander des certificats que sous ce profil, tant qu'un
+opérateur ne lui en donne pas d'autres, et un opérateur approuve toujours chaque
 demande.
 
 Le portail ne dit jamais si une adresse a déjà un compte : seul un message envoyé

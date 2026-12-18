@@ -353,8 +353,11 @@ def register(
     actor: str,
     username: str,
     display_name: str,
+    profile: str,
 ) -> str:
     """Create the account of someone who proved they read their address.
+
+    They get the one profile they chose, among those open to self-registration.
 
     Args:
         session: The database session; the caller commits.
@@ -362,17 +365,26 @@ def register(
         actor: Who registers.
         username: The user name they chose.
         display_name: Their name.
+        profile: The profile they chose.
 
     Returns:
         The setup link's secret, to go on with the password and second factor.
 
     Raises:
-        SignupError: If registration closed meanwhile, or an account has the
-            address by now.
+        SignupError: If registration closed meanwhile, an account has the
+            address by now, or the profile is not open to them.
         AccountError: If the user name is refused.
     """
     if not is_open(session):
         raise SignupError("closed", "self-registration is closed")
+    # Locked: an officer who closes it meanwhile waits, or is seen.
+    found = session.scalar(
+        select(Profile)
+        .where(Profile.name == profile, Profile.self_registration, Profile.active)
+        .with_for_update()
+    )
+    if found is None:
+        raise SignupError("profile", "choose one of the profiles open to self-registration")
     if accounts_at(session, confirmation.email):
         raise SignupError("known", "an account has this address")
     user, secret = accounts.create(
@@ -383,7 +395,7 @@ def register(
         session,
         user,
         actor=actor,
-        names=[profile.name for profile in open_profiles(session)],
+        names=[found.name],
         officer=subscribers.UNLIMITED,
     )
     confirmation.used = chain.now()

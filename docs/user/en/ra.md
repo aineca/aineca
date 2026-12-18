@@ -34,9 +34,9 @@ profile, so a subscriber you create gets at least one of your profiles. If the
 account has another role too, you can only choose its profiles: an
 administrator does the rest. When you or an administrator reset an account,
 AINECA tells its owner by e-mail, at the last address they confirmed, even if
-someone typed another one since. People who register by themselves get every
-open profile: if these belong to several officers, only an administrator or
-an officer of all of them can reset such an account.
+someone typed another one since. People who register by themselves choose one
+of the open profiles, and get that one only: an officer can give them others
+among the profiles the officer is attached to.
 
 Next to an e-mail address, *confirmed* means that its owner proved they read it.
 An address that you type is *not confirmed*, until its owner confirms it from

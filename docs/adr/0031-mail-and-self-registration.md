@@ -2,7 +2,8 @@
 
 - Status: Accepted (decided by Max on 2026-12-16, with the rules on client addresses
   below); where the mail server is set amended by
-  [ADR 0034](0034-mail-server-from-the-web-pages.md)
+  [ADR 0034](0034-mail-server-from-the-web-pages.md); one chosen profile and the
+  reset notice decided on 2026-12-18
 - Date: 2026-12-15
 - Amends: "No self-registration" in [ADR 0027](0027-accounts-sign-in-and-roles.md)
 
@@ -17,8 +18,10 @@ exist, and an organisation may want them to create their own accounts.
   default. Registration officers open it, profile by profile, among the profiles
   they are attached to. Neither is part of a profile's versions.
 - **It only gives the right to ask.** A self-registered account is a subscriber
-  under the open profiles. It needs a second factor, and officers approve each of
-  its requests.
+  under one of the open profiles, which the person chooses when they create it
+  (decided on 2026-12-18; until then it got every open profile). An officer may
+  give it others among the profiles the officer is attached to. It needs a second factor, and officers
+  approve each of its requests.
 - **An address is proved by a link** that works once, for 24 hours. The address
   comes first, the account after: an unproved address creates nothing. Opening
   the link changes nothing by itself, since mail filters open links too.
@@ -27,6 +30,11 @@ exist, and an organisation may want them to create their own accounts.
 - **E-mail never recovers an account.** A reset still goes through an officer or
   an administrator. The one setup link sent by mail is for a self-registered
   account that was never set up.
+- **A reset is told to its owner.** When an officer or an administrator resets
+  an account, the last address its owner confirmed gets a message saying so,
+  without the setup link, even if another address was typed since (decided on
+  2026-12-18, as built in phase 1; see also
+  [ADR 0037](0037-registration-officers-and-subscribers.md)).
 - **Changing one's address** needs a recent sign-in, a link opened from the new
   address in the same account's session, and tells the old address. An address
   typed by someone else is marked as not confirmed.

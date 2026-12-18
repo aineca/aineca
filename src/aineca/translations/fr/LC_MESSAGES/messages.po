@@ -1081,6 +1081,9 @@ msgstr "Choisissez comment la connexion est chiffrée."
 msgid "Choose one of the levels offered."
 msgstr "Choisissez l'un des niveaux proposés."
 
+msgid "Choose one of the profiles offered."
+msgstr "Choisissez l'un des profils proposés."
+
 msgid "Choose one of your profiles."
 msgstr "Choisissez l'un de vos profils."
 
@@ -3450,6 +3453,13 @@ msgstr[2] ""
 "Les clés de ces certificats valides sont signalées comme compromises : "
 "révoquez-les, pour compromission de clé."
 
+msgid ""
+"The kind of certificate you will ask for. Choose one: an officer can give"
+" you others later."
+msgstr ""
+"Le type de certificat que vous demanderez. Choisissez-en un : un "
+"opérateur pourra vous en donner d'autres ensuite."
+
 #, python-format
 msgid ""
 "The link works once, for %(hours)d hours. If nothing comes within a few "
@@ -4579,8 +4589,8 @@ msgstr ""
 "Vous n'étiez pas rattaché à ce profil au dépôt de la demande : c'est aux "
 "opérateurs qui l'étaient de décider."
 
-msgid "You will be able to request:"
-msgstr "Vous pourrez demander :"
+msgid "You will choose one of these profiles:"
+msgstr "Vous choisirez l'un de ces profils :"
 
 msgid "Your API tokens"
 msgstr "Vos jetons d'API"
@@ -4626,11 +4636,11 @@ msgstr "Votre adresse"
 
 #, python-format
 msgid ""
-"Your address %(email)s is confirmed. Choose a user name; you will then "
-"choose a password and a second factor."
+"Your address %(email)s is confirmed. Choose a user name and a profile; "
+"you will then choose a password and a second factor."
 msgstr ""
-"Votre adresse %(email)s est confirmée. Choisissez un nom d'utilisateur ; "
-"vous choisirez ensuite un mot de passe et un second facteur."
+"Votre adresse %(email)s est confirmée. Choisissez un nom d'utilisateur et"
+" un profil ; vous choisirez ensuite un mot de passe et un second facteur."
 
 msgid "Your address, as AINECA sees it"
 msgstr "Votre adresse, vue par AINECA"

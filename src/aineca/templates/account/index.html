@@ -261,7 +261,7 @@ openssl pkeyutl -sign -rawin -inkey key.pem -in statement.txt -out signature.bin
     {%- if user.tokens %}
     <div class="field">
       <div class="check">
-        <input id="sessions-revoke-tokens" name="revoke_tokens" type="checkbox" value="1">
+        <input id="sessions-revoke-tokens" name="revoke_tokens" type="checkbox" value="1" checked>
         <label for="sessions-revoke-tokens">{{ _("Revoke my API tokens too") }}</label>
       </div>
     </div>

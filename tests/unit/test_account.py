@@ -541,6 +541,21 @@ def test_a_token_takes_some_of_its_owners_roles(
         assert get_session().scalars(select(ApiToken)).first() is None
 
 
+def test_signing_out_elsewhere_revokes_tokens_unless_unticked(
+    app: Flask, client: FlaskClient
+) -> None:
+    headers = _token(client)
+    page = client.get("/account/").get_data(as_text=True)
+    assert 'id="sessions-revoke-tokens" name="revoke_tokens" type="checkbox" value="1" checked' in (
+        page
+    )
+    # A form sends an unticked box as nothing: the tokens stay.
+    assert client.post("/account/sessions/end").status_code == 303
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
+    assert client.post("/account/sessions/end", data={"revoke_tokens": "1"}).status_code == 303
+    assert app.test_client().get("/api/v1/me", headers=headers).status_code == 401
+
+
 def test_a_session_issued_again_keeps_its_age(app: Flask, client: FlaskClient) -> None:
     """A stale copy of a cookie cannot make itself fresh, nor revoke tokens."""
     headers = _token(client)

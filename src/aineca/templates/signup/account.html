@@ -4,7 +4,7 @@
 {% block content %}
 <h1>{{ _("Create an account") }}</h1>
 {% include "auth/_error.html" %}
-<p>{{ _("Your address %(email)s is confirmed. Choose a user name; you will then choose a password and a second factor.", email=email) }}</p>
+<p>{{ _("Your address %(email)s is confirmed. Choose a user name and a profile; you will then choose a password and a second factor.", email=email) }}</p>
 <form class="form-narrow" method="post" action="{{ url_for('signup.register', secret=secret) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="field">
@@ -17,6 +17,16 @@
     <input id="display_name" name="display_name" value="{{ form.display_name }}" maxlength="200" autocomplete="name" aria-describedby="name-hint">
     <p id="name-hint" class="hint">{{ _("Your full name helps the officers who decide on your requests.") }}</p>
   </div>
+  <fieldset class="field">
+    <legend>{{ _("Profile") }}</legend>
+    <p id="profile-hint" class="hint">{{ _("The kind of certificate you will ask for. Choose one: an officer can give you others later.") }}</p>
+    {%- for name, title in profiles %}
+    <div class="check">
+      <input id="profile-{{ name }}" name="profile" type="radio" value="{{ name }}" aria-describedby="profile-hint" required{% if name == chosen or profiles|length == 1 %} checked{% endif %}>
+      <label for="profile-{{ name }}">{{ title }} ({{ name }})</label>
+    </div>
+    {%- endfor %}
+  </fieldset>
   <button type="submit" class="button">{{ _("Create my account") }}</button>
 </form>
 {% endblock %}

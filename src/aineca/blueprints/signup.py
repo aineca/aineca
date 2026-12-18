@@ -15,6 +15,7 @@ from aineca import signup
 from aineca.auth import accounts, current_actor, current_user
 from aineca.blueprints import _inputs as inputs
 from aineca.db import get_session
+from aineca.inputs import NAME
 from aineca.jobs import get_redis
 from aineca.models.auth import EmailConfirmation
 from aineca.profiles import store
@@ -51,8 +52,13 @@ def _too_many() -> bool:
     return count > ADDRESS_LIMIT
 
 
+def _choices() -> list[tuple[str, str]]:
+    found = signup.open_profiles(get_session())
+    return [(p.name, store.spec_of(p.current).title) for p in found]
+
+
 def _titles() -> list[str]:
-    return [store.spec_of(p.current).title for p in signup.open_profiles(get_session())]
+    return [title for _name, title in _choices()]
 
 
 @bp.route("/", methods=["GET", "POST"])
@@ -110,13 +116,17 @@ def register(secret: str) -> str | tuple[str, int] | Response:
     """
     confirmation = _load(secret)
     form = {key: inputs.line(key) for key in ("username", "display_name")}
+    # Exactly one; several are refused, as none is, never cut down to one.
+    values = inputs.several("profile", NAME)
+    chosen = values[0] if len(values) == 1 else ""
+    page = {"secret": secret, "email": confirmation.email, "form": form}
     if request.method != "POST":
-        return render_template(
-            "signup/account.html", secret=secret, email=confirmation.email, form=form
-        )
+        return render_template("signup/account.html", **page, profiles=_choices(), chosen=chosen)
     session = get_session()
     try:
-        setup = signup.register(session, confirmation, actor=current_actor(), **form)
+        setup = signup.register(
+            session, confirmation, actor=current_actor(), profile=chosen, **form
+        )
     except accounts.AccountError as exc:
         session.rollback()
         error = {
@@ -127,13 +137,18 @@ def register(secret: str) -> str | tuple[str, int] | Response:
             "exists": _("This user name is taken."),
             "display-name": _("This name is too long, or holds control or invisible characters."),
         }[exc.code]
-    except signup.SignupError:
+    except signup.SignupError as exc:
         session.rollback()
-        error = _("An account has this address by now. Sign in to it.")
+        if exc.code == "profile":
+            error = _("Choose one of the profiles offered.")
+        elif exc.code == "closed":
+            abort(404)  # as for every page here once it is closed
+        else:
+            error = _("An account has this address by now. Sign in to it.")
     else:
         session.commit()
         return redirect(url_for("auth.setup", secret=setup), code=303)
-    page = render_template(
-        "signup/account.html", secret=secret, email=confirmation.email, form=form, error=error
+    answer = render_template(
+        "signup/account.html", **page, profiles=_choices(), chosen=chosen, error=error
     )
-    return page, 400
+    return answer, 400
