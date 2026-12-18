@@ -26,8 +26,12 @@ A key that another CA already has is refused: a new certificate for that key
 updates the CA that has it.
 
 Copy the `certificate sha256` from the ceremony record into the form: if the
-file was replaced on the way, the import is refused. Only import certificates,
-never a private key.
+file was replaced on the way, the import is refused. The fingerprint is required
+when no signer of this instance holds the key that signed the certificate, as
+for a root and the CAs it signs on the offline machine: the fingerprint, written
+down at the ceremony and carried apart from the file, is then the only proof
+that the file is the one signed there. The same holds when a CA's certificate is
+replaced. Only import certificates, never a private key.
 
 As soon as it is imported, a CA appears on the public
 [Authorities](/authorities/) page, where anyone can see its name, subject and

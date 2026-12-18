@@ -11,5 +11,5 @@
   <div class="field">
     <label for="sha256">{{ _("Fingerprint in the ceremony record (SHA-256)") }}</label>
     <input id="sha256" name="sha256" class="wide" value="{{ form.sha256 }}" maxlength="200" spellcheck="false" autocomplete="off" aria-describedby="sha256-hint">
-    <p id="sha256-hint" class="hint">{{ _("Optional, but recommended: if the file was replaced on the way, the import is refused. The ceremony printed it as “certificate sha256”.") }}</p>
+    <p id="sha256-hint" class="hint">{{ _("Needed when no signer of this instance holds the key that signed it, as for an offline root: if the file was replaced on the way, it is refused. The ceremony printed it as “certificate sha256”.") }}</p>
   </div>

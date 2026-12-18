@@ -232,3 +232,18 @@ def register_certificate(client: FlaskClient, data: bytes, key: Any) -> Any:
         },
         content_type="multipart/form-data",
     )
+
+
+def fingerprint_of(data: bytes) -> str:
+    """A certificate's SHA-256, as its ceremony record holds it (ADR 0039)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+
+    try:
+        certificate = x509.load_pem_x509_certificate(data)
+    except ValueError:
+        try:
+            certificate = x509.load_der_x509_certificate(data)
+        except ValueError:
+            return ""  # not a certificate: refused for that
+    return certificate.fingerprint(hashes.SHA256()).hex()

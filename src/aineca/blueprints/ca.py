@@ -35,6 +35,10 @@ def _message(error: authorities.AuthorityError) -> str:
             "The certificate does not have the fingerprint you gave. Check the ceremony "
             "record: the file may have been replaced."
         ),
+        "fingerprint-needed": _(
+            "No signer of this instance holds the key that signed this certificate: give its "
+            "fingerprint from the ceremony record."
+        ),
         "not-a-ca": _("This is not a CA certificate."),
         "hidden": _("This CA's name holds control or invisible characters."),
         "floor": _(

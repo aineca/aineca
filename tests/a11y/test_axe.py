@@ -19,6 +19,7 @@ from tests.browser import (
     self_registration,
     two_approvals,
 )
+from tests.conftest import fingerprint_of
 from tests.pki import make_ca
 from tests.registration import (
     allow,
@@ -189,7 +190,13 @@ def test_authority_and_legacy_profile_pages(
         session = get_session()
         root = make_ca(f"Root {tag}")
         for name, ca in ((f"r-{tag}", root), (f"i-{tag}", make_ca(f"Issuing {tag}", root))):
-            authorities.import_certificate(session, actor="a11y", name=name, data=ca.pem)
+            authorities.import_certificate(
+                session,
+                actor="a11y",
+                name=name,
+                data=ca.pem,
+                expected_sha256=fingerprint_of(ca.pem),
+            )
         content = {
             **templates.content("email"),
             "title": "Mail",
@@ -343,7 +350,13 @@ def test_certification_trees(
     with live_app.app_context():
         session = get_session()
         for name, ca in tree.items():
-            authorities.import_certificate(session, actor="a11y", name=f"{name}-{tag}", data=ca.pem)
+            authorities.import_certificate(
+                session,
+                actor="a11y",
+                name=f"{name}-{tag}",
+                data=ca.pem,
+                expected_sha256=fingerprint_of(ca.pem),
+            )
         session.commit()
     anonymous_page.goto(f"{live_server}/authorities/?lang={lang}")
     anonymous_page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true })")
@@ -491,7 +504,13 @@ def test_revocation_pages(  # noqa: PLR0917
             session = get_session()
             root = make_ca(f"Root {tag}")
             for name, ca in ((f"r-{tag}", root), (f"i-{tag}", make_ca(f"Issuing {tag}", root))):
-                authorities.import_certificate(session, actor="a11y", name=name, data=ca.pem)
+                authorities.import_certificate(
+                    session,
+                    actor="a11y",
+                    name=name,
+                    data=ca.pem,
+                    expected_sha256=fingerprint_of(ca.pem),
+                )
             # As the import of the root's CRL does.
             row = authorities.find(session, f"i-{tag}")
             assert row is not None

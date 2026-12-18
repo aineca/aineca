@@ -37,7 +37,7 @@ from aineca.models.status import CRL, OCSPResponder, OCSPResponse
 from aineca.profiles import ProfileError
 from aineca.signer import certificates as certs
 from aineca.signer import publication, service, status
-from tests.conftest import FakeTlsSocket, api_headers, make_app, sign_in
+from tests.conftest import FakeTlsSocket, api_headers, fingerprint_of, make_app, sign_in
 from tests.registration import (
     SECRET,
     SignerStore,
@@ -752,9 +752,10 @@ def test_a_ca_that_its_issuer_revoked_is_not_imported(app: Flask, keys: SignerSt
     late = certs.sign_subordinate(keys.store, root_key, root, request, 5)
     _offline(app, "root-classical")
     _import(app, _root_crl(keys, late.serial_number))
+    pem = late.public_bytes(Encoding.PEM)
     with app.app_context(), pytest.raises(authorities.AuthorityError) as caught:
         authorities.import_certificate(
-            get_session(), actor="cora", name="late", data=late.public_bytes(Encoding.PEM)
+            get_session(), actor="cora", name="late", data=pem, expected_sha256=fingerprint_of(pem)
         )
     assert caught.value.code == "revoked"
 

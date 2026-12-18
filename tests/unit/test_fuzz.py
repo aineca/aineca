@@ -55,7 +55,7 @@ from aineca.signer import ALLOWED_FUNCTIONS, jobs, queue_name, service
 from aineca.signer import main as signer_main
 from aineca.signer.certificates import CertificateError
 from tests import fuzzing
-from tests.conftest import api_headers, register_certificate, sign_in
+from tests.conftest import api_headers, fingerprint_of, register_certificate, sign_in
 from tests.pki import make_ca
 from tests.registration import (
     STORE,
@@ -207,7 +207,11 @@ def test_files_sent_to_the_pages(app: Flask, failures: list[str]) -> None:
     der = root.certificate.public_bytes(Encoding.DER)
     csr = fuzzing._csr(KEY, "CN=www.example.org,O=Org,C=FR", x509.DNSName("www.example.org"))
     crl = fuzzing.sample_crl(root.certificate, KEY)
-    form = {"name": "offline", "certificate": (io.BytesIO(root.pem), "root.pem")}
+    form = {
+        "name": "offline",
+        "certificate": (io.BytesIO(root.pem), "root.pem"),
+        "sha256": fingerprint_of(root.pem),
+    }
     assert client.post("/ca/import", data=form).status_code == 303
 
     def api_request(data: bytes) -> Any:

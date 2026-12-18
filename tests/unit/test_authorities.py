@@ -22,9 +22,10 @@ from sqlalchemy.exc import ProgrammingError
 from aineca import audit, authorities, revocation
 from aineca.db import get_session
 from aineca.models.pki import EarlierCACertificate
+from aineca.models.ra import SignerKey
 from aineca.models.status import CRL
 from aineca.profiles import HIERARCHIES, templates
-from tests.conftest import api_headers, sign_in
+from tests.conftest import api_headers, fingerprint_of, sign_in
 from tests.pki import TestCA, make_ca
 
 pytestmark = pytest.mark.services
@@ -54,7 +55,10 @@ def issuing(root: TestCA) -> TestCA:
 
 
 def _import(client: FlaskClient, name: str, ca: TestCA | bytes, **extra: str) -> Any:
+    """Import as from the ceremony record: with the fingerprint, unless given."""
     data = ca if isinstance(ca, bytes) else ca.pem
+    if "sha256" not in extra:
+        extra["sha256"] = fingerprint_of(data)
     return client.post(
         "/ca/import", data={"name": name, "certificate": (io.BytesIO(data), "ca.pem"), **extra}
     )
@@ -178,9 +182,78 @@ def test_fingerprint_is_checked(client: FlaskClient, root: TestCA) -> None:
     assert _import(client, "root", root, sha256=f" {fingerprint} ").status_code == 303
 
 
+def _signer_holds(app: Flask, ca: TestCA) -> None:
+    """As a signer of this instance says it holds the CA's key."""
+    key = ca.certificate.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    with app.app_context():
+        get_session().add(
+            SignerKey(public_key_sha256=hashlib.sha256(key).digest(), key_store="s", key_id="k")
+        )
+        get_session().commit()
+
+
+def test_a_ca_from_elsewhere_needs_its_fingerprint(
+    app: Flask, client: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    """The issuer's key is on no signer here, as an offline root's (ADR 0039)."""
+    for name, ca in (("root", root), ("issuing", issuing)):
+        for typed in ("", " : ", "::::", "\t:"):
+            assert _import(client, name, ca, sha256=typed).status_code == 400
+        refused = _import(client, name, ca, sha256="")
+        assert "No signer of this instance holds the key" in refused.get_data(as_text=True)
+        assert _import(client, name, ca).status_code == 303
+    newer = make_ca("Issuing", root, key=issuing.key, path_length=0, days=900, age=0)
+    page = _update(client, "issuing", newer, sha256="")
+    assert page.status_code == 400
+    assert "No signer of this instance holds the key" in page.get_data(as_text=True)
+    with app.app_context(), pytest.raises(authorities.AuthorityError) as caught:
+        authorities.update_certificate(
+            get_session(),
+            authorities.find(get_session(), "issuing"),  # type: ignore[arg-type]
+            actor="t",
+            data=make_ca("Issuing", root, key=issuing.key, path_length=0).pem,
+        )
+    assert caught.value.code == "fingerprint-needed"
+    headers = api_headers(app, "carole", ("ca",))
+    other = make_ca("Other root")
+    body = {"name": "other", "certificate": other.pem.decode()}
+    answer = app.test_client().post("/api/v1/authorities", json=body, headers=headers)
+    assert answer.status_code == 422
+    body["sha256"] = fingerprint_of(other.pem)
+    created = app.test_client().post("/api/v1/authorities", json=body, headers=headers)
+    assert created.status_code == 201
+    renewed = make_ca("Other root", key=other.key, days=900, age=0).pem.decode()
+    put = app.test_client().put(
+        "/api/v1/authorities/other", json={"certificate": renewed}, headers=headers
+    )
+    assert put.status_code == 422
+
+
+def test_a_signer_long_silent_holds_nothing(app: Flask, client: FlaskClient, root: TestCA) -> None:
+    _signer_holds(app, root)
+    with app.app_context():
+        get_session().execute(text("UPDATE signer_keys SET registered = now() - interval '8 days'"))
+        get_session().commit()
+    assert _import(client, "root", root, sha256="").status_code == 400
+
+
+def test_a_ca_signed_here_needs_no_fingerprint(
+    app: Flask, client: FlaskClient, root: TestCA, issuing: TestCA
+) -> None:
+    _signer_holds(app, root)
+    assert _import(client, "root", root, sha256="").status_code == 303
+    assert _import(client, "issuing", issuing, sha256="").status_code == 303
+    # Given anyway, it is still compared.
+    assert _import(client, "x", make_ca("X", root), sha256="00" * 32).status_code == 400
+
+
 def _refused(app: Flask, name: str, data: bytes) -> str:
     with app.app_context(), pytest.raises(authorities.AuthorityError) as caught:
-        authorities.import_certificate(get_session(), actor="t", name=name, data=data)
+        authorities.import_certificate(
+            get_session(), actor="t", name=name, data=data, expected_sha256=fingerprint_of(data)
+        )
     return caught.value.code
 
 
@@ -244,7 +317,8 @@ def test_remove_a_ca_nothing_uses(app: Flask, with_cas: FlaskClient) -> None:
 # Updating a certificate ----------------------------------------------------------------
 
 
-def _update(client: FlaskClient, name: str, ca: TestCA, sha256: str = "") -> Any:
+def _update(client: FlaskClient, name: str, ca: TestCA, sha256: str | None = None) -> Any:
+    sha256 = fingerprint_of(ca.pem) if sha256 is None else sha256
     data = {"certificate": (io.BytesIO(ca.pem), "ca.pem"), "sha256": sha256}
     return client.post(f"/ca/authorities/{name}/update", data=data)
 
@@ -395,7 +469,13 @@ def test_a_ca_its_issuer_revoked_is_neither_imported_nor_renewed(
         found = authorities.find(session, "issuing")
         assert found is not None
         with pytest.raises(authorities.AuthorityError) as caught:
-            authorities.update_certificate(session, found, actor="t", data=renewed.pem)
+            authorities.update_certificate(
+                session,
+                found,
+                actor="t",
+                data=renewed.pem,
+                expected_sha256=fingerprint_of(renewed.pem),
+            )
     assert caught.value.code == "revoked"
 
 
@@ -530,14 +610,19 @@ def test_api_updates_a_certificate(app: Flask, root: TestCA) -> None:
     client = app.test_client()
     headers = api_headers(app, "robot", ("ca",))
     url = "/api/v1/authorities"
-    client.post(url, json={"name": "root", "certificate": root.pem.decode()}, headers=headers)
+    body = {"name": "root", "certificate": root.pem.decode(), "sha256": fingerprint_of(root.pem)}
+    client.post(url, json=body, headers=headers)
     newer = make_ca("Root", key=root.key, days=900, age=0).pem.decode()
-    made = client.put(f"{url}/root", json={"certificate": newer}, headers=headers)
+    sha256 = fingerprint_of(newer.encode())
+    made = client.put(f"{url}/root", json={"certificate": newer, "sha256": sha256}, headers=headers)
     assert (made.status_code, made.json["certificate"]) == (200, newer)
-    again = client.put(f"{url}/root", json={"certificate": newer}, headers=headers)
+    again = client.put(
+        f"{url}/root", json={"certificate": newer, "sha256": sha256}, headers=headers
+    )
     assert again.status_code == 409
-    other = make_ca("Root", age=0).pem.decode()
-    refused = client.put(f"{url}/root", json={"certificate": other}, headers=headers)
+    other = make_ca("Root", age=0).pem
+    sent = {"certificate": other.decode(), "sha256": fingerprint_of(other)}
+    refused = client.put(f"{url}/root", json=sent, headers=headers)
     assert refused.status_code == 422
 
 
@@ -730,7 +815,7 @@ def test_api(app: Flask, root: TestCA, issuing: TestCA) -> None:
     headers = api_headers(app, "robot", ("ca",))
     cas, profiles = "/api/v1/authorities", "/api/v1/profiles"
     for name, ca in (("root", root), ("issuing", issuing)):
-        body = {"name": name, "certificate": ca.pem.decode()}
+        body = {"name": name, "certificate": ca.pem.decode(), "sha256": fingerprint_of(ca.pem)}
         response = client.post(cas, json=body, headers=headers)
         assert response.status_code == 201, response.json
     assert client.post(cas, json=body, headers=headers).status_code == 409
@@ -794,7 +879,7 @@ def test_api_templates_can_be_posted_back(app: Flask) -> None:
 def test_api_removes_an_unused_ca(app: Flask, root: TestCA) -> None:
     client = app.test_client()
     headers = api_headers(app, "robot", ("ca",))
-    body = {"name": "root", "certificate": root.pem.decode()}
+    body = {"name": "root", "certificate": root.pem.decode(), "sha256": fingerprint_of(root.pem)}
     client.post("/api/v1/authorities", json=body, headers=headers)
     assert (
         client.delete(

@@ -27,8 +27,13 @@ extension critique qu'AINECA ne connaît pas. Une clé qu'une autre AC possède 
 est refusée : un nouveau certificat pour cette clé met à jour l'AC qui l'a.
 
 Recopiez dans le formulaire le `certificate sha256` du procès-verbal de la
-cérémonie : si le fichier a été remplacé en chemin, l'import est refusé.
-N'importez que des certificats, jamais une clé privée.
+cérémonie : si le fichier a été remplacé en chemin, l'import est refusé. Cette
+empreinte est obligatoire quand aucun service de signature de cette instance ne
+détient la clé qui a signé le certificat, comme pour une racine et les AC
+qu'elle signe sur la machine hors ligne : l'empreinte, notée pendant la
+cérémonie et transportée à part du fichier, est alors la seule preuve que le
+fichier est bien celui signé là-bas. Il en va de même quand on remplace le
+certificat d'une AC. N'importez que des certificats, jamais une clé privée.
 
 Dès son import, une AC apparaît sur la page publique
 [Autorités](/authorities/), où tout le monde peut voir son nom, son sujet et son
