@@ -100,6 +100,7 @@ def add_profile(
     A profile letting officers approve their own requests turns the
     administrators' switch on too, without which it would not count.
     """
+    self_approval = bool(changes.pop("self_approval", False))
     content = {
         **templates.content(template, ("classical", "ml-dsa")),
         "title": f"Profile {name}",
@@ -107,8 +108,9 @@ def add_profile(
         **changes,
     }
     with app.app_context():
-        profile_store.create(get_session(), actor="tests", name=name, content=content)
-        if changes.get("self_approval"):
+        profile = profile_store.create(get_session(), actor="tests", name=name, content=content)
+        if self_approval:
+            profile.self_approval = True
             settings.put(get_session(), settings.SELF_APPROVAL, True)
         get_session().commit()
 

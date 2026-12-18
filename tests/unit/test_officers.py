@@ -414,12 +414,27 @@ def test_self_approval_excludes_several_approvals(app: Flask) -> None:
     assert _rule_refused(app, 2, ["ana", "bob"], "lax") == "self-approval"
     rule(app, "web", 2, ["ana", "bob"])
     with app.app_context():
+        session = get_session()
+        ana = accounts.find(session, "ana")
+        assert ana is not None
+        with pytest.raises(officers.OfficerError) as caught:
+            officers.set_self_approval(session, ana, actor="ana", names=["web"])
+        assert caught.value.code == "several-approvals"
+        with pytest.raises(officers.OfficerError) as caught:
+            officers.set_self_approval(session, ana, actor="ana", names=["lax"])
+        assert caught.value.code == "profile"
+        session.rollback()
+
+
+def test_the_profile_versions_no_longer_hold_self_approval(app: Flask) -> None:
+    with app.app_context():
         profile = profile_store.find(get_session(), "web")
         assert profile is not None
-        content = {**profile.current.content, "self_approval": True}
-        with pytest.raises(ProfileError) as caught:
-            profile_store.update(get_session(), profile, actor="t", base=1, content=content)
-    assert [p.code for p in caught.value.problems] == ["several-approvals"]
+        content = {**profile.current.content, "title": "Changed"}
+        profile_store.update(get_session(), profile, actor="t", base=1, content=content)
+        get_session().commit()
+        assert "self_approval" not in profile.current.content
+        assert profile.self_approval is False
 
 
 def test_ca_administrators_set_the_rule(app: Flask) -> None:
@@ -482,7 +497,8 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
     for statement in (
         "DROP TABLE request_approvals, request_officers, profile_officers, officers_everywhere",
         "ALTER TABLE certificate_requests DROP COLUMN approvals_required, DROP COLUMN round",
-        "ALTER TABLE profiles DROP COLUMN approvals, DROP COLUMN self_registration",
+        "ALTER TABLE profiles DROP COLUMN approvals, DROP COLUMN self_registration,"
+        " DROP COLUMN self_approval",
         "ALTER TABLE users DROP COLUMN email_verified, DROP COLUMN confirmed_email",
         "DROP TABLE crls, ocsp_responders, ocsp_responses, revocation_requests",
         "ALTER TABLE certificate_authorities DROP COLUMN revoked_at, DROP COLUMN revocation_reason",

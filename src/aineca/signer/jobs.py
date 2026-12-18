@@ -509,8 +509,8 @@ def _issue(
     _check_approvals(
         session,
         request,
-        self_approval=spec.self_approval and allowed,
-        switched_off=spec.self_approval and not allowed,
+        self_approval=profile.self_approval and allowed,
+        switched_off=profile.self_approval and not allowed,
     )
     csr = load_csr(request.csr)
     identity, key_type = check(spec, csr, request.names)

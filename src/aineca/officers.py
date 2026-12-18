@@ -171,7 +171,7 @@ def set_approval(
     session.refresh(profile, with_for_update=True)
     if approvals < 1:
         raise OfficerError("approvals", "at least one approval is needed", profile.name)
-    if approvals > 1 and store.spec_of(profile.current).self_approval:
+    if approvals > 1 and profile.self_approval:
         raise OfficerError(
             "self-approval",
             "the profile lets officers approve their own requests: one approval only",
@@ -248,3 +248,45 @@ def set_everywhere(session: Session, user: User, *, actor: str, value: bool) -> 
         action=f"officer.every-profile.{'allow' if value else 'withdraw'}",
         target=accounts.target(user),
     )
+
+
+def set_self_approval(session: Session, officer: User, *, actor: str, names: Iterable[str]) -> None:
+    """Choose under which of an officer's profiles officers may approve their own requests.
+
+    Profiles the officer is not attached to stay as they are. It counts only
+    while administrators allow self-approval, and only under a profile that
+    asks for one approval.
+
+    Args:
+        session: The database session; the caller commits.
+        officer: The registration officer.
+        actor: The same, for the audit log.
+        names: The profiles to allow it under; the officer's others withdraw it.
+
+    Raises:
+        OfficerError: If a profile is not one of the officer's, or asks for
+            several approvals.
+    """
+    mine = sorted(profiles_of(session, officer), key=lambda found: found.id)
+    wanted = set(names)
+    strangers = wanted - {profile.name for profile in mine}
+    if strangers:
+        raise OfficerError("profile", f"not one of your profiles: {', '.join(sorted(strangers))}")
+    for profile in mine:
+        # Locked, so that the approvals it asks for do not change meanwhile.
+        session.refresh(profile, with_for_update=True)
+        value = profile.name in wanted
+        if profile.self_approval == value:
+            continue
+        if value and profile.approvals > 1:
+            raise OfficerError(
+                "several-approvals", "the profile asks for several approvals", profile.name
+            )
+        profile.self_approval = value
+        audit.record(
+            session,
+            actor=actor,
+            action=f"profile.self-approval.{'allow' if value else 'withdraw'}",
+            target=store.target(profile),
+        )
+    session.flush()

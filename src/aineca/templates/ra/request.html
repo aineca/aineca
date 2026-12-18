@@ -76,7 +76,7 @@
 {%- if approved and req.status == "pending" %}
 <div class="notice"><p>{{ _("You approved this request. Another registration officer must approve it too.") }}</p></div>
 {%- elif not problems %}
-{%- if own and (req.approvals_required > 1 or not assessment.spec.self_approval or not self_approval) %}
+{%- if own and (req.approvals_required > 1 or not req.profile.self_approval or not self_approval) %}
 {%- if opened %}
 <div class="notice"><p>{{ _("You created or reset this account less than %(days)d days ago: your approval counts as the subscriber's own, so another registration officer must approve it.", days=opened_days) }}</p></div>
 {%- else %}

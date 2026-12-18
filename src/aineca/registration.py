@@ -283,11 +283,7 @@ def file_request(
     session.refresh(chosen, with_for_update={"read": True})
     problems = []
     deciders = officers.attached(session, chosen)
-    alone = (
-        chosen.approvals == 1
-        and store.spec_of(chosen.current).self_approval
-        and settings.self_approval(session)
-    )
+    alone = chosen.approvals == 1 and chosen.self_approval and settings.self_approval(session)
     if sum(alone or officer.id != user.id for officer in deciders) < chosen.approvals:
         problems.append(
             Problem("profile", "no-officers", "too few registration officers can approve it")
@@ -429,7 +425,7 @@ def _own(
     own = officer.id == request.requester_id or opened
     if own and (
         request.approvals_required > 1
-        or not spec.self_approval
+        or not request.profile.self_approval
         or not settings.self_approval(session)
     ):
         if officer.id != request.requester_id:

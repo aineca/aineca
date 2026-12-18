@@ -184,15 +184,20 @@ and lets you attach one to every profile, later ones included.
 
 ### Officers approving their own requests
 
-Normally an officer cannot approve their own request. The box under **Approval**,
-in the profile's form, allows it for one profile, for example when there is only
-one officer. It is only possible when one approval is enough. Nobody
-else then checks these requests, so the profile shows a yellow warning. The audit
-log records `profile.self-approval.allow` or `profile.self-approval.withdraw`.
+Normally an officer cannot approve their own request. The registration officers
+attached to a profile may allow it for that profile, on their
+[Subscribers](ra) page, for example when it has only one officer. It is not part
+of the profile's versions, and it is only possible when one approval is enough:
+a profile that allows it cannot ask for more until its officers withdraw it.
+Nobody else then checks these requests, so the profile's page shows a yellow
+warning. The audit log records `profile.self-approval.allow` or
+`profile.self-approval.withdraw`.
 
-The box counts only while an administrator allows self-approval, in the
+It counts only while an administrator allows self-approval, in the
 [settings](admin): it is off when AINECA is installed. Off, no officer approves
-their own request, whatever the profile says, and the profile's page says so.
+their own request, whatever the profile allows, and the profile's page says so.
+Versions saved before this setting left the profile's versions still show their
+old value, as history only.
 
 ### Keys below the crypto floor
 

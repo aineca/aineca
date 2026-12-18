@@ -126,9 +126,6 @@ PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "address": _l("Give an http:// address, such as http://pki.example.org/root.crl."),
     "root-address": _l("A root is signed by no other CA: leave the addresses empty."),
     "kind-change": _l("A profile keeps its kind: root or subordinate CA."),
-    "several-approvals": _l(
-        "This profile asks for several approvals: officers cannot approve their own requests."
-    ),
 }
 REQUEST_PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "profile": _l("Choose one of your profiles."),
@@ -234,7 +231,7 @@ def officer_error(error: OfficerError) -> str:
         ),
         "self-approval": _(
             "This profile lets officers approve their own requests, so it can only ask for "
-            "one approval. Change the profile first."
+            "one approval. Its officers must withdraw that first."
         ),
         "unknown": _("This account is not a registration officer."),
     }

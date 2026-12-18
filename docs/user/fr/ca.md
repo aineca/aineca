@@ -191,17 +191,21 @@ permet d'en rattacher un à tous les profils, y compris ceux à venir.
 
 ### Approbation de ses propres demandes
 
-Normalement, un opérateur d'AE ne peut pas approuver sa propre demande. La case
-sous **Approbation**, dans le formulaire du profil, le permet pour un profil, par
-exemple s'il n'y a qu'un opérateur. Ce n'est possible que si une seule
-approbation suffit. Personne d'autre ne vérifie alors ces demandes : le profil affiche
-donc un avertissement jaune. Le journal d'audit inscrit
+Normalement, un opérateur d'AE ne peut pas approuver sa propre demande. Les
+opérateurs d'AE rattachés à un profil peuvent le permettre pour ce profil, sur
+leur page [Abonnés](ra), par exemple s'il n'a qu'un opérateur. Ce réglage ne fait
+pas partie des versions du profil, et n'est possible que si une seule approbation
+suffit : un profil qui le permet ne peut pas en demander plus tant que ses
+opérateurs ne l'ont pas retiré. Personne d'autre ne vérifie alors ces demandes :
+la page du profil affiche donc un avertissement jaune. Le journal d'audit inscrit
 `profile.self-approval.allow` ou `profile.self-approval.withdraw`.
 
-La case ne compte que si un administrateur permet l'auto-approbation, dans les
+Il ne compte que si un administrateur permet l'auto-approbation, dans les
 [réglages](admin), ce qui n'est pas le cas à l'installation d'AINECA. Sinon, aucun
-opérateur d'AE n'approuve sa propre demande, quoi que dise le profil, et la page
-du profil l'indique.
+opérateur d'AE n'approuve sa propre demande, quoi que permette le profil, et la
+page du profil l'indique. Les versions enregistrées avant que ce réglage ne quitte
+les versions du profil montrent encore leur ancienne valeur, pour mémoire
+seulement.
 
 ### Clés sous le plancher cryptographique
 

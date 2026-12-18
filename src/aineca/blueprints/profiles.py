@@ -74,7 +74,6 @@ def _content() -> dict[str, Any]:
         "san": {k: inputs.line(f"san-{k}", default="forbidden") for k in profiles.SAN_TYPES},
         "domains": inputs.prose("domains").split(),
         "wildcards": inputs.ticked("wildcards"),
-        "self_approval": inputs.ticked("self_approval"),
         "max_days": inputs.whole("max_days"),
         "default_days": inputs.whole("default_days"),
     }
@@ -230,11 +229,7 @@ def show_version(name: str, number: int) -> str:
     profile = _load(name)
     version = _version(profile, number)
     return render_template(
-        "profiles/version.html",
-        profile=profile,
-        version=version,
-        spec=store.spec_of(version),
-        self_approval=settings.self_approval(get_session()),
+        "profiles/version.html", profile=profile, version=version, spec=store.spec_of(version)
     )
 
 

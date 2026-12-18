@@ -215,8 +215,8 @@ et `withdraw`, et `user.email.confirm`.
 
 ## Auto-approbation
 
-Un administrateur d'AC peut laisser les opérateurs d'AE approuver leurs propres
-demandes dans un profil, quand une seule approbation suffit (voir les
+Les opérateurs d'AE rattachés à un profil peuvent se permettre d'approuver leurs
+propres demandes dans ce profil, quand une seule approbation suffit (voir les
 [profils](ca)). Ce choix ne compte que si la case **Permettre l'auto-approbation
 dans les profils qui le disent** est cochée ici ; elle ne l'est pas à
 l'installation d'AINECA. Décochez-la et plus aucun opérateur n'approuve sa propre

@@ -7,11 +7,12 @@ from collections.abc import Iterator
 
 import pytest
 from flask import Flask
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from aineca import registration, settings
-from aineca.db import get_session
+from aineca.db import get_engine, get_session
 from aineca.models.audit import AuditEntry
+from aineca.models.pki import Profile
 from aineca.models.ra import CertificateRequest
 from aineca.profiles import ProfileError
 from aineca.signer import service
@@ -141,3 +142,25 @@ def test_the_api_reads_and_turns_it(app: Flask) -> None:
     assert changed.get_json()["self_approval"] is False
     refused = client.patch("/api/v1/settings", json={"self_approval": "maybe"}, headers=headers)
     assert refused.status_code == 422
+
+
+def test_an_upgrade_carries_the_current_version_over(app: Flask) -> None:
+    """Older versions keep it as history; the profile takes the current one's."""
+    with app.app_context(), get_engine().begin() as connection:
+        # As an older release wrote them: versions cannot change otherwise.
+        connection.execute(text("ALTER TABLE profile_versions DISABLE TRIGGER USER"))
+        connection.execute(
+            text(
+                "UPDATE profile_versions SET content = content || '{\"self_approval\": true}' "
+                "WHERE profile_id = (SELECT id FROM profiles WHERE name = 'lax')"
+            )
+        )
+        connection.execute(text("ALTER TABLE profile_versions ENABLE TRIGGER USER"))
+        connection.execute(text("ALTER TABLE profiles DROP COLUMN self_approval"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0017'"))
+    result = app.test_cli_runner().invoke(args=["db", "upgrade"])
+    assert result.exit_code == 0, result.output
+    with app.app_context():
+        found = {p.name: p.self_approval for p in get_session().scalars(select(Profile)).all()}
+    assert found["lax"] is True
+    assert not any(value for name, value in found.items() if name != "lax")

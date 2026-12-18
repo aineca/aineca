@@ -533,6 +533,13 @@ msgid "An account has this address by now. Sign in to it."
 msgstr "Un compte a désormais cette adresse. Connectez-vous à ce compte."
 
 msgid ""
+"An administrator has not allowed self-approval: your choice below has no "
+"effect until they do."
+msgstr ""
+"Un administrateur n'a pas permis l'auto-approbation : votre choix ci-"
+"dessous reste sans effet tant qu'il ne l'a pas fait."
+
+msgid ""
 "An administrator has not allowed self-registration: your choice below has"
 " no effect until they do."
 msgstr ""
@@ -636,6 +643,9 @@ msgstr "Approuver et émettre"
 #, python-format
 msgid "Approved on %(time)s."
 msgstr "Approuvée le %(time)s."
+
+msgid "Approving your own requests"
+msgstr "Approuver vos propres demandes"
 
 msgid "Ask for a revocation"
 msgstr "Demander une révocation"
@@ -1587,11 +1597,6 @@ msgstr "Émise par"
 msgid "Issuing CA"
 msgstr "AC émettrice"
 
-msgid "It counts only while administrators allow self-approval, in the settings."
-msgstr ""
-"Cela ne compte que si les administrateurs permettent l'auto-approbation, "
-"dans les réglages."
-
 msgid ""
 "It issues nothing any more, and programs that check its issuer's CRL "
 "refuse all its certificates. Make another CA, with a new key."
@@ -1623,6 +1628,20 @@ msgid ""
 msgstr ""
 "Son émettrice, %(name)s, est hors ligne. Faites en cérémonie une CRL qui "
 "énumère cette AC, puis importez-la sur la page de %(name)s."
+
+msgid ""
+"Its registration officers let themselves approve their own requests under"
+" this profile."
+msgstr ""
+"Ses opérateurs d'AE se permettent d'approuver leurs propres demandes dans"
+" ce profil."
+
+msgid ""
+"Its registration officers would let themselves approve their own "
+"requests, but administrators do not allow it: nobody does."
+msgstr ""
+"Ses opérateurs d'AE se permettraient d'approuver leurs propres demandes, "
+"mais les administrateurs ne le permettent pas : personne ne le fait."
 
 #, python-format
 msgid "Job %(id)s"
@@ -2003,12 +2022,14 @@ msgstr ""
 "font confiance."
 
 msgid ""
-"Nobody else then checks these requests. The profile shows this warning, "
-"and the audit log says who approved their own request."
+"Nobody else then checks these requests: only for a profile that asks for "
+"one approval, for example when it has one officer. The profile shows a "
+"warning, and the audit log says who approved their own request."
 msgstr ""
-"Personne d'autre ne vérifie alors ces demandes. Le profil affiche cet "
-"avertissement, et le journal d'audit indique qui a approuvé sa propre "
-"demande."
+"Personne d'autre ne vérifie alors ces demandes : seulement pour un profil"
+" qui demande une seule approbation, par exemple s'il n'a qu'un opérateur."
+" Le profil affiche un avertissement, et le journal d'audit dit qui a "
+"approuvé sa propre demande."
 
 msgid "None"
 msgstr "Aucune"
@@ -2098,14 +2119,6 @@ msgstr "OCSP n'est pas en place : les programmes s'appuient sur la CRL."
 
 msgid "OCSP key SHA-256"
 msgstr "SHA-256 de la clé OCSP"
-
-msgid "Officers may approve their own requests"
-msgstr "Les opérateurs d'AE peuvent approuver leurs propres demandes"
-
-msgid "Officers may approve their own requests under this profile."
-msgstr ""
-"Avec ce profil, les opérateurs d'AE peuvent approuver leurs propres "
-"demandes."
 
 msgid ""
 "Officers still approve every request. Accounts that exist already keep "
@@ -2350,6 +2363,9 @@ msgstr "Profil activé."
 
 msgid "Profiles that people who register by themselves may use"
 msgstr "Profils utilisables par les personnes qui s'inscrivent elles-mêmes"
+
+msgid "Profiles under which an officer may approve their own request"
+msgstr "Profils dans lesquels un opérateur peut approuver sa propre demande"
 
 msgid "Programs can do what the web pages do, with the same roles."
 msgstr ""
@@ -3336,6 +3352,14 @@ msgstr "Le port doit être un nombre entre 1 et 65535."
 
 #, python-format
 msgid ""
+"The profile %(name)s asks for several approvals: officers cannot approve "
+"their own requests under it."
+msgstr ""
+"Le profil %(name)s demande plusieurs approbations : les opérateurs ne "
+"peuvent pas y approuver leurs propres demandes."
+
+#, python-format
+msgid ""
 "The profile %(name)s would need more approvals than it has active "
 "officers. Attach more officers, or ask for fewer approvals."
 msgstr ""
@@ -3843,13 +3867,6 @@ msgstr "Cette partie d'AINECA n'est pas encore disponible."
 msgid "This profile accepts weak keys: %(keys)s."
 msgstr "Ce profil accepte des clés faibles : %(keys)s."
 
-msgid ""
-"This profile asks for several approvals: officers cannot approve their "
-"own requests."
-msgstr ""
-"Ce profil demande plusieurs approbations : les opérateurs ne peuvent pas "
-"approuver leurs propres demandes."
-
 msgid "This profile does not exist, or you are not attached to it."
 msgstr "Ce profil n'existe pas, ou vous n'y êtes pas rattaché."
 
@@ -3873,18 +3890,11 @@ msgstr ""
 
 msgid ""
 "This profile lets officers approve their own requests, so it can only ask"
-" for one approval. Change the profile first."
+" for one approval. Its officers must withdraw that first."
 msgstr ""
-"Ce profil permet aux opérateurs d'approuver leurs propres demandes : il "
-"ne peut donc demander qu'une approbation. Modifiez d'abord le profil."
-
-msgid ""
-"This profile would let officers approve their own requests, but "
-"administrators do not allow it: nobody does."
-msgstr ""
-"Ce profil laisserait les opérateurs d'AE approuver leurs propres "
-"demandes, mais les administrateurs ne le permettent pas : personne ne le "
-"fait."
+"Ce profil laisse les opérateurs approuver leurs propres demandes : il ne "
+"peut donc demander qu'une approbation. Ses opérateurs doivent d'abord le "
+"retirer."
 
 msgid "This purpose needs the digital signature usage."
 msgstr "Cet usage nécessite la signature numérique."
@@ -4576,6 +4586,9 @@ msgstr "rôles :"
 
 msgid "self-registration and outgoing e-mail"
 msgstr "auto-enregistrement et envoi d'e-mails"
+
+msgid "several approvals"
+msgstr "plusieurs approbations"
 
 msgid "show this help message and exit"
 msgstr "afficher ce message d'aide et quitter"

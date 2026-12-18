@@ -199,8 +199,8 @@ The audit log records `settings.change`, `profile.self-registration.allow` and
 
 ## Self-approval
 
-A CA administrator may let registration officers approve their own requests
-under a profile, when one approval is enough (see [profiles](ca)). That choice
+The registration officers attached to a profile may let themselves approve
+their own requests under it, when one approval is enough (see [profiles](ca)). That choice
 counts only while the box **Allow self-approval in the profiles that say so** is
 ticked here; it is not when AINECA is installed. Untick it and no officer
 approves their own request any more, whatever the profiles say: requests filed

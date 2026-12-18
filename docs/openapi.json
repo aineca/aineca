@@ -1010,6 +1010,24 @@
         ],
         "additionalProperties": false
       },
+      "SelfApprovalProfiles": {
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "maxItems": 1000,
+            "description": "Among those you are attached to, asking for one approval; your others withdraw it. Counts only while administrators allow self-approval",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        },
+        "required": [
+          "profiles"
+        ],
+        "additionalProperties": false
+      },
       "Subscriber": {
         "type": "object",
         "properties": {
@@ -1525,6 +1543,10 @@
             "readOnly": true,
             "type": "object"
           },
+          "self_approval": {
+            "type": "boolean",
+            "description": "Whether its officers may approve their own requests, set by them; it counts only while administrators allow self-approval"
+          },
           "created": {
             "type": "string",
             "format": "date-time"
@@ -1534,6 +1556,7 @@
           "active",
           "created",
           "name",
+          "self_approval",
           "version"
         ],
         "additionalProperties": false
@@ -1646,11 +1669,6 @@
           "wildcards": {
             "type": "boolean",
             "default": false
-          },
-          "self_approval": {
-            "type": "boolean",
-            "default": false,
-            "description": "Whether an officer may approve their own requests; it counts only while administrators allow self-approval in the settings"
           },
           "max_days": {
             "type": "integer",
@@ -3342,6 +3360,63 @@
           }
         },
         "summary": "Choose which of your profiles are open to self-registration.",
+        "tags": [
+          "registration-api"
+        ]
+      }
+    },
+    "/api/v1/registration/self-approval-profiles": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfApprovalProfiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List which of your profiles let officers approve their own requests.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfApprovalProfiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfApprovalProfiles"
+              }
+            }
+          }
+        },
+        "summary": "Choose which of your profiles let officers approve their own requests.",
         "tags": [
           "registration-api"
         ]

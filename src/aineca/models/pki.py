@@ -198,6 +198,10 @@ class Profile(Base):
     # Whether people who register by themselves may use it. Registration
     # officers decide; like the above, it is not part of the versions.
     self_registration: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Whether an officer may approve their own requests under it, when one
+    # approval is enough and administrators allow it. Its officers decide; it
+    # is not part of the versions either, which kept it before as history.
+    self_approval: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -7,7 +7,7 @@
 {% block content %}
 <h1>{{ _("Subscribers") }}</h1>
 {% include "ra/_nav.html" %}
-{%- if request.args.get("done") == "self-registration" %}
+{%- if request.args.get("done") in ("self-registration", "self-approval") %}
 <p class="status-message" role="status">{{ _("Saved.") }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
@@ -64,4 +64,26 @@
   <p>{{ _("You are not attached to any certificate profile: a CA administrator does it.") }}</p>
   {%- endif %}
 </section>
+{%- if choices %}
+<section class="panel" aria-labelledby="own-heading">
+  <h2 id="own-heading">{{ _("Approving your own requests") }}</h2>
+  {%- if not self_approval %}
+  <div class="notice"><p>{{ _("An administrator has not allowed self-approval: your choice below has no effect until they do.") }}</p></div>
+  {%- endif %}
+  <form method="post" action="{{ url_for('subscribers.self_approval') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <fieldset class="field notice">
+      <legend>{{ _("Profiles under which an officer may approve their own request") }}</legend>
+      {%- for profile, title in choices %}
+      <div class="check">
+        <input id="own-{{ profile.name }}" name="profiles" type="checkbox" value="{{ profile.name }}"{% if profile.self_approval %} checked{% endif %}>
+        <label for="own-{{ profile.name }}">{{ title }} ({{ profile.name }}){% if profile.approvals > 1 %}, {{ _("several approvals") }}{% endif %}</label>
+      </div>
+      {%- endfor %}
+      <p class="hint">{{ _("Nobody else then checks these requests: only for a profile that asks for one approval, for example when it has one officer. The profile shows a warning, and the audit log says who approved their own request.") }}</p>
+    </fieldset>
+    <button type="submit" class="button">{{ _("Save") }}</button>
+  </form>
+</section>
+{%- endif %}
 {% endblock %}
