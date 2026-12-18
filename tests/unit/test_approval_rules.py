@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Who an approval stands for, and for how long (ADR 0037).
 
-An officer who opened an account approves as its owner for a while; an
-officer disabled, or a subscriber disabled, no longer stands for a request;
+An officer who opened an account approves as its owner for a while, alone
+under one approval, beside another officer under several; an officer
+disabled or reset, or a subscriber disabled, no longer stands for a request;
 a request can be withdrawn until it is signed.
 """
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from typing import Any
 
@@ -15,7 +17,7 @@ import pytest
 from flask import Flask
 from sqlalchemy import text
 
-from aineca import registration, subscribers
+from aineca import registration, settings, subscribers
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.models.ra import Certificate, CertificateRequest
@@ -30,6 +32,7 @@ from tests.registration import (
     file_request,
     install,
     make_csr,
+    rule,
     run_signer,
     signer_store,
 )
@@ -180,6 +183,215 @@ def test_an_opening_after_the_approval_does_not_count(app: Flask) -> None:
         session.commit()
     run_signer(app)
     assert _issued(app) == 1
+
+
+def _two_approvals(app: Flask) -> None:
+    _sql(app, "UPDATE profiles SET approvals = 2")
+
+
+def _opened_by_oscar_too(app: Flask) -> None:
+    with app.app_context():
+        session = get_session()
+        oscar, nina = accounts.find(session, "oscar"), accounts.find(session, "nina")
+        assert nina is not None
+        subscribers.reset(session, nina, actor="oscar", officer=oscar)
+        session.commit()
+    sign_in(app, app.test_client(), "nina", ("subscriber",))
+
+
+def test_under_two_approvals_the_opener_approves_first_beside_another(app: Flask) -> None:
+    _opened_by_rita(app)
+    _two_approvals(app)
+    number = file_request(app, "nina", CSR)
+    assert not approve(app, number, "rita")
+    assert _actions(app, "request.approve")[-1]["opened_account"] is True
+    assert approve(app, number, "oscar")
+    run_signer(app)
+    assert _request(app, number).status == "issued"
+    assert not _request(app, number).self_approved
+
+
+def test_under_two_approvals_the_opener_approves_last_beside_another(app: Flask) -> None:
+    _opened_by_rita(app)
+    _two_approvals(app)
+    number = file_request(app, "nina", CSR)
+    page = app.test_client()
+    sign_in(app, page, "rita", ("ra",))
+    assert "you may be one of its approvers" in page.get(f"/ra/requests/{number}").get_data(
+        as_text=True
+    )
+    assert not approve(app, number, "oscar")
+    assert "beside the registration officer who did not" in page.get(
+        f"/ra/requests/{number}"
+    ).get_data(as_text=True)
+    assert approve(app, number, "rita")
+    run_signer(app)
+    assert _request(app, number).status == "issued"
+
+
+def test_two_openers_never_approve_without_another_officer(app: Flask) -> None:
+    sign_in(app, app.test_client(), "pia", ("ra",))
+    attach_everywhere(app, "pia")
+    _opened_by_rita(app)
+    _opened_by_oscar_too(app)
+    _two_approvals(app)
+    number = file_request(app, "nina", CSR)
+    assert not approve(app, number, "rita")
+    assert _refused(app, number, "oscar") == "opened-only"
+    page = app.test_client()
+    sign_in(app, page, "oscar", ("ra",))
+    assert "a registration officer who did not must approve it" in page.get(
+        f"/ra/requests/{number}"
+    ).get_data(as_text=True)
+    assert approve(app, number, "pia")
+    run_signer(app)
+    assert _request(app, number).status == "issued"
+
+
+def test_the_opener_approves_alone_where_self_approval_is_allowed(app: Flask) -> None:
+    _opened_by_rita(app)
+    with app.app_context():
+        settings.put(get_session(), settings.SELF_APPROVAL, True)
+        get_session().commit()
+    rule(app, "web", 1, [], self_approval=True)
+    number = file_request(app, "nina", CSR)
+    assert approve(app, number, "rita")
+    entry = _actions(app, "request.approve")[-1]
+    assert (entry["self_approved"], entry["opened_account"]) == (True, True)
+    run_signer(app)
+    assert _request(app, number).status == "issued"
+    assert _request(app, number).self_approved
+
+
+def test_an_officer_opens_the_account_after_approving(app: Flask) -> None:
+    """Each approver counts as an opener at the time of their own approval."""
+    _opened_by_rita(app)
+    _two_approvals(app)
+    number = file_request(app, "nina", CSR)
+    assert not approve(app, number, "oscar")
+    _opened_by_oscar_too(app)
+    assert approve(app, number, "rita")
+    run_signer(app)
+    assert _request(app, number).status == "issued"
+
+
+def test_the_opener_never_approves_alone_under_one_approval(app: Flask) -> None:
+    _opened_by_rita(app)
+    number = file_request(app, "nina", CSR)
+    assert _refused(app, number, "rita") == "opened-account"
+
+
+def test_the_requester_never_approves_under_two_approvals(app: Flask) -> None:
+    sign_in(app, app.test_client(), "rita", ("ra", "subscriber"))
+    allow(app, "rita", ["web"])
+    sign_in(app, app.test_client(), "pia", ("ra",))
+    attach_everywhere(app, "pia")
+    _two_approvals(app)
+    number = file_request(app, "rita", CSR)
+    assert _refused(app, number, "rita") == "self-approval"
+
+
+def test_the_signer_wants_an_officer_who_did_not_open_the_account(app: Flask) -> None:
+    _two_approvals(app)
+    number = file_request(app, "sam", CSR)
+    assert not approve(app, number, "rita")
+    assert approve(app, number, "oscar")
+    # Both opened it a day before their approval, as if the web tier had missed it.
+    _sql(
+        app,
+        "INSERT INTO account_openings (user_id, opened_by_id, at) SELECT s.id, a.officer_id, "
+        "a.created - interval '1 day' FROM users s, request_approvals a "
+        "WHERE s.username = 'sam' AND a.request_id = :n",
+        n=number,
+    )
+    _signer_refuses(app, number, "an officer who did not must approve it")
+
+
+def test_the_signer_takes_an_opener_beside_another_officer(app: Flask) -> None:
+    _two_approvals(app)
+    number = file_request(app, "sam", CSR)
+    assert not approve(app, number, "rita")
+    assert approve(app, number, "oscar")
+    _sql(
+        app,
+        "INSERT INTO account_openings (user_id, opened_by_id, at) SELECT s.id, r.id, "
+        "(SELECT min(created) FROM request_approvals WHERE request_id = :n) - interval '1 day' "
+        "FROM users s, users r WHERE s.username = 'sam' AND r.username = 'rita'",
+        n=number,
+    )
+    run_signer(app)
+    assert _issued(app) == 1
+
+
+# An officer reset ----------------------------------------------------------------------
+
+
+def _reset(app: Flask, username: str) -> None:
+    with app.app_context():
+        session = get_session()
+        user = accounts.find(session, username)
+        assert user is not None
+        accounts.reset(session, user, actor="ada")
+        session.commit()
+
+
+def test_a_reset_officer_approval_no_longer_counts(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    assert approve(app, number, "rita")
+    _reset(app, "rita")
+    request = _request(app, number)
+    assert (request.status, request.round, request.decided_by_id) == ("pending", 2, None)
+    assert _actions(app, "user.reset")[-1]["requests_sent_back"] == [number]
+    run_signer(app)
+    assert _issued(app) == 0
+    assert approve(app, number, "oscar")
+    run_signer(app)
+    assert _issued(app) == 1
+
+
+def test_a_reset_officer_pending_approval_goes_too(app: Flask) -> None:
+    _two_approvals(app)
+    number = file_request(app, "sam", CSR)
+    assert not approve(app, number, "rita")
+    _reset(app, "rita")
+    assert _request(app, number).round == 2
+    # Oscar's approval alone does not complete it.
+    assert not approve(app, number, "oscar")
+
+
+def test_an_approval_waits_for_a_reset_under_way(app: Flask) -> None:
+    """A reset not yet committed is waited for, then refuses the approval."""
+    number = file_request(app, "sam", CSR)
+    caught: list[str] = []
+
+    def approving() -> None:
+        try:
+            approve(app, number, "rita")
+        except registration.RegistrationError as exc:
+            caught.append(exc.code)
+
+    with app.app_context(), get_engine().connect() as resetting:
+        resetting.execute(text("SELECT id FROM users WHERE username = 'rita' FOR UPDATE"))
+        thread = threading.Thread(target=approving)
+        thread.start()
+        thread.join(1)
+        assert thread.is_alive(), "the approval waits for the account"
+        resetting.execute(
+            text("UPDATE users SET setup_hash = sha256('new link') WHERE username = 'rita'")
+        )
+        resetting.commit()
+        thread.join(30)
+    assert caught == ["not-officer"]
+    assert _request(app, number).status == "pending"
+
+
+def test_resetting_anyone_else_sends_nothing_back(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    assert approve(app, number, "rita")
+    _reset(app, "oscar")
+    _reset(app, "sam")
+    assert "requests_sent_back" not in _actions(app, "user.reset")[-1]
+    assert _request(app, number).status == "approved"
 
 
 # An officer or a subscriber disabled ---------------------------------------------------

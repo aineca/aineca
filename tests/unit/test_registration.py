@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
 
-from aineca import audit, officers, registration, settings, subscribers
+from aineca import audit, registration, settings, subscribers
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.jobs import SERIALIZER, get_redis
@@ -39,6 +39,7 @@ from tests.registration import (
     file_request,
     install,
     make_csr,
+    rule,
     run_signer,
     signer_store,
 )
@@ -516,10 +517,8 @@ def test_self_approval_is_a_profile_setting(app: Flask) -> None:
     with app.app_context():
         session = get_session()
         settings.put(session, settings.SELF_APPROVAL, True)
-        officer = accounts.find(session, "both")
-        assert officer is not None
-        officers.set_self_approval(session, officer, actor="both", names=["lax"])
         session.commit()
+    rule(app, "lax", 1, [], self_approval=True)
     allow(app, "both", ["web", "lax"])
     assert _refused(app, file_request(app, "both", CSR), "both") == "self-approval"
     number = file_request(app, "both", CSR, "lax")

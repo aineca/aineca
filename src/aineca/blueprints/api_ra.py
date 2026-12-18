@@ -370,8 +370,8 @@ class SelfApprovalProfilesSchema(ma.Schema):
         inputs.NAME,
         required=True,
         metadata={
-            "description": "Among those you are attached to, asking for one approval; "
-            "your others withdraw it. Counts only while administrators allow self-approval"
+            "description": "Among those you are attached to; a CA administrator chooses "
+            "them. Counts only while administrators allow self-approval"
         },
     )
 
@@ -742,22 +742,6 @@ class SelfApproval(MethodView):
         """List which of your profiles let officers approve their own requests."""
         mine = officers.profiles_of(get_session(), _caller())
         return {"profiles": [p.name for p in mine if p.self_approval]}
-
-    @registry.arguments(SelfApprovalProfilesSchema)  # type: ignore[untyped-decorator]
-    @registry.response(200, SelfApprovalProfilesSchema)  # type: ignore[untyped-decorator]
-    @registry.alt_response(409, description="A profile asks for several approvals")  # type: ignore[untyped-decorator]
-    def put(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Choose which of your profiles let officers approve their own requests."""
-        session = get_session()
-        try:
-            officers.set_self_approval(
-                session, _caller(), actor=current_actor(), names=data["profiles"]
-            )
-        except officers.OfficerError as exc:
-            session.rollback()
-            abort(409 if exc.code == "several-approvals" else 422, message=str(exc))
-        session.commit()
-        return self.get()  # type: ignore[no-any-return]
 
 
 # Subscribers' accounts ----------------------------------------------------------------

@@ -167,9 +167,9 @@ def show(name: str) -> str:
 def _page(name: str, error: str = "") -> str:
     profile, session = _load(name), get_session()
     every, chosen = officers.everywhere(session), officers.chosen(session, profile)
-    approvals = profile.approvals
+    approvals, own = profile.approvals, profile.self_approval
     if error:  # what was typed, not what is stored
-        approvals = inputs.whole("approvals")
+        approvals, own = inputs.whole("approvals"), inputs.ticked("self_approval")
         names = inputs.several("officers")
         chosen = {o.id for o in officers.list_all(session) if o.username in names}
     return render_template(
@@ -183,6 +183,7 @@ def _page(name: str, error: str = "") -> str:
         every=every,
         chosen=chosen,
         approvals=approvals,
+        own=own,
         enough=len(officers.attached(session, profile)) >= profile.approvals,
         unready=registration.unready(session, profile),
         error=error,
@@ -207,6 +208,7 @@ def set_approval(name: str) -> str | tuple[str, int] | Response:
             actor=current_actor(),
             approvals=inputs.whole("approvals"),
             names=inputs.several("officers"),
+            self_approval=inputs.ticked("self_approval"),
         )
     except officers.OfficerError as exc:
         session.rollback()

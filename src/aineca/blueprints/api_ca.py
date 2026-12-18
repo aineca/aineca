@@ -398,6 +398,13 @@ class ApprovalRuleSchema(ma.Schema):
         dump_only=True,
         metadata={"description": "User names of those attached to every profile"},
     )
+    self_approval = ma.fields.Boolean(
+        metadata={
+            "description": "Whether an officer may approve their own request under it, with "
+            "one approval only; it counts only while administrators allow self-approval. "
+            "Left out, it stays as it is"
+        },
+    )
 
 
 def _everywhere() -> set[int]:
@@ -447,7 +454,8 @@ class ProfileSchema(ma.Schema):
         required=True,
         metadata={
             "description": "Whether its officers may approve their own requests, set by "
-            "them; it counts only while administrators allow self-approval"
+            "a CA administrator in its approval rule; it counts only while administrators "
+            "allow self-approval"
         },
     )
     created = ma.fields.AwareDateTime(required=True)
@@ -587,6 +595,7 @@ def _rule(profile: Profile) -> dict[str, Any]:
         "approvals": profile.approvals,
         "officers": [o.username for o in everyone if o.id in chosen],
         "every_profile": [o.username for o in everyone if o.id in every],
+        "self_approval": profile.self_approval,
     }
 
 
@@ -601,6 +610,9 @@ class ProfileApproval(MethodView):
 
     @profiles.arguments(ApprovalRuleSchema)  # type: ignore[untyped-decorator]
     @profiles.response(200, ApprovalRuleSchema)  # type: ignore[untyped-decorator]
+    @profiles.alt_response(  # type: ignore[untyped-decorator]
+        409, description="Fewer officers than approvals, or self-approval with several"
+    )
     def put(self, data: dict[str, Any], name: str) -> dict[str, Any]:
         """Set a profile's officers and the approvals it asks for."""
         session, profile = get_session(), _profile(name)
@@ -611,6 +623,7 @@ class ProfileApproval(MethodView):
                 actor=current_actor(),
                 approvals=data["approvals"],
                 names=data["officers"],
+                self_approval=data.get("self_approval"),
             )
         except officers.OfficerError as exc:
             session.rollback()

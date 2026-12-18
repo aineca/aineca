@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev45"
+    "version": "0.1.0.dev46"
   },
   "security": [
     {
@@ -1026,7 +1026,7 @@
           "profiles": {
             "type": "array",
             "maxItems": 1000,
-            "description": "Among those you are attached to, asking for one approval; your others withdraw it. Counts only while administrators allow self-approval",
+            "description": "Among those you are attached to; a CA administrator chooses them. Counts only while administrators allow self-approval",
             "items": {
               "type": "string",
               "maxLength": 64
@@ -1555,7 +1555,7 @@
           },
           "self_approval": {
             "type": "boolean",
-            "description": "Whether its officers may approve their own requests, set by them; it counts only while administrators allow self-approval"
+            "description": "Whether its officers may approve their own requests, set by a CA administrator in its approval rule; it counts only while administrators allow self-approval"
           },
           "created": {
             "type": "string",
@@ -1803,6 +1803,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "self_approval": {
+            "type": "boolean",
+            "description": "Whether an officer may approve their own request under it, with one approval only; it counts only while administrators allow self-approval. Left out, it stays as it is"
           }
         },
         "required": [
@@ -3457,43 +3461,6 @@
         "tags": [
           "registration-api"
         ]
-      },
-      "put": {
-        "responses": {
-          "422": {
-            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
-          },
-          "409": {
-            "description": "A profile asks for several approvals"
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SelfApprovalProfiles"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SelfApprovalProfiles"
-              }
-            }
-          }
-        },
-        "summary": "Choose which of your profiles let officers approve their own requests.",
-        "tags": [
-          "registration-api"
-        ]
       }
     },
     "/api/v1/subscribers": {
@@ -4433,6 +4400,9 @@
         "responses": {
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "409": {
+            "description": "Fewer officers than approvals, or self-approval with several"
           },
           "200": {
             "description": "OK",

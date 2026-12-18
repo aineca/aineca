@@ -480,7 +480,9 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
 
     For a lost security key or phone, or a credential that may have leaked:
     the password, second factors, API tokens and client certificates go,
-    every session ends, and the owner sets the account up again.
+    every session ends, and the owner sets the account up again. An
+    officer's approvals of requests still waiting go too, as when the account
+    is disabled (:func:`aineca.registration.start_over`).
 
     Args:
         session: The database session.
@@ -511,9 +513,14 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
     secret = new_setup_secret(user)
     _opened(session, user, opened_by)
     session.flush()
-    audit.record(
-        session, actor=actor, action="user.reset", target=target(user), details={"removed": removed}
-    )
+    details: dict[str, Any] = {"removed": removed}
+    if RA in user.role_names:
+        from aineca import registration  # noqa: PLC0415  (it builds on accounts)
+
+        sent_back = registration.start_over(session, user, actor=actor, reset=True)
+        if sent_back:
+            details["requests_sent_back"] = sent_back
+    audit.record(session, actor=actor, action="user.reset", target=target(user), details=details)
     return secret
 
 

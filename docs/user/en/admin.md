@@ -65,10 +65,14 @@ disabled account says so, and asks for a new one.
 The same actions are available on the command line: `aineca-manage user
 list`, `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`)
 and `reset`. Every change, from wherever it comes, is recorded in the audit
-log with its values before and after. On the pages and through the API, whoever
-creates or resets an account may not approve its certificate requests alone for
-14 days; the command line names nobody, so give the setup links it prints to
-their owners yourself.
+log with its values before and after. Resetting a registration officer sends
+the requests they approved, still waiting, back for approval, as disabling does.
+On the pages and through the API, whoever creates or resets an account is, for
+14 days, taken as its owner when approving its certificate requests: under a
+profile that asks for one approval, they approve only if self-approval is
+allowed; under one that asks for several, they may be one of the approvers,
+beside an officer who did not. The command line names nobody, so give the
+setup links it prints to their owners yourself.
 
 ### Sessions and sign-in limits
 
@@ -205,8 +209,8 @@ The audit log records `settings.change`, `profile.self-registration.allow` and
 
 ## Self-approval
 
-The registration officers attached to a profile may let themselves approve
-their own requests under it, when one approval is enough (see [profiles](ca)). That choice
+A CA administrator may let the officers of a profile approve their own requests
+under it, when one approval is enough (see [profiles](ca)). That choice
 counts only while the box **Allow self-approval in the profiles that say so** is
 ticked here; it is not when AINECA is installed. Untick it and no officer
 approves their own request any more, whatever the profiles say: requests filed

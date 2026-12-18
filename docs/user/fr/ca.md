@@ -192,14 +192,17 @@ permet d'en rattacher un à tous les profils, y compris ceux à venir.
 
 ### Approbation de ses propres demandes
 
-Normalement, un opérateur d'AE ne peut pas approuver sa propre demande. Les
-opérateurs d'AE rattachés à un profil peuvent le permettre pour ce profil, sur
-leur page [Abonnés](ra), par exemple s'il n'a qu'un opérateur. Ce réglage ne fait
-pas partie des versions du profil, et n'est possible que si une seule approbation
-suffit : un profil qui le permet ne peut pas en demander plus tant que ses
-opérateurs ne l'ont pas retiré. Personne d'autre ne vérifie alors ces demandes :
-la page du profil affiche donc un avertissement jaune. Le journal d'audit inscrit
-`profile.self-approval.allow` ou `profile.self-approval.withdraw`.
+Normalement, un opérateur d'AE ne peut pas approuver sa propre demande. Un
+administrateur d'AC peut le permettre pour un profil, avec la case **Un
+opérateur peut approuver sa propre demande dans ce profil** sous **Qui approuve
+les demandes** sur la page du profil, par exemple s'il n'a qu'un opérateur. Les
+opérateurs du profil le voient sur leur page [Abonnés](ra) mais ne le changent
+pas. Ce réglage ne fait pas partie des versions du profil, et n'est possible que
+si une seule approbation suffit : un profil qui le permet ne peut pas en
+demander plus tant que la case reste cochée. Personne d'autre ne vérifie alors
+ces demandes : la page du profil affiche donc un avertissement jaune. Le journal
+d'audit inscrit `profile.self-approval.allow` ou
+`profile.self-approval.withdraw`.
 
 Il ne compte que si un administrateur permet l'auto-approbation, dans les
 [réglages](admin), ce qui n'est pas le cas à l'installation d'AINECA. Sinon, aucun

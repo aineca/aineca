@@ -359,11 +359,22 @@ def _check_approvals(
     when = dict(session.execute(approvals).all())
     given = set(when)
     owner = request.requester_id
-    # Who opened the requester's account lately approves as the requester.
-    opened = {o for o, at in when.items() if o in openings.openers(session, owner, at)}
-    if ({owner, *opened} & {*given, request.decided_by_id}) and (
-        request.approvals_required > 1 or not self_approval
-    ):
+    # Who opened the requester's account lately approves as the requester
+    # alone, or beside an officer who did not under several approvals.
+    opened = openings.opened_when(session, owner, when)
+    why = openings.refusal(
+        owner,
+        given | ({request.decided_by_id} if request.decided_by_id is not None else set()),
+        opened,
+        required=request.approvals_required,
+        alone=self_approval,
+    )
+    if why == "opened-only":
+        raise IssuanceError(
+            "only officers who opened the requester's account lately approved: "
+            "an officer who did not must approve it"
+        )
+    if why:
         if switched_off:
             raise IssuanceError(
                 "administrators no longer allow officers to approve their own requests: "

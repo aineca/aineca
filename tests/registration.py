@@ -135,12 +135,16 @@ def attach_everywhere(app: Flask, username: str) -> None:
         get_session().commit()
 
 
-def rule(app: Flask, profile: str, approvals: int, names: Iterable[str]) -> None:
-    """Set a profile's officers and how many must approve."""
+def rule(
+    app: Flask, profile: str, approvals: int, names: Iterable[str], **more: bool | None
+) -> None:
+    """Set a profile's officers and how many must approve, as a CA administrator."""
     with app.app_context():
         found = profile_store.find(get_session(), profile)
         assert found is not None
-        officers.set_approval(get_session(), found, actor="tests", approvals=approvals, names=names)
+        officers.set_approval(
+            get_session(), found, actor="tests", approvals=approvals, names=names, **more
+        )
         get_session().commit()
 
 

@@ -72,10 +72,15 @@ désactivé le dit, et invite à en demander un nouveau.
 Les mêmes actions existent en ligne de commande : `aineca-manage user list`,
 `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`) et
 `reset`. Chaque modification, d'où qu'elle vienne, est inscrite au journal
-d'audit avec ses valeurs avant et après. Sur les pages et par l'API, qui crée ou
-réinitialise un compte ne peut pas approuver seul ses demandes de certificat
-pendant 14 jours ; la ligne de commande ne nomme personne, remettez donc
-vous-même à leurs titulaires les liens de configuration qu'elle affiche.
+d'audit avec ses valeurs avant et après. Réinitialiser un opérateur d'AE renvoie
+en approbation les demandes qu'il a approuvées et qui attendent encore, comme la
+désactivation. Sur les pages et par l'API, qui crée ou réinitialise un compte en
+est tenu pour le titulaire pendant 14 jours quand il approuve ses demandes de
+certificat : dans un profil qui demande une seule approbation, il n'approuve que
+si l'auto-approbation est permise ; dans un profil qui en demande plusieurs, il
+peut être l'un des approbateurs, à côté d'un opérateur qui ne l'a pas fait. La
+ligne de commande ne nomme personne : remettez donc vous-même à leurs titulaires
+les liens de configuration qu'elle affiche.
 
 ### Sessions et limites de connexion
 
@@ -222,17 +227,17 @@ et `withdraw`, et `user.email.confirm`.
 
 ## Auto-approbation
 
-Les opérateurs d'AE rattachés à un profil peuvent se permettre d'approuver leurs
-propres demandes dans ce profil, quand une seule approbation suffit (voir les
-[profils](ca)). Ce choix ne compte que si la case **Permettre l'auto-approbation
-dans les profils qui le disent** est cochée ici ; elle ne l'est pas à
-l'installation d'AINECA. Décochez-la et plus aucun opérateur n'approuve sa propre
-demande, quoi que disent les profils : les demandes déposées entre-temps
-demandent un autre opérateur rattaché à leur profil (rattachez-en un, ou
-recochez la case), et le service de signature refuse celles déjà approuvées
-ainsi ; approuvez-les de nouveau quand un autre opérateur le peut. Le journal d'audit inscrit `settings.change` avec
-`setting:self_approval`. L'API le lit et le change sous le nom `self_approval`
-dans `/api/v1/settings`.
+Un administrateur d'AC peut permettre aux opérateurs d'un profil d'approuver
+leurs propres demandes dans ce profil, quand une seule approbation suffit (voir
+les [profils](ca)). Ce choix ne compte que si la case **Permettre
+l'auto-approbation dans les profils qui le disent** est cochée ici ; elle ne
+l'est pas à l'installation d'AINECA. Décochez-la et plus aucun opérateur
+n'approuve sa propre demande, quoi que disent les profils : les demandes
+déposées entre-temps demandent un autre opérateur rattaché à leur profil
+(rattachez-en un, ou recochez la case), et le service de signature refuse celles
+déjà approuvées ainsi ; approuvez-les de nouveau quand un autre opérateur le
+peut. Le journal d'audit inscrit `settings.change` avec `setting:self_approval`.
+L'API le lit et le change sous le nom `self_approval` dans `/api/v1/settings`.
 
 ## La file des tâches (Valkey)
 
