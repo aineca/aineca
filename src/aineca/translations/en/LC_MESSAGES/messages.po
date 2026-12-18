@@ -554,6 +554,11 @@ msgstr ""
 msgid "Ask to revoke the certificate"
 msgstr ""
 
+msgid ""
+"Ask whoever gave it to you for a new one. If you set your account up "
+"already, sign in."
+msgstr ""
+
 msgid "At least 12 characters. A sentence you will remember works well."
 msgstr ""
 
@@ -1303,6 +1308,11 @@ msgstr ""
 msgid "I already have an account"
 msgstr ""
 
+msgid ""
+"I understand: the owner has to set the account up again, and nothing "
+"removed comes back."
+msgstr ""
+
 msgid "IP addresses"
 msgstr ""
 
@@ -1521,6 +1531,9 @@ msgid "Lines"
 msgstr ""
 
 msgid "Lines imported before"
+msgstr ""
+
+msgid "Link no longer valid"
 msgstr ""
 
 msgid "List a store's keys: identifier, label, algorithm and fingerprint."
@@ -2684,6 +2697,16 @@ msgstr ""
 msgid "The account is disabled, or may no longer use this profile."
 msgstr ""
 
+msgid ""
+"The account is disabled: its setup link will open only once you enable "
+"it, within 72 hours. Reset it first if its credentials leaked."
+msgstr ""
+
+msgid ""
+"The account is disabled: the link opens only once you enable it. Enable "
+"it within 72 hours, after giving the link."
+msgstr ""
+
 msgid "The account may sign in"
 msgstr ""
 
@@ -3161,6 +3184,12 @@ msgstr ""
 msgid "This account is not set up yet. Ask an administrator for a setup link."
 msgstr ""
 
+msgid ""
+"This account no longer decides on the profiles it was attached to as an "
+"officer, nor on the requests filed under them that are still open. Giving"
+" the role back attaches it to none."
+msgstr ""
+
 msgid "This address is confirmed already."
 msgstr ""
 
@@ -3356,6 +3385,11 @@ msgstr ""
 msgid "This request was decided or withdrawn already."
 msgstr ""
 
+msgid ""
+"This setup link has expired, was already used, or belongs to an account "
+"that is disabled."
+msgstr ""
+
 msgid "This text is too long."
 msgstr ""
 
@@ -3377,6 +3411,9 @@ msgid "This value is too long or not valid."
 msgstr ""
 
 msgid "This value is unknown or not allowed."
+msgstr ""
+
+msgid "Tick the box to confirm: the reset cannot be undone."
 msgstr ""
 
 msgid "Time"

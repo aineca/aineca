@@ -192,7 +192,7 @@ def test_an_officer_resets_only_subscribers_of_their_profiles(
     eve = _client(app, "eve", "ra")
     assert eve.get("/ra/subscribers/sam").status_code == 200
     assert "/ra/subscribers/sam/reset" not in eve.get("/ra/subscribers/sam").get_data(as_text=True)
-    assert eve.post("/ra/subscribers/sam/reset").status_code == 403
+    assert eve.post("/ra/subscribers/sam/reset", data={"confirm": "1"}).status_code == 403
     assert eve.post("/ra/subscribers/sam", data={"display_name": "x"}).status_code == 403
     api = app.test_client()
     eve_api = api_headers(app, "eve")
@@ -211,7 +211,7 @@ def test_an_officer_resets_only_subscribers_of_their_profiles(
     ]
     # Once sam has "other" only, eve is in charge, and sam is told.
     allow(app, "sam", ["other"])
-    assert eve.post("/ra/subscribers/sam/reset").status_code == 200
+    assert eve.post("/ra/subscribers/sam/reset", data={"confirm": "1"}).status_code == 200
     assert told == [(signup.RESET_JOB, (sam_id, "en"))]
     assert not told[1:]
 
@@ -545,7 +545,7 @@ def test_an_officer_reaches_no_subscriber_without_a_profile(app: Flask) -> None:
     _subscriber_in_use(app, "pat")
     eve = _client(app, "eve", "ra")
     assert eve.get("/ra/subscribers/pat").status_code == 404
-    assert eve.post("/ra/subscribers/pat/reset").status_code == 404
+    assert eve.post("/ra/subscribers/pat/reset", data={"confirm": "1"}).status_code == 404
     assert eve.post("/ra/subscribers/pat/profiles", data={"profiles": "other"}).status_code == 404
     api, headers = app.test_client(), api_headers(app, "eve")
     listed = api.get("/api/v1/subscribers", headers=headers).get_json()

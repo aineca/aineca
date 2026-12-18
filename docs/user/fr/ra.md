@@ -25,7 +25,9 @@ inviter un :
 
 La page d'un abonné permet de modifier ses profils, son nom et son adresse
 e-mail, de désactiver son compte, ou de le réinitialiser s'il a perdu un
-facteur. Désactiver un compte ne révoque pas ses certificats.
+facteur (cochez la case pour confirmer ; le lien d'un compte désactivé ne s'ouvre
+qu'une fois le compte réactivé).
+Désactiver un compte ne révoque pas ses certificats.
 
 Vous voyez les abonnés qui ont un de vos profils. Vous ne modifiez,
 désactivez ou réinitialisez que ceux dont tous les profils sont les vôtres ;

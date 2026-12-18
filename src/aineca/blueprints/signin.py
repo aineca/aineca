@@ -19,6 +19,7 @@ from flask import (
     current_app,
     g,
     jsonify,
+    make_response,
     redirect,
     render_template,
     request,
@@ -374,7 +375,8 @@ def logout() -> Response:
 def _setup_user(secret: str) -> User:
     user = accounts.find_by_setup_secret(get_session(), secret)
     if user is None:
-        abort(404)
+        # Still a 404, with a page that says what to do: the same for every reason.
+        abort(make_response(render_template("auth/setup_expired.html"), 404))
     return user
 
 

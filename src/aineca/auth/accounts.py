@@ -106,13 +106,8 @@ def _check_roles(roles: Iterable[str]) -> list[str]:
     return chosen
 
 
-def _active_admins(session: Session) -> int:
-    """Count the active administrators, holding their rows until the commit.
-
-    Two administrators removed at the same moment would otherwise each see
-    the other one left. Held, the second change waits for the first; it then
-    counts in a statement of its own, which sees what the first one did.
-    """
+def _hold_admins(session: Session) -> None:
+    """Lock the administrators' rows until the commit, always in the same order."""
     session.execute(
         select(User.id)
         .join(UserRole)
@@ -120,6 +115,16 @@ def _active_admins(session: Session) -> int:
         .order_by(User.id)
         .with_for_update(of=User, key_share=True)
     )
+
+
+def _active_admins(session: Session) -> int:
+    """Count the active administrators, holding their rows until the commit.
+
+    Two administrators removed at the same moment would otherwise each see
+    the other one left. Held, the second change waits for the first; it then
+    counts in a statement of its own, which sees what the first one did.
+    """
+    _hold_admins(session)
     counted = session.scalar(
         select(func.count(User.id))
         .join(UserRole)
@@ -267,6 +272,8 @@ def update(
     Raises:
         AccountError: If the change is refused.
     """
+    # Locked, so that no one attaches it to a profile while it loses the role.
+    _lock(session, user)
     before = describe(user)
     was = (user.active, RA in user.role_names)
     if roles is not None:
@@ -300,17 +307,112 @@ def update(
         for name in after
         if before[name] != after[name]
     }
-    if (was[0] and not user.active) or (was[1] and RA not in user.role_names):
-        from aineca import registration  # noqa: PLC0415  (it builds on accounts)
-
-        sent_back = registration.start_over(session, user, actor=actor)
-        if sent_back:
-            changes["requests_sent_back"] = sent_back
+    changes.update(_leave_duties(session, user, was, actor=actor))
     if changes:
         audit.record(
             session, actor=actor, action="user.update", target=target(user), details=changes
         )
     return changes
+
+
+def _lock(session: Session, user: User) -> None:
+    """Lock an account's row and read it again, keeping what was not written yet.
+
+    An administrator's row is locked with all the others first, in the order
+    :func:`_active_admins` uses, so that two changes to administrators wait
+    for each other instead of each holding a row the other needs.
+    """
+    session.flush()
+    if ADMIN in user.role_names:
+        _hold_admins(session)
+    session.refresh(user, with_for_update=True)
+
+
+def _leave_duties(
+    session: Session, user: User, was: tuple[bool, bool], *, actor: str
+) -> dict[str, Any]:
+    """Undo what an account stood for, once disabled or no longer an officer.
+
+    Args:
+        session: The database session; the caller commits.
+        user: The account, changed.
+        was: Whether it was active, and an officer, before.
+        actor: Who changed it.
+
+    Returns:
+        What changed, for the audit log: the profiles it no longer decides
+        on, and the requests that go back for approval.
+    """
+    found: dict[str, Any] = {}
+    no_longer_officer = was[1] and RA not in user.role_names
+    if no_longer_officer:
+        detached = _detach(session, user)
+        if detached:
+            found["officer_of"] = detached
+    if (was[0] and not user.active) or no_longer_officer:
+        from aineca import registration  # noqa: PLC0415  (it builds on accounts)
+
+        sent_back = registration.start_over(session, user, actor=actor)
+        if sent_back:
+            found["requests_sent_back"] = sent_back
+    return found
+
+
+def _detach(session: Session, user: User) -> dict[str, Any]:
+    """Detach a former officer from their profiles, so that the role alone gives nothing back.
+
+    Args:
+        session: The database session; the caller commits.
+        user: The account that lost the officer's role.
+
+    Returns:
+        What it was attached to, for the audit log: profile names, and
+        whether it was attached to every profile; empty if nothing.
+    """
+    from aineca.models.pki import Profile  # noqa: PLC0415  (models build on accounts)
+    from aineca.models.ra import (  # noqa: PLC0415
+        CertificateRequest,
+        OfficerEverywhere,
+        ProfileOfficer,
+        RequestOfficer,
+    )
+
+    names = list(
+        session.scalars(
+            select(Profile.name)
+            .join(ProfileOfficer, ProfileOfficer.profile_id == Profile.id)
+            .where(ProfileOfficer.user_id == user.id)
+            .order_by(Profile.name)
+        )
+    )
+    everywhere = session.get(OfficerEverywhere, user.id) is not None
+    session.execute(delete(ProfileOfficer).where(ProfileOfficer.user_id == user.id))
+    session.execute(delete(OfficerEverywhere).where(OfficerEverywhere.user_id == user.id))
+    # The requests filed while it was attached: it no longer decides on them either.
+    open_requests = list(
+        session.scalars(
+            select(RequestOfficer.request_id)
+            .join(CertificateRequest, RequestOfficer.request_id == CertificateRequest.id)
+            .where(
+                RequestOfficer.user_id == user.id,
+                CertificateRequest.status.in_(("pending", "failed", "approved")),
+            )
+            .order_by(RequestOfficer.request_id)
+        )
+    )
+    session.execute(
+        delete(RequestOfficer).where(
+            RequestOfficer.user_id == user.id, RequestOfficer.request_id.in_(open_requests)
+        )
+    )
+    found: dict[str, Any] = {}
+    if names:
+        found["profiles"] = names
+    if everywhere:
+        found["every_profile"] = True
+    if open_requests:
+        found["requests"] = open_requests
+    return found
 
 
 def confirm_email(session: Session, user: User, *, actor: str, email: str) -> None:
@@ -360,9 +462,13 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
         actor: Who resets it.
         opened_by: The account of who resets it, if any: it gets the link.
 
+    A disabled account can be reset, so that leaked credentials go before
+    it is enabled again; its link opens only once it is enabled.
+
     Returns:
         The new setup link secret.
     """
+    _lock(session, user)
     removed = {
         "webauthn": len(user.webauthn),
         "totp": user.totp is not None,

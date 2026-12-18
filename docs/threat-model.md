@@ -269,3 +269,4 @@ Trust boundaries:
 | 2026-12-17 | What nobody can act on is shown: revocation requests without an active officer, profiles that cannot issue (refused at filing), requests refused by the signer. |
 | 2026-12-18 | Certificates under a revoked CA are shown so and refused on the mTLS listener; one-time link secrets are hidden in the access log; unknown HTTP methods share one metrics series. |
 | 2026-12-18 | Self-approval needs the administrators' switch, off by default, as well as the profile's officers, outside its versions; the signer checks both again. |
+| 2026-12-18 | Taking the officer role away detaches the account from its profiles and their open requests; a reset is confirmed, and a disabled account's link opens only once it is enabled. |

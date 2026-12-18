@@ -21,8 +21,9 @@ A subscriber is an account that requests certificates for itself. To invite one:
    once, for 72 hours. They choose a password and a second factor.
 
 On a subscriber's page you can change their profiles, name and e-mail address,
-disable the account, or reset it when a factor is lost. Disabling an account
-does not revoke its certificates.
+disable the account, or reset it when a factor is lost (tick the box to
+confirm; a disabled account's link opens once it is enabled). Disabling an account does not revoke
+its certificates.
 
 You see the subscribers that have one of your profiles. You change, disable
 or reset only those whose every profile is yours; for the others, ask an

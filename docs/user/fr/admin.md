@@ -54,13 +54,19 @@ d'API. Pour éviter qu'AINECA ne se retrouve sans administrateur, vous ne
 pouvez ni retirer votre propre rôle d'administrateur ni désactiver votre
 propre compte, et le dernier administrateur actif le reste. Désactiver un
 opérateur ou un abonné, ou retirer le rôle d'opérateur, renvoie en approbation
-les demandes de certificat concernées ; la page les énumère.
+les demandes de certificat concernées ; la page les énumère. Retirer le rôle
+d'opérateur détache aussi le compte de ses profils et des demandes encore ouvertes
+déposées sous ceux-ci : lui rendre le rôle plus tard ne le rattache à aucun.
 
 **Réinitialiser et créer un lien de configuration** sert quand une clé de
 sécurité ou un téléphone est perdu, ou qu'un moyen d'authentification a pu
 fuiter. Cette action retire le mot de passe, les seconds facteurs, les jetons
 d'API et les certificats clients, met fin à toutes les sessions, et donne un
-nouveau lien de configuration.
+nouveau lien de configuration. Cochez d'abord la case : rien de ce qui est
+supprimé ne revient. Si des moyens d'authentification ont fuité, désactivez le
+compte, réinitialisez-le, puis réactivez-le : son lien ne s'ouvre qu'une fois le
+compte réactivé, dans les 72 heures. Un lien expiré, déjà utilisé ou d'un compte
+désactivé le dit, et invite à en demander un nouveau.
 
 Les mêmes actions existent en ligne de commande : `aineca-manage user list`,
 `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`) et

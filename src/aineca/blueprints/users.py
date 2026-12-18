@@ -31,6 +31,7 @@ def _errors() -> dict[str, str]:
         "role": _("Unknown role."),
         "self": _("You cannot remove your own administrator role or disable your own account."),
         "last-admin": _("AINECA needs at least one active administrator."),
+        "confirm": _("Tick the box to confirm: the reset cannot be undone."),
     }
 
 
@@ -143,13 +144,15 @@ def update(username: str) -> Response | str | tuple[str, int]:
         ), 400
     get_session().commit()
     sent_back = changes.get("requests_sent_back")
-    if sent_back:
+    detached = changes.get("officer_of")
+    if sent_back or detached:
         # Shown once, to whoever made the change; the audit log keeps them.
         return render_template(
             "users/show.html",
             user=user,
             role_labels=ROLE_LABELS,
             sent_back=sent_back,
+            detached=detached,
             **_roles_context(),
         )
     return redirect(url_for("users.show", username=user.username, done="saved"), code=303)
@@ -157,17 +160,31 @@ def update(username: str) -> Response | str | tuple[str, int]:
 
 @bp.post("/<username>/reset")
 @require("users.manage")
-def reset(username: str) -> str:
+def reset(username: str) -> str | tuple[str, int]:
     """Remove the account's password and factors, and show a new setup link.
 
     Args:
         username: The user name.
 
     Returns:
-        The page with the setup link.
+        The page with the setup link, or the account's page with an error.
     """
     user = _load(username)
-    secret = accounts.reset(get_session(), user, actor=current_actor(), opened_by=current_user())
+    try:
+        if not inputs.ticked("confirm"):
+            raise accounts.AccountError("confirm", "the reset was not confirmed")
+        secret = accounts.reset(
+            get_session(), user, actor=current_actor(), opened_by=current_user()
+        )
+    except accounts.AccountError as exc:
+        get_session().rollback()
+        return render_template(
+            "users/show.html",
+            user=_load(username),
+            role_labels=ROLE_LABELS,
+            error=_errors()[exc.code],
+            **_roles_context(),
+        ), 400
     get_session().commit()
     signup.tell_reset(get_session(), user, language=str(get_locale()))
     return render_template(

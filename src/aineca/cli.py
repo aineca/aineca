@@ -680,6 +680,8 @@ def user_reset(username: str) -> None:
     signup.tell_reset(session, user, language="en")
     click.echo(f"account {user.username} reset; setup link (works once, for 72 hours):")
     click.echo(_setup_link(secret))
+    if not user.active:
+        click.echo("the account is disabled: the link opens once it is enabled", err=True)
 
 
 @user_cli.command(

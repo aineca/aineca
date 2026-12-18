@@ -555,10 +555,10 @@ def test_a_reset_is_told_at_the_last_confirmed_address(
     assert olga.post("/ra/subscribers/pat", data=form).status_code == 303
     before = len(mailbox.messages)
     if who == "officer":
-        assert olga.post("/ra/subscribers/pat/reset").status_code == 200
+        assert olga.post("/ra/subscribers/pat/reset", data={"confirm": "1"}).status_code == 200
     else:
         ada = _client(app, "ada", "admin")
-        assert ada.post("/admin/users/pat/reset").status_code == 200
+        assert ada.post("/admin/users/pat/reset", data={"confirm": "1"}).status_code == 200
     run_jobs(app)
     assert len(mailbox.messages) == before + 1
     to, subject, text = mailbox.last()
@@ -575,6 +575,11 @@ def test_a_reset_is_not_told_to_an_address_never_confirmed(app: Flask, mailbox: 
         pat.email = "typed@example.org"
         session.commit()
     before = len(mailbox.messages)
-    assert _client(app, "olga", "ra").post("/ra/subscribers/pat/reset").status_code == 200
+    assert (
+        _client(app, "olga", "ra")
+        .post("/ra/subscribers/pat/reset", data={"confirm": "1"})
+        .status_code
+        == 200
+    )
     run_jobs(app)
     assert len(mailbox.messages) == before

@@ -177,6 +177,13 @@ def set_approval(
             "the profile lets officers approve their own requests: one approval only",
             profile.name,
         )
+    # The officers' accounts held, read afterwards: none loses the role meanwhile.
+    session.execute(
+        select(User.id)
+        .join(UserRole)
+        .where(UserRole.role == RA)
+        .with_for_update(read=True, of=User)
+    )
     officers = {user.username: user for user in list_all(session)}
     wanted = sorted(set(names))
     unknown = [name for name in wanted if name not in officers]
@@ -222,6 +229,9 @@ def set_everywhere(session: Session, user: User, *, actor: str, value: bool) -> 
         OfficerError: If the account is not an officer's, or an active profile
             would have fewer officers than it needs approvals.
     """
+    # Held, so that it does not lose the role meanwhile; its roles read again.
+    session.flush()
+    session.refresh(user, with_for_update={"read": True})
     if RA not in user.role_names:
         raise OfficerError("unknown", f"not a registration officer: {user.username}")
     # Locked, so that no profile asks for more approvals meanwhile.
