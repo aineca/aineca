@@ -3676,6 +3676,10 @@ msgstr ""
 msgid "The file is larger than 1 MiB."
 msgstr "Le fichier dépasse 1 Mio."
 
+#, python-format
+msgid "The first %(shown)s of %(total)s problems:"
+msgstr "Les %(shown)s premiers des %(total)s problèmes :"
+
 msgid "The first CRL of a root, which revokes nothing:"
 msgstr "La première CRL d'une racine, qui ne révoque rien :"
 
@@ -3705,6 +3709,18 @@ msgstr ""
 msgid "The issuing CA expires before that: ask for a shorter validity."
 msgstr "L'AC émettrice expire avant cette date : demandez une durée plus courte."
 
+msgid "The job queue is out of reach: the verification cannot be asked for now."
+msgstr ""
+"La file de tâches est injoignable : la vérification ne peut pas être "
+"demandée pour l'instant."
+
+msgid ""
+"The job queue is out of reach: whether the verification goes on is not "
+"known for now."
+msgstr ""
+"La file de tâches est injoignable : on ne sait pas pour l'instant si la "
+"vérification continue."
+
 msgid ""
 "The job worker does not have the same configuration as the web pages. "
 "Restart aineca-worker."
@@ -3718,6 +3734,13 @@ msgid ""
 msgstr ""
 "Le service de tâches n'a pas répondu. Son journal en dit plus : "
 "journalctl -u aineca-worker."
+
+msgid ""
+"The job worker is not running: the verification waits until it starts. "
+"Its log says more: journalctl -u aineca-worker."
+msgstr ""
+"Le service de tâches ne tourne pas : la vérification attend qu'il "
+"démarre. Son journal en dit plus : journalctl -u aineca-worker."
 
 msgid ""
 "The key in the request decides the hierarchy: the post-quantum CA "
@@ -4699,6 +4722,35 @@ msgstr "Valeur"
 
 msgid "Value, if fixed"
 msgstr "Valeur, si elle est fixe"
+
+#, python-format
+msgid ""
+"Verification %(number)s asked for by %(actor)s: it waits for the job "
+"worker."
+msgstr ""
+"Vérification %(number)s demandée par %(actor)s : elle attend le service "
+"de tâches."
+
+#, python-format
+msgid ""
+"Verification %(number)s asked for by %(actor)s: the job worker is reading"
+" the chain."
+msgstr ""
+"Vérification %(number)s demandée par %(actor)s : le service de tâches lit"
+" la chaîne."
+
+#, python-format
+msgid ""
+"Verification %(number)s stopped before its end: ask for another one. The "
+"job worker's log says more: journalctl -u aineca-worker."
+msgstr ""
+"La vérification %(number)s s'est arrêtée avant la fin : demandez-en une "
+"autre. Le journal du service de tâches en dit plus : journalctl -u "
+"aineca-worker."
+
+#, python-format
+msgid "Verification %(number)s, asked for by %(actor)s, finished on %(when)s."
+msgstr "Vérification %(number)s, demandée par %(actor)s, terminée le %(when)s."
 
 msgid "Verify the chain"
 msgstr "Vérifier la chaîne"

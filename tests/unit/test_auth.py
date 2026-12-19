@@ -33,6 +33,7 @@ from aineca.jobs import get_redis
 from aineca.models.audit import PersonalValue
 from aineca.models.auth import ApiToken, ClientCertificate, SigninFailures, User
 from tests.conftest import FakeTlsSocket, api_headers, proof_code, register_certificate, sign_in
+from tests.smtp import run_jobs
 from tests.webauthn_soft import SoftAuthenticator
 
 pytestmark = pytest.mark.services
@@ -532,7 +533,8 @@ def test_api_tokens(app: Flask, ready: bytes) -> None:
     response = client.post(
         "/api/v1/audit/verifications", headers=headers, content_type="application/json"
     )  # no CSRF needed: no cookie
-    assert response.status_code == 200
+    assert response.status_code == 202
+    run_jobs(app)
     assert ("audit.verify", "done", "max (API token backup script)") in _actions(app)
     assert (
         client.delete(
@@ -617,7 +619,7 @@ def test_auditor_reads_but_does_not_change(app: Flask) -> None:
     sign_in(app, client, "auditor", ("auditor",))
     assert client.post("/admin/users/new", data={"username": "x"}).status_code == 403
     assert client.post("/admin/users/auditor", data={"roles": ["admin"]}).status_code == 403
-    assert client.post("/admin/audit/verify").status_code == 200
+    assert client.post("/admin/audit/verify").status_code == 303
     headers = api_headers(app, "auditor-bot", ("auditor",))
     assert client.get("/api/v1/users", headers=headers).status_code == 200
     assert client.post("/api/v1/users", headers=headers, json={"username": "x"}).status_code == 403
@@ -948,7 +950,7 @@ def test_a_page_of_another_site_cannot_write_with_a_certificate(app: Flask, read
         assert bare.status_code == 415, method
     own = {"Origin": "https://localhost", "Sec-Fetch-Site": "same-origin"}
     response = api.post(calls[0][1], environ_base=on_mtls, headers=own, content_type=json)
-    assert response.status_code == 200
+    assert response.status_code == 202
 
 
 def test_client_certificate_on_the_mtls_listener(app: Flask, ready: bytes) -> None:
@@ -980,8 +982,9 @@ def test_client_certificate_on_the_mtls_listener(app: Flask, ready: bytes) -> No
         api.post(
             "/api/v1/audit/verifications", environ_base=on_mtls, content_type="application/json"
         ).status_code
-        == 200
+        == 202
     )
+    run_jobs(app)
     assert ("audit.verify", "done", "max (client certificate)") in _actions(app)
     # The protocols are served there too.
     assert api.get("/protocols/", environ_base=on_mtls).status_code == 200
@@ -1428,12 +1431,15 @@ def test_failures_from_an_address_count_while_valkey_is_down(
     assert client.post("/login", data=data, environ_base=THERE).status_code != 429
 
 
-def test_a_page_asking_again_by_itself_keeps_no_session_open(app: Flask, ready: bytes) -> None:
+@pytest.mark.parametrize("target", ["progress", "audit-verification", "mail-trial"])
+def test_a_page_asking_again_by_itself_keeps_no_session_open(
+    app: Flask, ready: bytes, target: str
+) -> None:
     client = app.test_client()
     _sign_in(client, ready)
     with client.session_transaction() as kept:
         kept["seen"] = int(time.time()) - 600
-    polled = {"HX-Request": "true", "HX-Target": "progress"}
+    polled = {"HX-Request": "true", "HX-Target": target}
     assert client.get("/account/", headers=polled).status_code == 200
     with client.session_transaction() as kept:
         assert int(time.time()) - kept["seen"] >= 600

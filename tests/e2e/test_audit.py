@@ -10,12 +10,15 @@ from playwright.sync_api import Page, expect
 from tests.browser import BrowserErrors
 
 
-def test_verify_and_filter(page: Page, live_server: str, browser_errors: BrowserErrors) -> None:
+def test_verify_and_filter(
+    page: Page, live_server: str, worker: None, browser_errors: BrowserErrors
+) -> None:
     page.goto(f"{live_server}/admin/audit/?lang=en")
     expect(page.get_by_role("heading", level=1)).to_have_text("Audit log")
     url = page.url
     page.get_by_role("button", name="Verify the chain").click()
-    # htmx puts the report in place: the page itself is not reloaded.
+    # htmx shows the verification, then the report once the job worker is
+    # done: the page itself is not reloaded.
     expect(page.locator("#audit-result")).to_contain_text("The audit chain verifies")
     assert page.url == url
     page.get_by_label("Action starts with").fill("audit.verify")

@@ -268,11 +268,15 @@ def _expire() -> None:
     g.session_expired = True
 
 
+# The parts of pages that ask again by themselves while something runs.
+_POLLING: Final = ("progress", "audit-verification", "mail-trial")
+
+
 def _polling() -> bool:
     """Whether a page asks again by itself, which is not someone being there."""
     from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this package)
 
-    return _inputs.is_htmx("progress")
+    return any(_inputs.is_htmx(target) for target in _POLLING)
 
 
 def _load_session() -> None:

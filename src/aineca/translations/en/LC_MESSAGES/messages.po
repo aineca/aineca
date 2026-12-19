@@ -3171,6 +3171,10 @@ msgstr ""
 msgid "The file is larger than 1 MiB."
 msgstr ""
 
+#, python-format
+msgid "The first %(shown)s of %(total)s problems:"
+msgstr ""
+
 msgid "The first CRL of a root, which revokes nothing:"
 msgstr ""
 
@@ -3192,6 +3196,14 @@ msgstr ""
 msgid "The issuing CA expires before that: ask for a shorter validity."
 msgstr ""
 
+msgid "The job queue is out of reach: the verification cannot be asked for now."
+msgstr ""
+
+msgid ""
+"The job queue is out of reach: whether the verification goes on is not "
+"known for now."
+msgstr ""
+
 msgid ""
 "The job worker does not have the same configuration as the web pages. "
 "Restart aineca-worker."
@@ -3200,6 +3212,11 @@ msgstr ""
 msgid ""
 "The job worker has not answered. Its log says more: journalctl -u aineca-"
 "worker."
+msgstr ""
+
+msgid ""
+"The job worker is not running: the verification waits until it starts. "
+"Its log says more: journalctl -u aineca-worker."
 msgstr ""
 
 msgid ""
@@ -4013,6 +4030,28 @@ msgid "Value"
 msgstr ""
 
 msgid "Value, if fixed"
+msgstr ""
+
+#, python-format
+msgid ""
+"Verification %(number)s asked for by %(actor)s: it waits for the job "
+"worker."
+msgstr ""
+
+#, python-format
+msgid ""
+"Verification %(number)s asked for by %(actor)s: the job worker is reading"
+" the chain."
+msgstr ""
+
+#, python-format
+msgid ""
+"Verification %(number)s stopped before its end: ask for another one. The "
+"job worker's log says more: journalctl -u aineca-worker."
+msgstr ""
+
+#, python-format
+msgid "Verification %(number)s, asked for by %(actor)s, finished on %(when)s."
 msgstr ""
 
 msgid "Verify the chain"

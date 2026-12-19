@@ -12,7 +12,17 @@ from __future__ import annotations
 import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Integer, LargeBinary, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import DateTime
@@ -103,3 +113,49 @@ class PersonalValue(Base):
     created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class AuditVerification(Base):
+    """A verification of the whole chain, run by the job worker.
+
+    One at a time: a second request while one waits or runs gets that one.
+    What it found is kept here, not in the queue, which whoever writes to
+    Valkey could change.
+    """
+
+    __tablename__ = "audit_verifications"
+    __table_args__ = (
+        CheckConstraint(
+            "outcome IS NULL OR outcome IN ('ok', 'problems', 'stopped')", name="outcome"
+        ),
+        CheckConstraint("(outcome IS NULL) = (finished_at IS NULL)", name="finished"),
+        # At most one waiting or running.
+        Index(
+            "uq_audit_verifications_waiting",
+            text("(finished_at IS NULL)"),
+            unique=True,
+            postgresql_where=text("finished_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    requested_by: Mapped[str] = mapped_column(Text)
+    requested_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    started_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # ok, problems, or stopped: the worker stopped or lost the job.
+    outcome: Mapped[str | None] = mapped_column(Text)
+    entries: Mapped[int | None] = mapped_column(BigInteger)
+    checkpoints: Mapped[int | None] = mapped_column(BigInteger)
+    signed_up_to: Mapped[int | None] = mapped_column(BigInteger)
+    key_fingerprints: Mapped[list[str] | None] = mapped_column(JSONB)
+    # The first problems found ({"kind", "seq", "message"}), and how many in all.
+    problems: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    problems_total: Mapped[int | None] = mapped_column(BigInteger)
+
+    @property
+    def ok(self) -> bool:
+        """Whether the chain verified."""
+        return self.outcome == "ok"

@@ -14,6 +14,7 @@ from playwright.sync_api import Browser, Page, expect
 from tests.browser import BrowserErrors, Registration, two_approvals
 from tests.conftest import api_headers
 from tests.registration import allow, approve, attach_everywhere, file_request, make_csr, run_signer
+from tests.smtp import run_jobs
 
 
 @pytest.fixture
@@ -164,4 +165,5 @@ def test_a_write_without_a_body_from_the_reference(
     call = page.locator("#post-api-v1-audit-verifications")
     call.locator("summary").click()
     call.get_by_role("button", name="Send").click()
-    expect(call.get_by_role("status")).to_contain_text("200")
+    expect(call.get_by_role("status")).to_contain_text("202")
+    run_jobs(live_app)  # the verification it queued, not left to the next tests

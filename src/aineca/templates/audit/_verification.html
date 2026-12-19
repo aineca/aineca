@@ -1,0 +1,23 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- from "audit/_time.html" import utc -%}
+{%- set waiting = row.finished_at is none -%}
+<div id="audit-verification" data-number="{{ row.id }}"
+  {%- if waiting %} hx-get="{{ url_for('audit.verification_page', number=row.id, seen=seen) }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {%- if waiting %}
+  <p class="status-message">
+    {%- if row.started_at is none %}{{ _("Verification %(number)s asked for by %(actor)s: it waits for the job worker.", number=row.id, actor=row.requested_by) }}
+    {%- else %}{{ _("Verification %(number)s asked for by %(actor)s: the job worker is reading the chain.", number=row.id, actor=row.requested_by) }}
+    {%- endif %}</p>
+  {%- if worker == "stopped" %}
+  <p class="status-message status-message--error">{{ _("The job worker is not running: the verification waits until it starts. Its log says more: journalctl -u aineca-worker.") }}</p>
+  {%- elif worker == "unknown" %}
+  <p class="status-message status-message--error">{{ _("The job queue is out of reach: whether the verification goes on is not known for now.") }}</p>
+  {%- endif %}
+  <noscript><p><a href="{{ url_for('audit.verification_page', number=row.id) }}">{{ _("Refresh") }}</a></p></noscript>
+  {%- elif row.outcome == "stopped" %}
+  <p class="status-message status-message--error">{{ _("Verification %(number)s stopped before its end: ask for another one. The job worker's log says more: journalctl -u aineca-worker.", number=row.id) }}</p>
+  {%- else %}
+  <p>{{ _("Verification %(number)s, asked for by %(actor)s, finished on %(when)s.", number=row.id, actor=row.requested_by, when=utc(row.finished_at)) }}</p>
+  {% with report=row %}{% include "audit/_report.html" %}{% endwith %}
+  {%- endif %}
+</div>

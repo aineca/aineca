@@ -339,8 +339,8 @@ def verify(session: Session) -> VerifyReport:
     """
     bind = session.get_bind()
     engine = bind.engine if isinstance(bind, Connection) else bind
-    # The snapshot holds back PostgreSQL's cleanup while it lasts: a chain too
-    # long to verify in a request would move to a job (ADR 0026).
+    # The snapshot holds back PostgreSQL's cleanup while it lasts: the pages and
+    # the API leave it to the job worker (aineca.audit.verification).
     with engine.connect() as connection:
         snapshot = connection.execution_options(
             isolation_level="REPEATABLE READ", postgresql_readonly=True

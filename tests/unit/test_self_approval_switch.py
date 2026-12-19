@@ -184,6 +184,7 @@ def test_an_upgrade_carries_the_current_version_over(app: Flask) -> None:
         connection.execute(text("DROP TABLE api_token_names"))
         connection.execute(text("DROP INDEX uq_users_confirmed_email"))
         connection.execute(text("DROP INDEX " + ", ".join(LOOKUP_INDEXES)))
+        connection.execute(text("DROP TABLE audit_verifications"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0017'"))
     result = app.test_cli_runner().invoke(args=["db", "upgrade"])
     assert result.exit_code == 0, result.output

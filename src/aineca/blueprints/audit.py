@@ -11,15 +11,18 @@ from typing import Any, Final
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 from flask_babel import gettext as _
+from redis.exceptions import RedisError
 from werkzeug.wrappers import Response
 
 from aineca import audit
-from aineca.audit import personal
+from aineca.audit import personal, verification
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, configured, request_checkpoint
 from aineca.auth import current_actor, require
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _numbers as numbers
 from aineca.db import get_session
+from aineca.jobs import worker_state
+from aineca.models.audit import AuditVerification
 
 bp = Blueprint("audit", __name__, url_prefix="/admin/audit")
 
@@ -113,33 +116,64 @@ def checkpoints() -> str:
 
 @bp.post("/verify")
 @require("audit.verify")
-def verify() -> str:
-    """Verify the whole chain and record that it was verified.
+def verify() -> Response | str | tuple[str, int]:
+    """Ask the job worker to verify the whole chain.
 
     Returns:
-        The result fragment for htmx, or the page with the result.
+        The verification's fragment for htmx, or a redirect to its page; a
+        message if the queue is out of reach (503 without htmx, which shows
+        only what succeeds).
+    """
+    try:
+        found = verification.request(get_session(), actor=current_actor())
+    except RedisError:
+        current_app.logger.warning("the job queue is out of reach", exc_info=True)
+        message = _("The job queue is out of reach: the verification cannot be asked for now.")
+        if inputs.is_htmx():
+            return render_template("audit/_message.html", message=message, ok=False)
+        return render_template("audit/verification.html", row=None, message=message), 503
+    if inputs.is_htmx():
+        return Response(_verification(found))
+    return redirect(url_for("audit.verification_page", number=found.id), code=303)
+
+
+def _shown(row: AuditVerification) -> dict[str, Any]:
+    """What the fragment of a verification shows, and how it is named while unfinished."""
+    worker = worker_state() if row.finished_at is None else "running"
+    if row.finished_at is not None:
+        seen = "finished"
+    else:
+        seen = f"{'waiting' if row.started_at is None else 'running'}-{worker}"
+    return {"row": row, "worker": worker, "seen": seen}
+
+
+def _verification(row: AuditVerification) -> str:
+    """The fragment that shows a verification, polled while it waits or runs."""
+    return render_template("audit/_verification.html", **_shown(row))
+
+
+@bp.get("/verifications/<int:number>")
+@require("audit.verify")
+def verification_page(number: int) -> Response | str:
+    """Show a verification: waiting, running, or what it found.
+
+    Args:
+        number: The verification's id.
+
+    Returns:
+        The fragment for htmx, or nothing new (204) when the polling page
+        shows it already; otherwise the page.
     """
     session = get_session()
-    report = audit.verify(session)
-    audit.record(
-        session,
-        actor=current_actor(),
-        action="audit.verify",
-        outcome="done" if report.ok else "failed",
-        target="audit:chain",
-        details={
-            "entries": report.entries,
-            "checkpoints": report.checkpoints,
-            "signed_up_to": report.signed_up_to,
-            "problems": len(report.problems),
-        },
-    )
-    session.commit()
-    if not report.ok:
-        current_app.logger.error("audit chain verification found %d problems", len(report.problems))
+    row = session.get(AuditVerification, number)
+    if row is None:
+        abort(404)
+    shown = _shown(verification.check(session, row))
     if inputs.is_htmx():
-        return render_template("audit/_report.html", report=report)
-    return render_template("audit/verify.html", report=report)
+        if inputs.query("seen", 32) == shown["seen"]:
+            return Response(status=204)  # htmx keeps the page as it is
+        return render_template("audit/_verification.html", **shown)
+    return render_template("audit/verification.html", **shown)
 
 
 @bp.post("/checkpoint")

@@ -16,6 +16,9 @@
   {%- endif %}
   {%- if report.problems %}
   <h3>{{ _("Problems") }}</h3>
+  {%- if report.problems_total and report.problems_total > report.problems|length %}
+  <p>{{ _("The first %(shown)s of %(total)s problems:", shown=report.problems|length, total=report.problems_total) }}</p>
+  {%- endif %}
   <ul>
     {%- for problem in report.problems[:100] %}
     <li>{% if problem.kind == "checkpoint" %}{{ _("Checkpoint at entry %(seq)s:", seq=problem.seq) }}{% else %}{{ _("Entry %(seq)s:", seq=problem.seq) }}{% endif %} {{ problem.message }}</li>

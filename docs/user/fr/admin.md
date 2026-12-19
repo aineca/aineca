@@ -565,6 +565,19 @@ qui se termine avec le code 1 quand la chaîne ne se vérifie pas. La
 vérification lit la chaîne telle qu'elle était à son début : les entrées
 écrites entre-temps attendent la suivante.
 
+Depuis les pages et l'API, c'est le service de tâches qui vérifie, car une
+longue chaîne prend plus de temps qu'une page ne peut attendre : la page montre
+que la vérification attend, puis qu'elle tourne, puis ce qu'elle a trouvé. Une
+seule vérification tourne à la fois ; la redemander entre-temps montre celle en
+cours. Si le service de tâches ne tourne pas, la vérification l'attend. Si elle
+s'arrête avant la fin, la page le dit : demandez-en une autre. Dans l'API,
+`POST /api/v1/audit/verifications` répond 202 avec la vérification, et
+`GET /api/v1/audit/verifications/<id>` la suit jusqu'à ce que son `state` soit
+`done` (ou `stopped`). La ligne de commande vérifie elle-même, sans le service
+de tâches. Chaque vérification est gardée 30 jours. Pendant qu'une longue
+vérification tourne, les messages qu'envoie le service de tâches, comme les liens
+de réinitialisation du mot de passe, attendent qu'elle finisse.
+
 ### Adresses e-mail et noms
 
 Une entrée ne peut pas être modifiée, alors que les données d'une personne
