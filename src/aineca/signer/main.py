@@ -220,8 +220,11 @@ class _Context:
         found = read_secret(config)
         if found is not None or not prompt:
             return found
-        what = "PIN" if config.backend == "pkcs11" else "passphrase"
-        return _ask_secret(f"{what.capitalize()} of key store {config.name}: ")
+        if config.backend == "pkcs11":
+            asked = _("PIN of key store {store}: ")
+        else:
+            asked = _("Passphrase of key store {store}: ")
+        return _ask_secret(asked.format(store=config.name))
 
     @contextmanager
     def store(self) -> Iterator[KeyStore]:

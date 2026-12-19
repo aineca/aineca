@@ -2255,7 +2255,15 @@ msgstr ""
 msgid "PEM or DER. Never the private key."
 msgstr ""
 
+#, python-brace-format
+msgid "PIN of key store {store}: "
+msgstr ""
+
 msgid "Parameters"
+msgstr ""
+
+#, python-brace-format
+msgid "Passphrase of key store {store}: "
 msgstr ""
 
 msgid "Password"

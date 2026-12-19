@@ -608,8 +608,8 @@ contenaient jusqu'à la fin de leur propre conservation.
 ### Mettre en place la clé d'audit et les points de contrôle
 
 Aucun point de contrôle n'est signé tant que ce n'est pas fait :
-`aineca-manage audit verify` affiche alors `checkpoints checked: 0`. Ensuite,
-toutes les dix minutes, un minuteur demande au service de signature qui
+`aineca-manage audit verify` affiche alors `points de contrôle vérifiés : 0`.
+Ensuite, toutes les dix minutes, un minuteur demande au service de signature qui
 détient la clé d'audit de signer les entrées ajoutées depuis le dernier point
 de contrôle, s'il y en a.
 

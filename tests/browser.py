@@ -71,8 +71,8 @@ def live_app() -> Flask:
             pytest.fail(message)
         pytest.skip(message)
     os.environ.setdefault("AINECA_CONFIG", os.devnull)
-    # The tables start empty, so numbers start again: jobs named after them
-    # (an audit verification's) must not meet those of an earlier run.
+    # Tables made again start their numbers again: jobs named after them (an
+    # audit verification's) must not meet those of an earlier run.
     Redis.from_url(redis_url).flushdb()
     return make_app(DATABASE_URL=database_url, REDIS_URL=redis_url, DEMO_MODE=True)
 

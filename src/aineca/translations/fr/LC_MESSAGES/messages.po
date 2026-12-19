@@ -2623,8 +2623,16 @@ msgstr "PEM ou DER, tel qu'écrit par aineca-signer create-crl."
 msgid "PEM or DER. Never the private key."
 msgstr "PEM ou DER. Jamais la clé privée."
 
+#, python-brace-format
+msgid "PIN of key store {store}: "
+msgstr "Code PIN du magasin de clés {store} : "
+
 msgid "Parameters"
 msgstr "Paramètres"
+
+#, python-brace-format
+msgid "Passphrase of key store {store}: "
+msgstr "Phrase de passe du magasin de clés {store} : "
 
 msgid "Password"
 msgstr "Mot de passe"
