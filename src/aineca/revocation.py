@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime
 import functools
 import hashlib
+from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
@@ -299,7 +300,7 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
         number = int(serial, 16)
         found[number] = Entry(number, date.replace(microsecond=0), reason or "unspecified")
     if last is not None and last.entries:
-        listed = read_entries(x509.load_der_x509_crl(last.crl))
+        listed = _listed_in(last.crl)
         missing = {e.serial: e for e in listed if e.serial not in found}
         expired = session.scalars(
             select(Certificate.serial).where(
@@ -312,6 +313,35 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
             del missing[int(serial, 16)]
         found.update(missing)
     return sorted(found.values(), key=lambda e: e.serial)
+
+
+# What the last CRLs read listed, by the SHA-256 of their DER: a CA's page and
+# every round of the signer look at the same CRL again and again. At most this
+# many entries in all are kept in each process; a larger CRL is read each time.
+_LISTED_IN: OrderedDict[bytes, tuple[Entry, ...]] = OrderedDict()
+_LISTED_KEPT: Final = 100_000
+
+
+def _listed_in(der: bytes) -> tuple[Entry, ...]:
+    """What a CRL lists, read once for as long as it is among the last ones read.
+
+    Args:
+        der: The CRL, in DER.
+
+    Returns:
+        Its entries.
+    """
+    key = hashlib.sha256(der).digest()
+    found = _LISTED_IN.get(key)
+    if found is not None:
+        _LISTED_IN.move_to_end(key)
+        return found
+    found = tuple(read_entries(x509.load_der_x509_crl(der)))
+    if len(found) <= _LISTED_KEPT:
+        _LISTED_IN[key] = found
+        while sum(len(kept) for kept in _LISTED_IN.values()) > _LISTED_KEPT:
+            _LISTED_IN.popitem(last=False)
+    return found
 
 
 def _texts(values: list[str]) -> Any:
@@ -883,23 +913,23 @@ def answer(session: Session, body: bytes) -> Answer:
     if algorithm not in HASHES:
         return _failure(ocsp.OCSPResponseStatus.UNAUTHORIZED)
     wanted = (request.issuer_name_hash, request.issuer_key_hash)
-    issuers = [
-        number
-        for number, der in session.execute(
-            select(CertificateAuthority.id, CertificateAuthority.certificate)
+    # One query: the certificates with this serial number, few, each with its
+    # CA's certificate and the response ready for it.
+    rows = session.execute(
+        select(Certificate.revoked_at, CertificateAuthority.certificate, OCSPResponse)
+        .join(CertificateAuthority, CertificateAuthority.id == Certificate.authority_id)
+        .outerjoin(
+            OCSPResponse,
+            (OCSPResponse.certificate_id == Certificate.id) & (OCSPResponse.hash == algorithm),
         )
-        if issuer_hashes(der, algorithm) == wanted
-    ]
-    found = session.execute(
-        select(Certificate.id, Certificate.revoked_at).where(
-            Certificate.authority_id.in_(issuers),
-            Certificate.serial == f"{request.serial_number:x}",
-        )
-    ).first()
+        .where(Certificate.serial == f"{request.serial_number:x}")
+        .order_by(Certificate.id)
+    )
+    found = next((row for row in rows if issuer_hashes(row[1], algorithm) == wanted), None)
     if found is None:
         return _failure(ocsp.OCSPResponseStatus.UNAUTHORIZED)
-    ready = session.get(OCSPResponse, (found.id, algorithm))
-    revoked = found.revoked_at is not None
+    ready: OCSPResponse | None = found[2]
+    revoked = found[0] is not None
     if (
         ready is None
         or ready.next_update <= now()

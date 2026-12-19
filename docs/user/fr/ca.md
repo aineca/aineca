@@ -446,6 +446,14 @@ une semaine, ce qui laisse le temps de réparer un service arrêté. Si la page 
 annonce une nouvelle CRL attendue depuis plus de dix minutes, vérifiez le service :
 `systemctl status aineca-signer@issuing`.
 
+Un service de signature qui ne peut pas signer une CRL, certifier sa clé OCSP
+ou signer des réponses OCSP réessaie toutes les dix minutes, et le dit
+chaque fois dans le journal système (`journalctl -u aineca-signer@issuing`). Le
+journal d'audit inscrit l'échec (`crl.sign`, `ocsp.certify` ou `ocsp.sign`,
+échec) une fois, puis une fois par jour tant qu'il dure pour la même raison. Un
+échec pour une autre raison, après une réussite, après un redémarrage du
+service, ou après des réponses OCSP signées, est inscrit aussitôt.
+
 ### CRL d'une racine hors ligne
 
 Une racine dont le magasin est hors ligne a aussi besoin d'une CRL : elle énumère les

@@ -55,6 +55,9 @@ RESPONDER_VALIDITY: Final = datetime.timedelta(days=30)
 RESPONDER_RENEWAL: Final = datetime.timedelta(days=15)
 # Old CRLs are deleted; the audit log keeps their number and fingerprint.
 CRL_KEPT: Final = datetime.timedelta(days=30)
+# A failure that comes back with the same reason, at each round of the signer,
+# goes to the audit log again only after this long.
+FAILURE_REMINDER: Final = datetime.timedelta(days=1)
 _BATCH: Final = 200
 # Seconds after which a job leaves the rest to another one.
 _BUDGET: Final = 240
@@ -132,6 +135,7 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
             details={**details, "sha256": fingerprint.hex()},
         )
         session.commit()
+        _succeeded("crl.sign", ca)
         log.info("CRL %d of CA %s signed, %d entries", number, ca.name, len(listed))
         return {"number": number}
 
@@ -232,6 +236,11 @@ def _issued_by(certificate: x509.Certificate, issuer: x509.Certificate) -> bool:
     return True
 
 
+def _succeeded(action: str, ca: CertificateAuthority) -> None:
+    """Forget a failure: the next one goes to the audit log at once."""
+    service.failures.pop((action, ca.id), None)
+
+
 def _failed(
     session: Session,
     store: KeyStore,
@@ -254,19 +263,25 @@ def _failed(
     Returns:
         The error to raise.
     """
-    target = authorities.target(ca)
+    target, reason, moment = authorities.target(ca), str(error), now()
     log.error("%s for CA %s: %s", action, ca.name, error)
     session.rollback()
-    audit.record(
-        session,
-        actor=_actor(store),
-        action=action,
-        outcome="failed",
-        target=target,
-        details={**details, "reason": str(error)},
-    )
-    session.commit()
-    return PublicationError(str(error))
+    seen = service.failures
+    before = seen.get((action, ca.id))
+    # Responses signed before the failure are told only by its entry.
+    produced = bool(details.get("responses"))
+    if produced or before is None or before[0] != reason or moment - before[1] >= FAILURE_REMINDER:
+        audit.record(
+            session,
+            actor=_actor(store),
+            action=action,
+            outcome="failed",
+            target=target,
+            details={**details, "reason": reason},
+        )
+        session.commit()
+        seen[(action, ca.id)] = (reason, moment)
+    return PublicationError(reason)
 
 
 # The OCSP key's certificates ----------------------------------------------------------
@@ -386,6 +401,7 @@ def certify_ocsp_key(authority_id: int) -> dict[str, Any] | None:
             },
         )
         session.commit()
+        _succeeded("ocsp.certify", ca)
         log.info("OCSP key certified by CA %s", ca.name)
         revocation.ask(current_app.config["OCSP_KEYSTORE"], revocation.OCSP_JOB, ca.id)
         return {"serial": serial}
@@ -564,6 +580,7 @@ def sign_ocsp_responses(authority_id: int) -> dict[str, Any] | None:
                 details={"responses": signed, "public_key_sha256": present.public_key_sha256.hex()},
             )
         session.commit()
+        _succeeded("ocsp.sign", ca)
         if signed:
             log.info("%d OCSP responses signed for CA %s", signed, ca.name)
         if not complete:

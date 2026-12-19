@@ -35,6 +35,15 @@ STORE = "issuing"
 ALGORITHMS = {"classical": KeyAlgorithm.EC_P384, "ml-dsa": KeyAlgorithm.ML_DSA_65}
 
 
+# Indexes added after the schema of tests that roll it back by hand: they drop them.
+LOOKUP_INDEXES = (
+    "ix_certificate_requests_profile_id",
+    "ix_certificates_serial",
+    "ix_certificates_revoked",
+    "ix_certificates_authority_id_not_after",
+)
+
+
 @dataclass
 class Hierarchy:
     """A root and its issuing CA, whose key is in the signer's store."""

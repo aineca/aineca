@@ -129,7 +129,7 @@ class CertificateRequest(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     requester_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"))
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
     csr: Mapped[bytes] = mapped_column(LargeBinary)  # DER
     # Alternative names typed besides those in the CSR.
     names: Mapped[dict[str, list[str]]] = mapped_column(JSONB, default=dict)
@@ -241,14 +241,25 @@ class Certificate(Base):
     """An end-entity certificate. Only its revocation can be added later."""
 
     __tablename__ = "certificates"
-    __table_args__ = (UniqueConstraint("authority_id", "serial"),)
+    __table_args__ = (
+        UniqueConstraint("authority_id", "serial"),
+        # What a CA's CRL lists, and how many of its certificates are valid.
+        Index(
+            "ix_certificates_revoked",
+            "authority_id",
+            "revoked_at",
+            postgresql_where=text("revoked_at IS NOT NULL"),
+        ),
+        Index("ix_certificates_authority_id_not_after", "authority_id", "not_after"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     request_id: Mapped[int] = mapped_column(ForeignKey("certificate_requests.id"), unique=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     authority_id: Mapped[int] = mapped_column(ForeignKey("certificate_authorities.id"))
     profile_version_id: Mapped[int] = mapped_column(ForeignKey("profile_versions.id"))
-    serial: Mapped[str] = mapped_column(Text)  # hexadecimal
+    # Hexadecimal; OCSP finds a certificate by it before knowing its CA.
+    serial: Mapped[str] = mapped_column(Text, index=True)
     subject: Mapped[str] = mapped_column(Text)
     fingerprint: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)  # SHA-256
     certificate: Mapped[bytes] = mapped_column(LargeBinary)  # DER

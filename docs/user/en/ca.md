@@ -415,6 +415,14 @@ leaves time to repair a signer that stopped. If the page of the CA says that a n
 CRL is due for more than ten minutes, check the signer:
 `systemctl status aineca-signer@issuing`.
 
+A signer that cannot sign a CRL, certify its OCSP key or sign OCSP responses
+tries again every ten minutes, and says so each time in the system journal
+(`journalctl -u aineca-signer@issuing`). The audit log records the failure
+(`crl.sign`, `ocsp.certify` or `ocsp.sign`, failed) once, then once a day while
+it lasts for the same reason. A failure for another reason, after a success,
+after the signer restarts, or after OCSP responses were signed, is recorded at
+once.
+
 ### CRL of an offline root
 
 A root whose key store is offline needs a CRL too: it lists the CAs that the root

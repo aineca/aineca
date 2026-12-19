@@ -26,10 +26,10 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.engine import make_url
 
 from aineca import audit, authorities, dual, registration, revocation
-from aineca.audit.chain import verify_signature
+from aineca.audit.chain import now, verify_signature
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
-from aineca.keystore import KeyAlgorithm
+from aineca.keystore import KeyAlgorithm, KeyStoreError
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.auth import ClientCertificate
 from aineca.models.ra import Certificate, RevocationRequest, SignerKey
@@ -37,7 +37,14 @@ from aineca.models.status import CRL, OCSPResponder, OCSPResponse
 from aineca.profiles import ProfileError
 from aineca.signer import certificates as certs
 from aineca.signer import publication, service, status
-from tests.conftest import FakeTlsSocket, api_headers, fingerprint_of, make_app, sign_in
+from tests.conftest import (
+    FakeTlsSocket,
+    api_headers,
+    counted_statements,
+    fingerprint_of,
+    make_app,
+    sign_in,
+)
 from tests.dual import ca_administrator
 from tests.registration import (
     SECRET,
@@ -426,6 +433,117 @@ def test_ocsp_answers(
     answer = _ask(app, question)
     assert answer.certificate_status is ocsp.OCSPCertStatus.REVOKED
     assert answer.revocation_reason is x509.ReasonFlags.key_compromise
+
+
+def test_an_ocsp_answer_takes_one_query(
+    app: Flask, keys: SignerStore, ocsp_store: SoftwareKeyStore
+) -> None:
+    issuer = keys.hierarchies["classical"].issuing
+    publish(app, keys.store)  # type: ignore[arg-type]
+    row = _issue(app)
+    publish(app, ocsp_store, plan=False)
+    question = _question(row, issuer)
+    with app.app_context():
+        session = get_session()
+        with counted_statements(app) as seen:
+            found = revocation.answer(session, question)
+    assert ocsp.load_der_ocsp_response(found.body).certificate_status is ocsp.OCSPCertStatus.GOOD
+    assert len(seen) == 1, seen
+
+
+def test_a_crl_is_read_once(app: Flask, keys: SignerStore, monkeypatch: pytest.MonkeyPatch) -> None:
+    publish(app, keys.store)  # type: ignore[arg-type]
+    _revoke(app, _issue(app).id)
+    publish(app, keys.store)  # type: ignore[arg-type]
+    monkeypatch.setattr(revocation, "_LISTED_IN", type(revocation._LISTED_IN)())
+    read = []
+    real = revocation.read_entries
+
+    def counted(crl: x509.CertificateRevocationList) -> list[revocation.Entry]:
+        read.append(crl)
+        return real(crl)
+
+    monkeypatch.setattr(revocation, "read_entries", counted)
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        for _ in range(3):
+            assert revocation.publication(session, ca).crl is not None
+            assert revocation.entries(session, ca, revocation.latest_crl(session, ca))
+    assert len(read) == 1
+
+
+def test_a_failure_that_lasts_is_recorded_once_a_day(
+    app: Flask, keys: SignerStore, ocsp_store: SoftwareKeyStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service.attach(ocsp_store)
+    with app.app_context():
+        ca = authorities.find(get_session(), "issuing-classical")
+        assert ca is not None
+        for _ in range(3):
+            with pytest.raises(publication.PublicationError):
+                publication.publish_crl(ca.id)
+        assert _actions(app, "crl.sign") == [("crl.sign", "failed")]
+        later = now() + publication.FAILURE_REMINDER
+        monkeypatch.setattr(publication, "now", lambda: later)
+        with pytest.raises(publication.PublicationError):
+            publication.publish_crl(ca.id)
+    assert _actions(app, "crl.sign") == [("crl.sign", "failed")] * 2
+
+
+def test_a_new_reason_or_a_success_records_the_next_failure(
+    app: Flask, keys: SignerStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    publish(app, keys.store)  # type: ignore[arg-type]
+    before = len(_actions(app, "crl.sign"))
+    reasons = iter(["token gone", "token gone", "token locked", None, "token locked"])
+    real = status.make_crl
+
+    def make(*args: Any, **kwargs: Any) -> x509.CertificateRevocationList:
+        reason = next(reasons)
+        if reason is not None:
+            raise KeyStoreError(reason)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(status, "make_crl", make)
+    monkeypatch.setattr(revocation, "outdated", lambda *_args: True)
+    service.attach(keys.store)
+    with app.app_context():
+        ca = authorities.find(get_session(), "issuing-classical")
+        assert ca is not None
+        for fails in (True, True, True, False, True):
+            if fails:
+                with pytest.raises(publication.PublicationError):
+                    publication.publish_crl(ca.id)
+            else:
+                assert publication.publish_crl(ca.id)
+    assert _actions(app, "crl.sign")[before:] == [
+        ("crl.sign", "failed"),
+        ("crl.sign", "failed"),
+        ("crl.sign", "done"),
+        ("crl.sign", "failed"),
+    ]
+
+
+def test_responses_signed_before_a_failure_are_always_recorded(
+    app: Flask, keys: SignerStore
+) -> None:
+    service.attach(keys.store)
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        for signed in (0, 0, 200, 200):
+            publication._failed(
+                session,
+                keys.store,
+                ca,
+                action="ocsp.sign",
+                error=KeyStoreError("token gone"),
+                details={"responses": signed},
+            )
+    assert _actions(app, "ocsp.sign") == [("ocsp.sign", "failed")] * 3
 
 
 def test_ocsp_answers_for_post_quantum_certificates(

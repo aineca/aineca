@@ -30,10 +30,10 @@ def test_session_and_migrations(database_url: str) -> None:
     runner = app.test_cli_runner()
     result = runner.invoke(args=["db", "upgrade"])
     assert result.exit_code == 0, result.output
-    assert "the database is up to date (0024)" in result.output
+    assert "the database is up to date (0025)" in result.output
     result = runner.invoke(args=["db", "current"])
     assert result.exit_code == 0, result.output
-    assert "0024 (head)" in result.output
+    assert "0025 (head)" in result.output
     with app.app_context():
         session = db.get_session()
         assert session is db.get_session()  # one session per request
@@ -51,6 +51,19 @@ def test_migrations_match_the_models(db_app: Flask) -> None:
 
     with db_app.app_context(), get_engine().connect() as connection:
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+
+
+def test_what_grows_with_use_is_indexed(db_app: Flask) -> None:
+    from aineca.db import get_engine
+
+    with db_app.app_context(), get_engine().connect() as connection:
+        found = set(connection.scalars(text("SELECT indexname FROM pg_indexes")))
+    assert {
+        "ix_certificate_requests_profile_id",
+        "ix_certificates_serial",
+        "ix_certificates_revoked",
+        "ix_certificates_authority_id_not_after",
+    } <= found
 
 
 def test_migrations_check_what_the_models_check(db_app: Flask) -> None:
