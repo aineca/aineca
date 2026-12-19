@@ -17,23 +17,25 @@ import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 from redis import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from rq import Queue
-from sqlalchemy import create_engine, make_url, select, text
+from sqlalchemy import create_engine, func, make_url, select, text
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from aineca import audit
-from aineca.audit import syslog
+from aineca.audit import syslog, verification
 from aineca.audit.chain import entry_hash
 from aineca.db import get_engine, get_session
 from aineca.jobs import SERIALIZER
 from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
-from aineca.models.audit import AuditCheckpoint, AuditEntry
+from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditVerification
 from aineca.models.status import OCSPResponse
 from aineca.signer import jobs, service
 from aineca.signer.audit import AuditUnavailableError, DatabaseAudit, JsonLinesAudit
 from tests.conftest import api_headers, make_app, sign_in
+from tests.smtp import run_jobs, stop_workers
 
 pytestmark = pytest.mark.services
 
@@ -605,22 +607,203 @@ def test_paging(audit_app: Flask) -> None:
     assert html.count('href="/admin/audit/entries/') == 5
 
 
-def test_verify_from_the_page(audit_app: Flask) -> None:
+def test_verify_from_the_page(audit_app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
     audit_app.config["WTF_CSRF_ENABLED"] = False
     _add(audit_app, 2)
     client = _signed_in(audit_app)
+    real = audit.verify
+
+    def not_here(_session: Session) -> audit.VerifyReport:
+        raise AssertionError("the page verified the chain itself")
+
+    # The page asks; the job worker reads the chain.
+    monkeypatch.setattr(audit, "verify", not_here)
     fragment = client.post("/admin/audit/verify", headers={"HX-Request": "true"}).get_data(
         as_text=True
     )
-    assert "The audit chain verifies" in fragment
+    assert "it waits for the job worker" in fragment
+    assert 'hx-get="/admin/audit/verifications/1?seen=' in fragment
     assert "<html" not in fragment
+    monkeypatch.setattr(audit, "verify", real)
+    run_jobs(audit_app)
+    fragment = client.get("/admin/audit/verifications/1", headers={"HX-Request": "true"}).get_data(
+        as_text=True
+    )
+    assert "The audit chain verifies" in fragment
+    assert "hx-get" not in fragment
     _sql(audit_app, "UPDATE audit_entries SET actor = 'x' WHERE seq = 1")
-    page = client.post("/admin/audit/verify").get_data(as_text=True)
+    response = client.post("/admin/audit/verify")
+    assert response.status_code == 303
+    assert response.location == "/admin/audit/verifications/2"
+    run_jobs(audit_app)
+    page = client.get("/admin/audit/verifications/2").get_data(as_text=True)
     assert "The audit chain does not verify" in page
     assert "Entry 1:" in page
+    assert client.get("/admin/audit/verifications/3").status_code == 404
     with audit_app.app_context():
         verifications = audit.list_entries(get_session(), audit.EntryFilter(action="audit.verify"))
     assert [e.outcome for e in verifications] == ["failed", "done"]
+    assert verifications[0].details["verification"] == 2
+
+
+def test_one_verification_at_a_time(audit_app: Flask, redis_url: str) -> None:
+    audit_app.config["WTF_CSRF_ENABLED"] = False
+    client = _signed_in(audit_app)
+    first = client.post("/admin/audit/verify")
+    assert client.post("/admin/audit/verify").location == first.location
+    # Its job lost, as when Valkey loses its data: it stopped, and another may run.
+    Queue(connection=Redis.from_url(redis_url), serializer=SERIALIZER).empty()
+    with audit_app.app_context(), get_engine().begin() as connection:
+        connection.execute(
+            text("UPDATE audit_verifications SET requested_at = :when"),
+            {"when": audit.now() - verification.QUEUED_WITHIN * 2},
+        )
+    second = client.post("/admin/audit/verify")
+    assert second.location != first.location
+    page = client.get(first.location).get_data(as_text=True)
+    assert "stopped before its end" in page
+    stop_workers(audit_app)
+    page = client.get(second.location).get_data(as_text=True)
+    assert '<div id="audit-verification"' in page
+    assert "The job worker is not running" in page
+    assert "Refresh" in page
+    # Polling: nothing new is sent while nothing changed.
+    polled = {"HX-Request": "true", "HX-Target": "audit-verification"}
+    seen = f"{second.location}?seen=waiting-stopped"
+    assert client.get(seen, headers=polled).status_code == 204
+    assert client.get(f"{second.location}?seen=waiting-running", headers=polled).status_code == 200
+    run_jobs(audit_app)
+    page = client.get(second.location).get_data(as_text=True)
+    assert '<section class="report report--ok"' in page
+    assert client.get(seen, headers=polled).status_code == 200
+
+
+def _verification_row(app: Flask, **values: object) -> int:
+    with app.app_context():
+        session = get_session()
+        row = AuditVerification(requested_by="ana", **values)
+        session.add(row)
+        session.commit()
+        return row.id
+
+
+def _set_verification(app: Flask, number: int, outcome: str) -> None:
+    """End a verification from another connection, as another process would."""
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE audit_verifications SET outcome = :outcome, finished_at = now() "
+                "WHERE id = :number"
+            ),
+            {"outcome": outcome, "number": number},
+        )
+
+
+def test_a_lost_verification_shows_as_stopped(audit_app: Flask) -> None:
+    client = audit_app.test_client()
+    client.environ_base["HTTP_AUTHORIZATION"] = api_headers(audit_app)["Authorization"]
+    long_ago = audit.now() - verification.QUEUED_WITHIN * 2
+    # Just written, its job not queued yet: it waits.
+    fresh = _verification_row(audit_app)
+    assert client.get(f"/api/v1/audit/verifications/{fresh}").get_json()["state"] == "waiting"
+    _set_verification(audit_app, fresh, "stopped")
+    # Its job lost long after: it stopped, seen from the page or the API.
+    lost = _verification_row(audit_app, requested_at=long_ago)
+    assert client.get(f"/api/v1/audit/verifications/{lost}").get_json()["state"] == "stopped"
+    # Running past the limit: stopped too.
+    late = _verification_row(
+        audit_app, requested_at=long_ago, started_at=audit.now() - verification.RUN_LIMIT * 2
+    )
+    assert client.get(f"/api/v1/audit/verifications/{late}").get_json()["state"] == "stopped"
+
+
+def test_the_job_runs_a_verification_once(
+    audit_app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _add(audit_app, 1)
+    with audit_app.app_context():
+        session = get_session()
+        old = AuditVerification(
+            requested_by="ana",
+            requested_at=audit.now() - verification.KEPT * 2,
+            finished_at=audit.now() - verification.KEPT * 2,
+            outcome="ok",
+        )
+        session.add(old)
+        session.commit()
+        first = verification.request(session, actor="ana").id
+        verification.run(first)
+        verification.run(first)  # sent twice: nothing more
+        assert session.get(AuditVerification, old.id) is None  # kept 30 days
+        # It fails: stopped, and another may be asked for.
+        second = verification.request(session, actor="ana").id
+
+        def broken(_session: Session) -> audit.VerifyReport:
+            raise RuntimeError("database gone")
+
+        monkeypatch.setattr(audit, "verify", broken)
+        with pytest.raises(RuntimeError):
+            verification.run(second)
+        session.expire_all()
+        assert session.get(AuditVerification, second).outcome == "stopped"
+        verifications = audit.list_entries(session, audit.EntryFilter(action="audit.verify"))
+    assert [e.details["verification"] for e in verifications] == [first]
+
+
+def test_a_verification_stopped_meanwhile_stays_stopped(
+    audit_app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = audit.verify
+    with audit_app.app_context():
+        session = get_session()
+        number = verification.request(session, actor="ana").id
+
+        def slow(reading: Session) -> audit.VerifyReport:
+            # Meanwhile its job is counted as lost, and it is stopped.
+            _set_verification(audit_app, number, "stopped")
+            return real(reading)
+
+        monkeypatch.setattr(audit, "verify", slow)
+        verification.run(number)
+        session.expire_all()
+        assert session.get(AuditVerification, number).outcome == "stopped"
+        assert not audit.list_entries(session, audit.EntryFilter(action="audit.verify"))
+
+
+def test_only_the_first_problems_are_kept(
+    audit_app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audit_app.config["WTF_CSRF_ENABLED"] = False
+    _add(audit_app, 3)
+    _sql(audit_app, "UPDATE audit_entries SET actor = 'x'")
+    monkeypatch.setattr(verification, "PROBLEMS_KEPT", 1)
+    client = _signed_in(audit_app)
+    location = client.post("/admin/audit/verify").location
+    run_jobs(audit_app)
+    page = client.get(location).get_data(as_text=True)
+    assert "The first 1 of 3 problems:" in page
+    assert page.count("<li>Entry ") == 1
+
+
+def test_a_verification_needs_the_queue(audit_app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_app.config["WTF_CSRF_ENABLED"] = False
+    client = _signed_in(audit_app)
+
+    def out_of_reach() -> Queue:
+        raise RedisConnectionError("out of reach")
+
+    monkeypatch.setattr(verification, "get_queue", out_of_reach)
+    fragment = client.post("/admin/audit/verify", headers={"HX-Request": "true"})
+    assert "out of reach" in fragment.get_data(as_text=True)
+    assert client.post("/admin/audit/verify").status_code == 503
+    api = client.post(
+        "/api/v1/audit/verifications",
+        headers=api_headers(audit_app),
+        content_type="application/json",
+    )
+    assert api.status_code == 503
+    with audit_app.app_context():
+        assert get_session().scalar(select(func.count(AuditVerification.id))) == 0
 
 
 def test_checkpoint_request(audit_app: Flask, redis_url: str) -> None:
@@ -682,9 +865,18 @@ def test_api(audit_app: Flask, tmp_path: Path) -> None:
         "unsigned": 3,
         "last_checkpoint": None,
     }
-    report = client.post("/api/v1/audit/verifications", content_type="application/json").get_json()
+    asked = client.post("/api/v1/audit/verifications", content_type="application/json")
+    assert asked.status_code == 202
+    assert asked.headers["Location"] == "/api/v1/audit/verifications/1"
+    assert asked.get_json()["state"] == "waiting"
+    assert asked.get_json()["ok"] is None
+    run_jobs(audit_app)
+    report = client.get("/api/v1/audit/verifications/1").get_json()
+    assert report["state"] == "done"
     assert report["ok"] is True
     assert report["entries"] == 3
+    assert report["problems"] == []
+    assert client.get("/api/v1/audit/verifications/2").status_code == 404
     assert (
         client.post("/api/v1/audit/checkpoints", content_type="application/json").status_code == 409
     )

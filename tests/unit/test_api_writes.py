@@ -45,11 +45,11 @@ def test_programs_and_aineca_itself_may_write(db_app: Flask, auditor: dict[str, 
     db_app.config["PUBLIC_URL"] = "https://pki.example.org"
     client = db_app.test_client()
     # A program: no Origin, no Sec-Fetch-Site.
-    assert client.post(VERIFY, headers=auditor, content_type=JSON).status_code == 200
+    assert client.post(VERIFY, headers=auditor, content_type=JSON).status_code == 202
     own = {**auditor, "Origin": "https://pki.example.org", "Sec-Fetch-Site": "same-origin"}
-    assert client.post(VERIFY, headers=own, content_type=JSON).status_code == 200
+    assert client.post(VERIFY, headers=own, content_type=JSON).status_code == 202
     typed = {**auditor, "Sec-Fetch-Site": "none"}
-    assert client.post(VERIFY, headers=typed, content_type=JSON).status_code == 200
+    assert client.post(VERIFY, headers=typed, content_type=JSON).status_code == 202
 
 
 @pytest.mark.parametrize(
@@ -104,7 +104,7 @@ def test_without_public_url_the_address_asked_for_counts(
     db_app.config["PUBLIC_URL"] = ""
     client = db_app.test_client()
     page = {**auditor, "Origin": "https://localhost", "Sec-Fetch-Site": "same-origin"}
-    assert client.post(VERIFY, headers=page, content_type=JSON).status_code == 200
+    assert client.post(VERIFY, headers=page, content_type=JSON).status_code == 202
     other = {**auditor, "Origin": "https://evil.example"}
     assert client.post(VERIFY, headers=other, content_type=JSON).status_code == 403
 

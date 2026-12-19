@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev62"
+    "version": "0.1.0.dev63"
   },
   "security": [
     {
@@ -2327,41 +2327,102 @@
         ],
         "additionalProperties": false
       },
-      "Report": {
+      "Verification": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "state": {
+            "readOnly": true,
+            "type": "string",
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "stopped"
+            ],
+            "description": "stopped: the job worker stopped first; ask again"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "ok": {
-            "type": "boolean"
+            "readOnly": true,
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the chain verifies, once done"
           },
           "entries": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Entries checked"
           },
           "checkpoints": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "signed_up_to": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "key_fingerprints": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
             }
           },
           "problems": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "The first 100",
             "items": {
               "$ref": "#/components/schemas/Problem"
             }
+          },
+          "problems_total": {
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
-          "checkpoints",
-          "entries",
-          "key_fingerprints",
-          "ok",
-          "problems",
-          "signed_up_to"
+          "id",
+          "requested_at",
+          "requested_by",
+          "state"
         ],
         "additionalProperties": false
       },
@@ -5359,12 +5420,15 @@
     "/api/v1/audit/verifications": {
       "post": {
         "responses": {
-          "200": {
-            "description": "OK",
+          "503": {
+            "description": "The job queue is out of reach"
+          },
+          "202": {
+            "description": "Accepted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Report"
+                  "$ref": "#/components/schemas/Verification"
                 }
               }
             }
@@ -5373,11 +5437,50 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Recompute every hash and check every checkpoint (recorded in the chain).",
+        "summary": "Ask the job worker to recompute every hash and check every checkpoint.",
+        "description": "One verification runs at a time: while one waits or runs, this answers\nwith it. Its result is recorded in the chain; follow it at the address\nin Location.",
         "tags": [
           "audit-log"
         ]
       }
+    },
+    "/api/v1/audit/verifications/{number}": {
+      "get": {
+        "responses": {
+          "404": {
+            "description": "No such verification"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verification"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Show a verification: waiting, running, or what it found.",
+        "tags": [
+          "audit-log"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0
+          }
+        }
+      ]
     },
     "/api/v1/audit/imports": {
       "post": {

@@ -26,6 +26,7 @@ SERIALIZER = JSONSerializer
 # are the signer's (aineca.signer).
 DEFAULT_FUNCTIONS: Final = allow_list(
     {
+        "aineca.audit.verification.run": (int,),
         "aineca.jobs.mail.deliver": (int,),
         "aineca.jobs.mail.notice": (int,),
         "aineca.jobs.mail.reset_notice": (int, str),

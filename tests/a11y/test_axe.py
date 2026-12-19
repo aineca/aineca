@@ -123,11 +123,22 @@ def test_explicit_theme_choice(browser: Browser, live_server: str, target: str) 
 
 
 @pytest.mark.parametrize("lang", ["en", "fr"])
-def test_audit_log_pages(themed_page: Page, live_server: str, lang: str) -> None:
+def test_audit_log_pages(themed_page: Page, live_app: Flask, live_server: str, lang: str) -> None:
     """The audit log with entries, a verification report and an entry page."""
     themed_page.goto(f"{live_server}/admin/audit/?lang={lang}")
     themed_page.locator("form[action$='/verify'] button").click()
+    themed_page.locator("#audit-verification").wait_for()
+    violations = _violations(themed_page)
+    assert not violations, _describe(violations)
+    # Run here, not by a worker of the module's: it would take the other tests' messages.
+    run_jobs(live_app)
     themed_page.locator("#audit-result .report").wait_for()
+    violations = _violations(themed_page)
+    assert not violations, _describe(violations)
+    # The verification's own page, as without htmx.
+    number = themed_page.locator("#audit-verification").get_attribute("data-number")
+    themed_page.goto(f"{live_server}/admin/audit/verifications/{number}?lang={lang}")
+    themed_page.locator("#audit-verification .report").wait_for()
     violations = _violations(themed_page)
     assert not violations, _describe(violations)
     themed_page.goto(f"{live_server}/admin/audit/?lang={lang}")

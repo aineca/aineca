@@ -7,20 +7,23 @@ import hashlib
 from typing import Any, Final, cast
 
 import marshmallow as ma
-from flask import g
+from flask import g, url_for
 from flask.views import MethodView
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from flask_smorest.fields import Upload
+from redis.exceptions import RedisError
 
 from aineca import audit
 from aineca.audit import personal as personal_values
+from aineca.audit import verification
 from aineca.audit.checkpoint import CheckpointNotConfiguredError, request_checkpoint
 from aineca.auth import current_actor, require
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._api_fields import Line, computed
 from aineca.db import get_session
+from aineca.models.audit import AuditVerification
 
 blp = ApiBlueprint(
     "audit-log",
@@ -138,15 +141,44 @@ class ProblemSchema(ma.Schema):
     message = ma.fields.String(required=True)
 
 
-class ReportSchema(ma.Schema):
-    """A verification of the whole chain."""
+def _state(row: AuditVerification) -> str:
+    if row.finished_at is not None:
+        return "stopped" if row.outcome == "stopped" else "done"
+    return "waiting" if row.started_at is None else "running"
 
-    ok = ma.fields.Boolean(required=True)
-    entries = ma.fields.Integer(required=True)
-    checkpoints = ma.fields.Integer(required=True)
-    signed_up_to = ma.fields.Integer(required=True)
-    key_fingerprints = ma.fields.List(ma.fields.String(), required=True)
-    problems = ma.fields.List(ma.fields.Nested(ProblemSchema), required=True)
+
+class VerificationSchema(ma.Schema):
+    """A verification of the whole chain, run by the job worker."""
+
+    id = ma.fields.Integer(required=True)
+    state = ma.fields.Function(
+        _state,
+        required=True,
+        metadata={
+            "type": "string",
+            "enum": ["waiting", "running", "done", "stopped"],
+            "description": "stopped: the job worker stopped first; ask again",
+        },
+    )
+    requested_by = ma.fields.String(required=True)
+    requested_at = ma.fields.DateTime(required=True)
+    started_at = ma.fields.DateTime(allow_none=True)
+    finished_at = ma.fields.DateTime(allow_none=True)
+    ok = computed(
+        ["boolean", "null"],
+        lambda row: row.ok if _state(row) == "done" else None,
+        "Whether the chain verifies, once done",
+    )
+    entries = ma.fields.Integer(allow_none=True, metadata={"description": "Entries checked"})
+    checkpoints = ma.fields.Integer(allow_none=True)
+    signed_up_to = ma.fields.Integer(allow_none=True)
+    key_fingerprints = ma.fields.List(ma.fields.String(), allow_none=True)
+    problems = ma.fields.List(
+        ma.fields.Nested(ProblemSchema),
+        allow_none=True,
+        metadata={"description": f"The first {verification.PROBLEMS_KEPT}"},
+    )
+    problems_total = ma.fields.Integer(allow_none=True)
 
 
 class JobSchema(ma.Schema):
@@ -238,26 +270,36 @@ class Verifications(MethodView):
     """Verifying the chain."""
 
     @require("audit.verify")
-    @blp.response(200, ReportSchema)  # type: ignore[untyped-decorator]
-    def post(self) -> audit.VerifyReport:
-        """Recompute every hash and check every checkpoint (recorded in the chain)."""
+    @blp.response(202, VerificationSchema)  # type: ignore[untyped-decorator]
+    @blp.alt_response(503, description="The job queue is out of reach")  # type: ignore[untyped-decorator]
+    def post(self) -> tuple[AuditVerification, dict[str, str]]:
+        """Ask the job worker to recompute every hash and check every checkpoint.
+
+        One verification runs at a time: while one waits or runs, this answers
+        with it. Its result is recorded in the chain; follow it at the address
+        in Location.
+        """
+        try:
+            found = verification.request(get_session(), actor=current_actor())
+        except RedisError:
+            abort(503, message="the job queue is out of reach")
+        return found, {"Location": url_for("audit-log.OneVerification", number=found.id)}
+
+
+@blp.route("/verifications/<int:number>")
+class OneVerification(MethodView):
+    """One verification of the chain."""
+
+    @require("audit.verify")
+    @blp.response(200, VerificationSchema)  # type: ignore[untyped-decorator]
+    @blp.alt_response(404, description="No such verification")  # type: ignore[untyped-decorator]
+    def get(self, number: int) -> AuditVerification:
+        """Show a verification: waiting, running, or what it found."""
         session = get_session()
-        report = audit.verify(session)
-        audit.record(
-            session,
-            actor=current_actor(),
-            action="audit.verify",
-            outcome="done" if report.ok else "failed",
-            target="audit:chain",
-            details={
-                "entries": report.entries,
-                "checkpoints": report.checkpoints,
-                "signed_up_to": report.signed_up_to,
-                "problems": len(report.problems),
-            },
-        )
-        session.commit()
-        return report
+        found = session.get(AuditVerification, number)
+        if found is None:
+            abort(404, message="no such verification")
+        return verification.check(session, found)  # type: ignore[arg-type]
 
 
 @blp.route("/imports")

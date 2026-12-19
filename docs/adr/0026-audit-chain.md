@@ -97,3 +97,15 @@ syslog ever blocking an operation.
 - Until authentication (phase 1 step 5), web actions are recorded as
   `anonymous@<client address>`.
 - RFC 3161 time stamps on checkpoints stay optional and are not built yet.
+
+## Amendment (2026-12-19)
+
+The job foreseen above takes over now, before the chain grows slow: the pages
+and the API ask the general job worker to verify the chain
+(`aineca.audit.verification.run`, on its allow-list) and show the result when it
+is done. One verification waits or runs at a time, which the database holds to.
+What it found is kept in the database (`audit_verifications`, 30 days), not in
+Valkey, which whoever can write to it could change. A verification whose job is
+lost or runs past two hours counts as stopped, and another may be asked for.
+The API answers 202 and gives the address to follow. `aineca-manage audit
+verify` still runs the check itself.

@@ -30,10 +30,10 @@ def test_session_and_migrations(database_url: str) -> None:
     runner = app.test_cli_runner()
     result = runner.invoke(args=["db", "upgrade"])
     assert result.exit_code == 0, result.output
-    assert "the database is up to date (0025)" in result.output
+    assert "the database is up to date (0026)" in result.output
     result = runner.invoke(args=["db", "current"])
     assert result.exit_code == 0, result.output
-    assert "0025 (head)" in result.output
+    assert "0026 (head)" in result.output
     with app.app_context():
         session = db.get_session()
         assert session is db.get_session()  # one session per request

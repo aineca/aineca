@@ -4,5 +4,11 @@
 {% block content %}
 <h1>{{ _("Audit chain verification") }}</h1>
 {% include "audit/_nav.html" %}
-{% include "audit/_report.html" %}
+<div aria-live="polite">
+{%- if row is none %}
+{% with ok=False %}{% include "audit/_message.html" %}{% endwith %}
+{%- else %}
+{% include "audit/_verification.html" %}
+{%- endif %}
+</div>
 {% endblock %}

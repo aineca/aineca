@@ -527,6 +527,18 @@ with another key. The same check runs on the command line with
 not verify. The check reads the chain as it stood when it started: entries
 written meanwhile are left for the next one.
 
+From the pages and the API, the job worker runs the verification, since a long
+chain takes longer than a page may wait: the page shows that it waits, then
+that it runs, then what it found. One verification runs at a time; asking
+again meanwhile shows the one under way. If the job worker is not running, the
+verification waits for it. If it stops before the end, the page says so: ask
+for another one. In the API, `POST /api/v1/audit/verifications` answers 202
+with the verification, and `GET /api/v1/audit/verifications/<id>` follows it
+until its `state` is `done` (or `stopped`). The command line runs the check
+itself, without the job worker. Each verification is kept 30 days. While a
+long verification runs, the messages the job worker sends, such as password
+reset links, wait for it to finish.
+
 ### E-mail addresses and names
 
 An entry cannot be changed, while a person's data must be erasable. So the
