@@ -37,6 +37,13 @@ def _fast_kdf(monkeypatch: pytest.MonkeyPatch) -> None:
         return create(cls, *args, **kwargs)
 
     monkeypatch.setattr(SoftwareKeyStore, "create", classmethod(fast))
+    change = SoftwareKeyStore.change_passphrase
+
+    def fast_change(self: SoftwareKeyStore, old: bytes, new: bytes, **kwargs: object) -> int:
+        kwargs.setdefault("kdf", Argon2Parameters(iterations=3, memory_kib=65536, lanes=1))
+        return change(self, old, new, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(SoftwareKeyStore, "change_passphrase", fast_change)
 
 
 def _setup(
@@ -819,3 +826,66 @@ def test_create_crl_ceremony(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ru
     recorded = [(e["action"], e["outcome"]) for e in _events(events)]
     assert recorded.count(("ca.create-crl", "done")) == 3
     assert not spare.exists()
+
+
+def test_change_passphrase_asks_twice_and_says_where_to_write_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    events = _setup(tmp_path, monkeypatch, SOFTWARE_STORES)
+    _ok(run("init-store", "issuing"))
+    _ok(run("generate-key", "issuing", "issuing-key", "ec-p384"))
+    new = "a new passphrase, long enough too"
+    answers = iter([new, new + "!"])
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: next(answers))
+    status, _, err = run("change-passphrase", "issuing")
+    assert status == 1
+    assert "differ" in err
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: new)
+    out = _ok(run("change-passphrase", "issuing"))
+    assert _printed(out, "keys sealed again") == "1"
+    assert "write the new one there" in out
+    status, _, err = run("list-keys", "issuing")
+    assert status == 1
+    assert "wrong passphrase" in err
+    (tmp_path / "secret").write_text(new + "\n")
+    assert "issuing-key" in _ok(run("list-keys", "issuing"))
+    steps = [
+        (e["action"], e["outcome"])
+        for e in _events(events)
+        if e["action"].startswith("keystore.passphrase")
+    ]
+    assert steps == [("keystore.passphrase", "requested"), ("keystore.passphrase", "done")]
+
+
+def test_change_passphrase_types_the_current_one_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    events = _setup(tmp_path, monkeypatch, SOFTWARE_STORES)
+    _ok(run("init-store", "issuing"))
+    new = "a new passphrase, long enough too"
+    (tmp_path / "secret").write_text(new + "\n")
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: "too short")
+    status, _, err = run("change-passphrase", "issuing", "--ask-current")
+    assert status == 1
+    assert "16 characters" in err
+    assert not any(e["action"] == "keystore.passphrase" for e in _events(events))
+    answers = iter([SECRET, new, new])
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: next(answers))
+    _ok(run("change-passphrase", "issuing", "--ask-current"))
+    _ok(run("list-keys", "issuing"))
+
+
+def test_change_passphrase_refuses_a_demo_store_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    _setup(
+        tmp_path,
+        monkeypatch,
+        '[keystores.demo]\nbackend = "software"\ndirectory = "{dir}/demo"\n',
+        demo=True,
+    )
+    _ok(run("init-store", "demo", "--no-passphrase"))
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: pytest.fail("asked"))
+    status, _, err = run("change-passphrase", "demo")
+    assert status == 1
+    assert "has no passphrase" in err

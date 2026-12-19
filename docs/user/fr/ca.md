@@ -390,6 +390,24 @@ liste les clés d'un magasin. `aineca-signer destroy-key <magasin> <clé> --reas
 "…"` détruit définitivement une clé, après que vous avez tapé son identifiant.
 Les clés ne peuvent pas être exportées.
 
+### Changer la phrase de passe d'un magasin
+
+Arrêtez le signataire du magasin, puis lancez `aineca-signer change-passphrase
+<magasin>`. La commande lit la phrase de passe actuelle là où le signataire la
+lit, ou vous la demande, puis demande deux fois la nouvelle, et scelle de
+nouveau chaque clé avec elle. Une fois seulement qu'elle a réussi, écrivez la
+nouvelle phrase de passe là où le signataire la lit, puis redémarrez le
+signataire. Si cet endroit contient déjà la nouvelle, ajoutez `--ask-current`
+pour taper l'actuelle. L'étape est inscrite au journal d'audit, ou au journal
+des événements de clés sur une machine hors ligne.
+
+Si le changement s'arrête en cours de route, par exemple quand la machine
+s'arrête, le magasin ne s'ouvre pas : relancez la commande avec les deux mêmes
+phrases de passe pour le terminer. Ne supprimez jamais `keystore.json.previous`
+entre-temps : lui seul ouvre les clés pas encore scellées de nouveau. Les
+sauvegardes faites avant le changement demandent toujours l'ancienne phrase de
+passe.
+
 ### Aide et complétion
 
 `aineca-signer --help` liste les commandes, et chaque commande a un `--help`

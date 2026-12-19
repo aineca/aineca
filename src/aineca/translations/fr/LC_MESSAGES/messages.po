@@ -3084,6 +3084,11 @@ msgstr "Indiquez pourquoi : l'abonné le lira."
 msgid "Scan this code with your authenticator application:"
 msgstr "Scannez ce code avec votre application d'authentification :"
 
+msgid "Seal a software key store's keys under a new passphrase; asks for both."
+msgstr ""
+"Sceller les clés d'un magasin logiciel sous une nouvelle phrase de passe "
+"; demande les deux."
+
 msgid "Search"
 msgstr "Rechercher"
 
@@ -3377,6 +3382,13 @@ msgstr ""
 msgid "Stop sending e-mail"
 msgstr "Ne plus envoyer d'e-mails"
 
+msgid ""
+"Stop the store's signer first; then write the new passphrase where the "
+"signer reads it:"
+msgstr ""
+"Arrêtez d'abord le signataire du magasin ; écrivez ensuite la nouvelle "
+"phrase de passe là où il la lit :"
+
 msgid "Stopped"
 msgstr "Arrêtée"
 
@@ -3652,6 +3664,9 @@ msgstr ""
 "qu'AINECA n'accepte pas, comme des caractères de contrôle ou invisibles. "
 "Ils viennent souvent d'un texte copié. Revenez en arrière, retapez-le et "
 "réessayez."
+
+msgid "The file already holds the new passphrase: type the current one:"
+msgstr "Le fichier contient déjà la nouvelle phrase de passe : tapez l'actuelle :"
 
 msgid "The file holds several certificates. Import them one by one, root first."
 msgstr ""
@@ -5162,6 +5177,13 @@ msgstr "approuvée, en cours de signature"
 #, python-format
 msgid "argument %(argument_name)s: %(message)s"
 msgstr "argument %(argument_name)s : %(message)s"
+
+msgid ""
+"ask for the current passphrase instead of reading it where the signer "
+"reads it"
+msgstr ""
+"demander la phrase de passe actuelle au lieu de la lire là où le "
+"signataire la lit"
 
 msgid "attached to every profile already"
 msgstr "déjà rattaché à tous les profils"
