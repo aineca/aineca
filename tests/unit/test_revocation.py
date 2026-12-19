@@ -44,6 +44,7 @@ from tests.conftest import (
     done_code,
     fingerprint_of,
     make_app,
+    role_for,
     sign_in,
 )
 from tests.dual import ca_administrator
@@ -66,8 +67,12 @@ from tests.registration import (
 pytestmark = pytest.mark.services
 CSR = make_csr("www.example.org", ["www.example.org"])
 BASE = "http://pki.example.org"
-NOW = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
 DAY = datetime.timedelta(days=1)
+
+
+def _now() -> datetime.datetime:
+    """The time when a test asks, to the second."""
+    return datetime.datetime.now(datetime.UTC).replace(microsecond=0)
 
 
 @pytest.fixture(scope="module")
@@ -229,17 +234,15 @@ def test_a_revocation_is_in_the_next_crl(app: Flask, keys: SignerStore) -> None:
 def test_a_crl_is_renewed_every_day(app: Flask, keys: SignerStore) -> None:
     publish(app, keys.store)  # type: ignore[arg-type]
     with app.app_context(), get_engine().begin() as connection:
-        for days, number in ((40, 0),):
-            connection.execute(
-                text(
-                    "INSERT INTO crls (authority_id, number, this_update, next_update, entries, "
-                    "entries_sha256, imported, crl, fingerprint) SELECT authority_id, :number, "
-                    "this_update - make_interval(days => :days), "
-                    "next_update - make_interval(days => :days), entries, entries_sha256, "
-                    "imported, crl, fingerprint FROM crls WHERE number = 1 AND :number = 0"
-                ),
-                {"days": days, "number": number},
+        # A CRL, numbered 0, that expired a month ago.
+        connection.execute(
+            text(
+                "INSERT INTO crls (authority_id, number, this_update, next_update, entries, "
+                "entries_sha256, imported, crl, fingerprint) SELECT authority_id, 0, "
+                "this_update - interval '40 days', next_update - interval '40 days', entries, "
+                "entries_sha256, imported, crl, fingerprint FROM crls WHERE number = 1"
             )
+        )
         connection.execute(
             text("UPDATE crls SET this_update = this_update - interval '1 day' WHERE number = 1")
         )
@@ -259,7 +262,7 @@ def test_an_expired_certificate_leaves_the_crl(app: Flask, keys: SignerStore) ->
         with app.app_context(), get_engine().begin() as connection:
             connection.execute(text("ALTER TABLE certificates DISABLE TRIGGER certificates_guard"))
             connection.execute(
-                text("UPDATE certificates SET not_after = :end"), {"end": NOW - days * DAY}
+                text("UPDATE certificates SET not_after = :end"), {"end": _now() - days * DAY}
             )
         publish(app, keys.store)  # type: ignore[arg-type]
         assert len(_crl(app)) == listed
@@ -342,7 +345,7 @@ def test_the_revocation_text_says_what_the_certificate_names(
     # A signer away for an hour makes the CRL when it is back.
     with app.app_context():
         session = get_session()
-        session.execute(update(SignerKey).values(registered=NOW - datetime.timedelta(hours=1)))
+        session.execute(update(SignerKey).values(registered=_now() - datetime.timedelta(hours=1)))
         session.commit()
     assert "(CRL and OCSP)" in said(both)
     # No signer any more: the CRL comes from a ceremony.
@@ -749,8 +752,8 @@ def test_a_ca_key_never_signs_ocsp_responses(keys: SignerStore) -> None:
             key,
             issuer,
             keys.store.public_key(key),
-            not_before=NOW,
-            not_after=NOW + DAY,
+            not_before=_now(),
+            not_after=_now() + DAY,
         )
 
 
@@ -762,10 +765,10 @@ def test_the_signer_role_may_publish(
 ) -> None:
     """With only what ``db grant-signer`` gives."""
     _issue(app)
-    role = "aineca_test_publisher"
+    role = role_for(database_url, "aineca_test_publisher")
     with app.app_context(), get_engine().begin() as connection:
-        connection.execute(text(f"DROP ROLE IF EXISTS {role}"))
-        connection.execute(text(f"CREATE ROLE {role} LOGIN"))
+        connection.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
+        connection.execute(text(f'CREATE ROLE "{role}" LOGIN'))
     try:
         assert app.test_cli_runner().invoke(args=["db", "grant-signer", role]).exit_code == 0
         url = make_url(database_url).update_query_dict({"options": f"-c role={role}"})
@@ -782,22 +785,27 @@ def test_the_signer_role_may_publish(
             assert len(list(get_session().scalars(select(OCSPResponse)))) == 2
     finally:
         with app.app_context(), get_engine().begin() as connection:
-            connection.execute(text(f"DROP OWNED BY {role}"))
-            connection.execute(text(f"DROP ROLE {role}"))
+            connection.execute(text(f'DROP OWNED BY "{role}"'))
+            connection.execute(text(f'DROP ROLE "{role}"'))
 
 
 # CAs ------------------------------------------------------------------------------------
 
 
 def _root_crl(
-    keys: SignerStore, *serials: int, number: int = 1, start: datetime.datetime = NOW, days: int = 9
+    keys: SignerStore,
+    *serials: int,
+    number: int = 1,
+    start: datetime.datetime | None = None,
+    days: int = 9,
 ) -> bytes:
+    start = start or _now()
     key = next(k for k in keys.store.list_keys() if k.label == "root classical")
     crl = status.make_crl(
         keys.store,
         key,
         keys.hierarchies["classical"].root,
-        [revocation.Entry(serial, NOW, "ca_compromise") for serial in serials],
+        [revocation.Entry(serial, _now(), "ca_compromise") for serial in serials],
         number=number,
         this_update=start,
         next_update=start + days * DAY,
@@ -827,8 +835,8 @@ def test_the_crl_of_an_offline_root(app: Flask, keys: SignerStore) -> None:
     _offline(app, "root-ml-dsa")
     assert refused(b"nothing") == "unreadable"
     assert refused(_root_crl(keys), "root-ml-dsa") == "other-issuer"
-    assert refused(_root_crl(keys, start=NOW - 20 * DAY)) == "expired"
-    assert refused(_root_crl(keys, start=NOW + DAY)) == "future"
+    assert refused(_root_crl(keys, start=_now() - 20 * DAY)) == "expired"
+    assert refused(_root_crl(keys, start=_now() + DAY)) == "future"
     forged = bytearray(x509.load_pem_x509_crl(_root_crl(keys)).public_bytes(Encoding.DER))
     forged[-1] ^= 1
     assert refused(bytes(forged)) == "signature"
@@ -866,7 +874,7 @@ def test_the_crl_of_an_offline_root(app: Flask, keys: SignerStore) -> None:
 def test_a_ca_that_its_issuer_revoked_is_not_imported(app: Flask, keys: SignerStore) -> None:
     root = keys.hierarchies["classical"].root
     root_key = next(k for k in keys.store.list_keys() if k.label == "root classical")
-    label = f"late {NOW.timestamp()}"
+    label = f"late {_now().timestamp()}"
     key = keys.store.generate_key(label, KeyAlgorithm.EC_P384)
     request = certs.create_request(keys.store, key, certs.parse_subject("CN=Late CA"))
     late = certs.sign_subordinate(keys.store, root_key, root, request, 5)
@@ -901,7 +909,7 @@ def test_an_expired_ca_awaits_no_crl(app: Flask, keys: SignerStore) -> None:
         session = get_session()
         ca = authorities.find(session, "issuing-classical")
         assert ca is not None
-        ca.not_after = NOW - DAY
+        ca.not_after = _now() - DAY
         session.commit()
     page = cora.get("/ca/authorities/issuing-classical").get_data(as_text=True)
     assert "This CA has expired: no new CRL is made for it." in page
@@ -1137,7 +1145,7 @@ def test_a_revoked_client_certificate_opens_nothing(app: Flask) -> None:
                 fingerprint=row.fingerprint,
                 subject="sam",
                 issuer="Issuing",
-                not_after=NOW + DAY,
+                not_after=_now() + DAY,
             )
         )
         session.commit()
@@ -1268,10 +1276,10 @@ def test_a_ceremony_crl_revokes_every_certificate_of_the_key(app: Flask, keys: S
             keys.store,
             key,
             keys.hierarchies["classical"].root,
-            [revocation.Entry(serial, NOW, reason) for serial, reason in listed],
+            [revocation.Entry(serial, _now(), reason) for serial, reason in listed],
             number=number,
-            this_update=NOW,
-            next_update=NOW + 9 * DAY,
+            this_update=_now(),
+            next_update=_now() + 9 * DAY,
         )
         return made.public_bytes(Encoding.PEM)
 

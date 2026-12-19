@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -865,3 +866,24 @@ def test_every_imported_package_is_declared() -> None:
 
 def _distribution(requirement: str) -> str:
     return re.split(r"[<>=\[ ;]", requirement, maxsplit=1)[0].lower().replace("_", "-")
+
+
+@pytest.mark.skipif(shutil.which("systemd-analyze") is None, reason="needs systemd-analyze")
+def test_the_systemd_units_are_valid(tmp_path: Path) -> None:
+    """systemd finds nothing to say, with stand-ins for the programs the package installs."""
+    stand_in = shutil.which("true")
+    assert stand_in
+    for unit in (DEBIAN / "systemd").iterdir():
+        text = re.sub(
+            r"/opt/aineca/venv/bin/[\w-]+|/usr/bin/aineca-[\w-]+", stand_in, unit.read_text()
+        )
+        # The signer's template, as the unit of one store.
+        (tmp_path / unit.name.replace("@.", "@issuing.")).write_text(text)
+    result = subprocess.run(
+        ["systemd-analyze", "verify", "--man=no", *sorted(str(p) for p in tmp_path.iterdir())],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert result.stdout + result.stderr == ""

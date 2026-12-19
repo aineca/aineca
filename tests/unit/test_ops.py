@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -70,9 +73,20 @@ def test_invented_methods_make_no_new_series(client: FlaskClient) -> None:
 def test_metrics_multiprocess_mode(
     client: FlaskClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The page adds up what the other processes counted, as under gunicorn."""
     monkeypatch.setenv("PROMETHEUS_MULTIPROC_DIR", str(tmp_path))
+    count = (
+        "from aineca import metrics\n"
+        "metrics.REQUESTS.labels(method='GET', endpoint='elsewhere', status='200').inc()\n"
+    )
+    for _ in range(2):  # two worker processes
+        subprocess.run([sys.executable, "-c", count], check=True, env=os.environ.copy())
     response = client.get("/metrics")
     assert response.status_code == 200
+    assert (
+        b'aineca_http_requests_total{endpoint="elsewhere",method="GET",status="200"} 2.0'
+        in response.data
+    )
 
 
 @pytest.mark.parametrize(

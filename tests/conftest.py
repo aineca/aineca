@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
-from sqlalchemy import event
+from sqlalchemy import event, make_url
 
 TEST_SECRET = "test-secret-key-not-for-production"
 
@@ -67,6 +67,15 @@ def done_code(client: FlaskClient) -> str:
     with client.session_transaction() as cookie:
         found = [text for category, text in cookie.get("_flashes", []) if category == "done"]
     return found[-1] if found else ""
+
+
+def role_for(database_url: str, name: str) -> str:
+    """A PostgreSQL role for one test database.
+
+    Roles belong to the whole server: two suites run at once, each on its
+    own database, would otherwise make and drop the same role.
+    """
+    return f"{name}-{make_url(database_url).database}"
 
 
 def make_app(**overrides: Any) -> Flask:

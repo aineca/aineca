@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -32,6 +33,7 @@ from tests.registration import (
     run_signer,
     signer_store,
 )
+from tests.workers import QuickWorker
 
 pytestmark = pytest.mark.services
 CSR = make_csr("www.example.org", ["www.example.org"])
@@ -131,6 +133,30 @@ def test_the_signer_keeps_running_jobs_in_its_own_process() -> None:
     assert Worker not in signer_main.SignerWorker.__mro__
     assert SimpleWorker in signer_main.SignerWorker.__mro__
     assert issubclass(build.__defaults__[0], Worker)  # type: ignore[index]
+
+
+@pytest.mark.parametrize("kind", ["general", "signer", "tests"])
+def test_a_worker_stops_listening_within_a_second(app: Flask, kind: str) -> None:
+    """The thread that listens for commands does not hold a stopping worker."""
+    with app.app_context():
+        queues = [queue_name(STORE)]
+        if kind == "general":
+            worker = build(get_redis())
+        elif kind == "signer":
+            worker = signer_main.SignerWorker(queues, connection=get_redis(), serializer=SERIALIZER)
+        else:
+            worker = QuickWorker(queues, connection=get_redis(), serializer=SERIALIZER)
+        worker.subscribe()
+        thread = worker.pubsub_thread
+        assert thread is not None
+        try:
+            time.sleep(0.2)  # the thread is now waiting for a message
+            started = time.monotonic()
+            thread.stop(timeout=5)
+            assert not thread.is_alive()
+            assert time.monotonic() - started < 2
+        finally:
+            worker.pubsub.close()
 
 
 def _age_signer(app: Flask, interval: str) -> None:

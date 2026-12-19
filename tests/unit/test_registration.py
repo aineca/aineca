@@ -27,7 +27,7 @@ from aineca.profiles import ProfileError
 from aineca.profiles import store as profile_store
 from aineca.signer import jobs, queue_name, service
 from aineca.signer import main as signer_main
-from tests.conftest import make_app, sign_in
+from tests.conftest import make_app, role_for, sign_in
 from tests.registration import (
     STORE,
     SignerStore,
@@ -443,7 +443,7 @@ def test_a_refused_request_can_be_approved_again(app: Flask) -> None:
 
 
 def test_the_signer_role_is_enough_and_no_more(app: Flask, database_url: str) -> None:
-    role = "aineca-signer-ra-test"
+    role = role_for(database_url, "aineca-signer-ra-test")
     number = file_request(app, "sam", CSR)
     approve(app, number, "rita")
     _sql(app, f'DROP ROLE IF EXISTS "{role}"')

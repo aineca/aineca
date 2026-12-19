@@ -482,6 +482,32 @@ jobs:
             > /etc/nginx/sites-enabled/aineca.conf
           nginx -t
           nginx
+      - name: Check the other proxy samples and the systemd units
+        run: |
+          # Installed for their checks only: none of them is started.
+          printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+          chmod 755 /usr/sbin/policy-rc.d
+          apt-get install -y -qq --no-install-recommends apache2 haproxy python3-yaml systemd
+          rm /usr/sbin/policy-rc.d
+          samples=/usr/share/doc/aineca/examples/deploy
+          # Apache, with the modules the sample asks for.
+          a2enmod -q ssl proxy proxy_http headers http2
+          cp "$samples/apache/aineca.conf" /etc/apache2/sites-available/aineca.conf
+          a2ensite -q aineca
+          apache2ctl -t
+          # HAProxy, with the certificate and its key in one file, as the sample asks.
+          mkdir -p /etc/haproxy/certs
+          cat /etc/ssl/aineca/fullchain.pem /etc/ssl/aineca/privkey.pem > /etc/haproxy/certs/aineca.pem
+          haproxy -c -q -f "$samples/haproxy/aineca.cfg"
+          # Traefik is not packaged in Debian: its sample must at least read as YAML.
+          python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$samples/traefik/aineca.yml"
+          # The installed units, the signer's template as one store: not even a warning.
+          units=$(mktemp -d)
+          cp /usr/lib/systemd/system/aineca-* "$units"
+          mv "$units/aineca-signer@.service" "$units/aineca-signer@issuing.service"
+          systemd-analyze verify --man=no "$units"/* > /tmp/units.log 2>&1
+          cat /tmp/units.log
+          test ! -s /tmp/units.log
       - name: Hit /healthz through Nginx
         run: |
           for attempt in $(seq 1 30); do
@@ -616,7 +642,7 @@ jobs:
           cat /tmp/verify
           grep -q 'checkpoints checked: 1' /tmp/verify
           aineca-manage audit verify
-          # Nothing but the audit chain.
+          # The signer reads no account and cannot erase the audit chain.
           if runuser -u aineca-signer -- psql -Xd aineca -c 'SELECT * FROM users'; then exit 1; fi
           if runuser -u aineca-signer -- psql -Xd aineca -c 'DELETE FROM audit_entries'; then exit 1; fi
           # Store names complete for root, through /usr/bin/aineca-signer.

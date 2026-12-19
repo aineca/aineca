@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import pytest
 from redis import Redis
-from rq import Queue, SimpleWorker
+from rq import Queue
 
 from aineca.jobs import SERIALIZER
 from aineca.jobs.guard import allow_list
 from aineca.signer import ALLOWED_FUNCTIONS, queue_name
 from aineca.signer.main import SignerJob
+from tests.workers import QuickWorker
 
 
 def test_queue_name() -> None:
@@ -38,7 +39,7 @@ def test_signer_refuses_functions_off_the_allow_list(redis_url: str) -> None:
         queue_name("test"), connection=connection, serializer=SERIALIZER, job_class=SignerJob
     )
     job = queue.enqueue("aineca.jobs.demo.demo_progress", 1, 0)
-    SimpleWorker([queue], connection=connection, serializer=SERIALIZER, job_class=SignerJob).work(
+    QuickWorker([queue], connection=connection, serializer=SERIALIZER, job_class=SignerJob).work(
         burst=True
     )
     job.refresh()
@@ -54,7 +55,7 @@ def test_signer_runs_allowed_functions(redis_url: str, monkeypatch: pytest.Monke
         queue_name("test"), connection=connection, serializer=SERIALIZER, job_class=SignerJob
     )
     job = queue.enqueue("builtins.len", "abcd")
-    SimpleWorker([queue], connection=connection, serializer=SERIALIZER, job_class=SignerJob).work(
+    QuickWorker([queue], connection=connection, serializer=SERIALIZER, job_class=SignerJob).work(
         burst=True
     )
     job.refresh()

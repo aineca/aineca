@@ -59,7 +59,7 @@ from aineca.config import (
 )
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.inputs import is_line, visible
-from aineca.jobs.alive import StayRegistered
+from aineca.jobs.alive import StayRegistered, StopsPromptly
 from aineca.jobs.guard import GuardedJob, ValkeyOpenError, check_closed
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
@@ -607,7 +607,7 @@ def warn_about_roles(settings: Mapping[str, Any], signer_url: str) -> list[str]:
     return found
 
 
-class SignerWorker(StayRegistered, SimpleWorker):
+class SignerWorker(StayRegistered, StopsPromptly, SimpleWorker):
     """A worker that lists its keys and publishes, at once and every ten minutes.
 
     Both may fail at first: after an upgrade, the signer starts before
