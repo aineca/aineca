@@ -363,6 +363,21 @@ post-quantum hierarchy. `aineca-signer list-keys <store>` lists a store's keys.
 `aineca-signer destroy-key <store> <key> --reason "…"` destroys a key for good,
 after you type its identifier. Keys cannot be exported.
 
+### Changing a store's passphrase
+
+Stop the store's signer, then run `aineca-signer change-passphrase <store>`. It
+reads the current passphrase where the signer reads it, or asks for it, then
+asks twice for the new one, and seals every key again under it. Only once it
+has succeeded, write the new passphrase where the signer reads it, then start
+the signer again. If that place already holds the new one, add `--ask-current`
+to type the current one. The step is recorded in the audit log, or in the key
+event log on an offline machine.
+
+If the change stops half-way, as when the machine stops, the store does not
+open: run the command again with the same two passphrases to finish it. Never
+delete `keystore.json.previous` meanwhile: it alone opens the keys not yet
+sealed again. Backups taken before the change still need the old passphrase.
+
 ### Help and completion
 
 `aineca-signer --help` lists the commands, and each command has a `--help`

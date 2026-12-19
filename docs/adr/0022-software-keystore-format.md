@@ -74,7 +74,19 @@ library is needed.
   dropped on close but may linger in the signer's memory until reused. The
   signer's separate user and, for stronger guarantees, an HSM address this.
 - Changing the passphrase or the Argon2id parameters means re-sealing every
-  key; a command for it comes with the key ceremonies.
+  key: `aineca-signer change-passphrase` does it (amendment below).
 - `aineca.cryptofloor` holds the floor rules without any key store code, so
   profile validation (web side) can check end-entity keys without importing
   `aineca.keystore`.
+
+## Amendment (2026-12-19)
+
+`aineca-signer change-passphrase <store>` seals every key again under a new
+passphrase, with a new salt and the current default Argon2id parameters. It
+checks every key first. The old metadata is kept in `keystore.json.previous`
+until every key file has been replaced whole; meanwhile the store does not open,
+and running the command again with the same two passphrases finishes the
+change; copies left by a write that stopped before its rename are removed. The store directory is locked (`flock`) while a store opens, a key is
+written or destroyed, or the passphrase changes, and a store opened before a change refuses
+to write a key. The step is audited as `keystore.passphrase`. The file format
+does not change.

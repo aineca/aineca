@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import base64
+import fcntl
 import json
+import os
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -17,12 +20,13 @@ from aineca.keystore import (
     KeyStore,
     KeyStoreError,
     SecretRequiredError,
+    SignatureMechanism,
     UnprotectedStoreError,
     WeakSecretError,
     WrongSecretError,
 )
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
-from tests.keystore_contract import KeyStoreContract, Populated, Reopen
+from tests.keystore_contract import KeyStoreContract, Populated, RecordingAudit, Reopen
 
 PASSPHRASE = b"correct horse battery staple"
 # The weakest parameters the store accepts, to keep the tests fast.
@@ -478,3 +482,172 @@ def test_key_files_reach_the_disk_before_they_count(
     assert Path(file).parent == tmp_path
     assert directory == str(tmp_path)
     assert target.read_bytes() == b"{}"
+
+
+# Changing the passphrase (ADR 0022)
+
+NEW = b"a new passphrase, long enough too"
+
+
+def _with_keys(directory: Path, count: int = 2) -> list[tuple[KeyHandle, bytes]]:
+    store = _create(directory)
+    store.open(PASSPHRASE)
+    keys = [store.generate_key(f"key-{n}", KeyAlgorithm.EC_P384) for n in range(count)]
+    found = [(key, store.public_key(key)) for key in keys]
+    store.close()
+    return found
+
+
+def test_a_new_passphrase_opens_the_same_keys(tmp_path: Path) -> None:
+    keys = _with_keys(tmp_path / "store")
+    store = SoftwareKeyStore("test-store", tmp_path / "store")
+    salt = json.loads((tmp_path / "store" / "keystore.json").read_text())["kdf"]["salt"]
+    assert store.change_passphrase(PASSPHRASE, NEW, kdf=FAST) == len(keys)
+    assert json.loads((tmp_path / "store" / "keystore.json").read_text())["kdf"]["salt"] != salt
+    assert not (tmp_path / "store" / "keystore.json.previous").exists()
+    with pytest.raises(WrongSecretError):
+        store.open(PASSPHRASE)
+    store.open(NEW)
+    assert [(key, store.public_key(key)) for key, _public in keys] == keys
+    assert store.sign(keys[0][0], b"data", SignatureMechanism.ECDSA_SHA384)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        (b"a wrong passphrase, long enough", NEW, WrongSecretError),
+        (PASSPHRASE, b"too short", WeakSecretError),
+        (PASSPHRASE, PASSPHRASE, KeyStoreError),
+    ],
+)
+def test_a_change_that_cannot_be_made_changes_nothing(
+    tmp_path: Path, old: bytes, new: bytes, error: type[Exception]
+) -> None:
+    _with_keys(tmp_path / "store")
+    before = {p.name: p.read_bytes() for p in (tmp_path / "store").iterdir()}
+    with pytest.raises(error):
+        SoftwareKeyStore("test-store", tmp_path / "store").change_passphrase(old, new, kdf=FAST)
+    assert {p.name: p.read_bytes() for p in (tmp_path / "store").iterdir()} == before
+
+
+def test_a_damaged_key_stops_the_change_before_it_starts(tmp_path: Path) -> None:
+    keys = _with_keys(tmp_path / "store")
+    path = tmp_path / "store" / f"{keys[1][0].key_id}.key"
+    document = json.loads(path.read_text())
+    document["label"] = "changed"
+    path.write_text(json.dumps(document))
+    before = (tmp_path / "store" / "keystore.json").read_bytes()
+    with pytest.raises(CorruptKeyError):
+        SoftwareKeyStore("test-store", tmp_path / "store").change_passphrase(
+            PASSPHRASE, NEW, kdf=FAST
+        )
+    assert (tmp_path / "store" / "keystore.json").read_bytes() == before
+    assert not (tmp_path / "store" / "keystore.json.previous").exists()
+
+
+@pytest.mark.parametrize("stop_after", [0, 1])
+def test_an_interrupted_change_is_finished_by_running_it_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop_after: int
+) -> None:
+    keys = _with_keys(tmp_path / "store", 3)
+    store = SoftwareKeyStore("test-store", tmp_path / "store")
+    real = SoftwareKeyStore._write_key
+    written = []
+
+    def failing(self: SoftwareKeyStore, *args: object) -> None:
+        if len(written) == stop_after:
+            raise OSError("the machine stopped")
+        written.append(args)
+        real(self, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(SoftwareKeyStore, "_write_key", failing)
+    with pytest.raises(OSError, match="stopped"):
+        store.change_passphrase(PASSPHRASE, NEW, kdf=FAST)
+    monkeypatch.undo()
+    for secret in (PASSPHRASE, NEW):
+        with pytest.raises(KeyStoreError, match="interrupted"):
+            store.open(secret)
+    if stop_after:
+        with pytest.raises(WrongSecretError, match="not the one of the interrupted change"):
+            store.change_passphrase(PASSPHRASE, b"yet another passphrase, long", kdf=FAST)
+    assert store.change_passphrase(PASSPHRASE, NEW, kdf=FAST) == len(keys)
+    store.open(NEW)
+    assert [(key, store.public_key(key)) for key, _public in keys] == keys
+
+
+def test_an_interruption_before_the_new_metadata_starts_again(tmp_path: Path) -> None:
+    keys = _with_keys(tmp_path / "store")
+    directory = tmp_path / "store"
+    (directory / "keystore.json.previous").write_bytes((directory / "keystore.json").read_bytes())
+    (directory / "keystore.json.previous").chmod(0o600)
+    store = SoftwareKeyStore("test-store", directory)
+    assert store.change_passphrase(PASSPHRASE, NEW, kdf=FAST) == len(keys)
+    store.open(NEW)
+    assert len(store.list_keys()) == len(keys)
+
+
+def test_a_store_opened_before_the_change_writes_no_key(tmp_path: Path) -> None:
+    _with_keys(tmp_path / "store")
+    opened = SoftwareKeyStore("test-store", tmp_path / "store")
+    opened.open(PASSPHRASE)
+    SoftwareKeyStore("test-store", tmp_path / "store").change_passphrase(PASSPHRASE, NEW, kdf=FAST)
+    with pytest.raises(KeyStoreError, match="changed since it was opened"):
+        opened.generate_key("late", KeyAlgorithm.EC_P384)
+    with pytest.raises(KeyStoreError, match="close"):
+        opened.change_passphrase(NEW, PASSPHRASE, kdf=FAST)
+    opened.close()
+    opened.open(NEW)
+    assert len(opened.list_keys()) == 2
+
+
+def test_a_demo_store_has_no_passphrase_to_change(tmp_path: Path) -> None:
+    _create(tmp_path / "store", None, demo=True)
+    store = SoftwareKeyStore("test-store", tmp_path / "store", demo=True)
+    with pytest.raises(UnprotectedStoreError):
+        store.change_passphrase(PASSPHRASE, NEW, kdf=FAST)
+
+
+def test_copies_left_by_a_stopped_write_are_removed(tmp_path: Path) -> None:
+    keys = _with_keys(tmp_path / "store")
+    directory = tmp_path / "store"
+    left = directory / f".{keys[0][0].key_id}.key.0123abcd.tmp"
+    left.write_bytes((directory / f"{keys[0][0].key_id}.key").read_bytes())
+    SoftwareKeyStore("test-store", directory).change_passphrase(PASSPHRASE, NEW, kdf=FAST)
+    assert not left.exists()
+    left.write_bytes(b"{}")
+    store = SoftwareKeyStore("test-store", directory)
+    store.open(NEW)
+    store.destroy_key(keys[0][0], confirm=keys[0][0].key_id, reason="tests", audit=RecordingAudit())
+    assert not left.exists()
+
+
+@pytest.mark.parametrize("step", ["open", "generate", "change", "destroy"])
+def test_the_store_waits_for_another_process(tmp_path: Path, step: str) -> None:
+    keys = _with_keys(tmp_path / "store", 1)
+    store = SoftwareKeyStore("test-store", tmp_path / "store")
+    if step in {"generate", "destroy"}:
+        store.open(PASSPHRASE)
+    actions = {
+        "open": lambda: store.open(PASSPHRASE),
+        "generate": lambda: store.generate_key("late", KeyAlgorithm.EC_P384),
+        "change": lambda: store.change_passphrase(PASSPHRASE, NEW, kdf=FAST),
+        "destroy": lambda: store.destroy_key(
+            keys[0][0], confirm=keys[0][0].key_id, reason="tests", audit=RecordingAudit()
+        ),
+    }
+    descriptor = os.open(tmp_path / "store", os.O_RDONLY | os.O_DIRECTORY)
+    fcntl.flock(descriptor, fcntl.LOCK_EX)
+    done = threading.Event()
+
+    def run() -> None:
+        actions[step]()
+        done.set()
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    try:
+        assert not done.wait(0.5)
+    finally:
+        os.close(descriptor)
+    worker.join(30)
+    assert done.is_set()

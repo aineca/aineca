@@ -732,6 +732,49 @@ def _init_store(args: argparse.Namespace) -> None:
     _report({"key store": config.name, "directory": str(config.directory)})
 
 
+def _change_passphrase(args: argparse.Namespace) -> None:
+    from aineca.keystore.software import SoftwareKeyStore, check_passphrase  # noqa: PLC0415
+
+    ctx = _Context(args, require_secret_key=False)
+    config = ctx.config()
+    if config.backend != "software" or config.directory is None:
+        raise CommandError(
+            "change-passphrase changes software key stores; change a token's PIN with its own tools"
+        )
+    if ctx.demo_store(config):
+        raise CommandError(f"key store {config.name} has no passphrase")
+    old: bytes | None = (
+        _ask_secret(f"Current passphrase of key store {config.name}: ")
+        if args.ask_current
+        else ctx.secret(config)
+    )
+    if not old:
+        raise CommandError(f"key store {config.name} has no passphrase")
+    new = _ask_secret(f"New passphrase of key store {config.name}: ")
+    if _ask_secret("Repeat it: ") != new:
+        raise CommandError("the passphrases differ")
+    try:
+        check_passphrase(new, demo=ctx.demo)
+    except KeyStoreError as exc:
+        raise CommandError(str(exc)) from exc
+    if new == old:
+        raise CommandError("the new passphrase is the current one")
+    store = SoftwareKeyStore(config.name, config.directory, demo=ctx.demo)
+    target = f"keystore:{config.name}"
+    with _requested(ctx, "keystore.passphrase", target, {}):
+        try:
+            count = store.change_passphrase(old, new)
+        except OSError as exc:
+            raise _file_error("write", exc.filename or config.directory, exc) from exc
+    ctx.audit.write("keystore.passphrase", target=target, details={"keys": count})
+    _report({"key store": config.name, "keys sealed again": str(count)})
+    if read_secret(config) is not None:
+        print(
+            f"The signer of {config.name} reads the old passphrase from a file or credential: "
+            "write the new one there before starting it again."
+        )
+
+
 def _generate_key(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
     if not is_line(args.label):
@@ -955,6 +998,22 @@ COMMANDS: dict[str, tuple[str, list[clitext.Example]]] = {
             ),
         ],
     ),
+    "change-passphrase": (
+        N_("Seal a software key store's keys under a new passphrase; asks for both."),
+        [
+            (
+                N_(
+                    "Stop the store's signer first; then write the new passphrase where "
+                    "the signer reads it:"
+                ),
+                f"{PROG} change-passphrase issuing",
+            ),
+            (
+                N_("The file already holds the new passphrase: type the current one:"),
+                f"{PROG} change-passphrase issuing --ask-current",
+            ),
+        ],
+    ),
     "generate-key": (
         N_("Generate a key in a store; prints its identifier and public key fingerprint."),
         [
@@ -1165,6 +1224,11 @@ def parser() -> argparse.ArgumentParser:
     subs["init-store"].add_argument(
         "--no-passphrase", action="store_true", help=_("demo mode only: keys in clear")
     )
+    subs["change-passphrase"].add_argument(
+        "--ask-current",
+        action="store_true",
+        help=_("ask for the current passphrase instead of reading it where the signer reads it"),
+    )
     sub = subs["generate-key"]
     sub.add_argument(
         "label", metavar=_("label"), help=_("a name for the key, such as root-p384-2026")
@@ -1241,6 +1305,7 @@ def parser() -> argparse.ArgumentParser:
 _HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "serve": _serve,
     "init-store": _init_store,
+    "change-passphrase": _change_passphrase,
     "generate-key": _generate_key,
     "list-keys": _list_keys,
     "destroy-key": _destroy_key,

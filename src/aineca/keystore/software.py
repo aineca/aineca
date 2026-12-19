@@ -4,8 +4,10 @@
 Layout of a store directory, which must be private to the signer's user
 (mode 0700, ADR 0006)::
 
-    keystore.json      the store's name, protection and key derivation
-    <key id>.key       one file per key (mode 0600)
+    keystore.json           the store's name, protection and key derivation
+    <key id>.key            one file per key (mode 0600)
+    keystore.json.previous  only while the passphrase changes: the old
+                            metadata, until every key is sealed again
 
 With a passphrase (the only choice outside demo mode, ADR 0023), a
 key-encryption key is derived from it with Argon2id, using a random salt and
@@ -23,12 +25,13 @@ from __future__ import annotations
 import base64
 import binascii
 import contextlib
+import fcntl
 import json
 import os
 import pwd
 import secrets
 import stat
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -61,6 +64,7 @@ STORE_FORMAT = "aineca-software-keystore"
 KEY_FORMAT = "aineca-software-key"
 VERSION = 1
 METADATA = "keystore.json"
+PREVIOUS = "keystore.json.previous"
 PROTECTED = "argon2id-aes256gcm"
 UNPROTECTED = "none"
 _CHECK = b"AINECA software key store check value"
@@ -246,6 +250,29 @@ def _check_private_directory(directory: Path) -> None:
         raise KeyStoreError(f"key store directory {directory} must have mode 0700")
 
 
+def _sealed_metadata(
+    base: dict[str, Any], passphrase: bytes, parameters: Argon2Parameters
+) -> tuple[dict[str, Any], bytes]:
+    """Protect a store's metadata with a new salt and check value.
+
+    Args:
+        base: The store's format, version and name.
+        passphrase: The passphrase.
+        parameters: The Argon2id parameters.
+
+    Returns:
+        The metadata, and the key-encryption key derived for it.
+    """
+    salt = secrets.token_bytes(_SALT_BYTES)
+    kek = parameters.derive(passphrase, salt)
+    nonce = secrets.token_bytes(_NONCE_BYTES)
+    metadata = {**base, "protection": PROTECTED}
+    metadata["kdf"] = {"algorithm": "argon2id", "salt": _b64(salt), **asdict(parameters)}
+    check = AESGCM(kek).encrypt(nonce, _CHECK, _canonical(metadata))
+    metadata["check"] = {"nonce": _b64(nonce), "ciphertext": _b64(check)}
+    return metadata, kek
+
+
 class SoftwareKeyStore(KeyStore):
     """Keys in files, sealed with AES-256-GCM under an Argon2id-derived key."""
 
@@ -265,6 +292,7 @@ class SoftwareKeyStore(KeyStore):
         self._protected = True
         self._keys: dict[str, tuple[KeyHandle, _SigningKey, bytes]] = {}
         self._opened = False
+        self._check: object = None
 
     # Creation
 
@@ -318,13 +346,7 @@ class SoftwareKeyStore(KeyStore):
         if passphrase is None:
             metadata["protection"] = UNPROTECTED
         else:
-            salt = secrets.token_bytes(_SALT_BYTES)
-            kek = parameters.derive(passphrase, salt)
-            nonce = secrets.token_bytes(_NONCE_BYTES)
-            metadata["protection"] = PROTECTED
-            metadata["kdf"] = {"algorithm": "argon2id", "salt": _b64(salt), **asdict(parameters)}
-            check = AESGCM(kek).encrypt(nonce, _CHECK, _canonical(metadata))
-            metadata["check"] = {"nonce": _b64(nonce), "ciphertext": _b64(check)}
+            metadata, _kek = _sealed_metadata(metadata, passphrase, parameters)
         _write_private(directory / METADATA, json.dumps(metadata, indent=2).encode() + b"\n")
         return cls(name, directory, demo=demo)
 
@@ -360,6 +382,15 @@ class SoftwareKeyStore(KeyStore):
         """
         self.close()
         _check_private_directory(self.directory)
+        with self._locked():
+            self._open(secret)
+
+    def _open(self, secret: bytes | None) -> None:
+        if (self.directory / PREVIOUS).exists():
+            raise KeyStoreError(
+                f"the change of passphrase of key store {self.name} was interrupted: "
+                "run it again with the same two passphrases"
+            )
         metadata = self._read_metadata()
         if metadata["protection"] == UNPROTECTED:
             if not self.demo:
@@ -381,12 +412,121 @@ class SoftwareKeyStore(KeyStore):
             handle, private, public = self._load_key(path, kek)
             keys[handle.key_id] = (handle, private, public)
         self._kek, self._keys, self._opened = kek, keys, True
+        self._check = metadata.get("check")
 
     def close(self) -> None:
         """Forget the key-encryption key and every unlocked key."""
         self._kek = None
         self._keys = {}
         self._opened = False
+        self._check = None
+
+    def change_passphrase(
+        self, old: bytes, new: bytes, *, kdf: Argon2Parameters | None = None
+    ) -> int:
+        """Seal every key again under a new passphrase, with a new salt.
+
+        The store must be closed. Every key is checked before anything
+        changes. The old metadata is kept aside until every key is sealed
+        again, and the store does not open meanwhile: if the change stops
+        half-way, running it again with the same two passphrases finishes it.
+        Each key file is replaced whole.
+
+        Args:
+            old: The current passphrase.
+            new: The new one.
+            kdf: Argon2id parameters for the new one; the defaults when
+                ``None``.
+
+        Returns:
+            How many keys the store holds, all sealed under the new passphrase.
+
+        Raises:
+            WeakSecretError: If the new passphrase is empty, or shorter than
+                16 characters outside demo mode.
+            WrongSecretError: If a passphrase is wrong.
+            UnprotectedStoreError: If the store has no passphrase.
+            CorruptKeyError: If a key file is damaged or altered; nothing
+                changes then.
+            KeyStoreError: If the store is open, missing, not private or not
+                this store, or the new passphrase is the current one.
+            ValueError: If the Argon2id parameters are too weak.
+        """
+        if self._opened:
+            raise KeyStoreError(f"close key store {self.name} before changing its passphrase")
+        check_passphrase(new, demo=self.demo)
+        if new == old:
+            raise KeyStoreError("the new passphrase is the current one")
+        parameters = kdf or Argon2Parameters()
+        parameters.check()
+        _check_private_directory(self.directory)
+        with self._locked():
+            return self._change_passphrase(old, new, parameters)
+
+    def _change_passphrase(self, old: bytes, new: bytes, parameters: Argon2Parameters) -> int:
+        aside = self.directory / PREVIOUS
+        current = self._read_metadata()
+        if current["protection"] == UNPROTECTED:
+            raise UnprotectedStoreError(f"key store {self.name} has no passphrase")
+        keys = sorted(self.directory.glob("*.key"))
+        if aside.exists():
+            previous = self._read_metadata(aside)
+            old_kek = self._unlock(previous, old)
+            # Stopped before the new metadata was written: start again.
+            new_kek = None if current == previous else self._unlock_new(current, new)
+        else:
+            previous, old_kek, new_kek = current, self._unlock(current, old), None
+        # Copies left by a write that stopped before its rename.
+        for stale in self.directory.glob(".*.tmp"):
+            stale.unlink()
+        if new_kek is None:
+            for path in keys:
+                self._load_key(path, old_kek)
+            _write_private(aside, (self.directory / METADATA).read_bytes())
+            base = {k: previous[k] for k in ("format", "version", "name")}
+            current, new_kek = _sealed_metadata(base, new, parameters)
+            _write_private(
+                self.directory / METADATA, json.dumps(current, indent=2).encode() + b"\n"
+            )
+        for path in keys:
+            try:
+                self._load_key(path, new_kek)
+            except CorruptKeyError:
+                handle, private, public = self._load_key(path, old_kek)
+                self._write_key(handle, private, public, new_kek)
+        aside.unlink()
+        _sync_directory(self.directory)
+        return len(keys)
+
+    def _unlock_new(self, metadata: dict[str, Any], new: bytes) -> bytes:
+        try:
+            return self._unlock(metadata, new)
+        except WrongSecretError:
+            raise WrongSecretError(
+                f"the new passphrase is not the one of the interrupted change of key store "
+                f"{self.name}"
+            ) from None
+
+    @contextlib.contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Keep other processes from changing the store meanwhile."""
+        try:
+            descriptor = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError as exc:
+            raise KeyStoreError(f"key store directory {self.directory}: {exc.strerror}") from exc
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(descriptor)
+
+    def _still_current(self) -> None:
+        """Refuse to write a key when the passphrase changed since the store opened."""
+        if self._kek is not None and self._read_metadata().get("check") != self._check:
+            raise KeyStoreError(
+                f"the passphrase of key store {self.name} changed since it was opened: "
+                "open it again"
+            )
 
     # Keys
 
@@ -415,6 +555,16 @@ class SoftwareKeyStore(KeyStore):
             serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
         )
         handle = KeyHandle(self.name, secrets.token_hex(_KEY_ID_BYTES), label, algorithm)
+        with self._locked():
+            self._still_current()
+            self._write_key(handle, private, public, self._kek)
+        self._keys[handle.key_id] = (handle, private, public)
+        return handle
+
+    def _write_key(
+        self, handle: KeyHandle, private: _SigningKey, public: bytes, kek: bytes | None
+    ) -> None:
+        """Write a key's file, sealed under a key-encryption key if there is one."""
         header = self._key_header(handle, public)
         pkcs8 = private.private_bytes(
             serialization.Encoding.DER,
@@ -422,16 +572,14 @@ class SoftwareKeyStore(KeyStore):
             serialization.NoEncryption(),
         )
         document: dict[str, Any] = dict(header)
-        if self._kek is None:
+        if kek is None:
             document["private_key"] = _b64(pkcs8)
         else:
             nonce = secrets.token_bytes(_NONCE_BYTES)
-            sealed = AESGCM(self._kek).encrypt(nonce, pkcs8, _canonical(header))
+            sealed = AESGCM(kek).encrypt(nonce, pkcs8, _canonical(header))
             document["sealed_private_key"] = {"nonce": _b64(nonce), "ciphertext": _b64(sealed)}
         path = self.directory / f"{handle.key_id}.key"
         _write_private(path, json.dumps(document, indent=2).encode() + b"\n")
-        self._keys[handle.key_id] = (handle, private, public)
-        return handle
 
     def peek_keys(self) -> list[tuple[str, str]]:
         """Read the identifiers and labels in the clear part of the key files.
@@ -542,8 +690,11 @@ class SoftwareKeyStore(KeyStore):
         Args:
             key: The key.
         """
-        (self.directory / f"{key.key_id}.key").unlink()
-        _sync_directory(self.directory)
+        with self._locked():
+            (self.directory / f"{key.key_id}.key").unlink()
+            for stale in self.directory.glob(f".{key.key_id}.key.*.tmp"):
+                stale.unlink()
+            _sync_directory(self.directory)
         del self._keys[key.key_id]
 
     # Internals
@@ -567,8 +718,8 @@ class SoftwareKeyStore(KeyStore):
             raise KeyNotFoundError(f"key {key.key_id} does not match its handle")
         return entry
 
-    def _read_metadata(self) -> dict[str, Any]:
-        path = self.directory / METADATA
+    def _read_metadata(self, path: Path | None = None) -> dict[str, Any]:
+        path = path or self.directory / METADATA
         try:
             metadata = json.loads(path.read_bytes())
         except OSError as exc:
