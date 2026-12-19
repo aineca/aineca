@@ -400,6 +400,7 @@ jobs:
           runuser -u postgres -- psql -XAtc "SELECT pg_get_userbyid(datdba) FROM pg_database
             WHERE datname = 'aineca'" | grep -qx aineca-owner
           aineca-manage db upgrade
+          aineca-manage db status | grep -q 'up to date'
           aineca-manage user list | grep -q '^first	auditor	'
           if runuser -u aineca -- psql -Xqd aineca \
               -c 'ALTER TABLE audit_entries DISABLE TRIGGER USER'; then exit 1; fi
@@ -409,6 +410,10 @@ jobs:
             -c 'DROP OWNED BY "aineca-signer"' -c 'DROP ROLE "aineca-signer"'
           apt-get install -y -qq --reinstall ./dist/aineca_*.deb
           grep -q '^redis_url = "unix:///run/valkey/valkey-server.sock' /etc/aineca/aineca.toml
+          # Each upgrade builds its environment beside the one in use: the link
+          # moves, the one before stays, older ones go.
+          test -L /opt/aineca/venv
+          test "$(find /opt/aineca -maxdepth 1 -name 'venv-*' -type d | wc -l)" -le 2
           runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -Eqx '[0-9]+'
       - name: Say at installation when PostgreSQL keeps the signer out
         run: |
@@ -448,6 +453,19 @@ jobs:
         run: |
           install -d -o aineca -g aineca /run/aineca-web /run/aineca-web/metrics
           cd /var/lib/aineca
+          # With the package's roles, the services read the schema's version
+          # and refuse an old one.
+          head=$(runuser -u aineca-owner -- psql -XAtd aineca -c 'SELECT version_num FROM alembic_version')
+          runuser -u aineca-owner -- psql -Xqd aineca -c "UPDATE alembic_version SET version_num = '0001'"
+          status=0
+          aineca-manage db status || status=$?
+          test "$status" -eq 3
+          if timeout 60 runuser -u aineca -- /opt/aineca/venv/bin/aineca-worker > /tmp/old-schema.log 2>&1; then
+            exit 1
+          fi
+          grep -q 'aineca-worker: the database is at 0001.*db upgrade' /tmp/old-schema.log
+          runuser -u aineca-owner -- psql -Xqd aineca -c "UPDATE alembic_version SET version_num = '$head'"
+          aineca-manage db status
           runuser -u aineca -- env PROMETHEUS_MULTIPROC_DIR=/run/aineca-web/metrics \
             /opt/aineca/venv/bin/gunicorn -c python:aineca.gunicorn_conf --daemon \
             --pid /run/aineca-web/gunicorn.pid "aineca:create_app()"
@@ -610,5 +628,6 @@ jobs:
           kill "$(cat /run/aineca-web/gunicorn.pid)"
           apt-get remove -y -qq aineca
           test ! -e /opt/aineca/venv
+          test -z "$(find /opt/aineca -maxdepth 1 -name 'venv*' 2>/dev/null)"
           apt-get purge -y -qq aineca
           test ! -e /etc/aineca/secret_key

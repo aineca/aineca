@@ -776,6 +776,8 @@ def test_grant_signer_gives_the_strict_minimum(audit_app: Flask, signer_role: st
         ("audit_checkpoints", "SELECT"),
         ("audit_checkpoints", "INSERT"),
         ("audit_head", "SELECT"),
+        # The schema's version, which it checks as it starts.
+        ("alembic_version", "SELECT"),
         ("certificate_authorities", "SELECT"),
         ("profiles", "SELECT"),
         ("profile_versions", "SELECT"),

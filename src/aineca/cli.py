@@ -17,7 +17,9 @@ from alembic import command
 from alembic.config import Config
 from flask import current_app
 from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
+from aineca import schema
 from aineca.auth.roles import ROLES
 from aineca.clitext import N_, CompletedArgument, LocalizedGroup
 from aineca.config import (
@@ -192,6 +194,31 @@ def _renew_rights(engine: Engine) -> None:
 
 
 @db_cli.command(
+    "status",
+    help=N_(
+        "Say whether the database's schema is the one this version needs. Exits with 0 when it "
+        "is, 3 when migrations wait for 'aineca-manage db upgrade', 4 when the database comes "
+        "from a later version, and 1 when it cannot be read."
+    ),
+    examples=[(N_("Check before starting the services:"), "aineca-manage db status")],
+)
+def status() -> None:
+    """Say whether the schema is the one this version needs; exit 3 or 4 if not."""
+    engine = schema.connect(owner_database_url(current_app.config))
+    try:
+        found = schema.read(engine)
+    except SQLAlchemyError as exc:
+        raise click.ClickException(
+            f"the database's schema could not be read: {schema.first_line(exc)}"
+        ) from None
+    finally:
+        engine.dispose()
+    click.echo(found.describe())
+    if found.status:
+        sys.exit(found.status)
+
+
+@db_cli.command(
     "current",
     help=N_("Show the database's current schema revision."),
     examples=[(N_("Check which revision the database is at:"), "aineca-manage db current")],
@@ -314,6 +341,9 @@ def _grant_signer(engine: Engine, role: str) -> None:
                 f"GRANT USAGE ON SEQUENCE audit_checkpoints_id_seq TO {quoted}",
             ],
         )
+        if connection.scalar(text("SELECT to_regclass('public.alembic_version')")):
+            # The schema's version: it refuses to start on another one.
+            _run_grants(connection, [f"GRANT SELECT ON alembic_version TO {quoted}"])
         _grant_lock(connection, quoted, "UPDATE (seq, hash)")
         if connection.scalar(text("SELECT to_regclass('public.certificate_requests')")) is None:
             return
@@ -564,6 +594,10 @@ def audit_checkpoint(*, if_unsigned: bool) -> None:
         request_checkpoint,
     )
 
+    # The timer starts at boot, even while migrations wait.
+    schema.refuse_another_schema(
+        "aineca-manage audit checkpoint", current_app.config["DATABASE_URL"]
+    )
     if if_unsigned and audit.status(get_session()).unsigned == 0:
         return
     try:

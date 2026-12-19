@@ -1043,6 +1043,9 @@ msgstr "Changer le mot de passe"
 msgid "Change the profile %(name)s"
 msgstr "Modifier le profil %(name)s"
 
+msgid "Check before starting the services:"
+msgstr "Vérifier avant de démarrer les services :"
+
 msgid "Check it in the ceremony"
 msgstr "Le vérifier pendant la cérémonie"
 
@@ -3007,6 +3010,17 @@ msgstr "Enregistrée par %(author)s le"
 
 msgid "Saved."
 msgstr "Enregistré."
+
+msgid ""
+"Say whether the database's schema is the one this version needs. Exits "
+"with 0 when it is, 3 when migrations wait for 'aineca-manage db upgrade',"
+" 4 when the database comes from a later version, and 1 when it cannot be "
+"read."
+msgstr ""
+"Dire si le schéma de la base est celui qu'il faut à cette version. Se "
+"termine avec le code 0 s'il l'est, 3 quand des migrations attendent « "
+"aineca-manage db upgrade », 4 quand la base vient d'une version plus "
+"récente, et 1 quand elle ne peut pas être lue."
 
 msgid "Say why keys below the crypto floor are needed."
 msgstr ""

@@ -45,7 +45,7 @@ from sqlalchemy import create_engine
 from sqlalchemy import text as sql_text
 from sqlalchemy.exc import SQLAlchemyError
 
-from aineca import clitext, readx509
+from aineca import clitext, readx509, schema
 from aineca.audit import syslog
 from aineca.clitext import N_, _
 from aineca.config import (
@@ -642,6 +642,14 @@ def _serve(args: argparse.Namespace) -> None:
         raise CommandError(str(exc)) from exc
     except RedisError as exc:
         raise CommandError(f"Valkey is out of reach: {exc}") from exc
+    signer_url = signer_database_url(ctx.settings)
+    # Before its keys are open: new code never signs on an old schema.
+    try:
+        schema.refuse_another_schema(
+            f"key store {config.name}", signer_url or ctx.settings["DATABASE_URL"]
+        )
+    except SystemExit as exc:
+        raise CommandError(str(exc.code)) from None
     try:
         store.open(secret)
     except KeyStoreError as exc:
@@ -654,7 +662,6 @@ def _serve(args: argparse.Namespace) -> None:
             "no state directory (STATE_DIRECTORY): the signer cannot write down its last "
             "audit checkpoint, so it cannot tell when checkpoints were removed"
         )
-    signer_url = signer_database_url(ctx.settings)
     # The signer serves no page: a key of its own, never written anywhere,
     # instead of the web tier's.
     own: dict[str, Any] = {"SECRET_KEY": secrets.token_urlsafe(32)}

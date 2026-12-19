@@ -530,8 +530,8 @@ checkpoint, if there are any.
 
 The signer connects to PostgreSQL as its own role, `aineca-signer`, without a
 password. It may append audit entries and checkpoints, read the approved requests
-with their profile and CA, and add certificates. It cannot read the accounts, nor
-approve a request. The package creates this role when
+with their profile and CA, add certificates, and read the schema's version, which
+it checks as it starts. It cannot read the accounts, nor approve a request. The package creates this role when
 PostgreSQL runs on the same machine, and `aineca-manage db upgrade` renews
 its rights. For a database on another machine, create a role there, run
 `sudo aineca-manage db grant-signer <role>` and set `signer_database_url_file`
@@ -736,6 +736,52 @@ checkpoint in the database.
 When roles are shared, AINECA still works, but `aineca-manage db upgrade` and
 the signer say so each time they start: the protection of the audit chain then
 rests on the signed checkpoints and the syslog copy alone.
+
+## Upgrading AINECA
+
+Install the new package the same way as the first time:
+`sudo apt install ./aineca_<version>_amd64.deb`. The package builds the new
+version's Python environment beside the one in use, and switches to it only once
+it is complete. If the build fails, the services go on with the version before,
+the package stays half-configured, and the message says why: fix the cause, then
+run `sudo dpkg --configure -a`.
+
+When the new version needs its database migrations, the package stops the
+services instead of restarting them on the old schema, and prints what to run,
+for example:
+
+```sh
+sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-worker.service
+```
+
+Run it as printed: the list holds the services that were running. A signer that
+cannot read its settings file is left out of it, and named apart. Migrate while
+the services are stopped: code of the version before must not write to the new
+schema. Until the machine restarts, the package remembers what it stopped: once
+the schema is right, `sudo dpkg-reconfigure aineca` or the next upgrade starts
+them again. If someone started one of them since, even to stop it again, the
+package forgets the whole list and starts none.
+
+If they start before the migrations, for example at a reboot, the web pages,
+the mTLS listener, the job worker, the audit checkpoint and the signers refuse
+to run on a schema other than their own, and say why in the journal. A signer
+checks before it opens its keys: a signer role made by hand needs
+`sudo aineca-manage db upgrade` once, or `db grant-signer <role>`, to read the
+schema's version, and the package says when it cannot. The enabled services keep trying, and run once
+the schema is right. They start unchecked only when the database is out of
+reach as they start: they wait for it 5 seconds, unless `connect_timeout` in
+its address or a positive `PGCONNECT_TIMEOUT` says otherwise.
+
+`aineca-manage db status` says at any time whether the schema is the one this
+version needs: exit status 0 when it is, 3 when migrations wait, 4 when the
+database comes from a later version of AINECA, and 1 when it cannot be read.
+After going back to an earlier package (status 4), its services stay stopped:
+install the later version again, and it starts them. Package versions from
+before this check leave the environments `/opt/aineca/venv-*` behind when they
+replace this one: remove them by hand.
+
+The environment of the version before goes at the next upgrade, or later if a
+process still runs from it.
 
 ## Command line
 

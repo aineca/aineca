@@ -393,6 +393,30 @@ def test_serve_attaches_the_open_store(
         service.current_store()
 
 
+def test_serve_refuses_another_schema(
+    tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    """Before its keys are open: started at boot while migrations wait, it waits too."""
+    from aineca import schema
+
+    monkeypatch.setenv("AINECA_SECRET_KEY", "a-test-secret-of-at-least-32-bytes")
+    monkeypatch.setenv("AINECA_DATABASE_URL", "postgresql+psycopg://aineca@/aineca")
+    monkeypatch.setattr(signer_main, "check_closed", lambda _url: None)
+    monkeypatch.setattr(signer_main, "SignerWorker", lambda *_a, **_k: pytest.fail("started"))
+    monkeypatch.setattr(
+        schema,
+        "read",
+        lambda _e: schema.Schema(frozenset({"0001"}), frozenset({"9999"}), frozenset()),
+    )
+    monkeypatch.setattr(
+        "aineca.keystore.software.SoftwareKeyStore.open",
+        lambda *_a: pytest.fail("the store was opened"),
+    )
+    status, _, err = run("serve", "ca")
+    assert status == 1
+    assert "key store ca: the database is at 0001; this version needs 9999" in err
+
+
 @pytest.mark.parametrize(
     ("state", "audit", "warned"), [(False, "ca", 1), (True, "ca", 0), (False, "other", 0)]
 )

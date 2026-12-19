@@ -569,9 +569,9 @@ de contrôle, s'il y en a.
 
 Le service de signature se connecte à PostgreSQL sous son propre rôle,
 `aineca-signer`, sans mot de passe. Il peut ajouter des entrées d'audit et des
-points de contrôle, lire les demandes approuvées avec leur profil et leur AC, et
-ajouter des certificats. Il ne peut ni lire les comptes, ni approuver une
-demande. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
+points de contrôle, lire les demandes approuvées avec leur profil et leur AC,
+ajouter des certificats, et lire la version du schéma, qu'il vérifie à son
+démarrage. Il ne peut ni lire les comptes, ni approuver une demande. Le paquet crée ce rôle quand PostgreSQL tourne sur la même machine,
 et `aineca-manage db upgrade` renouvelle ses droits. Pour une base sur une
 autre machine, créez-y un rôle, lancez
 `sudo aineca-manage db grant-signer <rôle>` et réglez `signer_database_url_file`
@@ -786,6 +786,56 @@ Quand des rôles sont partagés, AINECA fonctionne encore, mais
 `aineca-manage db upgrade` et le service de signature le disent à chaque
 démarrage : la protection de la chaîne d'audit repose alors sur les seuls points
 de contrôle signés et la copie syslog.
+
+## Mettre AINECA à jour
+
+Installez le nouveau paquet comme la première fois :
+`sudo apt install ./aineca_<version>_amd64.deb`. Le paquet construit
+l'environnement Python de la nouvelle version à côté de celui en service, et ne
+bascule qu'une fois qu'il est complet. Si la construction échoue, les services
+continuent avec la version d'avant, le paquet reste à moitié configuré, et le
+message dit pourquoi : corrigez la cause, puis lancez
+`sudo dpkg --configure -a`.
+
+Quand la nouvelle version a besoin de ses migrations de base, le paquet arrête
+les services au lieu de les redémarrer sur l'ancien schéma, et affiche quoi
+lancer, par exemple :
+
+```sh
+sudo aineca-manage db upgrade && sudo systemctl start aineca-web.service aineca-worker.service
+```
+
+Lancez-le tel qu'il est affiché : la liste reprend les services qui tournaient.
+Un service de signature qui ne peut pas lire son fichier de réglages n'y figure
+pas, et il est nommé à part. Migrez pendant que les services sont arrêtés : le
+code de la version d'avant ne doit pas écrire dans le nouveau schéma. Jusqu'au
+redémarrage de la machine, le paquet retient ce qu'il a arrêté : une fois le
+schéma à jour, `sudo dpkg-reconfigure aineca` ou la mise à jour suivante les
+redémarre. Si quelqu'un en a démarré un entre-temps, même pour l'arrêter
+ensuite, le paquet oublie toute la liste et n'en démarre aucun.
+
+S'ils démarrent avant les migrations, par exemple au redémarrage de la
+machine, les pages web, l'écoute mTLS, le traitement des tâches, le point de
+contrôle d'audit et les services de signature refusent de tourner sur un autre
+schéma que le leur, et disent pourquoi dans le journal. Un service de
+signature vérifie avant d'ouvrir ses clés : un rôle de signature créé à la main
+a besoin une fois de `sudo aineca-manage db upgrade`, ou de
+`db grant-signer <rôle>`, pour lire la version du schéma, et le paquet dit quand
+il ne le peut pas. Les services activés réessaient, et
+tournent dès que le schéma est le bon. Ils ne démarrent sans vérifier que si la
+base est injoignable à leur démarrage : ils l'attendent 5 secondes, sauf si
+`connect_timeout` dans son adresse ou un `PGCONNECT_TIMEOUT` positif dit autrement.
+
+`aineca-manage db status` dit à tout moment si le schéma est celui qu'il faut à
+cette version : code de sortie 0 s'il l'est, 3 quand des migrations attendent, 4
+quand la base vient d'une version plus récente d'AINECA, et 1 quand elle ne peut
+pas être lue. Après un retour à un paquet plus ancien (code 4), ses services
+restent arrêtés : réinstallez la version plus récente, qui les redémarre. Les
+versions du paquet d'avant cette vérification laissent les environnements
+`/opt/aineca/venv-*` quand elles remplacent celle-ci : supprimez-les à la main.
+
+L'environnement de la version d'avant part à la mise à jour suivante, ou plus
+tard si un processus s'en sert encore.
 
 ## Ligne de commande
 
