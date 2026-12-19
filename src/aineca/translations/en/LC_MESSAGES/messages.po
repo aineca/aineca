@@ -1780,6 +1780,9 @@ msgstr ""
 msgid "Max lost their security key:"
 msgstr ""
 
+msgid "Menu"
+msgstr ""
+
 msgid ""
 "Message sent. Open the link it holds to confirm the address; your present"
 " address stays until then."

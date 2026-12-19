@@ -108,6 +108,17 @@ def test_no_wcag_violations(themed_page: Page, live_server: str, path: str, lang
     assert not violations, _describe(violations)
 
 
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_the_folded_menu_on_a_phone(themed_page: Page, live_server: str, lang: str) -> None:
+    themed_page.set_viewport_size({"width": 320, "height": 640})
+    themed_page.goto(f"{live_server}/ra/certificates?lang={lang}")
+    folded = _violations(themed_page)
+    assert not folded, _describe(folded)
+    themed_page.locator("#menu-toggle").click()
+    opened = _violations(themed_page)
+    assert not opened, _describe(opened)
+
+
 @pytest.mark.parametrize("target", ["light", "dark"])
 def test_explicit_theme_choice(browser: Browser, live_server: str, target: str) -> None:
     """The toggle's explicit choice, against the opposite system setting."""

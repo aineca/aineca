@@ -42,24 +42,29 @@
   // Apply a stored choice before the body renders, to avoid a flash.
   apply(stored());
 
-  document.addEventListener("DOMContentLoaded", function () {
+  // The label names the action, so it shows the theme a click switches to.
+  // It is a plain button: a changing label must not carry aria-pressed.
+  // The button is looked up each time: going back in history, htmx puts a
+  // new copy of the page body in place.
+  function sync() {
     var button = document.getElementById("theme-toggle");
     if (!button) {
       return;
     }
-    // The label names the action, so it shows the theme a click switches to.
-    // It is a plain button: a changing label must not carry aria-pressed.
-    function sync() {
-      button.textContent = current() === "dark" ? button.dataset.labelLight : button.dataset.labelDark;
-    }
     button.hidden = false;
+    button.textContent = current() === "dark" ? button.dataset.labelLight : button.dataset.labelDark;
+  }
+
+  document.addEventListener("DOMContentLoaded", sync);
+  document.addEventListener("htmx:historyRestore", sync);
+  media.addEventListener("change", sync);
+  document.addEventListener("click", function (event) {
+    if (!event.target.closest || !event.target.closest("#theme-toggle")) {
+      return;
+    }
+    var next = current() === "dark" ? "light" : "dark";
+    apply(next);
+    store(next);
     sync();
-    button.addEventListener("click", function () {
-      var next = current() === "dark" ? "light" : "dark";
-      apply(next);
-      store(next);
-      sync();
-    });
-    media.addEventListener("change", sync);
   });
 })();

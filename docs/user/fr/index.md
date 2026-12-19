@@ -24,3 +24,7 @@ Utilisez les liens **English** et **Français** en haut de chaque page pour
 changer de langue ; votre choix est mémorisé. Le bouton de thème bascule entre
 clair et sombre : il indique **Thème sombre** ou **Thème clair**, le thème vers
 lequel il bascule. Par défaut, AINECA suit le réglage de votre système.
+
+Sur un écran étroit, comme celui d'un téléphone, le menu principal se replie
+derrière le bouton **Menu** à côté du logo, pour que chaque page commence par
+son titre. **Échap** le replie de nouveau.

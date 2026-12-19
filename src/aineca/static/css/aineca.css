@@ -130,6 +130,15 @@ h3 {
   line-height: 1.25;
 }
 
+/* Host names and paths have no spaces: they break when they would push the
+   page sideways (WCAG 1.4.10), and only then, so tables keep their widths. */
+h1,
+h2,
+h3,
+code {
+  overflow-wrap: break-word;
+}
+
 h1 {
   font-size: 1.75rem;
   margin: 0 0 var(--space-3);
@@ -275,6 +284,7 @@ pre {
 }
 
 .theme-toggle,
+.menu-toggle,
 .button {
   font: inherit;
   min-height: 2.25rem;
@@ -283,10 +293,43 @@ pre {
   cursor: pointer;
 }
 
-.theme-toggle {
+.theme-toggle,
+.menu-toggle {
   background: transparent;
   color: var(--color-header-text);
   border: 1px solid var(--color-header-link);
+}
+
+/* Narrow screens: the menu folds behind its button, next to the logo, so the
+   page title shows without scrolling. Without menu.js it stays shown. */
+.menu-toggle {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .site-header__bar,
+  .site-header__tools {
+    gap: var(--space-2) var(--space-3);
+  }
+
+  /* Room for the button beside the logo down to 320 pixels. */
+  .menu-folds .brand__logo {
+    max-width: 55vw;
+  }
+
+  .menu-folds .menu-toggle {
+    display: inline-block;
+    margin-left: auto;
+  }
+
+  .menu-folds .site-header__tools {
+    order: 1;
+    width: 100%;
+  }
+
+  .menu-folds .site-nav:not(.site-nav--open) {
+    display: none;
+  }
 }
 
 
@@ -672,8 +715,12 @@ fieldset.field legend {
   margin: 0.125rem 0 0;
 }
 
+/* The same size in every form, whatever width text fields take there. */
 .field .check input {
+  width: 1.25rem;
+  height: 1.25rem;
   min-height: 0;
+  padding: 0;
 }
 
 .field .check label {
