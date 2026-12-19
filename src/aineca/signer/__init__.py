@@ -14,28 +14,15 @@ from __future__ import annotations
 from typing import Final
 
 from aineca.jobs.guard import allow_list
+from aineca.jobs.names import CHECKPOINT_JOB, CRL_JOB, ISSUE_JOB, OCSP_JOB, RESPONDER_JOB
 
-QUEUE_PREFIX: Final = "signer:"
 # Each function, with the types of its arguments: a request's or a CA's number.
 ALLOWED_FUNCTIONS: Final = allow_list(
     {
-        "aineca.signer.jobs.issue_certificate": (int,),
-        "aineca.signer.jobs.sign_audit_checkpoint": (),
-        "aineca.signer.publication.certify_ocsp_key": (int,),
-        "aineca.signer.publication.publish_crl": (int,),
-        "aineca.signer.publication.sign_ocsp_responses": (int,),
+        ISSUE_JOB: (int,),
+        CHECKPOINT_JOB: (),
+        RESPONDER_JOB: (int,),
+        CRL_JOB: (int,),
+        OCSP_JOB: (int,),
     }
 )
-CHECKPOINT_JOB: Final = "aineca.signer.jobs.sign_audit_checkpoint"
-
-
-def queue_name(store: str) -> str:
-    """Return the queue a key store's signer consumes.
-
-    Args:
-        store: The key store's name.
-
-    Returns:
-        The queue name.
-    """
-    return f"{QUEUE_PREFIX}{store}"

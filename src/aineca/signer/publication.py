@@ -35,6 +35,7 @@ from aineca.audit.chain import now
 from aineca.cryptofloor import hierarchy, key_algorithm
 from aineca.db import get_engine
 from aineca.jobs import get_queue
+from aineca.jobs.names import CRL_JOB, ISSUE_JOB, OCSP_JOB, RESPONDER_JOB, signer_queue
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.models.pki import CertificateAuthority, EarlierCACertificate
 from aineca.models.ra import Certificate
@@ -403,7 +404,7 @@ def certify_ocsp_key(authority_id: int) -> dict[str, Any] | None:
         session.commit()
         _succeeded("ocsp.certify", ca)
         log.info("OCSP key certified by CA %s", ca.name)
-        revocation.ask(current_app.config["OCSP_KEYSTORE"], revocation.OCSP_JOB, ca.id)
+        revocation.ask(current_app.config["OCSP_KEYSTORE"], OCSP_JOB, ca.id)
         return {"serial": serial}
 
 
@@ -584,7 +585,7 @@ def sign_ocsp_responses(authority_id: int) -> dict[str, Any] | None:
         if signed:
             log.info("%d OCSP responses signed for CA %s", signed, ca.name)
         if not complete:
-            revocation.ask(store.name, revocation.OCSP_JOB, ca.id)
+            revocation.ask(store.name, OCSP_JOB, ca.id)
     return {"responses": signed}
 
 
@@ -614,16 +615,16 @@ def _plan(session: Session, store: KeyStore) -> Iterator[tuple[str, int]]:
             continue
         if ca.public_key_sha256 in served:
             if revocation.outdated(session, ca, revocation.latest_crl(session, ca)):
-                yield revocation.CRL_JOB, ca.id
+                yield CRL_JOB, ca.id
             public = ocsp_keys.get(ca.hierarchy)
             if public is not None and not ca.is_root and not _certified(session, ca, public):
-                yield revocation.RESPONDER_JOB, ca.id
+                yield RESPONDER_JOB, ca.id
         if (
             responds
             and _responder_key(session, store, ca) is not None
             and any(_due(session, ca, name, moment) for name in revocation.HASHES)
         ):
-            yield revocation.OCSP_JOB, ca.id
+            yield OCSP_JOB, ca.id
 
 
 # A job queued by :func:`resume` has a name of its own, one per request, so
@@ -659,7 +660,7 @@ def resume(store: KeyStore) -> int:
         cause = str(getattr(exc, "orig", None) or exc).strip().splitlines()[0]
         log.error("approved requests are not looked for (%s); tried again within minutes", cause)
         return 0
-    queue = get_queue(registration.SIGNER_QUEUE_PREFIX + store.name)
+    queue = get_queue(signer_queue(store.name))
     sent = 0
     for number in numbers:
         job_id = f"{RESUMED_PREFIX}{number}"
@@ -669,7 +670,7 @@ def resume(store: KeyStore) -> int:
         if found is not None and found.get_status(refresh=False) in KEEP_JOB:
             continue
         queue.enqueue(
-            registration.ISSUE_JOB,
+            ISSUE_JOB,
             number,
             job_id=job_id,
             job_timeout=300,

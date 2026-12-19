@@ -15,9 +15,15 @@ from sqlalchemy.orm import Session
 
 from aineca import audit
 from aineca.models.pki import CAProfile, CAProfileVersion
-from aineca.profiles import NAME, Problem, ProfileError
+from aineca.profiles import Problem, ProfileError
 from aineca.profiles.ca import CASpec, ProfileFile, load, parse
-from aineca.profiles.store import StaleVersionError, UnchangedError
+from aineca.profiles.store import (
+    StaleVersionError,
+    UnchangedError,
+    changes,
+    lock_version,
+    name_problems,
+)
 
 __all__ = [
     "StaleVersionError",
@@ -118,11 +124,7 @@ def create(session: Session, *, actor: str, name: str, content: Mapping[str, Any
         ProfileError: If the name or the content is refused.
     """
     name = name.strip()
-    extra = []
-    if not NAME.fullmatch(name):
-        extra.append(Problem("name", "name", "invalid profile name"))
-    elif find(session, name) is not None:
-        extra.append(Problem("name", "exists", "this name is taken"))
+    extra = name_problems(name, taken=lambda wanted: find(session, wanted) is not None)
     spec = _checked(content, *extra)
     profile = CAProfile(name=name, active=True, version=1)
     session.add(profile)
@@ -162,9 +164,7 @@ def update(
         StaleVersionError: If ``base`` is no longer the version in force.
         UnchangedError: If the content is the same.
     """
-    session.refresh(profile, with_for_update=True)
-    if profile.version != base:
-        raise StaleVersionError(f"the profile is now at version {profile.version}")
+    lock_version(session, profile, base)
     old = load(profile.current.content)
     extra = []
     if content.get("kind") != old.kind:
@@ -183,11 +183,7 @@ def update(
         target=target(profile),
         details={
             "version": profile.version,
-            "changes": {
-                key: {"before": before[key], "after": after[key]}
-                for key in after
-                if before[key] != after[key]
-            },
+            "changes": changes(before, after),
             "file_sha256": file_of(profile, profile.current).sha256,
         },
     )

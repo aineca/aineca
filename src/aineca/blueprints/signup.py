@@ -23,6 +23,7 @@ from werkzeug.wrappers import Response
 from aineca import signup
 from aineca.auth import accounts, current_actor, current_user
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._accounts import account_error
 from aineca.db import get_session
 from aineca.inputs import NAME
 from aineca.jobs import get_redis
@@ -139,15 +140,9 @@ def register(secret: str) -> str | tuple[str, int] | Response:
         )
     except accounts.AccountError as exc:
         session.rollback()
-        error = {
-            "username": _(
-                "A user name has 1 to 64 lower-case letters, digits, dots, dashes or "
-                "underscores, and starts with a letter or a digit."
-            ),
-            "exists": _("This user name is taken."),
-            "display-name": _("This name is too long, or holds control or invisible characters."),
-            "email-taken": _("An account has this address by now. Sign in to it."),
-        }[exc.code]
+        error = account_error(
+            exc, email_taken=_("An account has this address by now. Sign in to it.")
+        )
     except signup.SignupError as exc:
         session.rollback()
         if exc.code == "profile":

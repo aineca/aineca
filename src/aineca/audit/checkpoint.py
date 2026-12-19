@@ -15,9 +15,7 @@ from rq.job import JobStatus
 from sqlalchemy.orm import Session
 
 from aineca.jobs import get_queue
-
-CHECKPOINT_JOB: Final = "aineca.signer.jobs.sign_audit_checkpoint"
-SIGNER_QUEUE_PREFIX: Final = "signer:"
+from aineca.jobs.names import CHECKPOINT_JOB, signer_queue
 
 
 class CheckpointNotConfiguredError(RuntimeError):
@@ -61,7 +59,7 @@ def request_checkpoint(session: Session, *, actor: str, timer: bool = False) -> 
 
     if not configured():
         raise CheckpointNotConfiguredError("audit_keystore and audit_key_id are not set")
-    queue = get_queue(SIGNER_QUEUE_PREFIX + current_app.config["AUDIT_KEYSTORE"])
+    queue = get_queue(signer_queue(current_app.config["AUDIT_KEYSTORE"]))
     if timer:
         job_id = TIMER_JOB_ID
         found = queue.fetch_job(job_id)

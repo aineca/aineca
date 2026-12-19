@@ -17,10 +17,11 @@ from email.message import EmailMessage
 from typing import cast
 
 from flask import Flask
-from rq import SimpleWorker, Worker
+from rq import Worker
 
 from aineca.jobs import DEFAULT_QUEUE, SERIALIZER, get_queue, get_redis
 from aineca.jobs.worker import build
+from tests.workers import QuickWorker
 
 
 @dataclass
@@ -120,9 +121,7 @@ def use(app: Flask, mailbox: Mailbox) -> None:
 def start_worker(app: Flask) -> None:
     """Have a job worker known to run; :func:`run_jobs` does its work."""
     with app.app_context():
-        SimpleWorker(
-            [DEFAULT_QUEUE], connection=get_redis(), serializer=SERIALIZER
-        ).register_birth()
+        QuickWorker([DEFAULT_QUEUE], connection=get_redis(), serializer=SERIALIZER).register_birth()
 
 
 def stop_workers(app: Flask) -> None:
@@ -136,4 +135,4 @@ def run_jobs(app: Flask) -> None:
     """Run the queued jobs here, as aineca-worker does."""
     with app.app_context():
         # With the allow-list of aineca-worker, so that a job it would refuse fails here.
-        build(get_redis(), SimpleWorker).work(burst=True)
+        build(get_redis(), QuickWorker).work(burst=True)

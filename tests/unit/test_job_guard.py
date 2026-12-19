@@ -21,9 +21,10 @@ from aineca.jobs.guard import (
     allow_list,
     check_closed,
 )
-from aineca.signer import queue_name
+from aineca.jobs.names import signer_queue
 from aineca.signer.main import SignerJob
 from tests.conftest import gunicorn_arbiter
+from tests.workers import QuickWorker
 
 CALLED: list[str] = []
 
@@ -43,7 +44,7 @@ def called() -> Iterator[list[str]]:
 def _default_worker(connection: Redis) -> SimpleWorker:
     from aineca.jobs.worker import build
 
-    worker = build(connection, SimpleWorker)
+    worker = build(connection, QuickWorker)
     assert isinstance(worker, SimpleWorker)
     return worker
 
@@ -75,11 +76,9 @@ def test_default_worker_runs_its_jobs(redis_url: str, monkeypatch: pytest.Monkey
 
 def _signer(connection: Redis) -> tuple[Queue, SimpleWorker]:
     queue = Queue(
-        queue_name("test"), connection=connection, serializer=SERIALIZER, job_class=SignerJob
+        signer_queue("test"), connection=connection, serializer=SERIALIZER, job_class=SignerJob
     )
-    worker = SimpleWorker(
-        [queue], connection=connection, serializer=SERIALIZER, job_class=SignerJob
-    )
+    worker = QuickWorker([queue], connection=connection, serializer=SERIALIZER, job_class=SignerJob)
     return queue, worker
 
 
@@ -210,9 +209,9 @@ def test_demo_job_runs_in_demo_mode_only(redis_url: str) -> None:
     connection = Redis.from_url(redis_url)
     queue = Queue(DEFAULT_QUEUE, connection=connection, serializer=SERIALIZER)
     refused = queue.enqueue("aineca.jobs.demo.demo_progress", 1, 0)
-    build(connection, SimpleWorker).work(burst=True)
+    build(connection, QuickWorker).work(burst=True)
     ran = queue.enqueue("aineca.jobs.demo.demo_progress", 1, 0)
-    build(connection, SimpleWorker, demo=True).work(burst=True)
+    build(connection, QuickWorker, demo=True).work(burst=True)
     refused.refresh()
     ran.refresh()
     assert refused.is_failed

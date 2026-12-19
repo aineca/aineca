@@ -17,20 +17,19 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 from cryptography import x509
-from cryptography.x509.oid import NameOID
 
 from aineca.cryptofloor import KeyAlgorithm, hierarchy
 from aineca.inputs import is_line
 from aineca.profiles import (
     HIERARCHIES,
     KEY_TYPES,
-    MAX_TEXT,
-    MAX_TITLE,
     NAME,
     SUBJECT_ATTRIBUTES,
+    SUBJECT_OIDS,
     Problem,
     ProfileError,
     check_subject_rules,
+    check_text,
     normalise_subject,
     ordered,
     read,
@@ -46,14 +45,6 @@ MAX_ADDRESS: Final = 500
 MAX_FILE: Final = 64 * 1024
 _FORMAT: Final = "aineca-ca-profile"
 _FORMAT_VERSION: Final = 1
-_OIDS: Final = {
-    "C": NameOID.COUNTRY_NAME,
-    "ST": NameOID.STATE_OR_PROVINCE_NAME,
-    "L": NameOID.LOCALITY_NAME,
-    "O": NameOID.ORGANIZATION_NAME,
-    "OU": NameOID.ORGANIZATIONAL_UNIT_NAME,
-    "CN": NameOID.COMMON_NAME,
-}
 
 
 class ProfileFileError(ValueError):
@@ -172,12 +163,7 @@ _Found = Iterable[tuple[str, str, str]]
 
 
 def _check_text(spec: CASpec) -> _Found:
-    if not spec.title:
-        yield "title", "title", "a title is required"
-    elif len(spec.title) > MAX_TITLE:
-        yield "title", "too-long", "this text is too long"
-    if len(spec.description) > MAX_TEXT:
-        yield "description", "too-long", "this text is too long"
+    return check_text(spec.title, description=spec.description)
 
 
 def _check_keys(spec: CASpec) -> _Found:
@@ -355,7 +341,7 @@ def subject(spec: CASpec, wanted: x509.Name, *, complete: bool) -> x509.Name:
     Raises:
         SubjectRefusedError: If the profile does not allow it.
     """
-    known = {oid: attribute for attribute, oid in _OIDS.items()}
+    known = {oid: attribute for attribute, oid in SUBJECT_OIDS.items()}
     values: dict[str, str] = {}
     for item in wanted:
         attribute = known.get(item.oid)
@@ -384,5 +370,5 @@ def subject(spec: CASpec, wanted: x509.Name, *, complete: bool) -> x509.Name:
     if not added:
         return wanted
     return x509.Name(
-        [x509.NameAttribute(oid, values[a]) for a, oid in _OIDS.items() if a in values]
+        [x509.NameAttribute(oid, values[a]) for a, oid in SUBJECT_OIDS.items() if a in values]
     )

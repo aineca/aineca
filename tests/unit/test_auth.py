@@ -25,7 +25,7 @@ from jinja2 import nodes
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import delete, select
 
-from aineca import audit
+from aineca import audit, clitext
 from aineca.audit import chain
 from aineca.auth import accounts, flows, locks, tokens, totp
 from aineca.db import get_session
@@ -886,7 +886,7 @@ def test_users_api(app: Flask) -> None:
     assert names == ["bob", "root"]
 
 
-def test_cli(app: Flask) -> None:
+def test_cli(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
     runner = app.test_cli_runner()
     result = runner.invoke(args=["user", "create", "first", "--role", "admin"])
     assert result.exit_code == 0
@@ -899,6 +899,10 @@ def test_cli(app: Flask) -> None:
     assert result.exit_code == 1
     assert runner.invoke(args=["user", "reset", "first"]).exit_code == 0
     assert runner.invoke(args=["user", "reset", "nobody"]).exit_code == 1
+    monkeypatch.setenv("LANGUAGE", "fr")
+    clitext.setup()
+    result = runner.invoke(args=["user", "reset", "nobody"])
+    assert "aucun compte nobody" in result.output
     assert ("user.create", "done") in [(a, o) for a, o, _u in _actions(app)]
 
 

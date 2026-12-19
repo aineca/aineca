@@ -889,8 +889,9 @@ accounts when no administrator can sign in, as the `aineca` user. Run it as
 root (`sudo aineca-manage ...`) or as that user: from any other account it
 stops and says so, since the database accepts only them. `aineca-manage --help` lists them, and every
 command has a `--help` with its options and real examples, such as
-`aineca-manage user create --help`. The help is in French when the locale is
-French (`LANG=fr_FR.UTF-8`, or `LANGUAGE=fr`), and in English otherwise.
+`aineca-manage user create --help`. The help and the messages are in French
+when the locale is French (`LANG=fr_FR.UTF-8`, or `LANGUAGE=fr`), and in
+English otherwise; a script that reads them sets `LANGUAGE=en`.
 
 The package installs completion for bash and zsh: press Tab to complete
 commands, options and their values. `aineca-manage user reset` and

@@ -25,15 +25,15 @@ from aineca.cryptofloor import KeyAlgorithm
 from aineca.keystore import KeyHandle, KeyStore
 from aineca.revocation import HASHES, REASONS, Entry, issuer_hashes
 from aineca.signer.certificates import (
-    _SCHEMES,
+    SCHEMES,
     CertificateError,
-    _authority_key_identifier,
-    _certificate_signed_by,
-    _check_issuer,
-    _der,
-    _held_public_key,
-    _spki,
-    _throwaway,
+    authority_key_identifier,
+    certificate_signed_by,
+    check_issuer,
+    der_element,
+    held_key_of,
+    held_public_key,
+    throwaway_key,
 )
 
 # id-pkix-ocsp-basic (RFC 6960, 4.2.1), as a DER element.
@@ -68,7 +68,7 @@ def make_crl(
     Raises:
         CertificateError: If the key is not the CA's.
     """
-    if issuer.public_key() != _spki(store, key):
+    if issuer.public_key() != held_key_of(store, key):
         raise CertificateError("the issuer certificate does not match the issuer key")
     # The constructor below does not check the dates as the setters would.
     if next_update <= this_update:
@@ -83,7 +83,7 @@ def make_crl(
             reason = x509.CRLReason(REASONS[entry.reason])
             one = one.add_extension(reason, critical=False)
         revoked.append(one.build())
-    identifier = _authority_key_identifier(issuer)
+    identifier = authority_key_identifier(issuer)
     # The whole list at once: adding entries one by one copies it each time.
     builder = x509.CertificateRevocationListBuilder(
         issuer_name=issuer.subject,
@@ -95,9 +95,9 @@ def make_crl(
         ],
         revoked_certificates=revoked,
     )
-    scheme = _SCHEMES[key.algorithm]
+    scheme = SCHEMES[key.algorithm]
     layout = builder.sign(
-        _throwaway(key.algorithm),
+        throwaway_key(key.algorithm),
         scheme.digest,  # type: ignore[arg-type]
         rsa_padding=padding.PKCS1v15() if scheme.pkcs1 else None,
     )
@@ -137,10 +137,10 @@ def certify_responder(
     Raises:
         CertificateError: If the CA or the key is refused.
     """
-    if issuer.public_key() != _spki(store, issuer_key):
+    if issuer.public_key() != held_key_of(store, issuer_key):
         raise CertificateError("the issuer certificate does not match the issuer key")
-    _check_issuer(issuer, for_ca=False)
-    public: CertificatePublicKeyTypes = _held_public_key(public_key)
+    check_issuer(issuer, for_ca=False)
+    public: CertificatePublicKeyTypes = held_public_key(public_key)
     if public == issuer.public_key():
         raise CertificateError("a CA's key does not sign its OCSP responses")
     names = issuer.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
@@ -174,10 +174,10 @@ def certify_responder(
         .add_extension(usage, critical=True)
         .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.OCSP_SIGNING]), critical=False)
         .add_extension(x509.OCSPNoCheck(), critical=False)
-        .add_extension(_authority_key_identifier(issuer), critical=False)
+        .add_extension(authority_key_identifier(issuer), critical=False)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
     )
-    certificate = _certificate_signed_by(store, issuer_key, builder)
+    certificate = certificate_signed_by(store, issuer_key, builder)
     certificate.verify_directly_issued_by(issuer)
     return certificate
 
@@ -192,7 +192,7 @@ def _throwaway_responder(algorithm: KeyAlgorithm) -> x509.Certificate:
     Returns:
         A self-signed certificate, never trusted.
     """
-    key, name = _throwaway(algorithm), x509.Name([])
+    key, name = throwaway_key(algorithm), x509.Name([])
     start = datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC)
     return (
         x509.CertificateBuilder()
@@ -202,7 +202,7 @@ def _throwaway_responder(algorithm: KeyAlgorithm) -> x509.Certificate:
         .serial_number(1)
         .not_valid_before(start)
         .not_valid_after(start + datetime.timedelta(days=1))
-        .sign(key, _SCHEMES[algorithm].digest)  # type: ignore[arg-type]
+        .sign(key, SCHEMES[algorithm].digest)  # type: ignore[arg-type]
     )
 
 
@@ -250,7 +250,7 @@ def sign_response(
         CertificateError: If the key is not the responder's.
     """
     public = store.public_key(key)
-    if responder.public_key() != _held_public_key(public):
+    if responder.public_key() != held_public_key(public):
         raise CertificateError("the OCSP certificate does not match the OCSP key")
     name_hash, key_hash = issuer_hashes(issuer, algorithm)
     reason = revoked.reason if revoked else "unspecified"
@@ -269,14 +269,14 @@ def sign_response(
             REASONS[reason] if reason != "unspecified" else None,
         )
         .responder_id(ocsp.OCSPResponderEncoding.HASH, stand_in)
-        .sign(_throwaway(key.algorithm), _SCHEMES[key.algorithm].digest)
+        .sign(throwaway_key(key.algorithm), SCHEMES[key.algorithm].digest)
     )
     # Name the real key instead of the throwaway one: both hashes are as long.
     stand_in_hash = _key_hash(stand_in.public_key())
     if layout.tbs_response_bytes.count(stand_in_hash) != 1:
         raise CertificateError("unexpected OCSP response layout")
     to_sign = layout.tbs_response_bytes.replace(stand_in_hash, _key_hash(responder.public_key()))
-    mechanism = _SCHEMES[key.algorithm].mechanism
+    mechanism = SCHEMES[key.algorithm].mechanism
     signature = store.sign(key, to_sign, mechanism)
     if not verify_signature(public, mechanism.value, to_sign, signature):
         raise CertificateError("the OCSP response's signature does not verify")
@@ -285,12 +285,15 @@ def sign_response(
     certificate = responder.public_bytes(serialization.Encoding.DER)
     # OCSPResponse { successful, [0] { id-pkix-ocsp-basic, OCTET STRING {
     #   BasicOCSPResponse { tbs, algorithm, signature, [0] { certificates } } } } }
-    basic = _der(
+    basic = der_element(
         0x30,
-        to_sign + scheme + _der(0x03, b"\x00" + signature) + _der(0xA0, _der(0x30, certificate)),
+        to_sign
+        + scheme
+        + der_element(0x03, b"\x00" + signature)
+        + der_element(0xA0, der_element(0x30, certificate)),
     )
-    body = _der(0xA0, _der(0x30, _OCSP_BASIC + _der(0x04, basic)))
-    der = _der(0x30, _der(0x0A, b"\x00") + body)
+    body = der_element(0xA0, der_element(0x30, _OCSP_BASIC + der_element(0x04, basic)))
+    der = der_element(0x30, der_element(0x0A, b"\x00") + body)
     result = ocsp.load_der_ocsp_response(der)
     if (result.tbs_response_bytes, result.signature) != (to_sign, signature):
         raise CertificateError("unexpected OCSP response layout")

@@ -19,6 +19,7 @@ from alembic.script.revision import RevisionError
 from sqlalchemy import Engine, create_engine, make_url
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 
+from aineca.clitext import _
 from aineca.paths import data_dir
 
 #: Exit status of ``aineca-manage db status`` when migrations wait.
@@ -51,23 +52,23 @@ class Schema:
         return NEWER if self.unknown else BEHIND
 
     def describe(self) -> str:
-        """One line for an administrator, in English as the other commands.
+        """One line for an administrator, in the language of the commands.
 
         Returns:
             What the schema is, and what to do.
         """
-        found = ", ".join(sorted(self.found)) or "no schema"
+        found = ", ".join(sorted(self.found)) or _("no schema")
         heads = ", ".join(sorted(self.heads))
         if self.status == 0:
-            return f"the database is up to date ({heads})"
+            return _("the database is up to date ({heads})").format(heads=heads)
         if self.status == NEWER:
-            return (
-                f"the database is at {found}, from a later version of AINECA than this one "
-                f"({heads}): install that version again"
-            )
-        return (
-            f"the database is at {found}; this version needs {heads}: run aineca-manage db upgrade"
-        )
+            return _(
+                "the database is at {found}, from a later version of AINECA than this one "
+                "({heads}): install that version again"
+            ).format(found=found, heads=heads)
+        return _(
+            "the database is at {found}; this version needs {heads}: run aineca-manage db upgrade"
+        ).format(found=found, heads=heads)
 
 
 #: Seconds to wait for the database: less than systemd waits for a service to
@@ -153,9 +154,12 @@ def refuse_another_schema(name: str, database_url: str) -> None:
         # Reached, but refusing to say: no reason to believe the schema is right.
         hint = ""
         if getattr(getattr(exc, "orig", None), "sqlstate", "") == INSUFFICIENT_PRIVILEGE:
-            hint = "; aineca-manage db upgrade gives each role its rights"
+            hint = _("; aineca-manage db upgrade gives each role its rights")
         raise SystemExit(
-            f"{name}: the database's schema could not be checked: {first_line(exc)}{hint}"
+            _("{name}: the database's schema could not be checked: {error}").format(
+                name=name, error=first_line(exc)
+            )
+            + hint
         ) from None
     finally:
         engine.dispose()

@@ -96,7 +96,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     except ValkeyOpenError as exc:
         raise SystemExit(f"{PROG}: {exc}") from None
     except RedisError as exc:
-        raise SystemExit(f"{PROG}: Valkey is out of reach: {exc}") from None
+        raise SystemExit(
+            f"{PROG}: " + _("Valkey is out of reach: {error}").format(error=exc)
+        ) from None
     schema.refuse_another_schema(PROG, app.config["DATABASE_URL"])
     with app.app_context():
         worker = build(get_redis(), demo=app.config["DEMO_MODE"])

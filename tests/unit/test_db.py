@@ -26,14 +26,21 @@ def test_unreachable_database() -> None:
 
 @pytest.mark.services
 def test_session_and_migrations(database_url: str) -> None:
+    from alembic.script import ScriptDirectory
+
+    from aineca.cli import alembic_config
+
     app = make_app(DATABASE_URL=database_url)
+    with app.app_context():
+        head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+    assert head
     runner = app.test_cli_runner()
     result = runner.invoke(args=["db", "upgrade"])
     assert result.exit_code == 0, result.output
-    assert "the database is up to date (0026)" in result.output
+    assert f"the database is up to date ({head})" in result.output
     result = runner.invoke(args=["db", "current"])
     assert result.exit_code == 0, result.output
-    assert "0026 (head)" in result.output
+    assert f"{head} (head)" in result.output
     with app.app_context():
         session = db.get_session()
         assert session is db.get_session()  # one session per request

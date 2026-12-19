@@ -608,8 +608,8 @@ contenaient jusqu'à la fin de leur propre conservation.
 ### Mettre en place la clé d'audit et les points de contrôle
 
 Aucun point de contrôle n'est signé tant que ce n'est pas fait :
-`aineca-manage audit verify` affiche alors `checkpoints checked: 0`. Ensuite,
-toutes les dix minutes, un minuteur demande au service de signature qui
+`aineca-manage audit verify` affiche alors `points de contrôle vérifiés : 0`.
+Ensuite, toutes les dix minutes, un minuteur demande au service de signature qui
 détient la clé d'audit de signer les entrées ajoutées depuis le dernier point
 de contrôle, s'il y en a.
 
@@ -956,8 +956,9 @@ connecter, sous l'utilisateur `aineca`. Lancez-le en root
 s'arrête en le disant, puisque la base de données n'accepte qu'eux.
 `aineca-manage --help` les liste, et chaque commande a un `--help` avec ses
 options et des exemples réels, par exemple `aineca-manage user create --help`.
-L'aide est en français quand la locale est française (`LANG=fr_FR.UTF-8`, ou
-`LANGUAGE=fr`), et en anglais sinon.
+L'aide et les messages sont en français quand la locale est française
+(`LANG=fr_FR.UTF-8`, ou `LANGUAGE=fr`), et en anglais sinon ; un script qui
+les lit fixe `LANGUAGE=en`.
 
 Le paquet installe la complétion pour bash et zsh : appuyez sur Tab pour
 compléter les commandes, les options et leurs valeurs. `aineca-manage user

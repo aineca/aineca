@@ -14,21 +14,22 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding
 from flask import Flask
-from rq import SimpleWorker
 
 from aineca import authorities, officers, registration, settings, subscribers
 from aineca.auth import accounts
 from aineca.db import get_session
 from aineca.jobs import SERIALIZER, get_redis
+from aineca.jobs.names import signer_queue
 from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.ra import Certificate, CertificateRequest
 from aineca.profiles import store as profile_store
 from aineca.profiles import templates
 from aineca.signer import certificates as certs
-from aineca.signer import publication, queue_name, service
+from aineca.signer import publication, service
 from aineca.signer.main import SignerJob
 from tests.conftest import fingerprint_of
+from tests.workers import QuickWorker
 
 SECRET = b"correct horse battery staple"
 STORE = "issuing"
@@ -214,8 +215,8 @@ def approve(app: Flask, number: int, officer: str, **more: Any) -> bool:
 def run_signer(app: Flask) -> None:
     """Run the signer's waiting jobs, with its allow-list."""
     with app.app_context():
-        SimpleWorker(
-            [queue_name(STORE)],
+        QuickWorker(
+            [signer_queue(STORE)],
             connection=get_redis(),
             serializer=SERIALIZER,
             job_class=SignerJob,
@@ -228,8 +229,8 @@ def publish(app: Flask, store: SoftwareKeyStore, *, plan: bool = True) -> None:
     with app.app_context():
         if plan:
             publication.plan(store)
-        SimpleWorker(
-            [queue_name(store.name)],
+        QuickWorker(
+            [signer_queue(store.name)],
             connection=get_redis(),
             serializer=SERIALIZER,
             job_class=SignerJob,

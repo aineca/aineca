@@ -59,11 +59,12 @@ from aineca.config import (
 )
 from aineca.cryptofloor import KeyAlgorithm
 from aineca.inputs import is_line, visible
-from aineca.jobs.alive import StayRegistered
+from aineca.jobs.alive import StayRegistered, StopsPromptly
 from aineca.jobs.guard import GuardedJob, ValkeyOpenError, check_closed
+from aineca.jobs.names import signer_queue
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
-from aineca.signer import ALLOWED_FUNCTIONS, configs, queue_name
+from aineca.signer import ALLOWED_FUNCTIONS, configs
 from aineca.signer import certificates as certs
 from aineca.signer.audit import (
     AuditUnavailableError,
@@ -152,7 +153,7 @@ def _ask_secret(prompt: str) -> bytes:
         return getpass.getpass(prompt).encode()
     except UnicodeEncodeError:
         raise CommandError(
-            "what you typed is not valid UTF-8 text: check the terminal's character encoding"
+            _("what you typed is not valid UTF-8 text: check the terminal's character encoding")
         ) from None
 
 
@@ -165,7 +166,9 @@ def _own_file_hint(store: str, chosen: str | None) -> str:
     if chosen is not None:
         return ""
     try:
-        return f" (each signer reads its own file: write {configs.path_of(store)})"
+        return _(" (each signer reads its own file: write {path})").format(
+            path=configs.path_of(store)
+        )
     except configs.SignerConfigError:
         return ""
 
@@ -198,23 +201,30 @@ class _Context:
             url = signer_database_url(self.settings)
             if not url:
                 raise CommandError(
-                    "no database to record this step in: on an offline machine, "
-                    "give --audit-log FILE (see the CA help page)"
+                    _(
+                        "no database to record this step in: on an offline machine, "
+                        "give --audit-log FILE (see the CA help page)"
+                    )
                 )
             self.audit = DatabaseAudit(create_engine(url, pool_pre_ping=True), actor)
 
     def config(self) -> StoreConfig:
         name: str = self.args.store
         if name not in self.stores:
-            raise CommandError(f"no [keystores.{name}] table in the configuration")
+            raise CommandError(
+                _("no [keystores.{name}] table in the configuration").format(name=name)
+            )
         return self.stores[name]
 
     def secret(self, config: StoreConfig, *, prompt: bool = True) -> bytes | None:
         found = read_secret(config)
         if found is not None or not prompt:
             return found
-        what = "PIN" if config.backend == "pkcs11" else "passphrase"
-        return _ask_secret(f"{what.capitalize()} of key store {config.name}: ")
+        if config.backend == "pkcs11":
+            asked = _("PIN of key store {store}: ")
+        else:
+            asked = _("Passphrase of key store {store}: ")
+        return _ask_secret(asked.format(store=config.name))
 
     @contextmanager
     def store(self) -> Iterator[KeyStore]:
@@ -232,11 +242,11 @@ class _Context:
                     outcome="failed",
                     details={"error": str(exc)},
                 )
-            raise CommandError(f"key store {config.name}: {exc}") from exc
+            raise CommandError(_(_STORE_FAILED).format(store=config.name, error=exc)) from exc
         try:
             yield store
         except KeyStoreError as exc:
-            raise CommandError(f"key store {config.name}: {exc}") from exc
+            raise CommandError(_(_STORE_FAILED).format(store=config.name, error=exc)) from exc
         finally:
             store.close()
 
@@ -269,8 +279,14 @@ def _find_key(store: KeyStore, wanted: str) -> KeyHandle:
     if len(labelled) == 1:
         return labelled[0]
     if labelled:
-        raise CommandError(f"{len(labelled)} keys are labelled {wanted!r}: name one by identifier")
-    raise CommandError(f"no key {wanted!r} in key store {store.name}")
+        raise CommandError(
+            _("{count} keys are labelled {label!r}: name one by identifier").format(
+                count=len(labelled), label=wanted
+            )
+        )
+    raise CommandError(
+        _("no key {key!r} in key store {store}").format(key=wanted, store=store.name)
+    )
 
 
 def _user_name(uid: int) -> str:
@@ -278,6 +294,14 @@ def _user_name(uid: int) -> str:
         return pwd.getpwuid(uid).pw_name
     except KeyError:
         return f"uid {uid}"
+
+
+# What failed with a file, by verb.
+_FILE_FAILURES: Final = {
+    "write": N_("cannot write {path}: {error} (running as {user})"),
+    "read": N_("cannot read {path}: {error} (running as {user})"),
+    "use": N_("cannot use {path}: {error} (running as {user})"),
+}
 
 
 def _file_error(verb: str, path: str | os.PathLike[str], exc: OSError) -> CommandError:
@@ -298,7 +322,7 @@ def _file_error(verb: str, path: str | os.PathLike[str], exc: OSError) -> Comman
     """
     target = Path(path)
     me = _user_name(os.geteuid())
-    message = f"cannot {verb} {target}: {exc.strerror} (running as {me})"
+    message = _(_FILE_FAILURES[verb]).format(path=target, error=exc.strerror, user=me)
     for place in (target, *target.parents):
         try:
             owner = _user_name(place.stat().st_uid)
@@ -311,16 +335,16 @@ def _file_error(verb: str, path: str | os.PathLike[str], exc: OSError) -> Comman
         if owner == "root":
             if me != "root" and not me.startswith("uid "):
                 ceremony = STATE_DIRECTORY / "ceremony"
-                message += (
-                    f"; {place} belongs to root: work in a directory that {me} can use, "
-                    f"for example {ceremony}, made with: "
-                    f"sudo install -d -o {me} -g {me} -m 0700 {ceremony}"
-                )
+                message += _(
+                    "; {place} belongs to root: work in a directory that {user} can use, "
+                    "for example {ceremony}, made with: "
+                    "sudo install -d -o {user} -g {user} -m 0700 {ceremony}"
+                ).format(place=place, user=me, ceremony=ceremony)
         elif not owner.startswith("uid "):
-            message += (
-                f"; {place} belongs to {owner}: run the command as {owner}, "
-                f"for example with sudo -u {owner}"
-            )
+            message += _(
+                "; {place} belongs to {owner}: run the command as {owner}, "
+                "for example with sudo -u {owner}"
+            ).format(place=place, owner=owner)
         break
     return CommandError(message)
 
@@ -348,7 +372,7 @@ def _new_file(path: Path) -> Iterator[Callable[[bytes], None]]:
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except FileExistsError:
-        raise CommandError(f"{path} exists: choose another file") from None
+        raise CommandError(_("{path} exists: choose another file").format(path=path)) from None
     except OSError as exc:
         raise _file_error("write", path, exc) from exc
     with os.fdopen(descriptor, "wb") as handle:
@@ -365,13 +389,23 @@ def _new_file(path: Path) -> Iterator[Callable[[bytes], None]]:
             raise
 
 
+_STORE_FAILED: Final = N_("key store {store}: {error}")
+# A profile file for the other kind of CA, by the kind the command makes.
+_PROFILE_KINDS: Final = {
+    ca_profiles.ROOT: N_("{path} is a profile for a subordinate CA, not a root CA"),
+    ca_profiles.SUBORDINATE: N_("{path} is a profile for a root CA, not a subordinate CA"),
+}
+_NOT_A_CERTIFICATE: Final = N_("{path} is not a PEM certificate")
+_NOT_A_REQUEST: Final = N_("{path} is not a PEM certificate request")
+
+
 def _read_pem(path: Path, loader: Callable[[bytes], Any], what: str) -> Any:
     try:
         return loader(path.read_bytes())
     except OSError as exc:
         raise _file_error("read", path, exc) from exc
     except ValueError:
-        raise CommandError(f"{path} is not a PEM {what}") from None
+        raise CommandError(_(what).format(path=path)) from None
 
 
 def _report(lines: dict[str, str]) -> None:
@@ -409,7 +443,7 @@ def _requested(ctx: _Context, action: str, target: str, details: dict[str, Any])
     try:
         ctx.audit.write(action, target=target, outcome="requested", details=details)
     except AuditUnavailableError as exc:
-        raise CommandError(f"nothing was done, because {exc}") from exc
+        raise CommandError(_("nothing was done, because {error}").format(error=exc)) from exc
     try:
         yield
     except BaseException as exc:
@@ -441,7 +475,7 @@ def _profile(args: argparse.Namespace, kind: str) -> ca_profiles.ProfileFile | N
         return None
     if args.profile is None or args.profile_sha256 is None:
         raise CommandError(
-            "give both --profile and --profile-sha256, as the profile's page shows them"
+            _("give both --profile and --profile-sha256, as the profile's page shows them")
         )
     path = Path(args.profile)
     try:
@@ -450,13 +484,13 @@ def _profile(args: argparse.Namespace, kind: str) -> ca_profiles.ProfileFile | N
     except OSError as exc:
         raise _file_error("read", path, exc) from exc
     if len(data) > ca_profiles.MAX_FILE:
-        raise CommandError(f"{path} is too large to be a profile")
+        raise CommandError(_("{path} is too large to be a profile").format(path=path))
     try:
         found = ca_profiles.read_file(data, args.profile_sha256)
     except ca_profiles.ProfileFileError as exc:
         raise CommandError(f"{path}: {exc}") from exc
     if found.spec.kind != kind:
-        raise CommandError(f"{path} is a profile for a {found.spec.kind} CA, not a {kind} CA")
+        raise CommandError(_(_PROFILE_KINDS[kind]).format(path=path))
     return found
 
 
@@ -607,7 +641,7 @@ def warn_about_roles(settings: Mapping[str, Any], signer_url: str) -> list[str]:
     return found
 
 
-class SignerWorker(StayRegistered, SimpleWorker):
+class SignerWorker(StayRegistered, StopsPromptly, SimpleWorker):
     """A worker that lists its keys and publishes, at once and every ten minutes.
 
     Both may fail at first: after an upgrade, the signer starts before
@@ -696,8 +730,10 @@ def _serve(args: argparse.Namespace) -> None:
     secret = ctx.secret(config, prompt=False)
     if secret is None and not ctx.demo_store(config):
         raise CommandError(
-            f"no secret for key store {config.name}: give the service its "
-            "keystore-secret credential (LoadCredentialEncrypted=, see the CA help page)"
+            _(
+                "no secret for key store {store}: give the service its keystore-secret "
+                "credential (LoadCredentialEncrypted=, see the CA help page)"
+            ).format(store=config.name)
         )
     target = f"keystore:{config.name}"
     try:
@@ -708,7 +744,7 @@ def _serve(args: argparse.Namespace) -> None:
         )
         raise CommandError(str(exc)) from exc
     except RedisError as exc:
-        raise CommandError(f"Valkey is out of reach: {exc}") from exc
+        raise CommandError(_("Valkey is out of reach: {error}").format(error=exc)) from exc
     signer_url = signer_database_url(ctx.settings)
     # Before its keys are open: new code never signs on an old schema.
     try:
@@ -723,7 +759,7 @@ def _serve(args: argparse.Namespace) -> None:
         ctx.audit.write(
             "signer.start", target=target, outcome="failed", details={"error": str(exc)}
         )
-        raise CommandError(f"key store {config.name}: {exc}") from exc
+        raise CommandError(_(_STORE_FAILED).format(store=config.name, error=exc)) from exc
     if ctx.settings["AUDIT_KEYSTORE"] == config.name and service.state_dir() is None:
         log.warning(
             "no state directory (STATE_DIRECTORY): the signer cannot write down its last "
@@ -747,7 +783,7 @@ def _serve(args: argparse.Namespace) -> None:
         ).start()
         with app.app_context():
             worker = SignerWorker(
-                [queue_name(store.name)],
+                [signer_queue(store.name)],
                 connection=get_redis(),
                 job_class=SignerJob,
                 serializer=SERIALIZER,
@@ -769,19 +805,21 @@ def _init_store(args: argparse.Namespace) -> None:
     config = ctx.config()
     if config.backend != "software":
         raise CommandError(
-            "init-store creates software key stores; initialise a token with its own tools"
+            _("init-store creates software key stores; initialise a token with its own tools")
         )
     if args.no_passphrase and not ctx.demo:
-        raise CommandError("a key store without a passphrase needs demo mode (demo_mode = true)")
+        raise CommandError(_("a key store without a passphrase needs demo mode (demo_mode = true)"))
     passphrase: bytes | None = None
     if not args.no_passphrase:
         passphrase = ctx.secret(config, prompt=False)
         if passphrase is None:
-            passphrase = _ask_secret(f"New passphrase of key store {config.name}: ")
-            if _ask_secret("Repeat it: ") != passphrase:
-                raise CommandError("the passphrases differ")
+            passphrase = _ask_secret(
+                _("New passphrase of key store {store}: ").format(store=config.name)
+            )
+            if _ask_secret(_("Repeat it: ")) != passphrase:
+                raise CommandError(_("the passphrases differ"))
     if config.directory is None:
-        raise CommandError(f"key store {config.name} has no directory")
+        raise CommandError(_("key store {store} has no directory").format(store=config.name))
     target = f"keystore:{config.name}"
     details = {"backend": config.backend, "protected": passphrase is not None}
     with _requested(ctx, "keystore.create", target, details):
@@ -790,7 +828,9 @@ def _init_store(args: argparse.Namespace) -> None:
         except OSError as exc:
             raise _file_error("write", exc.filename or config.directory, exc) from exc
         except KeyStoreError as exc:
-            raise CommandError(f"cannot create key store {config.name}: {exc}") from exc
+            raise CommandError(
+                _("cannot create key store {store}: {error}").format(store=config.name, error=exc)
+            ) from exc
     ctx.audit.write("keystore.create", target=target, details=details)
     _report({"key store": config.name, "directory": str(config.directory)})
 
@@ -802,26 +842,30 @@ def _change_passphrase(args: argparse.Namespace) -> None:
     config = ctx.config()
     if config.backend != "software" or config.directory is None:
         raise CommandError(
-            "change-passphrase changes software key stores; change a token's PIN with its own tools"
+            _(
+                "change-passphrase changes software key stores; "
+                "change a token's PIN with its own tools"
+            )
         )
+    none = _("key store {store} has no passphrase").format(store=config.name)
     if ctx.demo_store(config):
-        raise CommandError(f"key store {config.name} has no passphrase")
+        raise CommandError(none)
     old: bytes | None = (
-        _ask_secret(f"Current passphrase of key store {config.name}: ")
+        _ask_secret(_("Current passphrase of key store {store}: ").format(store=config.name))
         if args.ask_current
         else ctx.secret(config)
     )
     if not old:
-        raise CommandError(f"key store {config.name} has no passphrase")
-    new = _ask_secret(f"New passphrase of key store {config.name}: ")
-    if _ask_secret("Repeat it: ") != new:
-        raise CommandError("the passphrases differ")
+        raise CommandError(none)
+    new = _ask_secret(_("New passphrase of key store {store}: ").format(store=config.name))
+    if _ask_secret(_("Repeat it: ")) != new:
+        raise CommandError(_("the passphrases differ"))
     try:
         check_passphrase(new, demo=ctx.demo)
     except KeyStoreError as exc:
         raise CommandError(str(exc)) from exc
     if new == old:
-        raise CommandError("the new passphrase is the current one")
+        raise CommandError(_("the new passphrase is the current one"))
     store = SoftwareKeyStore(config.name, config.directory, demo=ctx.demo)
     target = f"keystore:{config.name}"
     with _requested(ctx, "keystore.passphrase", target, {}):
@@ -833,15 +877,17 @@ def _change_passphrase(args: argparse.Namespace) -> None:
     _report({"key store": config.name, "keys sealed again": str(count)})
     if read_secret(config) is not None:
         print(
-            f"The signer of {config.name} reads the old passphrase from a file or credential: "
-            "write the new one there before starting it again."
+            _(
+                "The signer of {store} reads the old passphrase from a file or credential: "
+                "write the new one there before starting it again."
+            ).format(store=config.name)
         )
 
 
 def _generate_key(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
     if not is_line(args.label):
-        raise CommandError("the label holds control or invisible characters")
+        raise CommandError(_("the label holds control or invisible characters"))
     with ctx.store() as store:
         details = {"label": args.label, "algorithm": args.algorithm}
         with _requested(ctx, "key.generate", f"keystore:{store.name}", details):
@@ -870,12 +916,12 @@ def _destroy_key(args: argparse.Namespace) -> None:
         _report(_key_lines(store, key))
         confirm = args.confirm
         if confirm is None:
-            confirm = input("This cannot be undone. Type the key id to destroy the key: ")
+            confirm = input(_("This cannot be undone. Type the key id to destroy the key: "))
         try:
             store.destroy_key(key, confirm=confirm.strip(), reason=args.reason, audit=ctx.audit)
         except KeyStoreError as exc:
             raise CommandError(str(exc)) from exc
-        print(f"key {key.key_id} destroyed")
+        print(_("key {key} destroyed").format(key=key.key_id))
 
 
 def _create_root(args: argparse.Namespace) -> None:
@@ -902,7 +948,9 @@ def _create_request(args: argparse.Namespace) -> None:
     with ctx.store() as store:
         key = _find_key(store, args.key)
         if profile and key.algorithm.value not in profile.spec.key_types:
-            raise CommandError(f"the profile does not allow {key.algorithm} keys")
+            raise CommandError(
+                _("the profile does not allow {algorithm} keys").format(algorithm=key.algorithm)
+            )
         target = f"ca:{subject.rfc4514_string()}"
         followed = _profile_lines(profile)
         details = {
@@ -936,13 +984,15 @@ def _create_request(args: argparse.Namespace) -> None:
 
 def _sign_subordinate(args: argparse.Namespace) -> None:
     ctx = _Context(args, require_secret_key=False)
-    issuer = _read_pem(Path(args.issuer), readx509.certificate, "certificate")
-    request = _read_pem(Path(args.request), readx509.request, "certificate request")
+    issuer = _read_pem(Path(args.issuer), readx509.certificate, _NOT_A_CERTIFICATE)
+    request = _read_pem(Path(args.request), readx509.request, _NOT_A_REQUEST)
     received = _fingerprint(request.public_bytes(serialization.Encoding.DER))
     if received != args.request_sha256.strip().lower():
         raise CommandError(
-            f"the request's sha256 is {received}, not the one given: "
-            "it is not the request made on the subordinate's key store"
+            _(
+                "the request's sha256 is {received}, not the one given: "
+                "it is not the request made on the subordinate's key store"
+            ).format(received=received)
         )
     profile = _profile(args, ca_profiles.SUBORDINATE)
     spec, years = profile.spec if profile else None, _years(args, profile, _SUBORDINATE_YEARS)
@@ -950,7 +1000,9 @@ def _sign_subordinate(args: argparse.Namespace) -> None:
         try:
             ca_profiles.subject(profile.spec, request.subject, complete=False)
         except ca_profiles.SubjectRefusedError as exc:
-            raise CommandError(f"the request's name is refused: {exc}") from exc
+            raise CommandError(
+                _("the request's name is refused: {error}").format(error=exc)
+            ) from exc
     with ctx.store() as store:
         key = _find_key(store, args.key)
         _certify(
@@ -968,9 +1020,9 @@ def _create_crl(args: argparse.Namespace) -> None:
     from aineca.signer import status  # noqa: PLC0415
 
     ctx = _Context(args, require_secret_key=False)
-    issuer = _read_pem(Path(args.issuer), readx509.certificate, "certificate")
+    issuer = _read_pem(Path(args.issuer), readx509.certificate, _NOT_A_CERTIFICATE)
     if not 1 <= args.days <= _CRL_MAX_DAYS:
-        raise CommandError(f"a CRL is valid for 1 to {_CRL_MAX_DAYS} days")
+        raise CommandError(_("a CRL is valid for 1 to {days} days").format(days=_CRL_MAX_DAYS))
     moment = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
     number, listed = 1, []
     if args.previous:
@@ -984,11 +1036,11 @@ def _create_crl(args: argparse.Namespace) -> None:
             raise CommandError(f"{args.previous}: {exc}") from exc
         number = last + 1
     for path in args.revoke:
-        certificate = _read_pem(Path(path), readx509.certificate, "certificate")
+        certificate = _read_pem(Path(path), readx509.certificate, _NOT_A_CERTIFICATE)
         if not readx509.is_issued_by(certificate, issuer):
-            raise CommandError(f"{path} was not issued by this CA")
+            raise CommandError(_("{path} was not issued by this CA").format(path=path))
         if certificate.serial_number in {entry.serial for entry in listed}:
-            raise CommandError(f"{path} is revoked already")
+            raise CommandError(_("{path} is revoked already").format(path=path))
         listed.append(revocation.Entry(certificate.serial_number, moment, args.reason))
     next_update = moment + datetime.timedelta(days=args.days)
     with ctx.store() as store:
@@ -1441,7 +1493,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     except AuditUnavailableError as exc:
         # A ceremony recorded its request first, so the step was carried out.
-        what = "" if args.command == "serve" else "done, but its result is not recorded: "
+        what = "" if args.command == "serve" else _("done, but its result is not recorded: ")
         _say(f"aineca-signer {args.command}: {what}{exc}", error=True)
         return 1
     except CommandError as exc:

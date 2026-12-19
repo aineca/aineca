@@ -7,12 +7,13 @@ import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 from redis import Redis
-from rq import Queue, SimpleWorker
+from rq import Queue
 from rq.job import Job
 
 from aineca.jobs import SERIALIZER
 from aineca.jobs.demo import PROGRESS, demo_progress
 from tests.conftest import sign_in
+from tests.workers import QuickWorker
 
 pytestmark = pytest.mark.services
 
@@ -39,7 +40,7 @@ def _client(app: Flask) -> FlaskClient:
 def _run_queued_jobs(redis_url: str) -> None:
     connection = Redis.from_url(redis_url)
     queue = Queue("default", connection=connection, serializer=SERIALIZER)
-    SimpleWorker([queue], connection=connection, serializer=SERIALIZER).work(burst=True)
+    QuickWorker([queue], connection=connection, serializer=SERIALIZER).work(burst=True)
 
 
 def test_htmx_start_returns_polling_fragment(service_app: Flask, redis_url: str) -> None:
@@ -99,3 +100,18 @@ def test_queue_health_failure_is_reported() -> None:
         from aineca import jobs
 
         assert jobs.check() is False
+
+
+def test_rq_listens_as_the_prompt_workers_expect() -> None:
+    """``StopsPromptly`` copies RQ's way to listen, but for the length of a read."""
+    import inspect
+
+    from rq.worker import BaseWorker
+
+    source = inspect.getsource(BaseWorker.subscribe)
+    for part in (
+        "self.connection.pubsub()",
+        "self.pubsub.subscribe(**{self.pubsub_channel_name: self.handle_payload})",
+        "sleep_time=60, daemon=True, exception_handler=self._pubsub_exception_handler",
+    ):
+        assert part in source, f"RQ changed how a worker listens: see aineca.jobs.alive ({part})"

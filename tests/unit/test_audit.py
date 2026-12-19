@@ -34,7 +34,7 @@ from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditVerification
 from aineca.models.status import OCSPResponse
 from aineca.signer import jobs, service
 from aineca.signer.audit import AuditUnavailableError, DatabaseAudit, JsonLinesAudit
-from tests.conftest import api_headers, make_app, sign_in
+from tests.conftest import api_headers, make_app, role_for, sign_in
 from tests.smtp import run_jobs, stop_workers
 
 pytestmark = pytest.mark.services
@@ -916,25 +916,23 @@ def test_cli(audit_app: Flask) -> None:
     assert runner.invoke(args=["audit", "verify"]).exit_code == 1
 
 
-SIGNER_ROLE = "aineca-signer-test"
-
-
 @pytest.fixture
-def signer_role(audit_app: Flask) -> Iterator[str]:
+def signer_role(audit_app: Flask, database_url: str) -> Iterator[str]:
     """A role that has more rights than the signer needs."""
+    role = role_for(database_url, "aineca-signer-test")
 
     def drop() -> None:
         with audit_app.app_context(), get_engine().begin() as connection:
             found = text("SELECT 1 FROM pg_roles WHERE rolname = :role")
-            if connection.execute(found, {"role": SIGNER_ROLE}).scalar():
-                connection.execute(text(f'DROP OWNED BY "{SIGNER_ROLE}"'))
-                connection.execute(text(f'DROP ROLE "{SIGNER_ROLE}"'))
+            if connection.execute(found, {"role": role}).scalar():
+                connection.execute(text(f'DROP OWNED BY "{role}"'))
+                connection.execute(text(f'DROP ROLE "{role}"'))
 
     drop()
     with audit_app.app_context(), get_engine().begin() as connection:
-        connection.execute(text(f'CREATE ROLE "{SIGNER_ROLE}" LOGIN'))
-        connection.execute(text(f'GRANT ALL ON ALL TABLES IN SCHEMA public TO "{SIGNER_ROLE}"'))
-    yield SIGNER_ROLE
+        connection.execute(text(f'CREATE ROLE "{role}" LOGIN'))
+        connection.execute(text(f'GRANT ALL ON ALL TABLES IN SCHEMA public TO "{role}"'))
+    yield role
     drop()
 
 

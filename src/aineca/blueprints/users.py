@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, render_template, request
 from flask_babel import get_locale
-from flask_babel import gettext as _
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from werkzeug.wrappers import Response
@@ -15,6 +14,7 @@ from aineca.audit import personal
 from aineca.auth import accounts, current_actor, current_user, flows, require
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, ROLES
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._accounts import account_error
 from aineca.blueprints._certificates import PAGE
 from aineca.blueprints._done import redirect_done
 from aineca.db import get_session
@@ -22,26 +22,6 @@ from aineca.inputs import NAME
 from aineca.models.auth import ApiToken, User
 
 bp = Blueprint("users", __name__, url_prefix="/admin/users")
-
-
-def _errors() -> dict[str, str]:
-    return {
-        "username": _(
-            "A user name has 1 to 64 lower-case letters, digits, dots, dashes or "
-            "underscores, and starts with a letter or a digit."
-        ),
-        "exists": _("This user name is taken."),
-        "display-name": _("This name is too long, or holds control or invisible characters."),
-        "email": _("This is not an e-mail address AINECA can write to."),
-        "role": _("Unknown role."),
-        "self": _("You cannot remove your own administrator role or disable your own account."),
-        "last-admin": _("AINECA needs at least one active administrator."),
-        "email-taken": _(
-            "Another account has confirmed this address. Use another one: "
-            "ana+admin@example.org, with +, is another address."
-        ),
-        "confirm": _("Tick the box to confirm: the reset cannot be undone."),
-    }
 
 
 def _roles_context() -> dict[str, object]:
@@ -102,7 +82,7 @@ def create() -> str | tuple[str, int]:
     except accounts.AccountError as exc:
         get_session().rollback()
         return render_template(
-            "users/new.html", form=form, error=_errors()[exc.code], **_roles_context()
+            "users/new.html", form=form, error=account_error(exc), **_roles_context()
         ), 400
     get_session().commit()
     return render_template(
@@ -156,7 +136,7 @@ def update(username: str) -> Response | str | tuple[str, int]:
             "users/show.html",
             user=user,
             role_labels=ROLE_LABELS,
-            error=_errors()[exc.code],
+            error=account_error(exc),
             **_roles_context(),
         ), 400
     get_session().commit()
@@ -199,7 +179,7 @@ def reset(username: str) -> str | tuple[str, int]:
             "users/show.html",
             user=_load(username),
             role_labels=ROLE_LABELS,
-            error=_errors()[exc.code],
+            error=account_error(exc),
             **_roles_context(),
         ), 400
     get_session().commit()

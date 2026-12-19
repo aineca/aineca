@@ -30,6 +30,7 @@ from aineca.audit.chain import (
 )
 from aineca.cryptofloor import hierarchy
 from aineca.db import get_engine
+from aineca.jobs.names import OCSP_JOB
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError, default_mechanism
 from aineca.models.audit import AuditCheckpoint, AuditEntry, AuditHead
 from aineca.models.auth import User, UserRole
@@ -690,5 +691,5 @@ def issue_certificate(request_id: int) -> dict[str, Any] | None:
         log.info("request %d: certificate %s issued", request_id, serial)
         if current_app.config["OCSP_KEYSTORE"] and request.authority_id is not None:
             key_store = current_app.config["OCSP_KEYSTORE"]
-            revocation.ask(key_store, revocation.OCSP_JOB, request.authority_id)
+            revocation.ask(key_store, OCSP_JOB, request.authority_id)
         return {"serial": serial}

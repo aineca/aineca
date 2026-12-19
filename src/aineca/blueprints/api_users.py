@@ -45,7 +45,10 @@ options = ApiBlueprint(
 )
 
 ERRORS = {
-    "username": ("a user name has 1 to 64 lower-case letters, digits, dots, dashes or underscores"),
+    "username": (
+        "a user name has 1 to 64 lower-case letters, digits, dots, dashes or underscores, "
+        "and starts with a letter or a digit"
+    ),
     "exists": "this user name is taken",
     "display-name": "a display name has at most 200 characters, none invisible",
     "email": "this is not an e-mail address AINECA can write to",

@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
-from sqlalchemy import event
+from sqlalchemy import event, make_url
 
 TEST_SECRET = "test-secret-key-not-for-production"
 
@@ -31,6 +31,12 @@ def _clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         if name.startswith("AINECA_"):
             monkeypatch.delenv(name)
     monkeypatch.setenv("AINECA_CONFIG", os.devnull)
+
+
+@pytest.fixture(autouse=True)
+def _english(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Commands speak English unless a test asks for another language."""
+    monkeypatch.setenv("LANGUAGE", "en")
 
 
 @pytest.fixture(autouse=True)
@@ -67,6 +73,18 @@ def done_code(client: FlaskClient) -> str:
     with client.session_transaction() as cookie:
         found = [text for category, text in cookie.get("_flashes", []) if category == "done"]
     return found[-1] if found else ""
+
+
+def role_for(database_url: str, name: str) -> str:
+    """A PostgreSQL role for one test database.
+
+    Roles belong to the whole server: two suites run at once, each on its
+    own database, would otherwise make and drop the same role.
+    """
+    role = f"{name}-{make_url(database_url).database}"
+    # What ``db grant-signer`` accepts, and short enough for PostgreSQL to keep whole.
+    assert re.fullmatch(r"[a-z_][a-z0-9_-]{0,62}", role), f"no test role can be named {role}"
+    return role
 
 
 def make_app(**overrides: Any) -> Flask:

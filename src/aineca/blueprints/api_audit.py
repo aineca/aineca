@@ -33,7 +33,6 @@ blp = ApiBlueprint(
 )
 
 MAX_LIMIT: Final = 500
-MAX_IMPORT: Final = 1024 * 1024
 
 
 def _hex(value: bytes | None) -> str | None:
@@ -319,24 +318,12 @@ class Imports(MethodView):
     def post(self, files: dict[str, Any]) -> audit.ImportResult:
         """Add an offline machine's key event log to the chain."""
         upload = files["log"]
-        data = upload.read(MAX_IMPORT + 1)
-        if len(data) > MAX_IMPORT:
+        data = upload.read(audit.MAX_IMPORT + 1)
+        if len(data) > audit.MAX_IMPORT:
             abort(413, message="the log is larger than 1 MiB")
         name = inputs.filename(upload, "key-events.jsonl")
-        session = get_session()
         try:
-            result = audit.import_key_event_log(session, data, actor=current_actor(), name=name)
+            result = audit.import_and_commit(get_session(), data, actor=current_actor(), name=name)
         except audit.LogImportError as exc:
-            session.rollback()
-            audit.record(
-                session,
-                actor=current_actor(),
-                action="audit.import",
-                outcome="refused",
-                target=f"file:{name}",
-                details={"reason": str(exc)},
-            )
-            session.commit()
             abort(422, message=f"the log does not verify: {exc}")
-        session.commit()
         return result

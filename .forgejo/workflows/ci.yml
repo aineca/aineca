@@ -96,7 +96,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv \
-            softhsm2 zsh
+            softhsm2 zsh openssl
       - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Create the virtual environment
         run: |
@@ -268,7 +268,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3 python3-venv \
-            libatomic1
+            libatomic1 libnss3-tools
       - uses: https://code.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Create the virtual environment
         run: |
@@ -402,7 +402,7 @@ jobs:
           runuser -u postgres -- psql -XAtc "SELECT pg_get_userbyid(datdba) FROM pg_database
             WHERE datname = 'aineca'" | grep -qx aineca-owner
           aineca-manage db upgrade
-          aineca-manage db status | grep -q 'up to date'
+          LANGUAGE=en aineca-manage db status | grep -q 'up to date'
           aineca-manage user list | grep -q '^first	auditor	'
           if runuser -u aineca -- psql -Xqd aineca \
               -c 'ALTER TABLE audit_entries DISABLE TRIGGER USER'; then exit 1; fi
@@ -462,7 +462,7 @@ jobs:
           status=0
           aineca-manage db status || status=$?
           test "$status" -eq 3
-          if timeout 60 runuser -u aineca -- /opt/aineca/venv/bin/aineca-worker > /tmp/old-schema.log 2>&1; then
+          if LANGUAGE=en timeout 60 runuser -u aineca -- /opt/aineca/venv/bin/aineca-worker > /tmp/old-schema.log 2>&1; then
             exit 1
           fi
           grep -q 'aineca-worker: the database is at 0001.*db upgrade' /tmp/old-schema.log
@@ -482,6 +482,37 @@ jobs:
             > /etc/nginx/sites-enabled/aineca.conf
           nginx -t
           nginx
+      - name: Check the other proxy samples and the systemd units
+        run: |
+          # Installed for their checks only: none of them is started.
+          printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+          chmod 755 /usr/sbin/policy-rc.d
+          apt-get install -y -qq --no-install-recommends apache2 haproxy python3-yaml systemd \
+            procps
+          rm /usr/sbin/policy-rc.d
+          samples=/usr/share/doc/aineca/examples/deploy
+          # Apache, with the modules the sample asks for.
+          a2enmod -q ssl proxy proxy_http headers http2
+          cp "$samples/apache/aineca.conf" /etc/apache2/sites-available/aineca.conf
+          a2ensite -q aineca
+          apache2ctl -t
+          # HAProxy, added to Debian's own settings as the sample asks, with the
+          # certificate and its key in one file; a warning counts as an error.
+          mkdir -p /etc/haproxy/certs
+          cat /etc/ssl/aineca/fullchain.pem /etc/ssl/aineca/privkey.pem > /etc/haproxy/certs/aineca.pem
+          haproxy -c -dW -f /etc/haproxy/haproxy.cfg -f "$samples/haproxy/aineca.cfg"
+          # Traefik is not packaged in Debian: its sample must at least read as YAML.
+          python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$samples/traefik/aineca.yml"
+          # The installed units, the signer's template as one store: not even a
+          # warning. procps gives the /bin/kill of their ExecReload.
+          units=$(mktemp -d)
+          cp /usr/lib/systemd/system/aineca-* "$units"
+          mv "$units/aineca-signer@.service" "$units/aineca-signer@issuing.service"
+          status=0
+          systemd-analyze verify --man=no "$units"/* > /tmp/units.log 2>&1 || status=$?
+          cat /tmp/units.log
+          test "$status" -eq 0
+          test ! -s /tmp/units.log
       - name: Hit /healthz through Nginx
         run: |
           for attempt in $(seq 1 30); do
@@ -608,7 +639,7 @@ jobs:
           trap 'cat /tmp/signer.log' EXIT
           aineca-manage audit checkpoint
           for attempt in $(seq 1 30); do
-            aineca-manage audit verify > /tmp/verify || true
+            LANGUAGE=en aineca-manage audit verify > /tmp/verify || true
             grep -q 'checkpoints checked: 1' /tmp/verify && break
             kill -0 "$signer"
             sleep 1
@@ -616,7 +647,7 @@ jobs:
           cat /tmp/verify
           grep -q 'checkpoints checked: 1' /tmp/verify
           aineca-manage audit verify
-          # Nothing but the audit chain.
+          # The signer reads no account and cannot erase the audit chain.
           if runuser -u aineca-signer -- psql -Xd aineca -c 'SELECT * FROM users'; then exit 1; fi
           if runuser -u aineca-signer -- psql -Xd aineca -c 'DELETE FROM audit_entries'; then exit 1; fi
           # Store names complete for root, through /usr/bin/aineca-signer.

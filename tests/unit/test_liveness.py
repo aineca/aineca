@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -13,11 +14,12 @@ from sqlalchemy import text
 from aineca import authorities, registration, revocation
 from aineca.db import get_engine, get_session
 from aineca.jobs import SERIALIZER, get_queue, get_redis, worker_running
+from aineca.jobs.names import signer_queue
 from aineca.jobs.worker import build
 from aineca.models.ra import CertificateRequest
 from aineca.profiles import ProfileError
 from aineca.signer import main as signer_main
-from aineca.signer import publication, queue_name, service
+from aineca.signer import publication, service
 from tests.conftest import sign_in
 from tests.registration import (
     STORE,
@@ -32,6 +34,7 @@ from tests.registration import (
     run_signer,
     signer_store,
 )
+from tests.workers import QuickWorker
 
 pytestmark = pytest.mark.services
 CSR = make_csr("www.example.org", ["www.example.org"])
@@ -60,14 +63,14 @@ def test_the_signer_takes_up_an_approved_request_the_queue_lost(app: Flask) -> N
     number = file_request(app, "sam", CSR)
     assert approve(app, number, "rita")
     with app.app_context():
-        get_queue(queue_name(STORE)).empty()
+        get_queue(signer_queue(STORE)).empty()
     with app.app_context(), get_engine().begin() as connection:
         connection.execute(
             text("UPDATE certificate_requests SET decided_at = now() - interval '10 minutes'")
         )
     with app.app_context():
         signer_main.SignerWorker(
-            [queue_name(STORE)],
+            [signer_queue(STORE)],
             connection=get_redis(),
             serializer=SERIALIZER,
             job_class=signer_main.SignerJob,
@@ -133,6 +136,29 @@ def test_the_signer_keeps_running_jobs_in_its_own_process() -> None:
     assert issubclass(build.__defaults__[0], Worker)  # type: ignore[index]
 
 
+@pytest.mark.parametrize("kind", ["general", "signer", "tests"])
+def test_a_worker_stops_listening_within_a_second(app: Flask, kind: str) -> None:
+    """The thread that listens for commands does not hold a stopping worker."""
+    with app.app_context():
+        if kind == "general":
+            worker = build(get_redis())
+        else:
+            worker_class = signer_main.SignerWorker if kind == "signer" else QuickWorker
+            queues = [signer_queue(STORE)]
+            worker = worker_class(queues, connection=get_redis(), serializer=SERIALIZER)
+        worker.subscribe()
+        thread = worker.pubsub_thread
+        assert thread is not None
+        try:
+            time.sleep(0.2)  # the thread is now waiting for a message
+            started = time.monotonic()
+            thread.stop(timeout=5)
+            assert not thread.is_alive()
+            assert time.monotonic() - started < 2
+        finally:
+            worker.pubsub.close()
+
+
 def _age_signer(app: Flask, interval: str) -> None:
     with app.app_context(), get_engine().begin() as connection:
         connection.execute(
@@ -168,7 +194,7 @@ def test_each_lost_request_is_queued_once(app: Flask) -> None:
     number = file_request(app, "sam", CSR)
     assert approve(app, number, "rita")
     with app.app_context():
-        get_queue(queue_name(STORE)).empty()
+        get_queue(signer_queue(STORE)).empty()
     with app.app_context(), get_engine().begin() as connection:
         connection.execute(
             text("UPDATE certificate_requests SET decided_at = now() - interval '10 minutes'")
@@ -177,7 +203,7 @@ def test_each_lost_request_is_queued_once(app: Flask) -> None:
     with app.app_context():
         assert publication.resume(store) == 1
         assert publication.resume(store) == 0
-        queue = get_queue(queue_name(STORE))
+        queue = get_queue(signer_queue(STORE))
         assert queue.job_ids == [f"{publication.RESUMED_PREFIX}{number}"]
         # Failed without a word to the request: left to an officer.
         queue.fetch_job(queue.job_ids[0]).set_status(JobStatus.FAILED)  # type: ignore[union-attr]
@@ -206,7 +232,7 @@ def test_the_sign_of_life_needs_no_key_store(app: Flask) -> None:
 def test_the_signer_registers_again_too(app: Flask) -> None:
     with app.app_context():
         worker = signer_main.SignerWorker(
-            [queue_name(STORE)],
+            [signer_queue(STORE)],
             connection=get_redis(),
             serializer=SERIALIZER,
             job_class=signer_main.SignerJob,

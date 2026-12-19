@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from aineca import audit
 from aineca.auth import accounts, tokens
 from aineca.db import get_engine, get_session
-from tests.conftest import make_app
+from tests.conftest import make_app, role_for
 
 WEB = "aineca-web-test"
 OWNER = "aineca-owner-test"
@@ -42,7 +42,8 @@ def roles(database_url: str) -> Iterator[Callable[[str], str]]:
     """Make login roles without any attribute, dropped afterwards."""
     made: list[str] = []
 
-    def make(role: str) -> str:
+    def make(name: str) -> str:
+        role = role_for(database_url, name)
         _drop(database_url, role)
         engine = create_engine(database_url)
         with engine.begin() as connection:

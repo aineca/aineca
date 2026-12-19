@@ -240,8 +240,13 @@ def _pkilint(command: str, path: Path, *more: str) -> list[str]:
     ]
 
 
-NOW = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
-REVOKED = [Entry(0xA1, NOW, "key_compromise"), Entry(0xA2, NOW, "unspecified")]
+def _now() -> datetime.datetime:
+    """The time when a test asks, to the second."""
+    return datetime.datetime.now(datetime.UTC).replace(microsecond=0)
+
+
+def _revoked(now: datetime.datetime) -> list[Entry]:
+    return [Entry(0xA1, now, "key_compromise"), Entry(0xA2, now, "unspecified")]
 
 
 @pytest.mark.parametrize("kind", CA_KEYS)
@@ -249,10 +254,11 @@ def test_crls_lint_clean(
     store: SoftwareKeyStore, hierarchies: dict[str, Hierarchy], tmp_path: Path, kind: str
 ) -> None:
     _root, key, issuer = hierarchies[kind]
-    end = NOW + datetime.timedelta(days=7)
-    for listed in (REVOKED, []):
+    now = _now()
+    end = now + datetime.timedelta(days=7)
+    for listed in (_revoked(now), []):
         crl = status.make_crl(
-            store, key, issuer, listed, number=1, this_update=NOW, next_update=end
+            store, key, issuer, listed, number=1, this_update=now, next_update=end
         )
         path = tmp_path / "ca.crl"
         path.write_bytes(crl.public_bytes(Encoding.PEM))
@@ -273,13 +279,14 @@ def test_ocsp_responses_lint_clean(
     kind = "ml-dsa" if algorithm is KeyAlgorithm.ML_DSA_65 else "classical"
     _root, issuer_key, issuer = hierarchies[kind]
     key = store.generate_key(f"ocsp {algorithm}", algorithm)
-    end = NOW + datetime.timedelta(days=30)
+    now = _now()
+    end = now + datetime.timedelta(days=30)
     responder = status.certify_responder(
-        store, issuer_key, issuer, store.public_key(key), not_before=NOW, not_after=end
+        store, issuer_key, issuer, store.public_key(key), not_before=now, not_after=end
     )
     assert _lint(zlint, responder, tmp_path / "responder.pem") == []
     for name in HASHES:
-        for revoked in (None, REVOKED[0]):
+        for revoked in (None, _revoked(now)[0]):
             path = tmp_path / "response.der"
             path.write_bytes(
                 status.sign_response(
@@ -290,8 +297,8 @@ def test_ocsp_responses_lint_clean(
                     algorithm=name,
                     serial=0xA1,
                     revoked=revoked,
-                    this_update=NOW,
-                    next_update=NOW + datetime.timedelta(days=1),
+                    this_update=now,
+                    next_update=now + datetime.timedelta(days=1),
                 )
             )
             assert _pkilint("lint_ocsp_response", path) == []
