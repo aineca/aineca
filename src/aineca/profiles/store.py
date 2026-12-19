@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from aineca import audit
 from aineca.audit.chain import now
-from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
+from aineca.models.pki import CAProfile, CertificateAuthority, Profile, ProfileVersion
 from aineca.models.ra import Proposal
 from aineca.profiles import NAME, Problem, ProfileError, ProfileSpec, load, parse
 
@@ -31,6 +31,56 @@ class NeedsSecondError(ValueError):
 
 class UnchangedError(ValueError):
     """Raised for a change that changes nothing: no version is added."""
+
+
+def name_problems(name: str, *, taken: bool) -> list[Problem]:
+    """What is wrong with a new profile's name, for either kind of profile.
+
+    Args:
+        name: The name, stripped.
+        taken: Whether a profile of the same kind has it already.
+
+    Returns:
+        The problems, if any.
+    """
+    if not NAME.fullmatch(name):
+        return [Problem("name", "name", "invalid profile name")]
+    if taken:
+        return [Problem("name", "exists", "this name is taken")]
+    return []
+
+
+def lock_version(session: Session, profile: Profile | CAProfile, base: int) -> None:
+    """Lock a profile for a change made on version ``base``.
+
+    Args:
+        session: The database session.
+        profile: The profile, of either kind.
+        base: The version the change starts from.
+
+    Raises:
+        StaleVersionError: If ``base`` is no longer the version in force.
+    """
+    session.refresh(profile, with_for_update=True)
+    if profile.version != base:
+        raise StaleVersionError(f"the profile is now at version {profile.version}")
+
+
+def changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, Any]:
+    """The fields a new version changed, for the audit chain.
+
+    Args:
+        before: The content in force.
+        after: The new content, with the same fields.
+
+    Returns:
+        Each changed field, with its value before and after.
+    """
+    return {
+        key: {"before": before[key], "after": after[key]}
+        for key in after
+        if before[key] != after[key]
+    }
 
 
 def target(profile: Profile) -> str:
@@ -167,11 +217,7 @@ def create(session: Session, *, actor: str, name: str, content: Mapping[str, Any
         ProfileError: If the name or the content is refused.
     """
     name = name.strip()
-    extra = []
-    if not NAME.fullmatch(name):
-        extra.append(Problem("name", "name", "invalid profile name"))
-    elif find(session, name) is not None:
-        extra.append(Problem("name", "exists", "this name is taken"))
+    extra = name_problems(name, taken=find(session, name) is not None)
     spec = checked(session, content, *extra)
     # With an exception to the floor, it waits for two CA administrators to
     # enable it (ADR 0040).
@@ -236,9 +282,7 @@ def update(
         StaleVersionError: If ``base`` is no longer the version in force.
         UnchangedError: If the content is the same.
     """
-    session.refresh(profile, with_for_update=True)
-    if profile.version != base:
-        raise StaleVersionError(f"the profile is now at version {profile.version}")
+    lock_version(session, profile, base)
     spec = checked(session, content)
     before = spec_of(profile.current)
     old, new = before.content(), spec.content()
@@ -256,9 +300,7 @@ def update(
         target=target(profile),
         details={
             "version": profile.version,
-            "changes": {
-                key: {"before": old[key], "after": new[key]} for key in new if old[key] != new[key]
-            },
+            "changes": changes(old, new),
         },
     )
     _record_legacy(session, profile, spec, before, actor)

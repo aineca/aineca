@@ -61,9 +61,10 @@ from aineca.cryptofloor import KeyAlgorithm
 from aineca.inputs import is_line, visible
 from aineca.jobs.alive import StayRegistered, StopsPromptly
 from aineca.jobs.guard import GuardedJob, ValkeyOpenError, check_closed
+from aineca.jobs.names import signer_queue
 from aineca.keystore import KeyHandle, KeyStore, KeyStoreError
 from aineca.profiles import ca as ca_profiles
-from aineca.signer import ALLOWED_FUNCTIONS, configs, queue_name
+from aineca.signer import ALLOWED_FUNCTIONS, configs
 from aineca.signer import certificates as certs
 from aineca.signer.audit import (
     AuditUnavailableError,
@@ -778,7 +779,7 @@ def _serve(args: argparse.Namespace) -> None:
         ).start()
         with app.app_context():
             worker = SignerWorker(
-                [queue_name(store.name)],
+                [signer_queue(store.name)],
                 connection=get_redis(),
                 job_class=SignerJob,
                 serializer=SERIALIZER,

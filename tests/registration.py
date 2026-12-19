@@ -19,13 +19,14 @@ from aineca import authorities, officers, registration, settings, subscribers
 from aineca.auth import accounts
 from aineca.db import get_session
 from aineca.jobs import SERIALIZER, get_redis
+from aineca.jobs.names import signer_queue
 from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.ra import Certificate, CertificateRequest
 from aineca.profiles import store as profile_store
 from aineca.profiles import templates
 from aineca.signer import certificates as certs
-from aineca.signer import publication, queue_name, service
+from aineca.signer import publication, service
 from aineca.signer.main import SignerJob
 from tests.conftest import fingerprint_of
 from tests.workers import QuickWorker
@@ -215,7 +216,7 @@ def run_signer(app: Flask) -> None:
     """Run the signer's waiting jobs, with its allow-list."""
     with app.app_context():
         QuickWorker(
-            [queue_name(STORE)],
+            [signer_queue(STORE)],
             connection=get_redis(),
             serializer=SERIALIZER,
             job_class=SignerJob,
@@ -229,7 +230,7 @@ def publish(app: Flask, store: SoftwareKeyStore, *, plan: bool = True) -> None:
         if plan:
             publication.plan(store)
         QuickWorker(
-            [queue_name(store.name)],
+            [signer_queue(store.name)],
             connection=get_redis(),
             serializer=SERIALIZER,
             job_class=SignerJob,

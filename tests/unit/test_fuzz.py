@@ -45,13 +45,14 @@ from aineca.auth import accounts, mtls, webauthn
 from aineca.config import ConfigError, load_settings
 from aineca.db import get_session
 from aineca.jobs import SERIALIZER, get_redis
+from aineca.jobs.names import signer_queue
 from aineca.keystore import KeyStoreError
 from aineca.keystore.software import METADATA, SoftwareKeyStore
 from aineca.models.auth import ClientCertificate
 from aineca.models.pki import ProfileVersion
 from aineca.models.ra import Certificate, CertificateRequest
 from aineca.profiles import ProfileError, ca, identity, templates
-from aineca.signer import ALLOWED_FUNCTIONS, jobs, queue_name, service
+from aineca.signer import ALLOWED_FUNCTIONS, jobs, service
 from aineca.signer import main as signer_main
 from aineca.signer.certificates import CertificateError
 from tests import fuzzing
@@ -406,7 +407,7 @@ def test_poisoned_jobs(app: Flask, tmp_path: Path) -> None:
     functions = [*sorted(ALLOWED_FUNCTIONS), "os.system", "aineca.signer.jobs.key_of", "a\nb"]
     with app.app_context():
         connection = get_redis()
-        queue = Queue(queue_name(STORE), connection=connection, serializer=SERIALIZER)
+        queue = Queue(signer_queue(STORE), connection=connection, serializer=SERIALIZER)
         sent = 0
         for rng in _rounds(40):
             if sent >= 200:

@@ -436,6 +436,8 @@ OFFLINE_PREFIX: Final = "offline."
 # The most lines a log may hold: each becomes an entry, written while the
 # chain's head is held. A longer log is split on the offline machine.
 MAX_OFFLINE_LINES: Final = 2000
+# The largest log taken, in bytes: the application's request limit.
+MAX_IMPORT: Final = 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -534,6 +536,41 @@ def _check_chained(number: int, fields: dict[str, Any], before: str) -> None:
 
 def _text(value: Any) -> str:
     return value if isinstance(value, str) else ""
+
+
+def import_and_commit(session: Session, data: bytes, *, actor: str, name: str) -> ImportResult:
+    """Import a key event log and commit; when it does not verify, record the refusal.
+
+    The page and the API both import this way.
+
+    Args:
+        session: The database session.
+        data: The log file's bytes.
+        actor: Who imports it.
+        name: The file's name, for the record.
+
+    Returns:
+        What was added.
+
+    Raises:
+        LogImportError: If the log does not verify; only the refusal is committed.
+    """
+    try:
+        result = import_key_event_log(session, data, actor=actor, name=name)
+    except LogImportError as exc:
+        session.rollback()
+        record(
+            session,
+            actor=actor,
+            action="audit.import",
+            outcome="refused",
+            target=f"file:{name}",
+            details={"reason": str(exc)},
+        )
+        session.commit()
+        raise
+    session.commit()
+    return result
 
 
 def import_key_event_log(session: Session, data: bytes, *, actor: str, name: str) -> ImportResult:

@@ -21,7 +21,7 @@ from aineca.jobs.guard import (
     allow_list,
     check_closed,
 )
-from aineca.signer import queue_name
+from aineca.jobs.names import signer_queue
 from aineca.signer.main import SignerJob
 from tests.conftest import gunicorn_arbiter
 from tests.workers import QuickWorker
@@ -76,7 +76,7 @@ def test_default_worker_runs_its_jobs(redis_url: str, monkeypatch: pytest.Monkey
 
 def _signer(connection: Redis) -> tuple[Queue, SimpleWorker]:
     queue = Queue(
-        queue_name("test"), connection=connection, serializer=SERIALIZER, job_class=SignerJob
+        signer_queue("test"), connection=connection, serializer=SERIALIZER, job_class=SignerJob
     )
     worker = QuickWorker([queue], connection=connection, serializer=SERIALIZER, job_class=SignerJob)
     return queue, worker

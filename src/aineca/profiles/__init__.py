@@ -16,7 +16,7 @@ from typing import Any, Final
 
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric.types import PublicKeyTypes
-from cryptography.x509.oid import ExtendedKeyUsageOID
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from aineca.cryptofloor import KeyAlgorithm, LegacyKeyType, end_entity_key_type, hierarchy
 from aineca.inputs import is_line
@@ -45,7 +45,16 @@ NAME: Final = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 DOMAIN: Final = re.compile(
     r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$"
 )
-_COUNTRY: Final = re.compile(r"^[A-Z]{2}$")
+# The object identifier of each subject attribute, in the order of a name.
+SUBJECT_OIDS: Final = {
+    "C": NameOID.COUNTRY_NAME,
+    "ST": NameOID.STATE_OR_PROVINCE_NAME,
+    "L": NameOID.LOCALITY_NAME,
+    "O": NameOID.ORGANIZATION_NAME,
+    "OU": NameOID.ORGANIZATIONAL_UNIT_NAME,
+    "CN": NameOID.COMMON_NAME,
+}
+COUNTRY: Final = re.compile(r"^[A-Z]{2}$")
 # Key usages only some keys can have: an RSA key encrypts another key, an EC
 # key agrees on one, an ML-DSA key only signs (RFC 5480, RFC 8017, RFC 9881).
 _USAGE_FAMILY: Final = {"key_encipherment": "rsa", "key_agreement": "ec"}
@@ -256,14 +265,27 @@ def read[T](load: Callable[[Mapping[str, Any]], T], data: Mapping[str, Any]) -> 
 _Found = Iterable[tuple[str, str, str]]
 
 
-def _check_text(spec: ProfileSpec) -> _Found:
-    if not spec.title:
+def check_text(title: str, **texts: str) -> _Found:
+    """Check a profile's title and its longer texts, for either kind of profile.
+
+    Args:
+        title: The title.
+        **texts: Each other text, by the name of its field.
+
+    Yields:
+        The field, the code and the explanation of each problem.
+    """
+    if not title:
         yield "title", "title", "a title is required"
-    elif len(spec.title) > MAX_TITLE:
+    elif len(title) > MAX_TITLE:
         yield "title", "too-long", "this text is too long"
-    for name in ("description", "legacy_reason"):
-        if len(getattr(spec, name)) > MAX_TEXT:
+    for name, text in texts.items():
+        if len(text) > MAX_TEXT:
             yield name, "too-long", "this text is too long"
+
+
+def _check_text(spec: ProfileSpec) -> _Found:
+    return check_text(spec.title, description=spec.description, legacy_reason=spec.legacy_reason)
 
 
 def _check_keys(spec: ProfileSpec) -> _Found:
@@ -327,7 +349,7 @@ def check_subject_rules(rules: Mapping[str, Mapping[str, str]]) -> _Found:
             yield "subject", "unknown", f"unknown subject attribute or rule: {attribute}"
         elif wanted["rule"] == "fixed" and not value:
             yield f"subject.{attribute}", "fixed-value", "a fixed attribute needs its value"
-        elif attribute == "C" and value and not _COUNTRY.fullmatch(value):
+        elif attribute == "C" and value and not COUNTRY.fullmatch(value):
             yield "subject.C", "country", "a country is two capital letters, such as FR"
         elif len(value) > longest:
             yield f"subject.{attribute}", "too-long", "this text is too long"

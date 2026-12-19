@@ -19,15 +19,16 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from cryptography import x509
-from cryptography.x509.oid import NameOID
 
 from aineca import readx509
 from aineca.cryptofloor import KeyAlgorithm, LegacyKeyType
 from aineca.inputs import is_line
 from aineca.profiles import (
+    COUNTRY,
     DOMAIN,
     SAN_TYPES,
     SUBJECT_ATTRIBUTES,
+    SUBJECT_OIDS,
     KeyRefusedError,
     Problem,
     ProfileError,
@@ -46,17 +47,8 @@ URI_SCHEMES: Final = frozenset({"http", "https", "spiffe", "urn"})
 _URN: Final = re.compile(r"urn:[A-Za-z0-9][A-Za-z0-9-]{0,30}[A-Za-z0-9]:\S+", re.IGNORECASE)
 _MAX_EMAIL: Final = 254
 # From the most general to the most specific, the usual order in a subject.
-_OIDS: Final = {
-    "C": NameOID.COUNTRY_NAME,
-    "ST": NameOID.STATE_OR_PROVINCE_NAME,
-    "L": NameOID.LOCALITY_NAME,
-    "O": NameOID.ORGANIZATION_NAME,
-    "OU": NameOID.ORGANIZATIONAL_UNIT_NAME,
-    "CN": NameOID.COMMON_NAME,
-}
-_ATTRIBUTES: Final = {oid: name for name, oid in _OIDS.items()}
+_ATTRIBUTES: Final = {oid: name for name, oid in SUBJECT_OIDS.items()}
 _LOCAL_PART: Final = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$")
-_COUNTRY: Final = re.compile(r"^[A-Z]{2}$")
 
 
 @dataclass(frozen=True)
@@ -77,7 +69,7 @@ class Identity:
 
     def name(self) -> x509.Name:
         """The certificate's subject."""
-        return x509.Name([x509.NameAttribute(_OIDS[a], v) for a, v in self.subject.items()])
+        return x509.Name([x509.NameAttribute(SUBJECT_OIDS[a], v) for a, v in self.subject.items()])
 
     def alternative_names(self) -> x509.SubjectAlternativeName | None:
         """The certificate's alternative names, or None if it has none."""
@@ -310,7 +302,7 @@ def _names(
 def _check_value(attribute: str, value: str) -> Iterator[tuple[str, str]]:
     if len(value) > SUBJECT_ATTRIBUTES[attribute] or not is_line(value) or value != value.strip():
         yield "bad-value", "this value is too long or not valid"
-    elif attribute == "C" and not _COUNTRY.fullmatch(value):
+    elif attribute == "C" and not COUNTRY.fullmatch(value):
         yield "country", "a country is two capital letters, such as FR"
 
 
@@ -331,7 +323,7 @@ def _subject(
         elif value:
             asked[name] = value
     checked = {}
-    for name in _OIDS:
+    for name in SUBJECT_OIDS:
         wanted = spec.subject.get(name, {"rule": "forbidden", "value": ""})
         value = asked.get(name, "")
         if wanted["rule"] == "fixed":

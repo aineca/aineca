@@ -49,25 +49,33 @@ class CertificateError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
-class _Scheme:
+class Scheme:
+    """How a key of one algorithm signs.
+
+    Attributes:
+        mechanism: The key store's signature mechanism.
+        digest: The hash the signature covers, if any.
+        pkcs1: Whether it is an RSA PKCS#1 v1.5 signature.
+    """
+
     mechanism: SignatureMechanism
     digest: hashes.HashAlgorithm | None
     pkcs1: bool = False
 
 
-_SCHEMES: dict[KeyAlgorithm, _Scheme] = {
-    KeyAlgorithm.EC_P384: _Scheme(SignatureMechanism.ECDSA_SHA384, hashes.SHA384()),
-    KeyAlgorithm.EC_P521: _Scheme(SignatureMechanism.ECDSA_SHA512, hashes.SHA512()),
-    KeyAlgorithm.RSA_3072: _Scheme(SignatureMechanism.RSA_PKCS1_SHA384, hashes.SHA384(), True),
-    KeyAlgorithm.RSA_4096: _Scheme(SignatureMechanism.RSA_PKCS1_SHA384, hashes.SHA384(), True),
-    KeyAlgorithm.ML_DSA_44: _Scheme(SignatureMechanism.ML_DSA, None),
-    KeyAlgorithm.ML_DSA_65: _Scheme(SignatureMechanism.ML_DSA, None),
-    KeyAlgorithm.ML_DSA_87: _Scheme(SignatureMechanism.ML_DSA, None),
+SCHEMES: dict[KeyAlgorithm, Scheme] = {
+    KeyAlgorithm.EC_P384: Scheme(SignatureMechanism.ECDSA_SHA384, hashes.SHA384()),
+    KeyAlgorithm.EC_P521: Scheme(SignatureMechanism.ECDSA_SHA512, hashes.SHA512()),
+    KeyAlgorithm.RSA_3072: Scheme(SignatureMechanism.RSA_PKCS1_SHA384, hashes.SHA384(), True),
+    KeyAlgorithm.RSA_4096: Scheme(SignatureMechanism.RSA_PKCS1_SHA384, hashes.SHA384(), True),
+    KeyAlgorithm.ML_DSA_44: Scheme(SignatureMechanism.ML_DSA, None),
+    KeyAlgorithm.ML_DSA_65: Scheme(SignatureMechanism.ML_DSA, None),
+    KeyAlgorithm.ML_DSA_87: Scheme(SignatureMechanism.ML_DSA, None),
 }
 
 
 @functools.cache
-def _throwaway(algorithm: KeyAlgorithm) -> CertificateIssuerPrivateKeyTypes:
+def throwaway_key(algorithm: KeyAlgorithm) -> CertificateIssuerPrivateKeyTypes:
     """A key of the algorithm, used only to lay out a structure, never trusted.
 
     Args:
@@ -94,20 +102,20 @@ def _throwaway(algorithm: KeyAlgorithm) -> CertificateIssuerPrivateKeyTypes:
 def _lay_out_certificate(
     builder: x509.CertificateBuilder, algorithm: KeyAlgorithm
 ) -> x509.Certificate:
-    scheme = _SCHEMES[algorithm]
+    scheme = SCHEMES[algorithm]
     rsa_padding = padding.PKCS1v15() if scheme.pkcs1 else None
-    return builder.sign(_throwaway(algorithm), scheme.digest, rsa_padding=rsa_padding)  # type: ignore[arg-type]
+    return builder.sign(throwaway_key(algorithm), scheme.digest, rsa_padding=rsa_padding)  # type: ignore[arg-type]
 
 
 def _lay_out_request(
     builder: x509.CertificateSigningRequestBuilder, algorithm: KeyAlgorithm
 ) -> x509.CertificateSigningRequest:
-    scheme = _SCHEMES[algorithm]
+    scheme = SCHEMES[algorithm]
     rsa_padding = padding.PKCS1v15() if scheme.pkcs1 else None
-    return builder.sign(_throwaway(algorithm), scheme.digest, rsa_padding=rsa_padding)  # type: ignore[arg-type]
+    return builder.sign(throwaway_key(algorithm), scheme.digest, rsa_padding=rsa_padding)  # type: ignore[arg-type]
 
 
-def _der(tag: int, contents: bytes) -> bytes:
+def der_element(tag: int, contents: bytes) -> bytes:
     """Encode one DER element.
 
     Args:
@@ -190,7 +198,7 @@ def _readable(name: x509.Name) -> x509.Name:
     return name
 
 
-def _held_public_key(der: bytes | CertificatePublicKeyTypes) -> CertificatePublicKeyTypes:
+def held_public_key(der: bytes | CertificatePublicKeyTypes) -> CertificatePublicKeyTypes:
     """Load a public key and check it is one AINECA may hold.
 
     Args:
@@ -211,15 +219,34 @@ def _held_public_key(der: bytes | CertificatePublicKeyTypes) -> CertificatePubli
     return cast("CertificatePublicKeyTypes", public)
 
 
-def _spki(store: KeyStore, key: KeyHandle) -> CertificatePublicKeyTypes:
-    return _held_public_key(store.public_key(key))
+def held_key_of(store: KeyStore, key: KeyHandle) -> CertificatePublicKeyTypes:
+    """The public key of a key in a store, checked against the crypto floor.
+
+    Args:
+        store: The open store.
+        key: The key.
+
+    Returns:
+        Its public key.
+    """
+    return held_public_key(store.public_key(key))
 
 
-def _certificate_signed_by(
+def certificate_signed_by(
     store: KeyStore, key: KeyHandle, builder: x509.CertificateBuilder
 ) -> x509.Certificate:
+    """Sign a certificate with a key in a store.
+
+    Args:
+        store: The open store.
+        key: The issuer's key.
+        builder: The certificate, complete but for its signature.
+
+    Returns:
+        The signed certificate.
+    """
     layout = _lay_out_certificate(builder, key.algorithm)
-    signature = store.sign(key, layout.tbs_certificate_bytes, _SCHEMES[key.algorithm].mechanism)
+    signature = store.sign(key, layout.tbs_certificate_bytes, SCHEMES[key.algorithm].mechanism)
     assembled = asn1_x509.Certificate.load(layout.public_bytes(serialization.Encoding.DER))
     assembled["signature_value"] = signature
     return x509.load_der_x509_certificate(assembled.dump(force=False))
@@ -285,7 +312,7 @@ def create_root(
     """
     _check_profile(spec, ROOT, key.algorithm, years)
     path_length = spec.path_length if spec else None
-    public = _spki(store, key)
+    public = held_key_of(store, key)
     start = _now()
     builder = (
         x509.CertificateBuilder()
@@ -299,7 +326,7 @@ def create_root(
         .add_extension(_ca_key_usage(), critical=True)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
     )
-    certificate = _certificate_signed_by(store, key, builder)
+    certificate = certificate_signed_by(store, key, builder)
     certificate.verify_directly_issued_by(certificate)
     return certificate
 
@@ -323,26 +350,26 @@ def create_request(
     # assemble CertificationRequest ::= SEQUENCE { info, algorithm, signature }.
     # (asn1crypto cannot re-encode ML-DSA keys, so this is done in DER.)
     throwaway_spki = (
-        _throwaway(key.algorithm)
+        throwaway_key(key.algorithm)
         .public_key()
         .public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     )
     contents = _der_contents(layout.tbs_certrequest_bytes)
     if contents.count(throwaway_spki) != 1:
         raise CertificateError("unexpected request layout")
-    to_sign = _der(0x30, contents.replace(throwaway_spki, store.public_key(key)))
+    to_sign = der_element(0x30, contents.replace(throwaway_spki, store.public_key(key)))
     algorithm = asn1_csr.CertificationRequest.load(layout.public_bytes(serialization.Encoding.DER))[
         "signature_algorithm"
     ].dump()
-    signature = store.sign(key, to_sign, _SCHEMES[key.algorithm].mechanism)
-    der = _der(0x30, to_sign + algorithm + _der(0x03, b"\x00" + signature))
+    signature = store.sign(key, to_sign, SCHEMES[key.algorithm].mechanism)
+    der = der_element(0x30, to_sign + algorithm + der_element(0x03, b"\x00" + signature))
     result = x509.load_der_x509_csr(der)
     if result.tbs_certrequest_bytes != to_sign or not result.is_signature_valid:
         raise CertificateError("the request's signature does not verify")
     return result
 
 
-def _check_issuer(issuer: x509.Certificate, *, for_ca: bool) -> None:
+def check_issuer(issuer: x509.Certificate, *, for_ca: bool) -> None:
     """Refuse an issuer that may not certify now.
 
     Args:
@@ -368,7 +395,18 @@ def _check_issuer(issuer: x509.Certificate, *, for_ca: bool) -> None:
         raise CertificateError("the issuer certificate is not valid now")
 
 
-def _authority_key_identifier(issuer: x509.Certificate) -> x509.AuthorityKeyIdentifier:
+def authority_key_identifier(issuer: x509.Certificate) -> x509.AuthorityKeyIdentifier:
+    """The authority key identifier of what an issuer signs.
+
+    Args:
+        issuer: The issuer's certificate.
+
+    Returns:
+        The extension's value.
+
+    Raises:
+        CertificateError: If the issuer's certificate has no subject key identifier.
+    """
     try:
         found = issuer.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
     except x509.ExtensionNotFound:
@@ -452,14 +490,14 @@ def sign_subordinate(  # noqa: PLR0917
     Raises:
         CertificateError: If any of the checks above fails.
     """
-    issuer_public = _spki(store, issuer_key)
+    issuer_public = held_key_of(store, issuer_key)
     if issuer.public_key() != issuer_public:
         raise CertificateError("the issuer certificate does not match the issuer key")
-    _check_issuer(issuer, for_ca=True)
+    check_issuer(issuer, for_ca=True)
     if not readx509.is_signed(request):
         raise CertificateError("the request's signature does not verify")
     try:
-        public = _held_public_key(request.public_key())
+        public = held_public_key(request.public_key())
     except (ValueError, UnsupportedAlgorithm) as exc:
         raise CertificateError(f"the request's key is refused: {exc}") from None
     algorithm = key_algorithm(public)
@@ -487,12 +525,12 @@ def sign_subordinate(  # noqa: PLR0917
         .add_extension(x509.BasicConstraints(ca=True, path_length=path_length), critical=True)
         .add_extension(_ca_key_usage(), critical=True)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), critical=False)
-        .add_extension(_authority_key_identifier(issuer), critical=False)
+        .add_extension(authority_key_identifier(issuer), critical=False)
     )
     addresses = Addresses(crl=spec.crl_url, issuer=spec.issuer_url) if spec else Addresses("", "")
     for extension in _address_extensions(addresses):
         builder = builder.add_extension(extension, critical=False)
-    certificate = _certificate_signed_by(store, issuer_key, builder)
+    certificate = certificate_signed_by(store, issuer_key, builder)
     certificate.verify_directly_issued_by(issuer)
     return certificate
 
@@ -528,9 +566,9 @@ def issue(
     """
     if not 1 <= days <= spec.max_days:
         raise CertificateError(f"the profile allows 1 to {spec.max_days} days")
-    if issuer.public_key() != _spki(store, issuer_key):
+    if issuer.public_key() != held_key_of(store, issuer_key):
         raise CertificateError("the issuer certificate does not match the issuer key")
-    _check_issuer(issuer, for_ca=False)
+    check_issuer(issuer, for_ca=False)
     try:
         key_type = check_key(spec, public_key)
         usages = usage_extensions(spec, public_key)
@@ -553,7 +591,7 @@ def issue(
         .serial_number(x509.random_serial_number())
         .not_valid_before(start)
         .not_valid_after(end)
-        .add_extension(_authority_key_identifier(issuer), critical=False)
+        .add_extension(authority_key_identifier(issuer), critical=False)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public_key), critical=False)
     )
     for extension, critical in usages:
@@ -564,6 +602,6 @@ def issue(
         builder = builder.add_extension(names, critical=not subject.rdns)
     for extension in _address_extensions(addresses) if addresses else ():
         builder = builder.add_extension(extension, critical=False)
-    certificate = _certificate_signed_by(store, issuer_key, builder)
+    certificate = certificate_signed_by(store, issuer_key, builder)
     certificate.verify_directly_issued_by(issuer)
     return certificate

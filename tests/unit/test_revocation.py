@@ -29,6 +29,7 @@ from aineca import audit, authorities, dual, registration, revocation
 from aineca.audit.chain import now, verify_signature
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
+from aineca.jobs import names
 from aineca.keystore import KeyAlgorithm, KeyStoreError
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.models.auth import ClientCertificate
@@ -713,7 +714,7 @@ def test_responses_stop_at_the_time_budget_and_come_back(
         assert ca is not None
         assert publication.sign_ocsp_responses(ca.id) == {"responses": 0}
     service.attach(keys.store)
-    assert asked == [("ocsp", revocation.OCSP_JOB, ca.id)]
+    assert asked == [("ocsp", names.OCSP_JOB, ca.id)]
 
 
 def test_only_keys_of_the_ocsp_store_are_certified(app: Flask, keys: SignerStore) -> None:

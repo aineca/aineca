@@ -11,6 +11,7 @@ from werkzeug.wrappers import Response
 from aineca import mail, officers, settings, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._accounts import account_error
 from aineca.blueprints._certificates import PAGE
 from aineca.blueprints._done import redirect_done
 from aineca.db import get_session
@@ -22,24 +23,8 @@ from aineca.profiles import store
 bp = Blueprint("subscribers", __name__, url_prefix="/ra/subscribers")
 
 
-def _message(error: accounts.AccountError) -> str:
-    messages = {
-        "username": _(
-            "A user name has 1 to 64 lower-case letters, digits, dots, dashes or "
-            "underscores, and starts with a letter or a digit."
-        ),
-        "exists": _("This user name is taken."),
-        "display-name": _("This name is too long, or holds control or invisible characters."),
-        "email": _("This is not an e-mail address AINECA can write to."),
-        "profile": _("This profile does not exist, or you are not attached to it."),
-        "no-profile": _("Choose at least one of your profiles."),
-        "self": _("You cannot disable your own account."),
-        "email-taken": _(
-            "Another account has confirmed this address. Use another one: "
-            "ana+admin@example.org, with +, is another address."
-        ),
-    }
-    return str(messages[error.code])
+def _account_refusal(error: accounts.AccountError) -> str:
+    return account_error(error, self=_("You cannot disable your own account."))
 
 
 def _load(username: str) -> User:
@@ -132,7 +117,7 @@ def create() -> str | tuple[str, int]:
             form=form,
             chosen=chosen,
             choices=_choices(),
-            error=_message(exc),
+            error=_account_refusal(exc),
         )
         return page, 400
     session.commit()
@@ -203,7 +188,7 @@ def update(username: str) -> Response | tuple[str, int]:
         )
     except accounts.AccountError as exc:
         session.rollback()
-        return _page(username, _message(exc)), 400
+        return _page(username, _account_refusal(exc)), 400
     except subscribers.NotManageableError:
         session.rollback()
         abort(403)
@@ -229,7 +214,7 @@ def set_profiles(username: str) -> Response | tuple[str, int]:
         )
     except accounts.AccountError as exc:
         session.rollback()
-        return _page(username, _message(exc)), 400
+        return _page(username, _account_refusal(exc)), 400
     except subscribers.NotManageableError:
         session.rollback()
         abort(403)

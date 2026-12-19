@@ -28,7 +28,6 @@ from aineca.models.audit import AuditVerification
 bp = Blueprint("audit", __name__, url_prefix="/admin/audit")
 
 PAGE_SIZE: Final = 50
-MAX_IMPORT: Final = 1024 * 1024  # the application's request limit
 
 
 def _filter() -> audit.EntryFilter:
@@ -210,23 +209,11 @@ def import_log() -> str | tuple[str, int]:
     name = inputs.upload_name("log")
     if not name:
         return render_template("audit/import.html", error=_("Choose a key event log file.")), 400
-    data = inputs.upload("log", MAX_IMPORT)
-    if len(data) > MAX_IMPORT:
+    data = inputs.upload("log", audit.MAX_IMPORT)
+    if len(data) > audit.MAX_IMPORT:
         return render_template("audit/import.html", error=_("The file is larger than 1 MiB.")), 400
-    session = get_session()
     try:
-        result = audit.import_key_event_log(session, data, actor=current_actor(), name=name)
+        result = audit.import_and_commit(get_session(), data, actor=current_actor(), name=name)
     except audit.LogImportError as exc:
-        session.rollback()
-        audit.record(
-            session,
-            actor=current_actor(),
-            action="audit.import",
-            outcome="refused",
-            target=f"file:{name}",
-            details={"reason": str(exc)},
-        )
-        session.commit()
         return render_template("audit/import.html", refused=str(exc)), 422
-    session.commit()
     return render_template("audit/import.html", result=result, name=name)

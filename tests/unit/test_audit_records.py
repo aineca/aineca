@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from aineca import audit, registration, revocation
 from aineca.audit import checkpoint
 from aineca.db import get_engine, get_session
-from aineca.jobs import get_queue
+from aineca.jobs import get_queue, names
 from aineca.models.audit import AuditEntry
 from aineca.models.pki import CertificateAuthority
 from aineca.signer import service
@@ -215,7 +215,7 @@ def test_a_checkpoint_is_recorded_before_it_is_asked_for(
 def test_the_timer_asks_again_only_once_its_checkpoint_is_taken(audit_app: Flask) -> None:
     audit_app.config.update(AUDIT_KEYSTORE="timer-test", AUDIT_KEY_ID="ab")
     with audit_app.app_context():
-        queue = get_queue(checkpoint.SIGNER_QUEUE_PREFIX + "timer-test")
+        queue = get_queue(names.signer_queue("timer-test"))
         queue.empty()
         try:
             session = get_session()

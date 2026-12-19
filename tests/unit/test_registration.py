@@ -22,10 +22,11 @@ from aineca import audit, registration, settings, subscribers
 from aineca.auth import accounts
 from aineca.db import get_engine, get_session
 from aineca.jobs import SERIALIZER, get_redis
+from aineca.jobs.names import signer_queue
 from aineca.models.ra import Certificate, CertificateRequest, RequestApproval, SignerKey
 from aineca.profiles import ProfileError
 from aineca.profiles import store as profile_store
-from aineca.signer import jobs, queue_name, service
+from aineca.signer import jobs, service
 from aineca.signer import main as signer_main
 from tests.conftest import make_app, role_for, sign_in
 from tests.registration import (
@@ -180,7 +181,7 @@ def test_a_request_queued_twice_is_issued_once(app: Flask) -> None:
 
 def _signer_worker() -> signer_main.SignerWorker:
     return signer_main.SignerWorker(
-        [queue_name(STORE)],
+        [signer_queue(STORE)],
         connection=get_redis(),
         serializer=SERIALIZER,
         job_class=signer_main.SignerJob,

@@ -31,13 +31,11 @@ from sqlalchemy.orm import Session
 from aineca import audit, authorities, readx509, registration
 from aineca.audit.chain import now
 from aineca.jobs import get_queue
+from aineca.jobs.names import CRL_JOB, OCSP_JOB, signer_queue
 from aineca.models.pki import CertificateAuthority, EarlierCACertificate
 from aineca.models.ra import Certificate
 from aineca.models.status import CRL, OCSPResponder, OCSPResponse
 
-CRL_JOB: Final = "aineca.signer.publication.publish_crl"
-RESPONDER_JOB: Final = "aineca.signer.publication.certify_ocsp_key"
-OCSP_JOB: Final = "aineca.signer.publication.sign_ocsp_responses"
 # The largest CRL file taken, in PEM or DER: some 300,000 entries.
 MAX_CRL: Final = 16 * 1024 * 1024
 MAX_REQUEST: Final = 8 * 1024
@@ -720,7 +718,7 @@ def ask(key_store: str, job: str, authority_id: int) -> bool:
         to be done, within ten minutes.
     """
     try:
-        get_queue(registration.SIGNER_QUEUE_PREFIX + key_store).enqueue(
+        get_queue(signer_queue(key_store)).enqueue(
             job, authority_id, job_timeout=600, result_ttl=3600, failure_ttl=86400
         )
     except RedisError:

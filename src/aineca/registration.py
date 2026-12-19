@@ -32,6 +32,7 @@ from aineca.audit.chain import now
 from aineca.auth.roles import RA
 from aineca.cryptofloor import hierarchy
 from aineca.jobs import get_queue
+from aineca.jobs.names import ISSUE_JOB, signer_queue
 from aineca.models.auth import User
 from aineca.models.pki import CertificateAuthority, Profile, ProfileVersion
 from aineca.models.ra import (
@@ -48,8 +49,6 @@ from aineca.models.status import OCSPResponse
 from aineca.profiles import Problem, ProfileError, ProfileSpec, store
 from aineca.profiles.identity import Identity, check, load_csr
 
-ISSUE_JOB: Final = "aineca.signer.jobs.issue_certificate"
-SIGNER_QUEUE_PREFIX: Final = "signer:"
 MAX_TEXT: Final = 2000
 KEY_COMPROMISE: Final = "key_compromise"
 # How long an OCSP answer may still be served once its reason changed.
@@ -686,7 +685,7 @@ def send(session: Session, request: CertificateRequest) -> bool:
     if not key_store:
         return False
     try:
-        get_queue(SIGNER_QUEUE_PREFIX + key_store).enqueue(
+        get_queue(signer_queue(key_store)).enqueue(
             ISSUE_JOB, request.id, job_timeout=300, result_ttl=86400, failure_ttl=86400
         )
     except RedisError:
