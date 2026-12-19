@@ -451,8 +451,8 @@ def token_create() -> str | tuple[str, int]:
     except tokens.NameTakenError:
         return _page(
             token_error=_(
-                "You already gave a token this name: the audit log tells tokens apart by "
-                "their names. Choose another."
+                "You already gave a token this name, or one that looks the same: the audit "
+                "log tells tokens apart by their names. Choose another."
             )
         ), 400
     _record(

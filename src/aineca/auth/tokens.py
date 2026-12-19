@@ -6,7 +6,6 @@ from __future__ import annotations
 import datetime
 import hashlib
 import secrets
-import unicodedata
 from collections.abc import Iterable
 from typing import Final
 
@@ -14,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from aineca import lookalikes
+from aineca import tokennames
 from aineca.audit import chain
 from aineca.models.auth import ApiToken, TokenName, User
 
@@ -38,35 +37,6 @@ def digest(token: str) -> bytes:
 
 class NameTakenError(ValueError):
     """The account already gave one of its tokens, even a past one, this name."""
-
-
-def fold(name: str) -> str:
-    """A token's name as a reader of the audit log tells it from others.
-
-    Compatible forms (full-width letters), case, letters that look like
-    Latin ones (a Cyrillic "a" in ``backup``) and runs of spaces are not told
-    apart: all these are ``backup``.
-
-    Args:
-        name: The name given.
-
-    Returns:
-        The folded name.
-    """
-    folded = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", name).casefold())
-    return " ".join(lookalikes.as_latin(folded).split())
-
-
-def name_digest(name: str) -> bytes:
-    """What :class:`TokenName` keeps of a name: its folded form's SHA-256.
-
-    Args:
-        name: The name given.
-
-    Returns:
-        32 bytes; the name itself is not kept.
-    """
-    return hashlib.sha256(fold(name).encode()).digest()
 
 
 def create(
@@ -95,8 +65,8 @@ def create(
     # A name taken, even by a request at the same moment, adds no row.
     taken = (
         insert(TokenName)
-        .values(user_id=user.id, digest=name_digest(name))
-        .on_conflict_do_nothing()
+        .values(user_id=user.id, digest=tokennames.name_digest(user.id, name))
+        .on_conflict_do_nothing(index_elements=[TokenName.user_id, TokenName.digest])
         .returning(TokenName.user_id)
     )
     if session.execute(taken).first() is None:

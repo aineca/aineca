@@ -12,7 +12,7 @@ from alembic import command
 from flask import Flask
 from sqlalchemy import select, text
 
-from aineca import audit, settings
+from aineca import audit, settings, tokennames
 from aineca.audit import personal
 from aineca.auth import accounts, tokens
 from aineca.cli import alembic_config, owner_engine
@@ -181,7 +181,7 @@ def test_the_account_page_refuses_a_name_given_before(db_app: Flask) -> None:
     assert client.post("/account/tokens", data=form).status_code == 200
     again = client.post("/account/tokens", data=form | {"name": "Script"})
     assert again.status_code == 400
-    assert "You already gave a token this name" in again.get_data(as_text=True)
+    assert "You already gave a token this name, or one" in again.get_data(as_text=True)
 
 
 def test_names_of_past_tokens_are_taken_on_upgrade(db_app: Flask) -> None:
@@ -219,4 +219,4 @@ def test_names_of_past_tokens_are_taken_on_upgrade(db_app: Flask) -> None:
         assert sam is not None
         taken = set(session.scalars(select(TokenName.digest).where(TokenName.user_id == sam.id)))
         names = ("Old script", "Samuel's laptop", "Hidden script")
-        assert taken == {tokens.name_digest(name) for name in names}
+        assert taken == {tokennames.name_digest(sam.id, name) for name in names}

@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 # The digest the application checks against, from the same code.
-from aineca.auth.tokens import name_digest
+from aineca.tokennames import name_digest
 
 revision: str = "0023"
 down_revision: str | None = "0022"
@@ -54,7 +54,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     found = bind.execute(sa.text("SELECT user_id, name FROM api_tokens")).all()
     found += bind.execute(sa.text(_EARLIER)).all()
-    rows = {(user_id, name_digest(name)) for user_id, name in found if name}
+    rows = {(user_id, name_digest(user_id, name)) for user_id, name in found if name}
     if rows:
         op.bulk_insert(table, [{"user_id": user_id, "digest": digest} for user_id, digest in rows])
 

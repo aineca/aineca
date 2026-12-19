@@ -218,9 +218,9 @@ class TokenName(Base):
 
     The audit log names a token by its name when it acts (ADR 0027): an account
     never gives two tokens the same name, so that the log tells which one
-    acted. Only the SHA-256 of the folded name is kept
-    (:func:`aineca.auth.tokens.name_digest`), erased with the account's data
-    (ADR 0019).
+    acted. Only a SHA-256 fingerprint of the account and the folded name is
+    kept (:func:`aineca.tokennames.name_digest`): personal data still, to be
+    erased with the account's data by the retention job (ADR 0019).
     """
 
     __tablename__ = "api_token_names"
