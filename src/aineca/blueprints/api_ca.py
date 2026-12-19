@@ -431,7 +431,15 @@ class ProfileContentSchema(ma.Schema):
     domains = lines(
         inputs.LINE,
         load_default=list,
-        metadata={"description": "Domains that DNS names and e-mail addresses must be in"},
+        metadata={
+            "description": "Domains that DNS names, e-mail addresses and the hosts of URIs "
+            "must be in"
+        },
+    )
+    networks = lines(
+        inputs.LINE,
+        load_default=list,
+        metadata={"description": "Networks that IP addresses must be in, such as 192.0.2.0/24"},
     )
     wildcards = ma.fields.Boolean(load_default=False)
     max_days = whole_number()

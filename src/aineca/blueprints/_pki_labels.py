@@ -112,6 +112,10 @@ PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "country": _l("A country is two capital letters, such as FR."),
     "no-identity": _l("Allow at least one subject field or alternative name."),
     "domain": _l("Write one domain per line, such as example.org, 100 at most."),
+    "network": _l(
+        "Write one network per line in its short form, without host bits, such as "
+        "192.0.2.0/24 or 2001:db8::/32, 100 at most."
+    ),
     "days": _l("Choose from 1 to %(days)s days.", days=MAX_DAYS),
     "default-days": _l("Choose from 1 day to the longest validity."),
     "ca-name": _l("A CA needs a common name: make it required or fixed."),
@@ -151,6 +155,8 @@ REQUEST_PROBLEM_LABELS: Final[dict[str, LazyString]] = {
     "bad-name": _l("This name is not valid."),
     "wildcard": _l("The profile does not allow wildcard names."),
     "outside-domains": _l("This name is outside the profile's domains."),
+    "outside-networks": _l("This address is outside the profile's networks."),
+    "uri-scheme": _l("Only http, https, spiffe and urn URIs are accepted."),
     "name-kind": _l("The request has a kind of alternative name that AINECA does not support."),
     "too-many": _l("A request has 100 alternative names at most."),
     "forbidden": _l("The profile does not allow this."),

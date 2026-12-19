@@ -396,6 +396,7 @@ def _form(content: dict[str, Any], base: int) -> dict[str, Any]:
         "max_days": str(content["max_days"]),
         "default_days": str(content["default_days"]),
         "domains": " ".join(content.get("domains") or ()),
+        "networks": "\n".join(content.get("networks") or ()),
         "legacy_reason": content.get("legacy_reason", ""),
     }
     for many in ("key_types", "legacy_key_types", "key_usage", "extended_key_usage"):

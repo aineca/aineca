@@ -103,6 +103,110 @@ def test_other_kinds_of_names() -> None:
     assert ("san.ip", "bad-name") in _codes(spec, make_csr("x", names=[network]))
 
 
+@pytest.mark.parametrize(
+    ("uri", "code"),
+    [
+        ("https://www.example.org/a", ""),
+        ("https://WWW.example.org:8443/", ""),
+        ("spiffe://example.org/service", ""),
+        ("urn:uuid:9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", ""),
+        ("https://[2001:db8::7]/", ""),
+        ("javascript:alert(1)", "uri-scheme"),
+        ("data:text/html,x", "uri-scheme"),
+        ("file:///etc/passwd", "uri-scheme"),
+        ("https://evil.test/", "outside-domains"),
+        ("https://example.org.evil.test/", "outside-domains"),
+        ("https://user@www.example.org/", "bad-name"),
+        ("https://192.0.2.7/", "outside-networks"),
+        ("https:///path", "bad-name"),
+        ("https://www.example.org./", ""),
+        ("https://www.example.org:99999/", "bad-name"),
+        ("https://www.example.org:abc/", "bad-name"),
+        ("https://[v1.x]/", "bad-name"),
+        ("https://[fe80::1%25eth0]/", "bad-name"),
+        ("spiffe://Example.org/x", "bad-name"),
+        ("spiffe://example.org:8443/x", "bad-name"),
+        ("spiffe://example.org/x?q", "bad-name"),
+        ("urn:x", "bad-name"),
+    ],
+)
+def test_uris_are_held_to_the_profile(uri: str, code: str) -> None:
+    spec = _spec(
+        "tls-client",
+        san={"uri": "optional"},
+        subject={"CN": {"rule": "optional"}},
+        domains=["example.org"],
+        networks=["2001:db8::/32"],
+    )
+    if not code:
+        assert _check(spec, make_csr("x"), {"uri": [uri]}).san["uri"] == (uri,)
+    else:
+        assert _codes(spec, make_csr("x"), {"uri": [uri]}) == {("san.uri", code)}
+
+
+@pytest.mark.parametrize(
+    ("uri", "code"),
+    [
+        ("https://192.0.2.5/", ""),
+        ("https://10.0.0.1./", "outside-networks"),
+        ("https://10.0.0.1../", "bad-name"),
+        ("https://127.1/", "bad-name"),
+        ("https://0x7f.1/", "bad-name"),
+        ("https://2130706433/", "bad-name"),
+        ("spiffe://10.0.0.1./x", "bad-name"),
+        ("https://www.example.net/", ""),
+    ],
+)
+def test_uri_hosts_that_are_addresses(uri: str, code: str) -> None:
+    spec = _spec(
+        "tls-client",
+        san={"uri": "optional"},
+        subject={"CN": {"rule": "optional"}},
+        networks=["192.0.2.0/24"],
+    )
+    if not code:
+        assert _check(spec, make_csr("x"), {"uri": [uri]}).san["uri"] == (uri,)
+    else:
+        assert _codes(spec, make_csr("x"), {"uri": [uri]}) == {("san.uri", code)}
+
+
+def test_a_profile_held_to_domains_takes_no_address_for_a_name() -> None:
+    spec = _spec(
+        "tls-client",
+        san={"uri": "optional"},
+        subject={"CN": {"rule": "optional"}},
+        domains=["example.org"],
+    )
+    asked = {"uri": ["https://203.0.113.5/"]}
+    assert _codes(spec, make_csr("x"), asked) == {("san.uri", "outside-domains")}
+
+
+def test_ip_addresses_are_held_to_the_profile_networks() -> None:
+    spec = _spec(
+        "tls-client",
+        san={"ip": "optional"},
+        subject={"CN": {"rule": "optional"}},
+        networks=["192.0.2.0/24", "2001:db8::/32"],
+    )
+    asked = {"ip": ["192.0.2.9", "2001:db8::1"]}
+    assert _check(spec, make_csr("x"), asked).san["ip"] == ("192.0.2.9", "2001:db8::1")
+    scoped = {"ip": ["fe80::1%eth0"]}
+    assert _codes(spec, make_csr("x"), scoped) == {("san.ip", "bad-name")}
+    outside = {"ip": ["198.51.100.1"]}
+    assert _codes(spec, make_csr("x"), outside) == {("san.ip", "outside-networks")}
+    anywhere = _spec("tls-client", san={"ip": "optional"}, subject={"CN": {"rule": "optional"}})
+    assert _check(anywhere, make_csr("x"), outside).san["ip"] == ("198.51.100.1",)
+
+
+@pytest.mark.parametrize(
+    "network", ["192.0.2.1/24", "192.0.2.0/33", "example.org", "2001:db8::/129"]
+)
+def test_networks_are_written_exactly(network: str) -> None:
+    with pytest.raises(ProfileError) as caught:
+        _spec("tls-server", san={"dns": "optional", "ip": "optional"}, networks=[network])
+    assert ("networks", "network") in {(p.field, p.code) for p in caught.value.problems}
+
+
 def test_names_the_profile_forbids_or_requires() -> None:
     spec = _spec(san={"dns": "required"})
     assert ("san.dns", "required") in _codes(spec, make_csr("a.example.org"))

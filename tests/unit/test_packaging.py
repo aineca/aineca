@@ -756,3 +756,18 @@ def test_postinst_says_when_a_signer_cannot_read_the_schema(
         "alembic_version) and will refuse to start. Run: sudo aineca-manage db upgrade"
     )
     assert (message in run.stderr) is said
+
+
+def test_the_pipeline_names_what_it_runs_by_digest() -> None:
+    """A tag moved upstream must not change what the pipeline runs."""
+    workflow = (DEBIAN.parents[1] / ".forgejo" / "workflows" / "ci.yml").read_text()
+    images = re.findall(r"^\s*image:\s*(\S+)", workflow, re.MULTILINE)
+    actions = re.findall(r"^\s*(?:-\s*)?uses:\s*(\S+)", workflow, re.MULTILINE)
+    assert images
+    assert actions
+    # The short form "container: image" would escape the check above.
+    assert not re.search(r"^[ \t]*container:[ \t]*[^ \t\n#]", workflow, re.MULTILINE)
+    for image in images:
+        assert re.fullmatch(r"[a-z0-9./-]+:[\w.-]+@sha256:[0-9a-f]{64}", image), image
+    for action in actions:
+        assert re.fullmatch(r"\S+@[0-9a-f]{40}", action), action

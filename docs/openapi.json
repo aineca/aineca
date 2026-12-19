@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev57"
+    "version": "0.1.0.dev58"
   },
   "security": [
     {
@@ -1762,7 +1762,16 @@
           "domains": {
             "type": "array",
             "maxItems": 1000,
-            "description": "Domains that DNS names and e-mail addresses must be in",
+            "description": "Domains that DNS names, e-mail addresses and the hosts of URIs must be in",
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "networks": {
+            "type": "array",
+            "maxItems": 1000,
+            "description": "Networks that IP addresses must be in, such as 192.0.2.0/24",
             "items": {
               "type": "string",
               "maxLength": 1000

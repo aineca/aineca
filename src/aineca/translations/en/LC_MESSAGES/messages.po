@@ -1814,6 +1814,9 @@ msgid ""
 "The ceremony printed it as “certificate sha256”."
 msgstr ""
 
+msgid "Networks"
+msgstr ""
+
 msgid "New certificate SHA-256"
 msgstr ""
 
@@ -2097,8 +2100,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid ""
-"One per line. DNS names and e-mail addresses must be in one of them or in"
-" their subdomains. Leave empty for any domain."
+"One per line, such as 192.0.2.0/24 or 2001:db8::/32. IP addresses, also "
+"in URIs, must be in one of them. Leave empty for any address."
+msgstr ""
+
+msgid ""
+"One per line. DNS names, e-mail addresses and the hosts of URIs must be "
+"in one of them or in their subdomains. Leave empty for any domain."
 msgstr ""
 
 msgid "Online answers (OCSP)"
@@ -2108,6 +2116,9 @@ msgid "Only a relay on this machine (localhost) can go without encryption."
 msgstr ""
 
 msgid "Only an active CA administrator may do this."
+msgstr ""
+
+msgid "Only http, https, spiffe and urn URIs are accepted."
 msgstr ""
 
 msgid "Only if entries are waiting, as the timer does:"
@@ -3563,6 +3574,9 @@ msgstr ""
 msgid "This address is confirmed already."
 msgstr ""
 
+msgid "This address is outside the profile's networks."
+msgstr ""
+
 msgid "This attribute appears twice in the subject."
 msgstr ""
 
@@ -4100,6 +4114,11 @@ msgid "Without it, clients cannot learn that this CA was revoked."
 msgstr ""
 
 msgid "Write one domain per line, such as example.org, 100 at most."
+msgstr ""
+
+msgid ""
+"Write one network per line in its short form, without host bits, such as "
+"192.0.2.0/24 or 2001:db8::/32, 100 at most."
 msgstr ""
 
 msgid "X-Forwarded-For header"

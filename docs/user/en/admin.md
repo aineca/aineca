@@ -433,7 +433,9 @@ decrypting it.
 
 The listener requires TLS 1.2 or later and checks the certificate's chain
 and dates, and AINECA refuses the certificates that it issued and revoked. For a
-certificate from another PKI, removing it from its account is what stops it.
+certificate from another PKI, AINECA neither fetches that PKI's CRLs nor asks its
+OCSP responder: when it is revoked there, remove it from its account, which is
+what stops it.
 Behind passthrough, the listener sees the address
 of the front proxy, not the client's.
 

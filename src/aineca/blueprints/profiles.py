@@ -74,6 +74,7 @@ def _content() -> dict[str, Any]:
         "subject": read_subject(),
         "san": {k: inputs.line(f"san-{k}", default="forbidden") for k in profiles.SAN_TYPES},
         "domains": inputs.prose("domains").split(),
+        "networks": inputs.prose("networks").split(),
         "wildcards": inputs.ticked("wildcards"),
         "max_days": inputs.whole("max_days"),
         "default_days": inputs.whole("default_days"),
