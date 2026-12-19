@@ -101,6 +101,14 @@ quart d'heure. Après dix seconds facteurs faux pour un compte, d'où qu'ils
 viennent, son second facteur est verrouillé lui aussi, d'une minute jusqu'à
 une heure ; réinitialiser le compte lève les verrous.
 
+Une page qui attend le signer et se redemande toute seule ne garde pas la
+session ouverte. Tant que Valkey est injoignable, chaque processus web compte
+seul les échecs d'une adresse. Les autres requêtes à l'API et à OCSP n'ont pas
+de limite dans AINECA : la configuration Nginx d'exemple `aineca.conf` les
+limite par adresse (`limit_req`). Faites de même avec un autre proxy. Le proxy
+ne voit pas les requêtes de l'écoute mTLS : limitez-les avec le pare-feu si
+elle est joignable de loin.
+
 ## E-mails et auto-enregistrement
 
 ### Envoi d'e-mails
@@ -318,6 +326,12 @@ une page d'erreur qui le dit, et la raison est journalisée
 (`journalctl -u aineca-web`, « form refused »). Le cookie de session demande
 HTTPS : AINECA ouvert en HTTP simple, ailleurs que sur `localhost`, ne peut
 pas garder de session.
+
+Les navigateurs reçoivent la consigne de n'utiliser que HTTPS pendant deux ans
+(`hsts_max_age`, en secondes ; 0 n'envoie rien), pour les noms sous le nom
+public aussi. Mettez `hsts_subdomains = false` quand des sites sous le même nom
+sont encore en HTTP simple ; les navigateurs qui ont déjà reçu la consigne la
+gardent jusqu'à son terme.
 
 ### Adresse de vérification des certificats
 

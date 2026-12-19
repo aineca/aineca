@@ -268,6 +268,13 @@ def _expire() -> None:
     g.session_expired = True
 
 
+def _polling() -> bool:
+    """Whether a page asks again by itself, which is not someone being there."""
+    from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this package)
+
+    return _inputs.is_htmx("progress")
+
+
 def _load_session() -> None:
     uid = session.get("uid")
     if not isinstance(uid, int):
@@ -291,7 +298,7 @@ def _load_session() -> None:
     ):
         _expire()
         return
-    if now - int(session["seen"]) >= _SEEN_RESOLUTION:
+    if now - int(session["seen"]) >= _SEEN_RESOLUTION and not _polling():
         session["seen"] = now
     g.principal = Principal(
         user, "session", str(session.get("via", "")), permissions_of(user.role_names)

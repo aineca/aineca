@@ -5,7 +5,7 @@
   [ADR 0038](0038-sign-in-lock-per-account-and-address.md), dual control by
   [ADR 0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md),
   "API" and the registration of client certificates after the end-of-phase-1
-  audit (2026-12-18)
+  audit (2026-12-18), the count per address when Valkey is down on 2026-12-19
 - Date: 2026-12-15
 
 ## Context
@@ -89,7 +89,8 @@ settles the details and states what is left for later.
 - **Brute force.** After five failures in a row an account is locked for 1, 2,
   4 and up to 60 minutes. Only someone who gives the right password learns that
   the account is locked. An address with 30 failures in 15 minutes gets HTTP
-  429; this count is kept in Valkey and is skipped if Valkey is down.
+  429; this count is kept in Valkey. While Valkey is down, each web process
+  keeps its own count, and both add up once it is back (amended 2026-12-19).
 - **API.** The API ignores the session cookie, so it needs no CSRF token.
   A browser presents a registered client certificate by itself, though: so
   any write must send `Content-Type: application/json`, even without a body

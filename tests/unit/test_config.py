@@ -371,3 +371,15 @@ def test_logins_are_read_only_by_who_uses_them(tmp_path: Path, where: str) -> No
     with pytest.raises(ConfigError, match="signer_database_url_file"):
         signer_database_url(settings)
     assert shared_roles(settings) == []  # the signer's is not known here
+
+
+def test_hsts_subdomains_from_the_file_or_the_environment(tmp_path: Path) -> None:
+    secret = {"SECRET_KEY": "a-test-secret-of-at-least-32-bytes"}
+    assert load_settings(secret, environ={})["HSTS_SUBDOMAINS"] is True
+    path = tmp_path / "aineca.toml"
+    path.write_text("hsts_subdomains = false\n")
+    assert load_settings(secret, environ={"AINECA_CONFIG": str(path)})["HSTS_SUBDOMAINS"] is False
+    environ = {"AINECA_HSTS_SUBDOMAINS": "no"}
+    assert load_settings(secret, environ=environ)["HSTS_SUBDOMAINS"] is False
+    with pytest.raises(ConfigError):
+        load_settings(secret, environ={"AINECA_HSTS_SUBDOMAINS": "maybe"})

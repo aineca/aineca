@@ -46,7 +46,10 @@ DEFAULTS: Final[Mapping[str, Any]] = {
     # Addresses or networks of the reverse proxies whose X-Forwarded-For and
     # X-Forwarded-Proto headers are believed. Empty: none.
     "TRUSTED_PROXIES": (),
+    # Strict-Transport-Security: how long browsers keep to HTTPS (0: no
+    # header), and whether the names below the public one do too.
     "HSTS_MAX_AGE": 63072000,
+    "HSTS_SUBDOMAINS": True,
     # Paths to operator-supplied logos (PNG, WebP or SVG) for the light and dark
     # themes. Empty: the built-in logos. LOGO_PATH alone serves both themes.
     "LOGO_PATH": "",

@@ -92,6 +92,14 @@ and quarter of an hour. After ten wrong second factors for one account from
 anywhere, its second factor is locked too, from one minute up to an hour; a
 reset of the account ends the locks.
 
+A page that waits for the signer and asks again by itself does not keep the
+session open. While Valkey cannot be reached, each web process counts the
+failures of an address on its own. Other requests to the API and to OCSP have
+no limit in AINECA: the sample Nginx configuration `aineca.conf` limits them
+per address (`limit_req`). Do the same with another proxy. The proxy does not
+see the requests of the mTLS listener: limit them with the firewall if it can
+be reached from far.
+
 ## E-mail and self-registration
 
 ### Outgoing e-mail
@@ -292,6 +300,11 @@ not come back, shows an error page that says so, and the reason is logged
 (`journalctl -u aineca-web`, "form refused"). The session cookie needs
 HTTPS: AINECA opened over plain HTTP, other than on `localhost`, cannot keep
 a session.
+
+Browsers are told to use only HTTPS for two years (`hsts_max_age`, in
+seconds; 0 sends nothing), for the names below the public one too. Set
+`hsts_subdomains = false` when sites under the same name still use plain
+HTTP; browsers that already saw the header keep it until it runs out.
 
 ### Address for checking certificates
 

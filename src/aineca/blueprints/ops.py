@@ -8,6 +8,7 @@ from pathlib import Path
 from flask import Blueprint, Response, abort, current_app, send_file, send_from_directory
 
 from aineca import metrics
+from aineca.blueprints import _inputs
 
 bp = Blueprint("ops", __name__)
 
@@ -30,9 +31,14 @@ def healthz() -> dict[str, str]:
 def prometheus_metrics() -> Response:
     """Expose Prometheus metrics. Restrict access at the reverse proxy.
 
+    Only under the path written plainly, so that a proxy rule on that path
+    cannot be passed by writing it another way.
+
     Returns:
         The metrics in the Prometheus text format.
     """
+    if _inputs.path_as_sent() not in (None, "/metrics"):
+        abort(404)
     return metrics.render()
 
 

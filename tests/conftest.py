@@ -29,6 +29,14 @@ def _clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AINECA_CONFIG", os.devnull)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_local_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each test starts with no failed sign-ins counted in the process."""
+    from aineca.auth import flows
+
+    monkeypatch.setattr(flows, "_local", flows._LocalCounts())
+
+
 def make_app(**overrides: Any) -> Flask:
     """Create an application configured for tests."""
     from aineca import create_app

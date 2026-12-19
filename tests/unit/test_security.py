@@ -74,6 +74,15 @@ def test_hsts_can_be_disabled() -> None:
     assert "Strict-Transport-Security" not in response.headers
 
 
+def test_hsts_may_leave_the_names_below() -> None:
+    assert (
+        make_app().test_client().get("/").headers["Strict-Transport-Security"]
+        == "max-age=63072000; includeSubDomains"
+    )
+    response = make_app(HSTS_SUBDOMAINS=False, HSTS_MAX_AGE=86400).test_client().get("/")
+    assert response.headers["Strict-Transport-Security"] == "max-age=86400"
+
+
 def test_csrf_rejects_post_without_token() -> None:
     app = make_app(DEMO_MODE=True)
     response = app.test_client().post("/admin/demo-job")

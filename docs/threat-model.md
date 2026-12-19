@@ -217,8 +217,9 @@ Trust boundaries:
   OCSP, a week with a CRL, and never for programs that check neither.
 - **The TOTP seed key** derives from `secret_key`: whoever holds both the
   database and `secret_key` can compute codes. Passwords stay Argon2id hashes.
-- **The per-address limit** fails open when Valkey is down; the lock per
-  account and client address, in PostgreSQL, still applies.
+- **The per-address limit** is counted by each web process on its own when
+  Valkey is down, so an address gets that many more tries; the lock per account
+  and client address, in PostgreSQL, still applies.
 - **Many addresses** slow a password guesser address by address only (ADR
   0038); the second factor, required for every account, still stands: wrong
   answers to it are also counted for the whole account, which someone who
@@ -280,3 +281,4 @@ Trust boundaries:
 | 2026-12-18 | Each signer reads its own settings in `/etc/aineca-signer`, never the web tier's secret key or mail password. |
 | 2026-12-18 | RSA keys need a public exponent between 65537 and 2^256 − 1; the secret key needs 32 bytes or more; API answers are kept by no cache; the command wrappers give root's commands a terminal of their own. |
 | 2026-12-18 | Revoking a CA, and opening or widening an exception to the floor, take two CA administrators, checked again by the signer. |
+| 2026-12-19 | Failed sign-ins from an address are counted by each web process while Valkey is down; metrics answer only under their plain path; the sample Nginx configuration limits API and OCSP requests per address. |

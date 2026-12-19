@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import base64
 import io
+import threading
 import time
+from collections import OrderedDict
 from typing import Final
 
 import segno
@@ -25,6 +27,35 @@ FRESH_SECONDS: Final = 900
 # Failed sign-ins from one address, per quarter of an hour.
 ADDRESS_LIMIT: Final = 30
 ADDRESS_WINDOW: Final = 900
+# While Valkey cannot be reached, each process counts on its own, for this
+# many addresses at most.
+_LOCAL_ADDRESSES: Final = 10_000
+
+
+class _LocalCounts:
+    """Failed sign-ins per address in this process, while Valkey is away."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._counts: OrderedDict[str, tuple[int, float]] = OrderedDict()
+
+    def add(self, key: str) -> None:
+        now = time.monotonic()
+        with self._lock:
+            count, start = self._counts.pop(key, (0, now))
+            if now - start > ADDRESS_WINDOW:
+                count, start = 0, now
+            self._counts[key] = (count + 1, start)
+            while len(self._counts) > _LOCAL_ADDRESSES:
+                self._counts.popitem(last=False)
+
+    def count(self, key: str) -> int:
+        with self._lock:
+            count, start = self._counts.get(key, (0, 0.0))
+        return count if time.monotonic() - start <= ADDRESS_WINDOW else 0
+
+
+_local = _LocalCounts()
 
 
 def safe_next(target: str | None, default: str) -> str:
@@ -56,17 +87,19 @@ def fresh() -> bool:
 def address_blocked() -> bool:
     """Whether the client's address made too many failed sign-ins lately.
 
-    Valkey keeps the count; when it is unreachable, nobody is blocked (the
-    per-account lock still applies).
+    Valkey keeps the count; when it is unreachable, each process counts on
+    its own, and both counts add up once it is back (the per-account lock
+    still applies).
 
     Returns:
         True to refuse the attempt.
     """
+    key = _address_key()
     try:
-        count = get_redis().get(_address_key())
+        count = get_redis().get(key)
     except RedisError:
-        return False
-    return count is not None and int(count) >= ADDRESS_LIMIT
+        count = None
+    return int(count or 0) + _local.count(key) >= ADDRESS_LIMIT
 
 
 def address_failed() -> None:
@@ -77,6 +110,7 @@ def address_failed() -> None:
         client.incr(key)
         client.expire(key, ADDRESS_WINDOW, nx=True)
     except RedisError:
+        _local.add(key)
         current_app.logger.warning("cannot count failed sign-ins in Valkey")
 
 

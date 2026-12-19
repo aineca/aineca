@@ -1405,3 +1405,52 @@ def test_a_reset_removes_the_client_certificates(app: Flask, ready: bytes) -> No
         accounts.reset(session, found, actor="tests")
         session.commit()
         assert session.scalars(select(ClientCertificate)).all() == []
+
+
+class _ValkeyDown:
+    def __getattr__(self, _name: str) -> Any:
+        def fail(*_a: object, **_k: object) -> None:
+            raise RedisConnectionError("down")
+
+        return fail
+
+
+def test_failures_from_an_address_count_while_valkey_is_down(
+    app: Flask, ready: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(flows, "get_redis", _ValkeyDown)
+    client = app.test_client()
+    for n in range(flows.ADDRESS_LIMIT):
+        data = {"username": f"nobody{n}", "password": "wrong"}
+        assert client.post("/login", data=data, environ_base=HERE).status_code != 429
+    data = {"username": "max", "password": PASSWORD}
+    assert client.post("/login", data=data, environ_base=HERE).status_code == 429
+    assert client.post("/login", data=data, environ_base=THERE).status_code != 429
+
+
+def test_a_page_asking_again_by_itself_keeps_no_session_open(app: Flask, ready: bytes) -> None:
+    client = app.test_client()
+    _sign_in(client, ready)
+    with client.session_transaction() as kept:
+        kept["seen"] = int(time.time()) - 600
+    polled = {"HX-Request": "true", "HX-Target": "progress"}
+    assert client.get("/account/", headers=polled).status_code == 200
+    with client.session_transaction() as kept:
+        assert int(time.time()) - kept["seen"] >= 600
+    assert client.get("/account/").status_code == 200
+    with client.session_transaction() as kept:
+        assert int(time.time()) - kept["seen"] < 60
+
+
+def test_local_counts_end_with_their_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(flows.time, "monotonic", lambda: clock[0])
+    counts = flows._LocalCounts()
+    for _ in range(3):
+        counts.add("a")
+    assert counts.count("a") == 3
+    assert counts.count("b") == 0
+    clock[0] += flows.ADDRESS_WINDOW + 1
+    assert counts.count("a") == 0
+    counts.add("a")
+    assert counts.count("a") == 1
