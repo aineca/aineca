@@ -38,10 +38,15 @@ def upgrade() -> None:
         "users",
         sa.Column("setup_by_mail", sa.Boolean(), server_default=sa.text("false"), nullable=False),
     )
+    op.add_column(
+        "users",
+        sa.Column("setup_by_hand", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    )
 
 
 def downgrade() -> None:
     """Remove them."""
+    op.drop_column("users", "setup_by_hand")
     op.drop_column("users", "setup_by_mail")
     op.drop_constraint(op.f("ck_email_confirmations_purpose"), "email_confirmations", type_="check")
     op.drop_column("email_confirmations", "actor")

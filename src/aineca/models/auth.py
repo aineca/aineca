@@ -72,6 +72,11 @@ class User(Base):
     setup_by_mail: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # The waiting setup link was handed over, not sent by e-mail: while it
+    # works, none goes by e-mail, which would replace it.
+    setup_by_hand: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # Bumped to end every session of the account at once.
     session_epoch: Mapped[int] = mapped_column(Integer, default=0)
     created: Mapped[datetime.datetime] = _now_column()

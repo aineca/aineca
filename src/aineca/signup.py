@@ -591,6 +591,8 @@ def register(
     user, secret = accounts.create(
         session, actor=actor, username=username, roles=[SUBSCRIBER], display_name=display_name
     )
+    # The link goes on in the browser that followed the one mailed: it came by e-mail.
+    user.setup_by_hand = False
     accounts.confirm_email(session, user, actor=actor, email=confirmation.email)
     subscribers.set_profiles(
         session,

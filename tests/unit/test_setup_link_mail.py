@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from aineca import audit, authorities, settings, signup
 from aineca.audit import personal
@@ -367,6 +367,7 @@ def test_turning_it_off_stops_a_link_asked_from_the_page(app: Flask, mailbox: Ma
             session, actor="t", username="sam", roles=["subscriber"], email="sam@example.org"
         )
         accounts.confirm_email(session, sam, actor="sam", email="sam@example.org")
+        sam.setup_by_hand = False  # as signup.register leaves it
         session.commit()
     _ask(app, "sam@example.org")
     _allow(app, False)
@@ -451,6 +452,7 @@ def test_a_retry_after_turning_it_off_sends_nothing(app: Flask, mailbox: Mailbox
             session, actor="t", username="sam", roles=["subscriber"], email="sam@example.org"
         )
         accounts.confirm_email(session, sam, actor="sam", email="sam@example.org")
+        sam.setup_by_hand = False  # as signup.register leaves it
         session.commit()
     mailbox.recipient_answer = "451 come back later"
     _ask(app, "sam@example.org")
@@ -471,6 +473,7 @@ def test_a_registration_asked_again_does_not_need_the_switch(app: Flask, mailbox
             session, actor="t", username="sam", roles=["subscriber"], email="sam@example.org"
         )
         accounts.confirm_email(session, sam, actor="sam", email="sam@example.org")
+        sam.setup_by_hand = False  # as signup.register leaves it
         session.add(EmailConfirmation(email="sam@example.org", previous="", language="en"))
         session.commit()
         (number,) = session.scalars(select(EmailConfirmation.id))
@@ -516,3 +519,57 @@ def test_a_withdrawn_link_is_recorded(app: Flask, mailbox: Mailbox) -> None:
         session.commit()
     (entry,) = _all(app, "user.update")
     assert entry.details["setup_link"] == "withdrawn"
+
+
+def test_a_change_withdraws_a_link_a_registrant_asked_for(app: Flask, mailbox: Mailbox) -> None:
+    _allow(app)
+    with app.app_context():
+        session = get_session()
+        sam, _secret = accounts.create(
+            session, actor="t", username="sam", roles=["subscriber"], email="sam@example.org"
+        )
+        accounts.confirm_email(session, sam, actor="sam", email="sam@example.org")
+        sam.setup_by_hand = False  # as signup.register leaves it
+        sam.setup_hash = None
+        session.commit()
+    _ask(app, "sam@example.org")
+    run_jobs(app)
+    link = mailbox.link()
+    with app.app_context():
+        session = get_session()
+        sam = accounts.find(session, "sam")
+        assert sam is not None
+        changes = accounts.update(
+            session, sam, actor="olga", acting_user=None, roles=["subscriber", "ra"]
+        )
+        session.commit()
+        assert changes["setup_link"] == "withdrawn"
+    assert app.test_client().get(link).status_code != 200
+
+
+def test_nobody_replaces_a_link_handed_over(app: Flask, mailbox: Mailbox) -> None:
+    _allow(app)
+    with app.app_context():
+        session = get_session()
+        sam, _secret = accounts.create(
+            session, actor="t", username="sam", roles=["subscriber"], email="sam@example.org"
+        )
+        accounts.confirm_email(session, sam, actor="sam", email="sam@example.org")
+        secret = accounts.reset(session, sam, actor="olga")
+        session.commit()
+    _ask(app, "sam@example.org")
+    run_jobs(app)
+    assert mailbox.messages == []
+    assert app.test_client().get(f"/setup/{secret}").status_code == 200
+    assert [e.details.get("reason") for e in _all(app, signup.SETUP_ACTION)] == [
+        "a link handed over still works"
+    ]
+    # Once it no longer works, the owner may ask again.
+    with app.app_context():
+        get_session().execute(
+            update(User).where(User.username == "sam").values(setup_expires=func.now())
+        )
+        get_session().commit()
+    _ask(app, "sam@example.org")
+    run_jobs(app)
+    assert len(mailbox.messages) == 1

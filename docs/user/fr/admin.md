@@ -282,8 +282,10 @@ désactivé par défaut et il faut que l'envoi d'e-mails fonctionne.
 - Changer l'adresse ou les rôles d'un compte pas encore configuré retire le lien
   envoyé par e-mail. Rien n'est envoyé à la nouvelle adresse : son titulaire
   demande un nouveau lien depuis la page de connexion, ou vous réinitialisez le
-  compte et remettez le lien vous-même. Après une réinitialisation, les liens du
-  compte sont remis en main propre seulement.
+  compte et remettez le lien vous-même. Tant qu'un lien remis en main propre
+  fonctionne, aucun ne part par e-mail ; après une réinitialisation, un compte
+  dont le créateur avait choisi l'e-mail reçoit ses liens en main propre
+  seulement.
 
 La première personne qui lit la boîte peut configurer le compte. Décocher la
 case arrête les liens qui attendent encore d'être envoyés.

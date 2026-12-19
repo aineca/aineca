@@ -257,7 +257,8 @@ the sign-in page for a new one. It is off by default and needs outgoing e-mail.
 - Changing the address or the roles of an account not yet set up withdraws a
   link sent by e-mail. Nothing is sent to the new address: its owner asks the
   sign-in page for a new link, or you reset the account and give the link
-  yourself. After a reset, the account's links go by hand only.
+  yourself. While a link given by hand works, none goes by e-mail; after a
+  reset, an account whose creator chose e-mail gets its links by hand only.
 
 Whoever reads the mailbox first can set the account up. Clearing the box stops
 the links still waiting to be sent.

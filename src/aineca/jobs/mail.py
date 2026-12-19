@@ -197,6 +197,9 @@ def _setup_message(
     if not same or signup.unfinished([waiting], by_mail=by_mail) is None:
         _record_setup(session, row, waiting, "refused", "the account no longer waits for it")
         return None
+    if accounts.handed_over(waiting):
+        _record_setup(session, row, waiting, "refused", "a link handed over still works")
+        return None
     if signup.setup_links_sent(session, waiting, but=row.id) >= signup.ACCOUNT_LIMIT:
         log.info("setup link not sent: the account %s got enough today", waiting.username)
         _record_setup(session, row, waiting, "refused", "three setup links in a day")
@@ -206,7 +209,7 @@ def _setup_message(
     row.user_id = waiting.id
     # Made: it counts, and is not made again unless sending it fails.
     row.used = chain.now()
-    secret = accounts.new_setup_secret(waiting, hours=signup.SETUP_LINK_HOURS)
+    secret = accounts.new_setup_secret(waiting, hours=signup.SETUP_LINK_HOURS, by_hand=False)
     _record_setup(session, row, waiting, "requested")
     return (
         subject or _("Set up your account"),

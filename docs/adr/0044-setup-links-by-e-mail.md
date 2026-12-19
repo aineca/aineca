@@ -29,10 +29,12 @@ never set up.
   once the account is saved, no link is shown either: the owner asks for one
   from the sign-in page later, or whoever created the account resets it.
 - **A change withdraws it.** Changing the account's address or roles before it
-  is set up withdraws a link sent by e-mail: it went to a mailbox that may be
-  the wrong one, for an account that held a subscriber's rights only. Nothing
-  is sent to the new address unless its owner asks. A reset hands the link over
-  and ends links by e-mail for that account.
+  is set up withdraws a link sent by e-mail, whoever asked for it: it went to a
+  mailbox that may be the wrong one, for an account that held a subscriber's
+  rights only. Nothing is sent to the new address unless its owner asks.
+- **A link handed over stays.** While a link given by hand (on creation or by a
+  reset) works, none goes by e-mail, which would replace it. A reset also ends
+  links by e-mail for an account whose creator chose them.
 - **A short life.** A link sent by e-mail works once, for 24 hours, against 72
   for one handed over. A new link replaces the one before.
 - **A new link on request.** The sign-in page offers **Get a setup link**. A
