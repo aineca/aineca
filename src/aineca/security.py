@@ -90,7 +90,8 @@ def set_security_headers(response: Response) -> Response:
         headers.setdefault("Content-Security-Policy", content_security_policy(csp_nonce()))
     max_age = current_app.config["HSTS_MAX_AGE"]
     if max_age:
-        headers["Strict-Transport-Security"] = f"max-age={max_age}; includeSubDomains"
+        below = "; includeSubDomains" if current_app.config["HSTS_SUBDOMAINS"] else ""
+        headers["Strict-Transport-Security"] = f"max-age={max_age}{below}"
     headers["X-Content-Type-Options"] = "nosniff"
     headers["X-Frame-Options"] = "DENY"
     headers["Referrer-Policy"] = "same-origin"

@@ -153,6 +153,18 @@ def fetch_site() -> str | None:
     return value
 
 
+def path_as_sent() -> str | None:
+    """Read the path as the client wrote it, before any decoding.
+
+    Returns:
+        The path, without the query, or None if the server does not say.
+    """
+    sent = request.environ.get("RAW_URI") or request.environ.get("REQUEST_URI")
+    if not isinstance(sent, str):
+        return None
+    return sent.partition("?")[0]
+
+
 def origin() -> str | None:
     """Read ``Origin``, which browsers send with writes and other clients do not.
 

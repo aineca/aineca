@@ -29,6 +29,12 @@ def test_metrics_count_requests(client: FlaskClient) -> None:
     assert "aineca_http_request_duration_seconds_bucket" in body
 
 
+def test_metrics_only_under_their_plain_path(client: FlaskClient) -> None:
+    for written in ("/%6detrics", "/%6D%65trics", "/metric%73"):
+        assert client.get(written).status_code == 404, written
+    assert client.get("/metrics").status_code == 200
+
+
 def test_metrics_measure_how_long_requests_take(
     client: FlaskClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

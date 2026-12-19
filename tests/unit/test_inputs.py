@@ -401,6 +401,13 @@ def test_headers_are_refused_not_repaired(app: Flask, name: str, value: str) -> 
             reader()
 
 
+def test_the_path_as_sent(app: Flask) -> None:
+    with app.test_request_context("/%6detrics?a=%2F"):
+        assert _inputs.path_as_sent() == "/%6detrics"
+    with app.test_request_context("/", environ_overrides={"RAW_URI": "", "REQUEST_URI": 7}):
+        assert _inputs.path_as_sent() is None
+
+
 def test_htmx_headers(app: Flask) -> None:
     with app.test_request_context("/", headers={"HX-Request": "true", "HX-Target": "list"}):
         assert _inputs.is_htmx()
