@@ -316,7 +316,7 @@ pre {
   text-decoration: underline;
 }
 
-.site-nav a[aria-current="page"] {
+.site-nav a[aria-current] {
   color: var(--color-header-text);
   border-bottom-color: var(--color-header-text);
   font-weight: 600;

@@ -22,7 +22,9 @@
   <dt>{{ _("State") }}</dt><dd>{{ state(certificate, labels) }}</dd>
   {{- names(certificate.request.identity, labels) }}
   {%- if officer %}
-  <dt>{{ _("Subscriber") }}</dt><dd><a href="{{ url_for('subscribers.show', username=certificate.owner.username) }}">{{ certificate.owner.label }}</a></dd>
+  <dt>{{ _("Subscriber") }}</dt><dd>
+    {%- if subscriber_page(certificate.owner) %}<a href="{{ url_for('subscribers.show', username=certificate.owner.username) }}">{{ certificate.owner.label }}</a>
+    {%- else %}{{ certificate.owner.label }}{% endif %}</dd>
   {%- endif %}
   <dt>{{ _("Issuing CA") }}</dt><dd>{{ certificate.authority.subject }}</dd>
   <dt>{{ _("Profile") }}</dt><dd>{{ certificate.request.profile.name }}, {{ _("version %(number)s", number=certificate.profile_version.number) }}</dd>

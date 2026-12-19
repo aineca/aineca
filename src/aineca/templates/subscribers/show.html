@@ -5,7 +5,7 @@
 {% block content %}
 <h1>{{ _("Subscriber %(name)s", name=user.username) }}</h1>
 {% include "ra/_nav.html" %}
-{%- if request.args.get("done") == "saved" %}
+{%- if last_done() == "saved" %}
 <p class="status-message" role="status">{{ _("Saved.") }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}

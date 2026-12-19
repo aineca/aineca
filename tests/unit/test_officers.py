@@ -21,7 +21,7 @@ from aineca.models.ra import CertificateRequest
 from aineca.profiles import ProfileError
 from aineca.profiles import store as profile_store
 from aineca.signer import jobs, service
-from tests.conftest import api_headers, sign_in
+from tests.conftest import api_headers, done_code, sign_in
 from tests.registration import (
     LOOKUP_INDEXES,
     SignerStore,
@@ -244,7 +244,8 @@ def test_two_officers_approve(app: Flask) -> None:
     number = file_request(app, "sam", CSR)
     ana, bob = _client(app, "ana", "ra"), _client(app, "bob", "ra")
     response = ana.post(f"/ra/requests/{number}/approve", data={"version": "1", "reason": "Called"})
-    assert response.headers["Location"].endswith("done=recorded")
+    assert response.status_code == 303
+    assert done_code(ana) == "recorded"
     assert _status(app, number) == "pending"
     page = ana.get(f"/ra/requests/{number}").get_data(as_text=True)
     assert "1 of 2 approvals" in page
@@ -257,8 +258,8 @@ def test_two_officers_approve(app: Flask) -> None:
     assert again.status_code == 409
     assert "You approved this request already" in again.get_data(as_text=True)
     assert "Approve and issue" in bob.get(f"/ra/requests/{number}").get_data(as_text=True)
-    response = bob.post(f"/ra/requests/{number}/approve", data={"version": "1"})
-    assert response.headers["Location"].endswith("done=approved")
+    assert bob.post(f"/ra/requests/{number}/approve", data={"version": "1"}).status_code == 303
+    assert done_code(bob) == "approved"
     run_signer(app)
     assert certificate_of(app, number)
     entries = _audit(app, "request.approve")
@@ -337,6 +338,8 @@ def test_all_approvals_are_for_the_same_version(app: Flask) -> None:
         profile_store.update(get_session(), profile, actor="tests", base=1, content=content)
         get_session().commit()
     assert _refused(app, number, "bob", version=2) == "stale"
+    page = _client(app, "ana", "ra").get(f"/ra/requests/{number}").get_data(as_text=True)
+    assert "The profile is now at version 2: the first approval settled" in page
     approve(app, number, "bob", version=1)
     run_signer(app)
     assert certificate_of(app, number)

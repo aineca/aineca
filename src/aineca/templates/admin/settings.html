@@ -4,7 +4,7 @@
 {% block title %}{{ _("Settings") }}{% endblock %}
 {% block content %}
 <h1>{{ _("Settings") }}</h1>
-{%- set done = request.args.get("done") %}
+{%- set done = last_done() %}
 {%- if done %}
 <p class="status-message" role="status">{{ _("Saved.") }}</p>
 {%- endif %}

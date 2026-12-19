@@ -7,9 +7,9 @@
 <h1>{{ _("Request %(number)s", number=req.id) }}</h1>
 {% include "ra/_nav.html" %}
 {%- set messages = {"approved": _("Request approved and sent to the signer."), "recorded": _("Your approval is recorded. The request still needs others."), "rejected": _("Request rejected."), "sent": _("Sent to the signer again.")} %}
-{%- if request.args.get("done") in messages %}
-<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
-{%- elif request.args.get("done") == "not-sent" and req.status == "approved" %}
+{%- if last_done() in messages %}
+<p class="status-message" role="status">{{ messages[last_done()] }}</p>
+{%- elif last_done() == "not-sent" and req.status == "approved" %}
 <div class="report report--error" role="alert"><p>{{ _("The request is approved, but the signer's queue cannot be reached. Send it again once Valkey and the signer run.") }}</p></div>
 {%- endif %}
 {% include "auth/_error.html" %}
@@ -42,7 +42,8 @@
   <dt>{{ _("Validity") }}</dt><dd>{{ ngettext("%(num)d day", "%(num)d days", req.days) }}</dd>
   <dt>{{ _("Purposes") }}</dt><dd>{% for p in spec.extended_key_usage %}{{ labels.PURPOSE_LABELS[p] }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
   <dt>{{ _("Key usage") }}</dt><dd>{% for u in spec.key_usage %}{{ labels.KEY_USAGE_LABELS[u] }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
-  <dt>{{ _("Profile") }}</dt><dd>{{ req.profile.name }}, {{ _("version %(number)s", number=req.version.number) }}</dd>
+  <dt>{{ _("Profile") }}</dt><dd>{{ req.profile.name }}, {{ _("version %(number)s", number=req.version.number) }}
+    {%- if req.version.number < req.profile.version %}<br><strong>{{ _("The profile is now at version %(number)s: the first approval settled this request on the version above, and the certificate follows it.", number=req.profile.version) }}</strong>{% endif %}</dd>
   {%- set authority = assessment.authority if assessment else req.authority %}
   {%- if authority %}
   <dt>{{ _("Issuing CA") }}</dt><dd>{{ authority.name }}</dd>
@@ -50,7 +51,9 @@
 </dl>
 <h2>{{ _("Who asks") }}</h2>
 <dl class="facts">
-  <dt>{{ _("Subscriber") }}</dt><dd><a href="{{ url_for('subscribers.show', username=req.requester.username) }}">{{ req.requester.label }}</a> ({{ req.requester.username }})</dd>
+  <dt>{{ _("Subscriber") }}</dt><dd>
+    {%- if subscriber_page(req.requester) %}<a href="{{ url_for('subscribers.show', username=req.requester.username) }}">{{ req.requester.label }}</a>
+    {%- else %}{{ req.requester.label }}{% endif %} ({{ req.requester.username }})</dd>
   {%- if req.requester.email %}
   <dt>{{ _("E-mail") }}</dt><dd>{{ req.requester.email }} {% with user = req.requester %}{% include "users/_email_state.html" %}{% endwith %}</dd>
   {%- endif %}

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, render_template, request
 from flask_babel import get_locale
 from flask_babel import gettext as _
 from sqlalchemy import select
@@ -16,6 +16,7 @@ from aineca.auth import accounts, current_actor, current_user, flows, require
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, ROLES
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints._certificates import PAGE
+from aineca.blueprints._done import redirect_done
 from aineca.db import get_session
 from aineca.inputs import NAME
 from aineca.models.auth import ApiToken, User
@@ -171,7 +172,7 @@ def update(username: str) -> Response | str | tuple[str, int]:
             detached=detached,
             **_roles_context(),
         )
-    return redirect(url_for("users.show", username=user.username, done="saved"), code=303)
+    return redirect_done("saved", "users.show", username=user.username)
 
 
 @bp.post("/<username>/reset")
@@ -235,4 +236,4 @@ def revoke_token(username: str, token_id: int) -> Response:
         ),
     )
     get_session().commit()
-    return redirect(url_for("users.show", username=user.username, done="revoked"), code=303)
+    return redirect_done("revoked", "users.show", username=user.username)

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from typing import Any, Final
+from urllib.parse import quote, urlencode
 
 from flask import Flask, current_app, request
 from werkzeug.datastructures import FileStorage, MultiDict
@@ -330,6 +331,24 @@ def line(name: str, limit: int = inputs.LINE, default: str = "") -> str:
         The text.
     """
     return _line(request.form, name, limit, default)
+
+
+def same_page(**changed: str) -> str:
+    """The address of this page with some arguments changed, the others kept.
+
+    Each argument is encoded again: the page that reads it has checked it, and
+    the link only carries it.
+
+    Args:
+        **changed: The arguments to set.
+
+    Returns:
+        The path and its arguments.
+    """
+    kept = [(k, v) for k, v in request.args.items(multi=True) if k not in changed]
+    # One slash first, the rest encoded: "//host" or "/\\host" would lead elsewhere.
+    path = "/" + quote(request.path.lstrip("/"))
+    return f"{path}?{urlencode([*kept, *changed.items()])}"
 
 
 def query(name: str, limit: int = inputs.LINE, default: str = "") -> str:

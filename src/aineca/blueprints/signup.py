@@ -5,7 +5,16 @@ from __future__ import annotations
 
 from typing import Final
 
-from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from flask_babel import get_locale
 from flask_babel import gettext as _
 from redis.exceptions import RedisError
@@ -100,7 +109,8 @@ def sent() -> str:
 def _load(secret: str) -> EmailConfirmation:
     found = signup.find(get_session(), secret)
     if found is None:
-        abort(404)
+        # Still a 404, with a page that says what to do: the same for every reason.
+        abort(make_response(render_template("signup/expired.html"), 404))
     return found
 
 

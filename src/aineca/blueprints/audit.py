@@ -12,6 +12,7 @@ from typing import Any, Final
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 from flask_babel import gettext as _
 from redis.exceptions import RedisError
+from sqlalchemy import func, select
 from werkzeug.wrappers import Response
 
 from aineca import audit
@@ -95,6 +96,7 @@ def entry(seq: int) -> str:
     return render_template(
         "audit/entry.html",
         entry=found,
+        last=session.scalar(select(func.max(audit.AuditEntry.seq))),
         checkpoint=audit.checkpoint_for(found),
         personal=personal.reveal(session, found.action, found.details),
     )

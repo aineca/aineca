@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, render_template, request
 from flask_babel import get_locale
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response
@@ -12,6 +12,7 @@ from aineca import mail, officers, settings, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints._certificates import PAGE
+from aineca.blueprints._done import redirect_done
 from aineca.db import get_session
 from aineca.inputs import NAME
 from aineca.models.auth import User
@@ -105,7 +106,7 @@ def self_registration() -> Response | tuple[str, int]:
         session.rollback()
         return _index(_("This profile does not exist, or you are not attached to it.")), 400
     session.commit()
-    return redirect(url_for("subscribers.index", done="self-registration"), code=303)
+    return redirect_done("self-registration", "subscribers.index")
 
 
 @bp.route("/new", methods=["GET", "POST"])
@@ -207,7 +208,7 @@ def update(username: str) -> Response | tuple[str, int]:
         session.rollback()
         abort(403)
     session.commit()
-    return redirect(url_for("subscribers.show", username=username, done="saved"), code=303)
+    return redirect_done("saved", "subscribers.show", username=username)
 
 
 @bp.post("/<username>/profiles")
@@ -233,7 +234,7 @@ def set_profiles(username: str) -> Response | tuple[str, int]:
         session.rollback()
         abort(403)
     session.commit()
-    return redirect(url_for("subscribers.show", username=username, done="saved"), code=303)
+    return redirect_done("saved", "subscribers.show", username=username)
 
 
 @bp.post("/<username>/reset")

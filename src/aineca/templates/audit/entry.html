@@ -54,6 +54,6 @@
 {%- endif %}
 <p class="pager">
   {%- if entry.seq > 1 %}<a href="{{ url_for('audit.entry', seq=entry.seq - 1) }}">{{ _("Previous entry") }}</a>{% endif %}
-  <a href="{{ url_for('audit.entry', seq=entry.seq + 1) }}">{{ _("Next entry") }}</a>
+  {%- if entry.seq < last %}<a href="{{ url_for('audit.entry', seq=entry.seq + 1) }}">{{ _("Next entry") }}</a>{% endif %}
 </p>
 {% endblock %}

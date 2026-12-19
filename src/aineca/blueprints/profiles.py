@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, render_template, request
 from flask_babel import gettext as _
 from sqlalchemy import select
 from werkzeug.wrappers import Response
@@ -15,6 +15,7 @@ from aineca.auth import current_actor, current_user
 from aineca.blueprints import _dual
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _pki_labels as labels
+from aineca.blueprints._done import redirect_done
 from aineca.db import get_session
 from aineca.models.pki import Profile, ProfileVersion
 from aineca.profiles import store, templates
@@ -138,7 +139,7 @@ def create() -> str | tuple[str, int] | Response:
             return _form_page(content, name=name, problems=exc.problems), 400
         session.commit()
         done = "created" if profile.active else "created-disabled"
-        return redirect(url_for("profiles.show", name=profile.name, done=done), code=303)
+        return redirect_done(done, "profiles.show", name=profile.name)
     template = inputs.query("template")
     if not template:
         return render_template("profiles/new.html")
@@ -219,7 +220,7 @@ def set_approval(name: str) -> str | tuple[str, int] | Response:
         session.rollback()
         return _page(name, labels.officer_error(exc)), 409
     session.commit()
-    return redirect(url_for("profiles.show", name=name, done="approval"), code=303)
+    return redirect_done("approval", "profiles.show", name=name)
 
 
 @bp.get("/<name>/versions/<int:number>")
@@ -272,12 +273,12 @@ def edit(name: str) -> str | tuple[str, int] | Response:
         return _form_page(content, profile=_load(name), base=base, message=message), 409
     except store.UnchangedError:
         session.rollback()
-        return redirect(url_for("profiles.show", name=name, done="unchanged"), code=303)
+        return redirect_done("unchanged", "profiles.show", name=name)
     except store.NeedsSecondError:
         session.rollback()
         return _propose(profile, base, content, "")
     session.commit()
-    return redirect(url_for("profiles.show", name=name, done="saved"), code=303)
+    return redirect_done("saved", "profiles.show", name=name)
 
 
 def _propose(
@@ -308,7 +309,7 @@ def _propose(
         session.rollback()
         return _page(profile.name, _("This content is refused now. Nothing was proposed.")), 409
     session.commit()
-    return redirect(url_for("profiles.show", name=profile.name, done="proposed"), code=303)
+    return redirect_done("proposed", "profiles.show", name=profile.name)
 
 
 @bp.post("/<name>/exception")
@@ -345,4 +346,4 @@ def set_state(name: str) -> Response | tuple[str, int]:
         return _propose(profile, profile.version, dict(profile.current.content), "enable")
     session.commit()
     done = "enabled" if active else "disabled"
-    return redirect(url_for("profiles.show", name=name, done=done), code=303)
+    return redirect_done(done, "profiles.show", name=name)

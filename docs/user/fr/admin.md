@@ -64,6 +64,10 @@ opérateur ou un abonné, ou retirer le rôle d'opérateur, renvoie en approbati
 les demandes de certificat concernées ; la page les énumère. Retirer le rôle
 d'opérateur détache aussi le compte de ses profils et des demandes encore ouvertes
 déposées sous ceux-ci : lui rendre le rôle plus tard ne le rattache à aucun.
+Un compte qui perd le rôle d'abonné garde **Mes certificats** dans les pages web
+tant qu'il possède des certificats : il peut toujours les voir, les télécharger
+et demander leur révocation, mais pas en demander de nouveaux. Ses jetons d'API
+et ses certificats clients gardent seulement les rôles qui leur ont été donnés.
 
 **Réinitialiser et créer un lien de configuration** sert quand une clé de
 sécurité ou un téléphone est perdu, ou qu'un moyen d'authentification a pu

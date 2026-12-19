@@ -315,7 +315,7 @@ def test_self_registration_pages(  # noqa: PLR0917
             _check(themed_page)
         themed_page.fill("#email", f"{uuid.uuid4().hex}@example.org")
         themed_page.locator("form[action='/account/email'] button").click()
-        themed_page.wait_for_url("**done=email-sent")
+        themed_page.locator(".status-message").wait_for()
         run_jobs(live_app)
         themed_page.goto(f"{live_server}{mailbox.link()}")
         _check(themed_page)

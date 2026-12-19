@@ -119,14 +119,28 @@ def login() -> Response | str | tuple[str, int]:
         flows.address_failed()
         _record("auth.login", user or typed, "failed", step="password", reason=reason)
         db.commit()
-        return render_template("auth/login.html", next=target, error=failure), 401
+        # The name stays in the form, unless it may be a password typed there.
+        kept = typed if typed != "-" else ""
+        return render_template("auth/login.html", next=target, error=failure, username=kept), 401
     if not accounts.has_second_factor(user):
         _record("auth.login", user, "refused", step="password", reason="no second factor")
         db.commit()
+        link_open = user.setup_hash is not None and (
+            user.setup_expires is not None and user.setup_expires > chain.now()
+        )
+        error = (
+            _(
+                "This account is not set up yet: open again the setup link you received, "
+                "to add a second factor."
+            )
+            if link_open
+            else _(
+                "This account is not set up yet, and its setup link has expired. Ask your "
+                "registration officer or an administrator for a new one."
+            )
+        )
         return render_template(
-            "auth/login.html",
-            next=target,
-            error=_("This account is not set up yet. Ask an administrator for a setup link."),
+            "auth/login.html", next=target, error=error, username=user.username
         ), 403
     locks.password_accepted(db, user.username, address)
     db.commit()

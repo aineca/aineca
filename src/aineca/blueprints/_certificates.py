@@ -7,12 +7,13 @@ from typing import Any, Final
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
-from flask import Response, abort
+from flask import Response, abort, make_response
 from flask_babel import gettext as _
 
 from aineca import openings, registration
+from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _pki_labels as labels
-from aineca.models.ra import Certificate
+from aineca.models.ra import Certificate, CertificateRequest
 
 PAGE: Final = 50
 FORMS: Final = {
@@ -29,6 +30,27 @@ def context() -> dict[str, Any]:
         The template context.
     """
     return {"labels": labels}
+
+
+def request_page(page: str, req: CertificateRequest) -> str | Response:
+    """A request's page, whole once the signer is done with it.
+
+    While the signer works, htmx asks for the page every few seconds and
+    replaces only the state. Once it is done, the actions around change too,
+    so the answer replaces the whole content.
+
+    Args:
+        page: The page.
+        req: The request.
+
+    Returns:
+        The page, with the htmx headers that swap the content when it is done.
+    """
+    if req.status == "approved" or not inputs.is_htmx("progress"):
+        return page
+    whole = make_response(page)
+    whole.headers.update({"HX-Retarget": "#main", "HX-Reselect": "#main", "HX-Reswap": "outerHTML"})
+    return whole
 
 
 def pem(ders: list[bytes]) -> str:

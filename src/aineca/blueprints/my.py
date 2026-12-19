@@ -3,15 +3,16 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, render_template, request
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response as BaseResponse
 
 from aineca import registration, revocation, subscribers
-from aineca.auth import current_actor, current_user
+from aineca.auth import OWN, can, current_actor, current_user
 from aineca.blueprints import _certificates as common
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _numbers as numbers
+from aineca.blueprints._done import redirect_done
 from aineca.blueprints._pki_labels import problem_label
 from aineca.db import get_session
 from aineca.models.auth import User
@@ -32,6 +33,8 @@ def _me() -> User:
 
 
 def _profiles() -> list[Profile]:
+    if not can(OWN):  # a former subscriber: its certificates only
+        return []
     return [p for p in subscribers.profiles_of(get_session(), _me()) if p.active]
 
 
@@ -64,6 +67,7 @@ def index() -> str:
         older=found[common.PAGE - 1].id if len(found) > common.PAGE else None,
         requests=registration.requests(session, requester=me, limit=10) if not before else [],
         profiles=_profiles(),
+        subscriber=can(OWN),
     )
 
 
@@ -137,11 +141,11 @@ def create() -> str | tuple[str, int] | BaseResponse:
             form["csr"] = ""
         return _form_page(profile, form, [problem_label(p) for p in exc.problems]), 400
     session.commit()
-    return redirect(url_for("my.show_request", number=filed.id, done="filed"), code=303)
+    return redirect_done("filed", "my.show_request", number=filed.id)
 
 
 @bp.get("/requests/<int:number>")
-def show_request(number: int) -> str:
+def show_request(number: int) -> str | Response:
     """Show one of the subscriber's requests.
 
     Args:
@@ -150,7 +154,8 @@ def show_request(number: int) -> str:
     Returns:
         The page.
     """
-    return render_template("my/request.html", req=_request(number))
+    found = _request(number)
+    return common.request_page(render_template("my/request.html", req=found), found)
 
 
 @bp.post("/requests/<int:number>/cancel")
@@ -171,7 +176,7 @@ def cancel(number: int) -> BaseResponse | tuple[str, int]:
         page = render_template("my/request.html", req=_request(number), error=common.message(exc))
         return page, 409
     session.commit()
-    return redirect(url_for("my.show_request", number=number, done="cancelled"), code=303)
+    return redirect_done("cancelled", "my.show_request", number=number)
 
 
 @bp.get("/certificates/<int:number>")
@@ -223,7 +228,7 @@ def ask_revocation(number: int) -> BaseResponse | tuple[str, int]:
         session.rollback()
         return _certificate_page(number, common.message(exc)), 409
     session.commit()
-    return redirect(url_for("my.show", number=number, done="asked"), code=303)
+    return redirect_done("asked", "my.show", number=number)
 
 
 @bp.get("/certificates/<int:number>/<form>")

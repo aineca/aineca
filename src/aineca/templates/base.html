@@ -48,8 +48,7 @@
               {%- if code == get_locale()|string %}
               <span class="language__current" lang="{{ code }}" aria-current="true">{{ label }}</span>
               {%- else %}
-              {#- After a form post the address takes posts only: switch on the portal. #}
-              <a href="{{ request.path if request.method == 'GET' else url_for('public.index') }}?lang={{ code }}" lang="{{ code }}" hreflang="{{ code }}">{{ label }}</a>
+              <a href="{{ language_link(code) }}" lang="{{ code }}" hreflang="{{ code }}">{{ label }}</a>
               {%- endif %}
             </li>
             {%- endfor %}
@@ -62,7 +61,9 @@
     <nav class="site-nav" aria-label="{{ _('Main') }}">
       <ul>
         {%- for endpoint, label, permissions in NAVIGATION if nav_visible(permissions) %}
-        <li><a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a></li>
+        {%- with current = nav_current(endpoint) %}
+        <li><a href="{{ url_for(endpoint) }}"{% if current %} aria-current="{{ current }}"{% endif %}>{{ label }}</a></li>
+        {%- endwith %}
         {%- endfor %}
       </ul>
     </nav>

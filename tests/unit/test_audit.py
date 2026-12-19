@@ -593,6 +593,10 @@ def test_pages(audit_app: Flask) -> None:
     html = client.get("/admin/audit/entries/2?lang=en").get_data(as_text=True)
     assert "key:s/1" in html
     assert "not signed yet" in html
+    assert 'href="/admin/audit/entries/3"' in html
+    html = client.get("/admin/audit/entries/4?lang=en").get_data(as_text=True)
+    assert 'href="/admin/audit/entries/3"' in html
+    assert 'href="/admin/audit/entries/5"' not in html  # the last one: no next entry
     assert client.get("/admin/audit/entries/99").status_code == 404
     assert "No checkpoint yet." in client.get("/admin/audit/checkpoints").get_data(as_text=True)
 

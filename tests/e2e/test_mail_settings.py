@@ -33,7 +33,7 @@ def test_set_the_mail_server(
         expect(trial).to_contain_text("The server accepted the test message")
         assert mailbox.last()[0] == "browser@example.org"
         page.get_by_role("button", name="Stop sending e-mail").click()
-        page.wait_for_url("**done=saved")
+        expect(page.locator(".status-message")).to_have_text("Saved.")
         expect(page.get_by_label("Server")).to_have_value("")
         expect(page.get_by_role("button", name="Send a test message")).to_have_count(0)
     assert not browser_errors.messages

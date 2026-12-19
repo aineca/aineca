@@ -23,7 +23,7 @@ from aineca.models.ra import CertificateRequest, Proposal
 from aineca.models.status import CRL
 from aineca.profiles import store
 from aineca.signer import service
-from tests.conftest import api_headers, sign_in
+from tests.conftest import api_headers, done_code, sign_in
 from tests.dual import FIRST, SECOND, allow_exception, ca_administrator
 from tests.registration import (
     SignerStore,
@@ -268,7 +268,8 @@ def test_revocation_pages(app: Flask) -> None:
     assert "Withdraw my proposal" in first.get("/ca/proposals").get_data(as_text=True)
     assert second.post("/ca/proposals/1/withdraw").status_code == 409
     approved = second.post("/ca/proposals/1/approve", data={"confirm": "issuing-classical"})
-    assert approved.headers["Location"].endswith("issuing-classical?done=approved")
+    assert approved.headers["Location"].endswith("issuing-classical")
+    assert done_code(second) == "approved"
     assert "This CA is revoked" in second.get(path).get_data(as_text=True)
     assert "Nothing waits." in second.get("/ca/proposals").get_data(as_text=True)
 
@@ -289,7 +290,8 @@ def test_a_profile_with_an_exception_waits_to_be_enabled(app: Flask) -> None:
         assert not profile.active
     first = _client(app, FIRST)
     proposed = first.post("/ca/profiles/old/state", data={"active": "1"})
-    assert proposed.headers["Location"].endswith("old?done=proposed")
+    assert proposed.headers["Location"].endswith("old")
+    assert done_code(first) == "proposed"
     with app.app_context():
         profile = store.find(get_session(), "old")
         assert profile is not None
@@ -360,7 +362,8 @@ def test_narrowing_needs_one_person_and_widening_two(app: Flask) -> None:
     first = _client(app, FIRST)
     base, wider = _content(app, legacy_key_types=["ec-p256", "rsa-2048"])
     proposed = first.post("/ca/profiles/old/edit", data=_form(wider, base))
-    assert proposed.headers["Location"].endswith("old?done=proposed")
+    assert proposed.headers["Location"].endswith("old")
+    assert done_code(first) == "proposed"
     assert _content(app)[0] == base  # no version yet
     # Another change to the profile meanwhile ends the proposal.
     base, longer = _content(app, max_days=200)
@@ -850,7 +853,8 @@ def test_another_issuer_takes_two(app: Flask) -> None:
         "/ca/authorities/issuing-classical/update",
         data={"pem": moved.decode(), "sha256": _sha(moved)},
     )
-    assert page.headers["Location"].endswith("issuing-classical?done=proposed")
+    assert page.headers["Location"].endswith("issuing-classical")
+    assert done_code(first) == "proposed"
     with app.app_context():
         ca = authorities.find(get_session(), "issuing-classical")
         assert ca is not None

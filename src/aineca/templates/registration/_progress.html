@@ -6,7 +6,8 @@
 <section id="progress" class="panel" aria-labelledby="progress-heading"
   {%- if req.status == "approved" %} hx-get="{{ page }}" hx-select="#progress" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   <h2 id="progress-heading">{{ _("State") }}</h2>
-  <p role="status">{{ status(req, labels) }}</p>
+  {#- After the signer, the whole content is swapped: focus goes to the new state. #}
+  <p role="status"{% if polling() and req.status != "approved" %} tabindex="-1" autofocus{% endif %}>{{ status(req, labels) }}</p>
   {%- if req.status == "approved" %}
   <noscript><p><a href="{{ page }}">{{ _("Refresh") }}</a></p></noscript>
   {%- elif req.certificate %}

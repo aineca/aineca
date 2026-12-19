@@ -7,8 +7,8 @@
 <h1>{{ _("Request %(number)s", number=req.id) }}</h1>
 <p><a href="{{ url_for('my.index') }}">{{ _("My certificates") }}</a></p>
 {%- set messages = {"filed": _("Request filed. The registration authority will look at it; its state is shown here."), "cancelled": _("Request withdrawn.")} %}
-{%- if request.args.get("done") in messages %}
-<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
+{%- if last_done() in messages %}
+<p class="status-message" role="status">{{ messages[last_done()] }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
 {% include "registration/_progress.html" %}

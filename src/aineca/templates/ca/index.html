@@ -5,7 +5,7 @@
 {% block content %}
 <h1>{{ _("Certification authority") }}</h1>
 {% include "ca/_nav.html" %}
-{%- if request.args.get("done") == "removed" %}
+{%- if last_done() == "removed" %}
 <p class="status-message" role="status">{{ _("CA removed from AINECA. Its key and its certificate still exist.") }}</p>
 {%- endif %}
 {%- if unattended %}

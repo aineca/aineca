@@ -6,7 +6,7 @@
 {% block content %}
 <h1>{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}</h1>
 <p><a href="{{ url_for('my.index') }}">{{ _("My certificates") }}</a></p>
-{%- if request.args.get("done") == "asked" %}
+{%- if last_done() == "asked" %}
 <p class="status-message" role="status">{{ _("Request sent. Stop using the certificate now, if its key leaked.") }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}

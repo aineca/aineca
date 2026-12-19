@@ -15,20 +15,21 @@ from flask import Flask
 from flask.testing import FlaskClient
 
 from aineca import registration, settings
-from aineca.auth import accounts
+from aineca.auth import accounts, tokens
 from aineca.blueprints import _certificates
 from aineca.blueprints import _pki_labels as labels
 from aineca.db import get_session
 from aineca.profiles import identity
 from aineca.profiles import store as profile_store
 from aineca.signer import service
-from tests.conftest import api_headers, sign_in
+from tests.conftest import api_headers, done_code, sign_in
 from tests.registration import (
     SignerStore,
     add_profile,
     allow,
     approve,
     attach_everywhere,
+    certificate_of,
     file_request,
     install,
     make_csr,
@@ -118,7 +119,7 @@ def test_the_whole_way_through_the_pages(app: Flask, sam: FlaskClient, rita: Fla
     assert "issuing-classical" in page
     assert "Approve and issue" in page
     response = rita.post("/ra/requests/1/approve", data={"version": "1", "reason": "By phone"})
-    assert response.headers["Location"].endswith("done=approved")
+    assert done_code(rita) == "approved"
     assert 'hx-trigger="every 2s"' in rita.get("/ra/requests/1").get_data(as_text=True)
     assert rita.post("/ra/requests/1/send").status_code == 303
     run_signer(app)
@@ -484,3 +485,120 @@ def test_the_officer_sees_what_the_certificate_may_be_used_for(
     approve(app, number, "rita")
     page = rita.get(f"/ra/requests/{number}").get_data(as_text=True)
     assert "<dt>Purposes</dt><dd>TLS server</dd>" in page
+
+
+def _no_longer_subscriber(app: Flask, username: str) -> FlaskClient:
+    with app.app_context():
+        session = get_session()
+        user = accounts.find(session, username)
+        assert user is not None
+        accounts.update(session, user, actor="admin", acting_user=None, roles=[])
+        session.commit()
+    return _client(app, username)
+
+
+def test_a_former_subscriber_keeps_its_certificates(app: Flask, rita: FlaskClient) -> None:
+    _client(app, "sam", "subscriber")
+    allow(app, "sam", ["web"])
+    number = _issued(app)
+    certificate = certificate_of(app, number).id
+    sam = _no_longer_subscriber(app, "sam")
+    page = sam.get("/my/").get_data(as_text=True)
+    assert "is no longer a subscriber" in page
+    assert 'href="/my/requests/new"' not in page
+    assert 'href="/my/"' in sam.get("/").get_data(as_text=True)  # in the menu and the portal
+    assert sam.get(f"/my/certificates/{certificate}").status_code == 200
+    assert sam.get(f"/my/certificates/{certificate}/pem").status_code == 200
+    asked = sam.post(
+        f"/my/certificates/{certificate}/revocation", data={"reason": "key_compromise"}
+    )
+    assert asked.status_code == 303
+    # Filing a new request stays a subscriber's.
+    assert sam.get("/my/requests/new").status_code == 403
+    assert sam.post("/my/requests/new", data={"profile": "web"}).status_code == 403
+    # The officer reads the holder's name, not a link to a page that no longer opens.
+    for path in (f"/ra/requests/{number}", f"/ra/certificates/{certificate}"):
+        shown = rita.get(path).get_data(as_text=True)
+        assert "/ra/subscribers/sam" not in shown, path
+
+
+def test_a_token_keeps_to_its_roles(app: Flask, rita: FlaskClient) -> None:
+    _client(app, "sam", "subscriber", "auditor")
+    allow(app, "sam", ["web"])
+    certificate = certificate_of(app, _issued(app)).id
+    with app.app_context():
+        session = get_session()
+        user = accounts.find(session, "sam")
+        assert user is not None
+        _token, secret = tokens.create(session, user, "audit only", 1, ["auditor"])
+        session.commit()
+    scoped = {"Authorization": f"Bearer {secret}"}
+    for path in ("/api/v1/my/certificates", f"/api/v1/my/certificates/{certificate}"):
+        assert app.test_client().get(path, headers=scoped).status_code == 403
+    asked = app.test_client().post(
+        f"/api/v1/my/certificates/{certificate}/revocation-requests",
+        headers=scoped,
+        json={"reason": "key_compromise"},
+    )
+    assert asked.status_code == 403
+
+
+def test_a_page_asking_again_leaves_the_message(
+    app: Flask, sam: FlaskClient, rita: FlaskClient
+) -> None:
+    certificate = certificate_of(app, _issued(app)).id
+    waiting = file_request(app, "sam", make_csr("other.example.org", ["other.example.org"]))
+    approve(app, waiting, "rita")
+    revoked = rita.post(f"/ra/certificates/{certificate}/revoke", data={"reason": "superseded"})
+    assert revoked.status_code == 303
+    # Another tab polls a request the signer has not done yet.
+    rita.get(f"/ra/requests/{waiting}", headers={"HX-Request": "true", "HX-Target": "progress"})
+    page = rita.get(f"/ra/certificates/{certificate}").get_data(as_text=True)
+    assert "Certificate revoked." in page
+
+
+def test_an_account_without_certificates_still_needs_the_role(app: Flask) -> None:
+    nobody = _client(app, "nina")
+    assert nobody.get("/my/").status_code == 403
+    assert 'href="/my/"' not in nobody.get("/").get_data(as_text=True)
+
+
+def test_a_link_cannot_say_something_was_done(
+    app: Flask, sam: FlaskClient, rita: FlaskClient
+) -> None:
+    number = _issued(app)
+    certificate = certificate_of(app, number).id
+    page = rita.get(f"/ra/certificates/{certificate}?done=revoked").get_data(as_text=True)
+    assert "Certificate revoked." not in page
+    page = rita.get(f"/ra/requests/{number}?done=rejected").get_data(as_text=True)
+    assert "Request rejected." not in page
+    page = sam.get(f"/my/certificates/{certificate}?done=asked").get_data(as_text=True)
+    assert "Request sent." not in page
+    # Said once, after the form.
+    revoked = rita.post(f"/ra/certificates/{certificate}/revoke", data={"reason": "superseded"})
+    assert revoked.status_code == 303
+    assert "Certificate revoked." in rita.get(f"/ra/certificates/{certificate}").get_data(
+        as_text=True
+    )
+    assert "Certificate revoked." not in rita.get(f"/ra/certificates/{certificate}").get_data(
+        as_text=True
+    )
+
+
+def test_the_whole_page_follows_once_the_signer_is_done(
+    app: Flask, sam: FlaskClient, rita: FlaskClient
+) -> None:
+    polling = {"HX-Request": "true", "HX-Target": "progress"}
+    waiting = file_request(app, "sam", CSR)
+    approve(app, waiting, "rita")
+    for client, path in ((rita, "/ra/requests"), (sam, "/my/requests")):
+        answer = client.get(f"{path}/{waiting}", headers=polling)
+        assert "HX-Retarget" not in answer.headers  # the state only, while the signer works
+    run_signer(app)
+    for client, path in ((rita, "/ra/requests"), (sam, "/my/requests")):
+        answer = client.get(f"{path}/{waiting}", headers=polling)
+        assert answer.headers["HX-Retarget"] == "#main"
+        assert answer.headers["HX-Reselect"] == "#main"
+        assert 'id="main"' in (text := answer.get_data(as_text=True))
+        assert '<p role="status" tabindex="-1" autofocus>' in text  # focus follows the state
+        assert "HX-Retarget" not in client.get(f"{path}/{waiting}").headers

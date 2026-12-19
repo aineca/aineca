@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from flask import Flask, Response
+from flask import Flask, Response, request, url_for
 from flask_babel import Babel, get_locale
 
 from aineca.config import LANGUAGES
@@ -53,6 +53,23 @@ def remember_language(response: Response) -> Response:
     return response
 
 
+def language_link(code: str) -> str:
+    """The address of this page in another language, its arguments kept.
+
+    Args:
+        code: The language.
+
+    Returns:
+        The address; after a form post, the portal's, since that address
+        takes posts only.
+    """
+    from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this module)
+
+    if request.method == "POST":
+        return url_for("public.index", lang=code)
+    return _inputs.same_page(lang=code)
+
+
 def init_app(app: Flask) -> None:
     """Configure Flask-Babel on the application.
 
@@ -65,4 +82,5 @@ def init_app(app: Flask) -> None:
     app.jinja_env.policies["ext.i18n.trimmed"] = True
     app.jinja_env.globals["LANGUAGES"] = LANGUAGES
     app.jinja_env.globals["get_locale"] = get_locale
+    app.jinja_env.globals["language_link"] = language_link
     app.after_request(remember_language)

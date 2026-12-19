@@ -40,3 +40,17 @@ def test_language_switcher_marks_current(client: FlaskClient) -> None:
     html = client.get("/api/?lang=fr").get_data(as_text=True)
     assert 'aria-current="true">Français' in html
     assert 'href="/api/?lang=en"' in html
+
+
+def test_switching_language_keeps_the_arguments(client: FlaskClient) -> None:
+    html = client.get('/api/?q=a b&x=1&x=2&lang=fr&e="><i>').get_data(as_text=True)
+    assert 'href="/api/?q=a+b&amp;x=1&amp;x=2&amp;e=%22%3E%3Ci%3E&amp;lang=en"' in html
+    elsewhere = (
+        ("/\\evil.example/x", "/%5Cevil.example/x"),
+        ("//evil.example/x", "/evil.example/x"),
+    )
+    for path, kept in elsewhere:
+        html = client.get("/", environ_overrides={"PATH_INFO": path}).get_data(as_text=True)
+        assert f'href="{kept}?lang=' in html, path  # never to another host
+    html = client.get("/login?next=/ra/requests").get_data(as_text=True)
+    assert 'href="/login?next=%2Fra%2Frequests&amp;lang=en"' in html

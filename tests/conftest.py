@@ -62,6 +62,13 @@ def gunicorn_arbiter(loglevel: str = "info") -> Any:
     return SimpleNamespace(cfg=SimpleNamespace(loglevel=loglevel))
 
 
+def done_code(client: FlaskClient) -> str:
+    """What the last form did, as the page it leads to says it once."""
+    with client.session_transaction() as cookie:
+        found = [text for category, text in cookie.get("_flashes", []) if category == "done"]
+    return found[-1] if found else ""
+
+
 def make_app(**overrides: Any) -> Flask:
     """Create an application configured for tests."""
     from aineca import create_app

@@ -12,7 +12,7 @@
   <input type="hidden" name="next" value="{{ next }}">
   <div class="field">
     <label for="username">{{ _("User name") }}</label>
-    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required{% if username %} value="{{ username }}"{% endif %}>
   </div>
   <div class="field">
     <label for="password">{{ _("Password") }}</label>

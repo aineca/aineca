@@ -34,6 +34,9 @@ def test_placeholder_pages_in_both_languages(
 def test_navigation_marks_current_page(admin_client: FlaskClient) -> None:
     html = admin_client.get("/ca/").get_data(as_text=True)
     assert 'href="/ca/" aria-current="page"' in html
+    # A page under a section marks the section.
+    html = admin_client.get("/admin/audit/").get_data(as_text=True)
+    assert 'href="/admin/" aria-current="true"' in html
 
 
 @pytest.mark.parametrize(

@@ -6,8 +6,8 @@
 <h1>{{ spec.title }}</h1>
 {% include "ca/_nav.html" %}
 {%- set messages = {"created": _("Profile created."), "saved": _("Saved as version %(number)s.", number=profile.version), "unchanged": _("Nothing had changed: no version was added."), "enabled": _("Profile enabled."), "disabled": _("Profile disabled.")} %}
-{%- if request.args.get("done") in messages %}
-<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
+{%- if last_done() in messages %}
+<p class="status-message" role="status">{{ messages[last_done()] }}</p>
 {%- endif %}
 <p><code>{{ profile.name }}</code>, {{ _("version %(number)s", number=profile.version) }} {% if not profile.active %}<span class="badge">{{ _("disabled") }}</span>{% endif %}</p>
 {% include "ca_profiles/_content.html" %}

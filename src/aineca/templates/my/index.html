@@ -6,6 +6,8 @@
 <h1>{{ _("My certificates") }}</h1>
 {%- if profiles %}
 <p><a class="button" href="{{ url_for('my.create') }}">{{ _("Request a certificate") }}</a></p>
+{%- elif not subscriber %}
+<div class="notice"><p>{{ _("Your account is no longer a subscriber: you can still see your certificates and ask for their revocation, but not request new ones.") }}</p></div>
 {%- else %}
 <div class="notice"><p>{{ _("You cannot request certificates yet: ask the registration authority for a certificate profile.") }}</p></div>
 {%- endif %}

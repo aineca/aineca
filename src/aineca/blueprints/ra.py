@@ -15,6 +15,7 @@ from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _numbers as numbers
+from aineca.blueprints._done import redirect_done
 from aineca.blueprints._pki_labels import STATUS_LABELS, problem_label
 from aineca.db import get_session
 from aineca.models.auth import User
@@ -74,9 +75,9 @@ def index() -> str:
     )
 
 
-def _request_page(number: int, error: str = "") -> str:
+def _request_page(number: int, error: str = "", found: CertificateRequest | None = None) -> str:
     session = get_session()
-    found = _request(number)
+    found = found or _request(number)
     decidable = found.status in registration.DECIDABLE
     assessment = registration.assess(session, found) if decidable else None
     stands = registration.standing(session, found, _officer()) if decidable else None
@@ -96,7 +97,7 @@ def _request_page(number: int, error: str = "") -> str:
 
 
 @bp.get("/requests/<int:number>")
-def show_request(number: int) -> str:
+def show_request(number: int) -> str | Response:
     """Show a request and what it would issue.
 
     Args:
@@ -105,7 +106,8 @@ def show_request(number: int) -> str:
     Returns:
         The page.
     """
-    return _request_page(number)
+    found = _request(number)
+    return common.request_page(_request_page(number, found=found), found)
 
 
 @bp.post("/requests/<int:number>/approve")
@@ -140,7 +142,7 @@ def approve(number: int) -> BaseResponse | tuple[str, int]:
         done = "recorded"
     else:
         done = "approved" if registration.send(session, found) else "not-sent"
-    return redirect(url_for("ra.show_request", number=number, done=done), code=303)
+    return redirect_done(done, "ra.show_request", number=number)
 
 
 @bp.post("/requests/<int:number>/reject")
@@ -166,7 +168,7 @@ def reject(number: int) -> BaseResponse | tuple[str, int]:
         session.rollback()
         return _request_page(number, common.message(exc)), 409
     session.commit()
-    return redirect(url_for("ra.show_request", number=number, done="rejected"), code=303)
+    return redirect_done("rejected", "ra.show_request", number=number)
 
 
 @bp.post("/requests/<int:number>/send")
@@ -182,7 +184,7 @@ def send(number: int) -> BaseResponse:
     found = _request(number)
     sent = registration.resend(get_session(), found, actor=current_actor())
     done = "sent" if sent else "not-sent"
-    return redirect(url_for("ra.show_request", number=number, done=done), code=303)
+    return redirect_done(done, "ra.show_request", number=number)
 
 
 @bp.get("/certificates")
@@ -274,7 +276,7 @@ def revoke(number: int) -> BaseResponse | tuple[str, int]:
         return _certificate_page(number, common.message(exc)), 409
     session.commit()
     revocation.announce(session, certificate.authority)
-    return redirect(url_for("ra.show_certificate", number=number, done="revoked"), code=303)
+    return redirect_done("revoked", "ra.show_certificate", number=number)
 
 
 @bp.post("/certificates/<int:number>/key-compromise")
@@ -295,7 +297,7 @@ def report_compromise(number: int) -> BaseResponse | tuple[str, int]:
         return _certificate_page(number, common.message(exc)), 409
     session.commit()
     revocation.announce(session, certificate.authority)
-    return redirect(url_for("ra.show_certificate", number=number, done="reported"), code=303)
+    return redirect_done("reported", "ra.show_certificate", number=number)
 
 
 @bp.post("/certificates/<int:number>/same-key/revoke")
@@ -319,7 +321,7 @@ def revoke_same_key(number: int) -> BaseResponse | tuple[str, int]:
     session.commit()
     for authority in {other.authority_id: other.authority for other in revoked}.values():
         revocation.announce(session, authority)
-    return redirect(url_for("ra.show_certificate", number=number, done="same-key"), code=303)
+    return redirect_done("same-key", "ra.show_certificate", number=number)
 
 
 @bp.get("/revocations")
@@ -357,4 +359,4 @@ def keep(number: int) -> BaseResponse | tuple[str, int]:
         session.rollback()
         return _certificate_page(number, common.message(exc)), 409
     session.commit()
-    return redirect(url_for("ra.show_certificate", number=number, done="kept"), code=303)
+    return redirect_done("kept", "ra.show_certificate", number=number)
