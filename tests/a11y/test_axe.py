@@ -638,3 +638,62 @@ def test_lookalike_warnings(  # noqa: PLR0917
             _check(page)
             assert page.evaluate("document.documentElement.scrollWidth") <= width
     context.close()
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_request_messages(  # noqa: PLR0917
+    themed_page: Page,
+    browser: Browser,
+    live_app: Flask,
+    live_server: str,
+    live_registration: Registration,
+    lang: str,
+) -> None:
+    """The messages on a request, for its author, its officers and the administrators."""
+    from aineca import discussion
+    from aineca.auth import accounts
+    from aineca.db import get_session
+    from aineca.models.ra import CertificateRequest
+
+    ra = live_registration
+    allow(live_app, ra.subscriber, [ra.profile])
+    number = file_request(
+        live_app, ra.subscriber, make_csr("www.example.org", ["www.example.org"]), ra.profile
+    )
+    with live_app.app_context():
+        session = get_session()
+        asked = session.get(CertificateRequest, number)
+        assert asked is not None
+        for name, body in (
+            (ra.subscriber, "Which key type?\nhttps://example.org/" + "a-long-word" * 12),
+            ("browser", "P-384, as the profile says."),
+        ):
+            author = accounts.find(session, name)
+            assert author is not None
+            discussion.write(session, asked, author, actor=name, body=body)
+        session.commit()
+    for path in (
+        f"/ra/requests/{number}",
+        "/admin/requests/",
+        f"/admin/requests/{number}",
+        "/admin/requests/?number=x",
+    ):
+        themed_page.goto(f"{live_server}{path}{'&' if '?' in path else '?'}lang={lang}")
+        _check(themed_page)
+    theme = themed_page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")
+    context = browser.new_context(
+        color_scheme="dark" if theme else "light",
+        bypass_csp=True,
+        storage_state=ra.subscriber_state,
+    )
+    page = context.new_page()
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.goto(f"{live_server}/my/requests/{number}?lang={lang}")
+    _check(page)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    # Past the field's own limit, as a script would send it.
+    page.evaluate("document.querySelector('#message').value = 'x'.repeat(2001)")
+    page.locator("#messages button[type=submit]").click()
+    page.locator(".report--error").wait_for()
+    _check(page)
+    context.close()

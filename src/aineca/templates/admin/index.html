@@ -14,6 +14,9 @@
   {%- if can("settings.manage") %}
   <li><a href="{{ url_for('admin.settings_page') }}">{{ _("Settings") }}</a>: {{ _("self-registration and outgoing e-mail") }}</li>
   {%- endif %}
+  {%- if can("requests.messages") %}
+  <li><a href="{{ url_for('messages.index') }}">{{ _("Messages on a request") }}</a>: {{ _("read and answer those of any request") }}</li>
+  {%- endif %}
   {%- if config.DEMO_MODE and can("demo.run") %}
   <li><a href="{{ url_for('admin.demo_job') }}">{{ _("Demo job") }}</a></li>
   {%- endif %}

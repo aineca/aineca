@@ -142,6 +142,18 @@ auprès de tous les opérateurs. Avant de signer, le service de signature vérif
 à nouveau que les comptes sont actifs et que les opérateurs ont toujours le
 rôle ; une réinitialisation n'est vérifiée qu'ici.
 
+### Messages
+
+Au bas de la page d'une demande, vous et son auteur pouvez vous écrire tant
+qu'elle est ouverte : demandez un détail plutôt que de la refuser. Tous les
+opérateurs qui voient la demande lisent le fil ; l'auteur voit « Autorité
+d'enregistrement », pas votre nom. Texte brut seulement, 2000 caractères au
+plus, 20 messages par demande et 50 par jour pour chaque compte. Quand l'auteur
+écrit, les opérateurs qui voient la demande sont prévenus par e-mail, avec un
+lien et jamais le texte. Un message n'est pas une décision : approuvez ou
+refusez comme d'habitude. Les messages sont supprimés 30 jours après
+l'émission, le refus ou le retrait de la demande.
+
 ## Quand le certificat n'arrive pas
 
 - **Aucun service de signature ne détient la clé de l'AC de ce profil** : le

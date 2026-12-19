@@ -19,6 +19,7 @@ from aineca.blueprints import (
     api_ca,
     api_ca_profiles,
     api_certificates,
+    api_messages,
     api_ra,
     api_users,
 )
@@ -159,6 +160,7 @@ def init_app(app: Flask) -> Api:
         api_ra.my,
         api_ra.registry,
         api_ra.people,
+        api_messages.admins,
         api_ca.authorities,
         api_ca_profiles.blp,
         api_ca.profiles,

@@ -229,6 +229,17 @@ msgstr ""
 msgid "A country is two capital letters, such as FR."
 msgstr "Un pays s'écrit en deux lettres majuscules, comme FR."
 
+msgid "A deleted account"
+msgstr "Un compte supprimé"
+
+#, python-format
+msgid ""
+"A message was written on the certificate request %(number)s. Sign in to "
+"read it:"
+msgstr ""
+"Un message a été écrit sur la demande de certificat %(number)s. "
+"Connectez-vous pour le lire :"
+
 msgid ""
 "A name has 1 to 64 lower-case letters, digits, dots, dashes or "
 "underscores, and starts with a letter or a digit."
@@ -471,6 +482,9 @@ msgstr ""
 
 msgid "AINECA needs at least one active administrator."
 msgstr "AINECA a besoin d'au moins un administrateur actif."
+
+msgid "AINECA never copies the messages into e-mail."
+msgstr "AINECA ne recopie jamais les messages dans un e-mail."
 
 msgid ""
 "AINECA publishes it. Programs that check certificates refuse this one, "
@@ -905,6 +919,10 @@ msgstr "Application d'authentification ajoutée."
 msgid "Author"
 msgstr "Auteur"
 
+#, python-format
+msgid "Author of the request, %(name)s"
+msgstr "Auteur de la demande, %(name)s"
+
 msgid "Authorities"
 msgstr "Autorités"
 
@@ -938,6 +956,15 @@ msgid ""
 msgstr ""
 "Avant de faire confiance à une racine, comparez son empreinte SHA-256 "
 "avec celle que votre organisation vous donne par un autre moyen."
+
+msgid ""
+"Between the author of the request and the registration authority, as "
+"plain text. They are deleted 30 days after the request is issued, "
+"rejected or withdrawn."
+msgstr ""
+"Entre l'auteur de la demande et l'autorité d'enregistrement, en texte "
+"brut. Ils sont supprimés 30 jours après l'émission, le refus ou le "
+"retrait de la demande."
 
 msgid "Body (JSON)"
 msgstr "Corps (JSON)"
@@ -2183,12 +2210,28 @@ msgstr "Max a perdu sa clé de sécurité :"
 msgid "Menu"
 msgstr "Menu"
 
+msgid "Message sent."
+msgstr "Message envoyé."
+
 msgid ""
 "Message sent. Open the link it holds to confirm the address; your present"
 " address stays until then."
 msgstr ""
 "Message envoyé. Ouvrez le lien qu'il contient pour confirmer l'adresse ; "
 "l'adresse actuelle reste en place d'ici là."
+
+msgid "Messages"
+msgstr "Messages"
+
+msgid "Messages on a request"
+msgstr "Messages sur une demande"
+
+msgid "Messages on any request"
+msgstr "Messages sur toute demande"
+
+#, python-format
+msgid "Messages on request %(number)s"
+msgstr "Messages sur la demande %(number)s"
 
 msgid "Missing argument"
 msgstr "Argument manquant"
@@ -2250,6 +2293,10 @@ msgstr "Nouvelle émettrice"
 #, python-format
 msgid "New issuer for %(name)s proposed"
 msgstr "Nouvelle émettrice proposée pour %(name)s"
+
+#, python-format
+msgid "New message on request %(number)s"
+msgstr "Nouveau message sur la demande %(number)s"
 
 #, python-brace-format
 msgid "New passphrase of key store {store}: "
@@ -2344,6 +2391,9 @@ msgstr "Sans limite"
 
 msgid "No longer used"
 msgstr "Plus utilisé"
+
+msgid "No message yet."
+msgstr "Aucun message pour l'instant."
 
 msgid "No more accounts."
 msgstr "Plus aucun compte."
@@ -2657,6 +2707,9 @@ msgstr "Seulement ceux qui ne sont pas déjà dans la demande, un par ligne."
 msgid "Only when entries are waiting (for a timer)."
 msgstr "Seulement quand des entrées attendent (pour un minuteur)."
 
+msgid "Open"
+msgstr "Ouvrir"
+
 #, python-format
 msgid "Open profiles: %(names)s."
 msgstr "Profils ouverts : %(names)s."
@@ -2785,6 +2838,14 @@ msgstr "Valeurs personnelles auxquelles renvoie cette entrée"
 
 msgid "Place in the hierarchy"
 msgstr "Place dans la hiérarchie"
+
+#, python-format
+msgid ""
+"Plain text, at most %(num)d characters, no attachment. Never write a "
+"private key or a password here."
+msgstr ""
+"Texte brut, %(num)d caractères au plus, sans pièce jointe. N'écrivez "
+"jamais ici une clé privée ni un mot de passe."
 
 msgid "Planned"
 msgstr "Prévu"
@@ -2931,6 +2992,13 @@ msgstr "nom RFC 4514, par exemple « CN=Example Root,O=Example,C=FR »"
 msgid "ROLE"
 msgstr "RÔLE"
 
+msgid ""
+"Read and answer the messages between the author of a request and the "
+"registration authority."
+msgstr ""
+"Lire les messages entre l'auteur d'une demande et l'autorité "
+"d'enregistrement, et y répondre."
+
 msgid "Read your messages"
 msgstr "Consultez vos messages"
 
@@ -3069,6 +3137,9 @@ msgid ""
 msgstr ""
 "Demande déposée. L'autorité d'enregistrement va l'examiner ; son état "
 "s'affiche ici."
+
+msgid "Request number"
+msgstr "Numéro de la demande"
 
 msgid "Request rejected."
 msgstr "Demande refusée."
@@ -3340,6 +3411,9 @@ msgstr ""
 
 msgid "Send the link"
 msgstr "Envoyer le lien"
+
+msgid "Send the message"
+msgstr "Envoyer le message"
 
 msgid "Send the setup link by e-mail"
 msgstr "Envoyer le lien de configuration par e-mail"
@@ -4031,6 +4105,14 @@ msgstr ""
 msgid "The message cannot be sent now. Try again later."
 msgstr "Le message ne peut pas être envoyé pour l'instant. Réessayez plus tard."
 
+#, python-format
+msgid ""
+"The message is too long, or holds control characters. Plain text only, at"
+" most %(num)d characters."
+msgstr ""
+"Le message est trop long, ou contient des caractères de contrôle. Texte "
+"brut seulement, %(num)d caractères au plus."
+
 msgid "The name on its certificate, such as smtp.example.org."
 msgstr "Le nom inscrit dans son certificat, par exemple smtp.example.org."
 
@@ -4183,6 +4265,9 @@ msgstr ""
 "La demande est approuvée, mais la file du service de signature est "
 "injoignable. Renvoyez-la quand Valkey et le service de signature "
 "fonctionneront."
+
+msgid "The request is closed: no new message can be written."
+msgstr "La demande est close : plus aucun message ne peut y être écrit."
 
 msgid "The request is not signed by its own key."
 msgstr "La demande n'est pas signée par sa propre clé."
@@ -5183,11 +5268,20 @@ msgstr ""
 "Écrivez un réseau par ligne, sous sa forme courte et sans bits d'hôte, "
 "comme 192.0.2.0/24 ou 2001:db8::/32, 100 au maximum."
 
+msgid "Write something first."
+msgstr "Écrivez d'abord quelque chose."
+
+msgid "Write the number of the request, with digits only."
+msgstr "Écrivez le numéro de la demande, en chiffres seulement."
+
 msgid "X-Forwarded-For header"
 msgstr "En-tête X-Forwarded-For"
 
 msgid "YEARS"
 msgstr "ANS"
+
+msgid "You"
+msgstr "Vous"
 
 msgid ""
 "You already gave a token this name, or one that looks the same: the audit"
@@ -5342,6 +5436,9 @@ msgstr ""
 msgid "You have no certificate yet."
 msgstr "Vous n'avez pas encore de certificat."
 
+msgid "You may not write on this request."
+msgstr "Vous ne pouvez pas écrire sur cette demande."
+
 msgid ""
 "You were not attached to this profile when the request was filed: the "
 "officers who were must decide."
@@ -5351,6 +5448,14 @@ msgstr ""
 
 msgid "You will choose one of these profiles:"
 msgstr "Vous choisirez l'un de ces profils :"
+
+#, python-format
+msgid ""
+"You wrote too many messages: at most %(request)d on one request, and "
+"%(day)d a day."
+msgstr ""
+"Vous avez écrit trop de messages : %(request)d au plus sur une demande, "
+"et %(day)d par jour."
 
 msgid "Your API tokens"
 msgstr "Vos jetons d'API"
@@ -5453,6 +5558,9 @@ msgstr "Votre dernière demande a été refusée le %(time)s."
 
 msgid "Your link came by e-mail? Get a new one by e-mail"
 msgstr "Votre lien est arrivé par e-mail ? En recevoir un nouveau par e-mail"
+
+msgid "Your message"
+msgstr "Votre message"
 
 msgid "Your network address changed during the sign-in. Sign in again from here."
 msgstr ""
@@ -5827,6 +5935,9 @@ msgstr "options"
 
 msgid "positional arguments"
 msgstr "arguments positionnels"
+
+msgid "read and answer those of any request"
+msgstr "lire et répondre à ceux de toute demande"
 
 msgid "ready"
 msgstr "prêt"

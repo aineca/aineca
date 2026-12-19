@@ -779,7 +779,7 @@ def reject(
     _require_decider(session, request, officer)
     request.status = "rejected"
     request.decided_by_id = officer.id
-    request.decided_at = now()
+    request.decided_at = request.closed_at = now()
     request.decision_reason = reason
     session.flush()
     session.expire(request, ["decided_by"])
@@ -799,6 +799,7 @@ def cancel(session: Session, request: CertificateRequest, *, actor: str) -> None
     """
     _lock(session, request, CANCELLABLE)
     request.status = "cancelled"
+    request.closed_at = now()
     session.flush()
     audit.record(session, actor=actor, action="request.cancel", target=target(request))
 

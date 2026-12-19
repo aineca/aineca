@@ -21,6 +21,7 @@ from aineca.jobs import (
     DemoWorkerJob,
     WorkerJob,
     get_redis,
+    retention,
 )
 from aineca.jobs.alive import GeneralWorker
 from aineca.jobs.guard import ValkeyOpenError, check_closed
@@ -102,5 +103,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     schema.refuse_another_schema(PROG, app.config["DATABASE_URL"])
     with app.app_context():
         worker = build(get_redis(), demo=app.config["DEMO_MODE"])
+        # Messages past their time go at once, then every hour.
+        retention.start()
         # The scheduler puts messages refused for now back in the queue later.
         worker.work(with_scheduler=True)

@@ -77,6 +77,8 @@ BLUEPRINT_PERMISSIONS: Final = {
     "users": "users.read",
     "users-api": "users.read",
     "settings-api": "settings.manage",
+    "messages": "requests.messages",
+    "messages-api": "requests.messages",
 }
 # One's own certificates and requests.
 OWN: Final = "certificates.own"

@@ -28,7 +28,7 @@ from aineca.jobs.demo import PROGRESS, demo_progress
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 # The administration area opens to whoever holds one of these.
-AREA_PERMISSIONS = ("users.read", "audit.read", "settings.manage", "demo.run")
+AREA_PERMISSIONS = ("users.read", "audit.read", "settings.manage", "requests.messages", "demo.run")
 
 
 @bp.before_request

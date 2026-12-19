@@ -54,6 +54,8 @@ PERMISSIONS: Final[dict[str, frozenset[str]]] = {
     "ca.access": frozenset({CA}),
     "ra.access": frozenset({RA}),
     "subscribers.manage": frozenset({RA}),
+    # Messages on any request, besides those of its author and officers
+    "requests.messages": frozenset({ADMIN}),
     # One's own requests and certificates
     "certificates.own": frozenset({SUBSCRIBER}),
     # The demo job page, in demo mode

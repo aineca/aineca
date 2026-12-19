@@ -31,6 +31,8 @@ DEFAULT_FUNCTIONS: Final = allow_list(
         "aineca.jobs.mail.notice": (int,),
         "aineca.jobs.mail.reset_notice": (int, str),
         "aineca.jobs.mail.trial": (str,),
+        "aineca.jobs.mail.message_notice": (int, str),
+        "aineca.jobs.retention.purge_messages": (),
     }
 )
 # The demo page's job, accepted only in demo mode.

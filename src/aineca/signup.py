@@ -228,6 +228,19 @@ def _queue(job: str, *args: int | str, again: bool = True) -> None:
         raise SignupError("queue", "the job queue is out of reach") from exc
 
 
+def queue_job(job: str, *args: int | str) -> None:
+    """Queue a message for the job worker, tried again if the server asks.
+
+    Args:
+        job: The job's dotted name, on the worker's allow-list.
+        *args: Its arguments: numbers and short texts only.
+
+    Raises:
+        SignupError: If the queue is out of reach.
+    """
+    _queue(job, *args)
+
+
 def _ask(
     session: Session,
     email: str,

@@ -1,0 +1,14 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Messages on request %(number)s", number=req.id) }}{% endblock %}
+{% block content %}
+<h1>{{ _("Messages on request %(number)s", number=req.id) }}</h1>
+<p><a href="{{ url_for('messages.index') }}">{{ _("Messages on a request") }}</a></p>
+{% include "auth/_error.html" %}
+<dl class="facts">
+  <dt>{{ _("State") }}</dt><dd>{{ status_labels[req.status] }}</dd>
+  <dt>{{ _("Profile") }}</dt><dd>{{ req.profile.name }}</dd>
+  <dt>{{ _("Author") }}</dt><dd>{{ req.requester.username }}</dd>
+</dl>
+{% include "registration/_messages.html" %}
+{% endblock %}

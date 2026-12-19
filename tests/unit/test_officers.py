@@ -543,6 +543,8 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "DROP INDEX " + ", ".join(LOOKUP_INDEXES),
         "DROP TABLE audit_verifications",
         "ALTER TABLE users DROP COLUMN setup_by_mail, DROP COLUMN setup_by_hand",
+        "DROP TABLE request_messages",
+        "ALTER TABLE certificate_requests DROP COLUMN closed_at",
         "DROP TABLE compromised_keys",
         "DROP TABLE account_openings",
         "DROP TABLE audit_personal_values",

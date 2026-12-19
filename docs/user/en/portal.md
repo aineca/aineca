@@ -56,6 +56,21 @@ Once the certificate is issued, download it:
 
 The root is not in the chain: the machines that trust it must already have it.
 
+## Messages on a request
+
+While a request is open (waiting, approved, or refused by the signer), you and
+the registration authority can write to each other at the bottom of its page:
+a question about a name, a missing detail. Plain text only, at most 2000
+characters, no attachment; never write a private key or a password there.
+Officers and administrators read it.
+
+When an officer answers, AINECA tells you by e-mail if your address is
+confirmed. The e-mail holds a link to the request and never the message: sign
+in to read it. You can write 20 messages on a request, and 50 a day.
+
+Once the request is issued, rejected or withdrawn, its messages can still be
+read, and are deleted 30 days later.
+
 ## Trusting the certificates
 
 [Authorities](/authorities/) draws the certification trees: each root, and the

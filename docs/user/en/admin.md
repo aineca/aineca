@@ -265,6 +265,17 @@ the sign-in page for a new one. It is off by default and needs outgoing e-mail.
 Whoever reads the mailbox first can set the account up. Clearing the box stops
 the links still waiting to be sent.
 
+## Messages on a request
+
+**Administration → Messages on a request** opens the thread between a
+request's author and the registration authority, for any request, by its
+number; administrators may read and write there, as in the API
+(`/api/v1/admin/requests/<number>/messages`). They are not told of new
+messages by e-mail. Each message is recorded in the audit log
+(`request.message`) with who wrote and an HMAC of its text, never the text.
+Messages are deleted 30 days after their request is issued, rejected or
+withdrawn: the job worker does it when it starts, then every hour.
+
 ## Self-approval
 
 A CA administrator may let the officers of a profile approve their own requests

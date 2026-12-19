@@ -1052,3 +1052,10 @@ fieldset.field legend {
     animation: none !important;
   }
 }
+
+/* A message on a request: as written, long words broken to fit. */
+.message-text {
+  margin: var(--space-1) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
