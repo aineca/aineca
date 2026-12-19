@@ -65,7 +65,7 @@ HIDDEN = {
     "tag": f"a{chr(0xE0041)}b",
     "private": f"a{chr(0xE000)}b",
     "unassigned": f"a{chr(0x0378)}b",
-    "unassigned-astral": f"a{chr(0x2FFFF - 2)}b",
+    "unassigned-astral": f"a{chr(0x2FFFD)}b",
 }
 cases = pytest.mark.parametrize("value", UNUSABLE.values(), ids=UNUSABLE)
 
