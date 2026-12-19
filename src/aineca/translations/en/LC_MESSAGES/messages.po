@@ -549,6 +549,11 @@ msgid ""
 "updates that CA: open its page."
 msgstr ""
 
+msgid ""
+"Another account has confirmed this address. Use another one: "
+"ana+admin@example.org, with +, is another address."
+msgstr ""
+
 msgid "Another issuer needs a second CA administrator: it is proposed."
 msgstr ""
 
@@ -3457,6 +3462,12 @@ msgid "The subscriber reads it."
 msgstr ""
 
 #, python-format
+msgid ""
+"The subscriber said on %(time)s that the key leaked, before the "
+"certificate expired."
+msgstr ""
+
+#, python-format
 msgid "The test message to %(address)s was not sent."
 msgstr ""
 
@@ -4158,10 +4169,30 @@ msgstr ""
 
 #, python-format
 msgid ""
+"You asked on %(time)s, because the key leaked. The certificate expired "
+"before a decision, and the key is reported as compromised: no certificate"
+" is signed for it again."
+msgstr ""
+
+#, python-format
+msgid ""
+"You asked on %(time)s, because the key leaked. The certificate expired "
+"before a decision: a registration officer still has to report the key, so"
+" that no certificate is signed for it again."
+msgstr ""
+
+#, python-format
+msgid ""
 "You asked on %(time)s. No registration officer can decide on it at the "
 "moment: the CA administrators are shown your request, to attach one. "
 "Until then the certificate stays valid; if the key leaked, stop using it "
 "now."
+msgstr ""
+
+#, python-format
+msgid ""
+"You asked on %(time)s. The certificate expired before a decision: nobody "
+"uses it any more, and the request ends with it."
 msgstr ""
 
 #, python-format
@@ -4275,6 +4306,12 @@ msgstr ""
 msgid "Your approval is recorded. The request still needs others."
 msgstr ""
 
+msgid ""
+"Your authenticator app can no longer be checked here, since the server's "
+"settings changed. Use a security key, or ask an administrator to reset "
+"your account."
+msgstr ""
+
 msgid "Your e-mail address was changed"
 msgstr ""
 
@@ -4292,6 +4329,9 @@ msgid "Your other sessions have ended."
 msgstr ""
 
 msgid "Your requests and certificates"
+msgstr ""
+
+msgid "Your revocation request"
 msgstr ""
 
 msgid "Your second factors"

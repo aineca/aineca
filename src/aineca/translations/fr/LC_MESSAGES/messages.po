@@ -683,6 +683,13 @@ msgstr ""
 "Une autre AC possède déjà cette clé. Un nouveau certificat pour la même "
 "clé met à jour cette AC : ouvrez sa page."
 
+msgid ""
+"Another account has confirmed this address. Use another one: "
+"ana+admin@example.org, with +, is another address."
+msgstr ""
+"Un autre compte a confirmé cette adresse. Utilisez-en une autre : "
+"ana+admin@example.org, avec +, est une autre adresse."
+
 msgid "Another issuer needs a second CA administrator: it is proposed."
 msgstr ""
 "Une autre émettrice demande un second administrateur d'AC : elle est "
@@ -4031,6 +4038,14 @@ msgid "The subscriber reads it."
 msgstr "L'abonné le lit."
 
 #, python-format
+msgid ""
+"The subscriber said on %(time)s that the key leaked, before the "
+"certificate expired."
+msgstr ""
+"L'abonné a signalé le %(time)s que la clé avait fuité, avant l'expiration"
+" du certificat."
+
+#, python-format
 msgid "The test message to %(address)s was not sent."
 msgstr "Le message d'essai à %(address)s n'est pas parti."
 
@@ -4869,6 +4884,26 @@ msgstr "Vous l'avez déjà demandée : un opérateur d'AE va décider."
 
 #, python-format
 msgid ""
+"You asked on %(time)s, because the key leaked. The certificate expired "
+"before a decision, and the key is reported as compromised: no certificate"
+" is signed for it again."
+msgstr ""
+"Vous avez demandé le %(time)s, car la clé a fuité. Le certificat a expiré"
+" avant une décision, et la clé est signalée comme compromise : plus aucun"
+" certificat n'est signé pour elle."
+
+#, python-format
+msgid ""
+"You asked on %(time)s, because the key leaked. The certificate expired "
+"before a decision: a registration officer still has to report the key, so"
+" that no certificate is signed for it again."
+msgstr ""
+"Vous avez demandé le %(time)s, car la clé a fuité. Le certificat a expiré"
+" avant une décision : un opérateur d'AE doit encore signaler la clé, pour"
+" qu'aucun certificat ne soit plus signé pour elle."
+
+#, python-format
+msgid ""
 "You asked on %(time)s. No registration officer can decide on it at the "
 "moment: the CA administrators are shown your request, to attach one. "
 "Until then the certificate stays valid; if the key leaked, stop using it "
@@ -4878,6 +4913,14 @@ msgstr ""
 " pour l'instant : votre demande est signalée aux administrateurs d'AC, "
 "pour qu'ils en rattachent un. D'ici là le certificat reste valide ; si la"
 " clé a fuité, cessez dès maintenant de l'utiliser."
+
+#, python-format
+msgid ""
+"You asked on %(time)s. The certificate expired before a decision: nobody "
+"uses it any more, and the request ends with it."
+msgstr ""
+"Vous avez demandé le %(time)s. Le certificat a expiré avant une décision "
+": plus personne ne l'utilise, et la demande prend fin avec lui."
 
 #, python-format
 msgid ""
@@ -5026,6 +5069,15 @@ msgstr "Votre adresse, vue par AINECA"
 msgid "Your approval is recorded. The request still needs others."
 msgstr "Votre approbation est enregistrée. Il en manque encore pour cette demande."
 
+msgid ""
+"Your authenticator app can no longer be checked here, since the server's "
+"settings changed. Use a security key, or ask an administrator to reset "
+"your account."
+msgstr ""
+"Votre application d'authentification ne peut plus être vérifiée ici, car "
+"les réglages du serveur ont changé. Utilisez une clé de sécurité, ou "
+"demandez à un administrateur de réinitialiser votre compte."
+
 msgid "Your e-mail address was changed"
 msgstr "Votre adresse e-mail a été changée"
 
@@ -5046,6 +5098,9 @@ msgstr "Vos autres sessions sont closes."
 
 msgid "Your requests and certificates"
 msgstr "Vos demandes et certificats"
+
+msgid "Your revocation request"
+msgstr "Votre demande de révocation"
 
 msgid "Your second factors"
 msgstr "Vos seconds facteurs"

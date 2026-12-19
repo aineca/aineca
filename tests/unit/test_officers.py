@@ -510,7 +510,8 @@ def test_the_rule_through_the_api(app: Flask) -> None:
 
 def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
     """Migration 0006 keeps them decidable by any officer, with one approval."""
-    pending, approved = file_request(app, "sam", CSR), file_request(app, "sam", CSR)
+    pending = file_request(app, "sam", CSR)
+    approved = file_request(app, "sam", CSR, comment="another")
     approve(app, approved, "ana")
     for statement in (
         "DROP TABLE request_approvals, request_officers, profile_officers, officers_everywhere",

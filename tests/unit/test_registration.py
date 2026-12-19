@@ -155,6 +155,17 @@ def test_extensions_in_the_request_are_ignored(app: Flask) -> None:
     assert list(purposes) == [x509.ExtendedKeyUsageOID.SERVER_AUTH]
 
 
+def test_the_same_request_sent_twice_is_filed_once(app: Flask) -> None:
+    first = file_request(app, "sam", CSR)
+    assert file_request(app, "sam", CSR) == first
+    other = file_request(app, "sam", CSR, comment="for the other server")
+    assert other != first
+    approve(app, first, "rita")
+    assert file_request(app, "sam", CSR) == first  # approved, still waiting for the signer
+    run_signer(app)
+    assert file_request(app, "sam", CSR) not in {first, other}
+
+
 def test_a_request_queued_twice_is_issued_once(app: Flask) -> None:
     number = file_request(app, "sam", CSR)
     approve(app, number, "rita")
@@ -180,7 +191,8 @@ def test_the_signer_signs_in_its_own_process_one_context_per_job(
     app: Flask, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """No process per job, which PKCS#11 would not follow; a failed job spoils no other."""
-    numbers = [file_request(app, "sam", CSR) for _ in range(3)]
+    # Told apart by their comments, so that each one is filed.
+    numbers = [file_request(app, "sam", CSR, comment=f"copy {n}") for n in range(3)]
     for number in numbers:
         assert approve(app, number, "rita")
     _sql(app, "UPDATE certificate_requests SET days = 5000 WHERE id = :id", id=numbers[0])
@@ -304,7 +316,7 @@ def test_the_signer_refuses_an_approval_the_audit_chain_lacks(app: Flask) -> Non
     """An approval row written straight into the database is not counted."""
     model = file_request(app, "sam", CSR)
     approve(app, model, "rita")
-    number = file_request(app, "sam", CSR)
+    number = file_request(app, "sam", CSR, comment="another")
     # Request "number" made to look like "model", approved, without any decision.
     _sql(
         app,
@@ -495,7 +507,7 @@ def test_absurd_validity_is_refused(app: Flask) -> None:
 
 def test_a_compromised_key_is_never_certified_again(app: Flask) -> None:
     number = file_request(app, "sam", CSR)
-    waiting = file_request(app, "sam", CSR)
+    waiting = file_request(app, "sam", CSR, comment="another")
     approve(app, number, "rita")
     run_signer(app)
     with app.app_context():
@@ -566,7 +578,8 @@ def test_approvals_refused(app: Flask) -> None:
 
 
 def test_reject_and_cancel(app: Flask) -> None:
-    first, second = file_request(app, "sam", CSR), file_request(app, "sam", CSR)
+    first = file_request(app, "sam", CSR)
+    second = file_request(app, "sam", CSR, comment="another")
     with app.app_context():
         session = get_session()
         rita = accounts.find(session, "rita")

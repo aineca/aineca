@@ -130,7 +130,16 @@ def set_profiles(session: Session, officer: User, *, actor: str, names: Iterable
     strangers = wanted - {profile.name for profile in mine}
     if strangers:
         raise SignupError("profile", f"not one of your profiles: {', '.join(sorted(strangers))}")
-    for profile in mine:
+    # Locked, in one order, and read again: a change made meanwhile is seen.
+    for profile in sorted(mine, key=lambda p: p.id):
+        session.refresh(profile, with_for_update=True)
+    still = {profile.id for profile in officers.profiles_of(session, officer)}
+    gone = wanted & {profile.name for profile in mine if profile.id not in still}
+    if gone:
+        raise SignupError("profile", f"not one of your profiles: {', '.join(sorted(gone))}")
+    for profile in sorted(mine, key=lambda p: p.id):
+        if profile.id not in still:
+            continue
         value = profile.name in wanted
         if profile.self_registration == value:
             continue
@@ -409,6 +418,10 @@ def change_address(session: Session, confirmation: EmailConfirmation, user: User
         session: The database session; this commits.
         confirmation: From :func:`find`.
         user: The account.
+
+    Raises:
+        AccountError: If another account has confirmed the address meanwhile;
+            nothing is committed then.
     """
     confirmation.previous = user.email if user.email != confirmation.email else ""
     confirmation.used = chain.now()

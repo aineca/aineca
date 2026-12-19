@@ -236,7 +236,8 @@ def test_lookalike_letters_are_shown(app: Flask, sam: FlaskClient, rita: FlaskCl
 
 
 def test_rejecting_and_withdrawing(app: Flask, sam: FlaskClient, rita: FlaskClient) -> None:
-    first, second = file_request(app, "sam", CSR), file_request(app, "sam", CSR)
+    first = file_request(app, "sam", CSR)
+    second = file_request(app, "sam", CSR, comment="another")
     assert rita.post(f"/ra/requests/{first}/reject", data={"reason": " "}).status_code == 409
     response = rita.post(f"/ra/requests/{first}/reject", data={"reason": "Unknown host"})
     assert response.status_code == 303
@@ -411,7 +412,8 @@ def test_the_whole_way_through_the_api(app: Flask) -> None:
 def test_api_rejection_and_withdrawal(app: Flask, sam: FlaskClient) -> None:
     client, officer = app.test_client(), {"headers": _officer_headers(app)}
     mine = {"headers": api_headers(app, "sam")}
-    first, second = file_request(app, "sam", CSR), file_request(app, "sam", CSR)
+    first = file_request(app, "sam", CSR)
+    second = file_request(app, "sam", CSR, comment="another")
     url = f"/api/v1/registration/requests/{first}/rejection"
     assert client.post(url, json={"reason": ""}, **officer).status_code == 422
     assert client.post(url, json={"reason": "No"}, **officer).get_json()["status"] == "rejected"

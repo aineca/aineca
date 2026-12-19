@@ -497,6 +497,7 @@ def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(
             "DROP TABLE api_token_names",
             "DROP TABLE earlier_ca_certificates",
             "DROP INDEX ix_certificate_authorities_public_key_sha256",
+            "DROP INDEX uq_users_confirmed_email",
             "UPDATE alembic_version SET version_num = '0014'",
         ):
             session.execute(text(statement))
@@ -543,6 +544,7 @@ def test_the_upgrade_revokes_a_key_condemned_under_another_name(
             "DROP TABLE api_token_names",
             "DROP TABLE earlier_ca_certificates",
             "DROP INDEX ix_certificate_authorities_public_key_sha256",
+            "DROP INDEX uq_users_confirmed_email",
             "UPDATE alembic_version SET version_num = '0014'",
         ):
             session.execute(text(statement))

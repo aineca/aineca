@@ -31,7 +31,8 @@ only. `www.csr` is the request.
 4. Add alternative names if some are missing from the request, and choose the
    validity.
 5. **File the request**. If something does not fit the profile, the page says
-   what, and nothing is filed.
+   what, and nothing is filed. The same request sent twice while the first
+   waits, as by a double click, is filed once.
 
 Only the key, the subject and the alternative names are taken from the request.
 The profile decides everything else, such as what the certificate may be used
@@ -95,7 +96,9 @@ the certificate. Make a new key for the next one: AINECA refuses the old one.
 You can also ask for a revocation when you no longer use a certificate. If the
 officer refuses, the page says why. A revocation is for good. If no officer can
 decide at the moment, the page says so, and the CA administrators are shown your
-request.
+request. If the certificate expires before a decision, a request for another
+reason ends with it; for a leaked key, an officer still has to report the key,
+so that no certificate is signed for it again.
 
 ## Checking a certificate
 

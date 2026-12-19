@@ -98,6 +98,7 @@ def _email(text: str) -> str:
 
 # The constraint that keeps user names unique (models' naming convention).
 USERNAME_TAKEN: Final = "uq_users_username"
+CONFIRMED_EMAIL_TAKEN: Final = "uq_users_confirmed_email"
 
 
 def _constraint(error: IntegrityError) -> str | None:
@@ -229,17 +230,21 @@ def create(
         The account and its setup link secret.
 
     Raises:
-        AccountError: If the name is invalid or taken, or a role unknown.
+        AccountError: If the name is invalid or taken, a role unknown, or the
+            address confirmed by another account.
     """
     username = username.strip().lower()
     if not USERNAME.fullmatch(username):
         raise AccountError("username", "invalid user name")
     if find(session, username) is not None:
         raise AccountError("exists", "this user name is taken")
+    typed = _email(email)
+    if _confirmed_elsewhere(session, None, typed):
+        raise AccountError("email-taken", "another account has confirmed this address")
     user = User(
         username=username,
         display_name=_display_name(display_name),
-        email=_email(email),
+        email=typed,
         active=True,
         password_hash=NO_PASSWORD,
         session_epoch=0,
@@ -327,9 +332,14 @@ def update(
     if display_name is not None:
         user.display_name = _display_name(display_name)
     if email is not None and email.strip() != user.email:
-        user.email = _email(email)
-        # Whoever typed it is not its owner, who has proved nothing yet.
-        user.email_verified = None
+        typed = _email(email)
+        if _confirmed_elsewhere(session, user, typed):
+            raise AccountError("email-taken", "another account has confirmed this address")
+        # The same address in other letter case stays the one its owner proved.
+        if typed.lower() != user.email.lower():
+            # Whoever typed it is not its owner, who has proved nothing yet.
+            user.email_verified = None
+        user.email = typed
     session.flush()
     after = describe(user)
     changes: dict[str, Any] = {
@@ -474,6 +484,21 @@ def _detach(session: Session, user: User) -> dict[str, Any]:
     return found
 
 
+def _confirmed_elsewhere(session: Session, user: User | None, email: str) -> bool:
+    """Whether another account has confirmed this address, whatever its letter case.
+
+    An address with a + part, such as ``ana+admin@example.org``, is another one.
+    """
+    if not email:
+        return False
+    query = select(User.id).where(
+        func.lower(User.email) == email.lower(), User.email_verified.is_not(None)
+    )
+    if user is not None and user.id is not None:
+        query = query.where(User.id != user.id)
+    return session.scalar(query.limit(1)) is not None
+
+
 def confirm_email(session: Session, user: User, *, actor: str, email: str) -> None:
     """Give an account an address that its owner proved to read.
 
@@ -482,12 +507,23 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
         user: The account.
         actor: Who proved it.
         email: The address.
+
+    Raises:
+        AccountError: If another account has confirmed this address.
     """
+    if _confirmed_elsewhere(session, user, email):
+        raise AccountError("email-taken", "another account has confirmed this address")
     before = describe(user)
     user.email = email
     user.email_verified = chain.now()
     user.confirmed_email = email
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        if _constraint(exc) != CONFIRMED_EMAIL_TAKEN:
+            raise
+        # Confirmed by another account at the same moment.
+        raise AccountError("email-taken", "another account has confirmed this address") from None
     after = describe(user)
     audit.record(
         session,

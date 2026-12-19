@@ -1454,3 +1454,17 @@ def test_local_counts_end_with_their_window(monkeypatch: pytest.MonkeyPatch) -> 
     assert counts.count("a") == 0
     counts.add("a")
     assert counts.count("a") == 1
+
+
+def test_a_new_secret_key_tells_why_codes_fail(app: Flask, ready: bytes) -> None:
+    app.config["SECRET_KEY"] = "another-test-secret-of-at-least-32-bytes"
+    client = app.test_client()
+    client.post("/login", data={"username": "max", "password": PASSWORD})
+    response = client.post("/login/verify/totp", data={"code": _next_code(ready, 1)})
+    assert response.status_code == 409
+    page = response.get_data(as_text=True)
+    assert "ask an administrator to reset" in page
+    assert 'name="code"' not in page
+    with app.app_context():
+        entry = audit.list_entries(get_session(), audit.EntryFilter(action="auth.login"), 1)[0]
+    assert (entry.outcome, entry.details["step"]) == ("failed", "totp")

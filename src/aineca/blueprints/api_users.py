@@ -52,7 +52,10 @@ ERRORS = {
     "role": "unknown role",
     "self": "you cannot remove your own administrator role or disable your own account",
     "last-admin": "AINECA needs at least one active administrator",
+    "email-taken": "another account has confirmed this address",
 }
+# Refusals that depend on other accounts or on who asks, not on the values sent.
+CONFLICTS = frozenset({"exists", "self", "last-admin", "email-taken"})
 
 
 class UserSchema(ma.Schema):
@@ -257,7 +260,7 @@ class Users(MethodView):
             )
         except accounts.AccountError as exc:
             get_session().rollback()
-            abort(409 if exc.code == "exists" else 422, message=ERRORS[exc.code])
+            abort(409 if exc.code in CONFLICTS else 422, message=ERRORS[exc.code])
         get_session().commit()
         return {"user": user, "setup_link": flows.setup_link(secret)}
 
@@ -283,7 +286,7 @@ class UserItem(MethodView):
             )
         except accounts.AccountError as exc:
             get_session().rollback()
-            abort(409, message=ERRORS[exc.code])
+            abort(409 if exc.code in CONFLICTS else 422, message=ERRORS[exc.code])
         get_session().commit()
         return user
 

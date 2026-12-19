@@ -356,8 +356,9 @@ def test_the_signer_does_not_believe_the_database(app: Flask) -> None:
     """Someone who can write in the database gets no certificate out of the rules."""
     csr = fuzzing.csr_pem(KEY)
     outcomes = set()
-    for rng in _rounds(60):
-        number = file_request(app, "tester", csr)
+    for round_number, rng in enumerate(_rounds(60)):
+        # Told apart by their comments, so that each round files its own.
+        number = file_request(app, "tester", csr, comment=f"round {round_number}")
         approve(app, number, "robot")
         with app.app_context():
             session = get_session()

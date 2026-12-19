@@ -6,6 +6,8 @@ from __future__ import annotations
 import datetime
 import json
 import ssl
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -675,3 +677,30 @@ def test_a_reset_is_not_told_to_an_address_never_confirmed(app: Flask, mailbox: 
     )
     run_jobs(app)
     assert len(mailbox.messages) == before
+
+
+def test_opening_a_profile_twice_at_once_is_recorded_once(app: Flask) -> None:
+    started = threading.Event()
+
+    def second() -> None:
+        with app.app_context():
+            session = get_session()
+            olga = accounts.find(session, "olga")
+            assert olga is not None
+            started.set()
+            signup.set_profiles(session, olga, actor="olga", names=["web"])
+            session.commit()
+
+    with app.app_context():
+        session = get_session()
+        olga = accounts.find(session, "olga")
+        assert olga is not None
+        signup.set_profiles(session, olga, actor="olga", names=["web"])
+        session.flush()
+        other = threading.Thread(target=second)
+        other.start()
+        started.wait(10)
+        time.sleep(0.5)  # the other one reads the profile meanwhile
+        session.commit()
+    other.join(10)
+    assert len(_audit(app, "profile.self-registration.allow")) == 1

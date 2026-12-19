@@ -32,7 +32,7 @@ def test_session_and_migrations(database_url: str) -> None:
     assert result.exit_code == 0, result.output
     result = runner.invoke(args=["db", "current"])
     assert result.exit_code == 0, result.output
-    assert "0023 (head)" in result.output
+    assert "0024 (head)" in result.output
     with app.app_context():
         session = db.get_session()
         assert session is db.get_session()  # one session per request

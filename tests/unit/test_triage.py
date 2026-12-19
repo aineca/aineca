@@ -210,3 +210,145 @@ def test_the_alert_leaves_out_what_is_no_longer_valid(app: Flask) -> None:
         )
     with app.app_context():
         assert registration.unattended_revocations(get_session()) == []
+
+
+def test_a_leaked_key_is_still_reported_once_the_certificate_expired(app: Flask) -> None:
+    issued = []
+    for reason in ("key_compromise", "superseded"):
+        number = file_request(app, "sam", make_csr("www.example.org", ["www.example.org"]))
+        assert approve(app, number, "rita")
+        run_signer(app)
+        issued.append(certificate_of(app, number).id)
+        with app.app_context():
+            session = get_session()
+            found = session.get(Certificate, issued[-1])
+            assert found is not None
+            registration.ask_revocation(session, found, actor="sam", reason=reason)
+            session.commit()
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(text("ALTER TABLE certificates DISABLE TRIGGER certificates_guard"))
+        connection.execute(text("UPDATE certificates SET not_after = now() - interval '1 day'"))
+        connection.execute(text("ALTER TABLE certificates ENABLE TRIGGER certificates_guard"))
+    with app.app_context():
+        session = get_session()
+        rita = accounts.find(session, "rita")
+        assert rita is not None
+        listed = registration.revocation_requests(session, rita)
+        assert [r.certificate_id for r in listed] == [issued[0]]
+    sam = _client(app, "sam", "subscriber")
+    leaked = sam.get(f"/my/certificates/{issued[0]}").get_data(as_text=True)
+    assert "a registration officer still has to report the key" in leaked
+    ended = sam.get(f"/my/certificates/{issued[1]}").get_data(as_text=True)
+    assert "the request ends with it" in ended
+    with app.app_context():
+        session = get_session()
+        session.execute(text("DELETE FROM profile_officers"))
+        orphans = registration.unattended_revocations(session)
+        assert [r.certificate_id for r in orphans] == [issued[0]]
+        session.rollback()
+    officer = _client(app, "rita", "ra")
+    shown = officer.get(f"/ra/certificates/{issued[0]}").get_data(as_text=True)
+    assert "before the certificate expired" in shown
+    other = officer.get(f"/ra/certificates/{issued[1]}").get_data(as_text=True)
+    assert "before the certificate expired" not in other
+    assert officer.post(f"/ra/certificates/{issued[1]}/key-compromise").status_code == 303
+    done = officer.post(f"/ra/certificates/{issued[0]}/key-compromise")
+    assert done.status_code == 303
+    with app.app_context():
+        session = get_session()
+        found = session.get(Certificate, issued[0])
+        assert found is not None
+        assert [r.status for r in found.revocation_requests] == ["accepted"]
+        assert registration.revocation_requests(session, rita) == []
+        other = session.get(Certificate, issued[1])
+        assert other is not None
+        assert [r.status for r in other.revocation_requests] == ["pending"]
+
+
+def _expire(app: Flask, number: int) -> None:
+    with app.app_context(), get_engine().begin() as connection:
+        connection.execute(text("ALTER TABLE certificates DISABLE TRIGGER certificates_guard"))
+        connection.execute(
+            text("UPDATE certificates SET not_after = now() - interval '1 day' WHERE id = :n"),
+            {"n": number},
+        )
+        connection.execute(text("ALTER TABLE certificates ENABLE TRIGGER certificates_guard"))
+
+
+def _two_of_one_key(app: Flask) -> list[int]:
+    """Two certificates of one key, each with a request saying it leaked."""
+    csr = make_csr("www.example.org", ["www.example.org"])
+    issued = []
+    for _ in range(2):
+        number = file_request(app, "sam", csr)
+        assert approve(app, number, "rita")
+        run_signer(app)
+        issued.append(certificate_of(app, number).id)
+    with app.app_context():
+        session = get_session()
+        for number in issued:
+            found = session.get(Certificate, number)
+            assert found is not None
+            registration.ask_revocation(session, found, actor="sam", reason="key_compromise")
+        session.commit()
+    return issued
+
+
+def test_reporting_a_key_settles_the_requests_of_its_expired_certificates(app: Flask) -> None:
+    expired, valid = _two_of_one_key(app)
+    _expire(app, expired)
+    headers = api_headers(app, "rita", ("ra",))
+    client = app.test_client()
+    refused = client.post(
+        f"/api/v1/registration/certificates/{valid}/key-compromise",
+        headers=headers,
+        content_type="application/json",
+    )
+    assert refused.status_code == 409
+    response = client.post(
+        f"/api/v1/registration/certificates/{valid}/revocation",
+        json={"reason": "key_compromise"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    with app.app_context():
+        session = get_session()
+        for number in (expired, valid):
+            found = session.get(Certificate, number)
+            assert found is not None
+            assert [r.status for r in found.revocation_requests] == ["accepted"]
+
+
+def test_a_key_reported_already_leaves_no_request_behind(app: Flask) -> None:
+    first, second = _two_of_one_key(app)
+    revoked = _client(app, "rita", "ra").post(
+        f"/ra/certificates/{second}/revoke", data={"reason": "key_compromise"}
+    )
+    assert revoked.status_code == 303
+    _expire(app, first)
+    with app.app_context():
+        session = get_session()
+        rita = accounts.find(session, "rita")
+        assert rita is not None
+        assert registration.revocation_requests(session, rita) == []
+        session.execute(text("DELETE FROM profile_officers"))
+        assert registration.unattended_revocations(session) == []
+        session.rollback()
+    page = _client(app, "sam", "subscriber").get(f"/my/certificates/{first}")
+    assert "the key is reported as compromised" in page.get_data(as_text=True)
+
+
+def test_the_api_reports_the_key_of_an_expired_certificate(app: Flask) -> None:
+    number = file_request(app, "sam", make_csr("api.example.org", ["api.example.org"]))
+    assert approve(app, number, "rita")
+    run_signer(app)
+    issued = certificate_of(app, number).id
+    _expire(app, issued)
+    headers = api_headers(app, "rita", ("ra",))
+    url = f"/api/v1/registration/certificates/{issued}/key-compromise"
+    response = app.test_client().post(url, headers=headers, content_type="application/json")
+    assert response.status_code == 200
+    with app.app_context():
+        found = get_session().get(Certificate, issued)
+        assert found is not None
+        assert registration.key_compromised(get_session(), found)

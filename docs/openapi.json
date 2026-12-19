@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev58"
+    "version": "0.1.0.dev59"
   },
   "security": [
     {
@@ -3387,6 +3387,42 @@
         }
       ]
     },
+    "/api/v1/registration/certificates/{number}/key-compromise": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Report the key of a revoked or expired certificate as compromised.",
+        "description": "No certificate is signed for the key again; a revoked certificate's\nreason becomes a key compromise. Revoke a valid certificate instead.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0
+          }
+        }
+      ]
+    },
     "/api/v1/registration/revocation-requests": {
       "get": {
         "parameters": [
@@ -3436,7 +3472,7 @@
           }
         },
         "summary": "List those waiting for your decision, the oldest first, a page at a time.",
-        "description": "To accept one, revoke its certificate.",
+        "description": "To accept one, revoke its certificate; for an expired certificate whose\nkey leaked, report the key as compromised.",
         "tags": [
           "registration-api"
         ]

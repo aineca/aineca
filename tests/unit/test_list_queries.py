@@ -99,11 +99,12 @@ def _more(app: Flask, count: int) -> None:
         session.commit()
     numbers = []
     for _ in range(count):
-        number = file_request(app, "sam", CSR)
+        # Told apart by their comments, so that each one is filed.
+        number = file_request(app, "sam", CSR, comment=f"copy {next(_NUMBERS)}")
         assert approve(app, number, "rita")
         numbers.append(number)
     run_signer(app)
-    file_request(app, "sam", CSR)  # one still waiting
+    file_request(app, "sam", CSR, comment="waiting")  # one still waiting
     with app.app_context():
         session = get_session()
         for number in numbers:

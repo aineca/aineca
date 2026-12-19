@@ -42,6 +42,11 @@ AINECA then shows the setup link, once. Give it to its owner through a
 channel you trust, such as in person or by phone: whoever opens it first sets
 up the account. It expires after 72 hours.
 
+An address that its owner has confirmed belongs to that account only, whatever
+the letter case. A person who needs two accounts, such as one to administer
+and one for their own certificates, gives each its own address: with a +
+part, `ana+admin@example.org` is another address than `ana@example.org`.
+
 ### Changing, disabling and resetting
 
 On an account's page you can change its name, e-mail address and roles, or
@@ -99,6 +104,13 @@ no limit in AINECA: the sample Nginx configuration `aineca.conf` limits them
 per address (`limit_req`). Do the same with another proxy. The proxy does not
 see the requests of the mTLS listener: limit them with the firewall if it can
 be reached from far.
+
+### The secret key
+
+The package makes `/etc/aineca/secret_key` once. It signs sessions and seals
+the seeds of authenticator apps. Replacing it signs everyone out, and no
+authenticator app can be checked any more: their owners sign in with a
+security key, or an administrator resets their account.
 
 ## E-mail and self-registration
 

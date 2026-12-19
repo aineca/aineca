@@ -46,6 +46,12 @@ seule fois. Transmettez-le à son titulaire par un canal de confiance, par
 exemple en personne ou par téléphone : la première personne qui l'ouvre
 configure le compte. Il expire au bout de 72 heures.
 
+Une adresse que son titulaire a confirmée n'appartient qu'à ce compte, quelle
+que soit la casse. Une personne qui a besoin de deux comptes, par exemple un
+pour administrer et un pour ses propres certificats, donne à chacun sa propre
+adresse : avec une partie +, `ana+admin@example.org` est une autre adresse que
+`ana@example.org`.
+
 ### Modifier, désactiver et réinitialiser
 
 Sur la page d'un compte, vous pouvez modifier son nom, son adresse
@@ -108,6 +114,14 @@ de limite dans AINECA : la configuration Nginx d'exemple `aineca.conf` les
 limite par adresse (`limit_req`). Faites de même avec un autre proxy. Le proxy
 ne voit pas les requêtes de l'écoute mTLS : limitez-les avec le pare-feu si
 elle est joignable de loin.
+
+### La clé secrète
+
+Le paquet crée `/etc/aineca/secret_key` une fois. Elle signe les sessions et
+scelle les graines des applications d'authentification. La remplacer
+déconnecte tout le monde, et plus aucune application d'authentification ne
+peut être vérifiée : leurs titulaires se connectent avec une clé de sécurité,
+ou un administrateur réinitialise leur compte.
 
 ## E-mails et auto-enregistrement
 
