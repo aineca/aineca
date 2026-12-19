@@ -1,7 +1,7 @@
 # ADR 0004: Database (AD-4)
 
 - Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review); SQLite
-  dropped by the amendment below
+  dropped by the amendment below, confirmed by Max
 - Date: 2026-12-13
 
 ## Context
@@ -29,7 +29,7 @@ services is safer.
 - The Debian package connects over the local socket with peer authentication,
   so no database password is needed on an all-in-one host.
 
-## Amendment (2026-12-19)
+## Amendment (confirmed by Max on 2026-12-19)
 
 PostgreSQL is the only database. SQLite is dropped: the offline root keeps no
 database (its ceremonies write their audit trail to a file, ADR 0026), and the
