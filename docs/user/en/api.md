@@ -94,8 +94,9 @@ Each field has a limit, shown in its description: longest text, smallest and lar
 number. Beyond it, or with an unknown field, the answer is 422.
 
 Texts holding control characters, or marks that reverse the reading direction, are
-refused with 400. Names also refuse line breaks and invisible characters. Nothing is
-cut or corrected: the message names the field to change.
+refused with 400. Names also refuse line breaks, invisible characters and code points
+that Unicode has not yet given a character. Nothing is cut or corrected: the message
+names the field to change.
 
 Letters that look like others, such as a Cyrillic "а", are accepted. Requests and
 subscribers list them in `lookalikes`: show them to whoever decides.

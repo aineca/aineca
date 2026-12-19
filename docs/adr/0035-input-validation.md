@@ -27,7 +27,7 @@ input (2.2.1) on the server (2.2.2), and encoded logs (16.4.1).
 - **`aineca.inputs` holds the rules**, without any web code, so that the web pages,
   the API, the command line and the signer share them.
 - **Two kinds of text.** A *line* names something: no line break, no control,
-  invisible or private-use character. A *prose* text may have several lines. Neither
+  invisible, private-use or unassigned character. A *prose* text may have several lines. Neither
   holds control characters, marks that change the reading direction, halves of
   characters or the trace of broken bytes. Names in every script are accepted, and
   so are apostrophes and `<`: escaping belongs to the output.
@@ -72,3 +72,13 @@ input (2.2.1) on the server (2.2.2), and encoded logs (16.4.1).
 - Characters that only look alike are accepted in names, with a warning:
   [ADR 0036](0036-lookalike-letters.md). User names, profile names and domain names take
   plain letters only.
+
+## Amendment (2026-12-19)
+
+Names also refuse code points that Unicode has not yet given a character (category
+Cn). Browsers draw them all as the same box, so two names differing by one would look
+the same, in the audit log as elsewhere; this was the owner's choice. The Unicode of
+the Python that runs AINECA decides: a newer one accepts the characters it adds. Prose
+texts still accept them. Values stored before that hold one are refused where they are
+checked again, such as a profile's subject rules, the subject of a request waiting to
+be signed or a certificate used to sign in: they must be changed.

@@ -104,8 +104,9 @@ petit et plus grand nombre. Au-delà, ou avec un champ inconnu, la réponse est 
 
 Les textes contenant des caractères de contrôle, ou des marques qui inversent le sens
 de lecture, sont refusés avec une erreur 400. Les noms refusent aussi les retours à la
-ligne et les caractères invisibles. Rien n'est coupé ni corrigé : le message donne le
-nom du champ à modifier.
+ligne, les caractères invisibles et les points de code auxquels Unicode n'a pas encore
+donné de caractère. Rien n'est coupé ni corrigé : le message donne le nom du champ à
+modifier.
 
 Les lettres qui ressemblent à d'autres, comme un « а » cyrillique, sont acceptées. Les
 demandes et les abonnés en donnent la liste dans `lookalikes` : montrez-la à qui décide.
