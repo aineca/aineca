@@ -1,6 +1,6 @@
 # ADR 0010: Audit log integrity (AD-10)
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review); the chain built in phase 1 is [ADR 0026](0026-audit-chain.md)
 - Date: 2026-12-13
 
 ## Decision

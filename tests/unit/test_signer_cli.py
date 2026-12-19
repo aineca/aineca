@@ -7,6 +7,8 @@ import hashlib
 import json
 import logging
 import os
+import textwrap
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -985,3 +987,11 @@ def test_a_wrong_passphrase_in_a_ceremony_is_recorded(
     assert "wrong passphrase" in err
     (entry,) = [e for e in _events(events) if e["action"] == "keystore.open"]
     assert (entry["target"], entry["outcome"]) == ("keystore:ca", "failed")
+
+
+def test_the_documented_store_tables_are_valid() -> None:
+    """The example in the module's docstring is what an operator copies."""
+    assert stores.__doc__ is not None
+    example = stores.__doc__.split(".. code-block:: toml", 1)[1].split("\n\nThe ", 1)[0]
+    parsed = stores.parse(tomllib.loads(textwrap.dedent(example))["keystores"])
+    assert set(parsed) == {"issuing-p384", "issuing-hsm"}

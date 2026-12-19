@@ -13,10 +13,14 @@ il ne revendique lui-même aucune certification.
 
 ## État
 
-**Phase 0 (fondations).** Le dépôt contient un squelette prêt pour la production,
-sans fonction PKI : l'application Flask, sa chaîne d'intégration continue, le
-paquet Debian et les décisions d'architecture. Ne l'utilisez pas encore pour
-émettre des certificats.
+**Fin de la phase 1 (produit minimum viable), en cours de revue.** AINECA fait
+fonctionner des AC racines et subordonnées dont les clés restent dans un service
+de signature séparé, en magasin logiciel ou sur jeton PKCS#11 ; il émet des
+certificats finaux selon des profils versionnés, après l'approbation d'un ou de
+plusieurs opérateurs pour chaque demande, et publie les révocations en CRL et en
+réponses OCSP, avec un journal d'audit chaîné. Il n'est pas encore prêt pour la
+production : les protocoles d'inscription (ACME, EST, SCEP) et les profils eIDAS
+viendront dans les phases suivantes.
 
 ## Conception en bref
 

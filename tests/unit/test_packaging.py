@@ -3,9 +3,13 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import subprocess
+import sys
+import tomllib
+from importlib.metadata import packages_distributions
 from pathlib import Path
 
 import pytest
@@ -826,3 +830,38 @@ def test_purge_says_which_keys_stay(tmp_path: Path, language: str, words: str) -
     told = subprocess.run(run, env=env, capture_output=True, text=True, check=True).stderr
     assert words in told
     assert f"{tmp_path}/aineca-signer {tmp_path}/credentials." in told
+
+
+# Imported directly as part of a declared framework's own interface, which
+# that framework will not drop: Flask's for the first three, flask-smorest's
+# for marshmallow. Anything else imported must be declared.
+FRAMEWORK_PARTS = {"click": "flask", "markupsafe": "flask", "werkzeug": "flask"}
+FRAMEWORK_PARTS |= {"marshmallow": "flask-smorest"}
+
+
+def test_every_imported_package_is_declared() -> None:
+    """A package that only comes with another breaks AINECA when it leaves."""
+    root = Path(__file__).resolve().parents[2]
+    project = tomllib.loads((root / "pyproject.toml").read_text())["project"]
+    declared = {_distribution(line) for line in project["dependencies"]}
+    owners = packages_distributions()
+    for path in (root / "src" / "aineca").rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            else:
+                continue
+            for name in names:
+                top = name.split(".")[0]
+                if top in sys.stdlib_module_names or top in {"aineca", "_typeshed"}:
+                    continue
+                if FRAMEWORK_PARTS.get(top) in declared:
+                    continue
+                found = {_distribution(owner) for owner in owners.get(top, [])}
+                assert found & declared, f"{path.relative_to(root)}: {top} is not declared"
+
+
+def _distribution(requirement: str) -> str:
+    return re.split(r"[<>=\[ ;]", requirement, maxsplit=1)[0].lower().replace("_", "-")

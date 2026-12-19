@@ -1,6 +1,6 @@
 # ADR 0013: Linting and certificate quality (AD-13)
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review)
 - Date: 2026-12-13
 
 ## Decision
@@ -9,7 +9,7 @@
   bandit, pip-audit, semgrep (registry rules python, flask and owasp-top-ten)
   and gitleaks on the whole history.
 - Certificates: zlint and pkilint run on every test certificate issued in CI,
-  with pkilint's ETSI checks for eIDAS profiles.
+  with pkilint's ETSI checks for eIDAS profiles once those profiles arrive.
 
 ## Consequences
 

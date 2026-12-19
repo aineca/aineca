@@ -11,10 +11,10 @@ Priority: optional
 Homepage: https://aineca.org
 Description: web PKI: certification, registration and validation authorities
  AINECA (Ancre Is Not EjbCA) runs an organisation's certificate authorities:
- a CA with a registration authority, CRL and OCSP validation, a REST API and
- enrolment protocols, with English and French user interfaces.
+ a CA with a registration authority, CRL and OCSP validation and a REST API,
+ with English and French user interfaces; enrolment protocols come later.
  .
  The application runs from its own virtual environment under /opt/aineca,
  built at installation from the pinned, hash-checked wheels in this package.
  .
- This is a phase 0 build: the skeleton without PKI features.
+ This is a phase 1 build, not yet for production.

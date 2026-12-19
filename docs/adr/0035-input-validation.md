@@ -1,7 +1,8 @@
 # ADR 0035: One place validates what comes from outside
 
-- Status: Proposed (Max asked for OWASP's good practice on 2026-12-16, and that
-  every later feature use it)
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review; he
+  asked for OWASP's good practice on 2026-12-16, and that every later feature
+  use it)
 - Date: 2026-12-16
 
 ## Context

@@ -19,6 +19,9 @@ def test_openapi_spec(client: FlaskClient) -> None:
     assert spec["openapi"] == "3.1.0"
     assert spec["info"]["license"]["identifier"] == "GPL-3.0-or-later"
     assert "/api/v1/health" in spec["paths"]
+    about = spec["info"]["description"]
+    assert "own mTLS address: a reverse proxy never passes certificates on" in about
+    assert "A token acts with the roles it was given that its account still holds" in about
 
 
 def test_committed_spec_is_current(app: Flask, tmp_path: Path) -> None:
