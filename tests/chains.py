@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.serialization import (
 )
 
 from aineca import profiles
+from aineca.cryptofloor import hierarchy
 from aineca.keystore import KeyAlgorithm
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.profiles import templates
@@ -78,7 +79,8 @@ def make_chain(store: SoftwareKeyStore, algorithm: KeyAlgorithm) -> Chain:
     root = certs.create_root(store, root_key, name("Root"), 20)
     request = certs.create_request(store, issuing_key, name("Issuing"))
     issuing = certs.sign_subordinate(store, root_key, root, request, 10)
-    spec = profiles.parse({**templates.content("tls-server"), "title": "server"})
+    content = templates.content("tls-server", (hierarchy(algorithm),))
+    spec = profiles.parse({**content, "title": "server"})
     key = SERVER_KEYS[algorithm]()
     server = certs.issue(
         store,

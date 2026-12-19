@@ -580,13 +580,17 @@ def audit_status() -> None:
     from aineca import audit  # noqa: PLC0415
 
     state = audit.status(get_session())
-    click.echo(f"entries: {state.entries}")
+    click.echo(_("entries: {count}").format(count=state.entries))
     if state.last_checkpoint is None:
-        click.echo("checkpoints: none")
+        click.echo(_("checkpoints: none"))
     else:
         last = state.last_checkpoint
-        click.echo(f"last checkpoint: entry {last.seq}, {last.time.isoformat()}")
-    click.echo(f"entries not yet signed: {state.unsigned}")
+        click.echo(
+            _("last checkpoint: entry {seq}, {time}").format(
+                seq=last.seq, time=last.time.isoformat()
+            )
+        )
+    click.echo(_("entries not yet signed: {count}").format(count=state.unsigned))
 
 
 @audit_cli.command(
@@ -599,8 +603,12 @@ def audit_verify() -> None:
     from aineca import audit  # noqa: PLC0415
 
     report = audit.verify(get_session())
-    click.echo(f"entries checked: {report.entries}, checkpoints checked: {report.checkpoints}")
-    click.echo(f"signed up to entry: {report.signed_up_to}")
+    click.echo(
+        _("entries checked: {entries}, checkpoints checked: {checkpoints}").format(
+            entries=report.entries, checkpoints=report.checkpoints
+        )
+    )
+    click.echo(_("signed up to entry: {seq}").format(seq=report.signed_up_to))
     for fingerprint in report.key_fingerprints:
         click.echo(f"audit key sha256: {fingerprint}")
     for problem in report.problems:

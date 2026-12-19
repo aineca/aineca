@@ -46,7 +46,7 @@ URI_SCHEMES: Final = frozenset({"http", "https", "spiffe", "urn"})
 # digits or hyphens.
 _URN: Final = re.compile(r"urn:[A-Za-z0-9][A-Za-z0-9-]{0,30}[A-Za-z0-9]:\S+", re.IGNORECASE)
 _MAX_EMAIL: Final = 254
-# From the most general to the most specific, the usual order in a subject.
+# The name of each subject attribute, by its object identifier.
 _ATTRIBUTES: Final = {oid: name for name, oid in SUBJECT_OIDS.items()}
 _LOCAL_PART: Final = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$")
 

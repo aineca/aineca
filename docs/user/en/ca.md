@@ -407,7 +407,9 @@ sealed again. Backups taken before the change still need the old passphrase.
 `aineca-signer --help` lists the commands, and each command has a `--help`
 with its options and real examples, such as `aineca-signer sign-subordinate
 --help`. The help and the messages follow the locale: French with
-`LANG=fr_FR.UTF-8` or `LANGUAGE=fr`, English otherwise.
+`LANG=fr_FR.UTF-8` or `LANGUAGE=fr`, English otherwise. The field names of a
+step's report (`key id`, `public key sha256`...) stay in English, as in the
+audit chain, so that witnesses compare the same words.
 
 In bash and zsh, Tab completes the commands, options, algorithms and file
 names, and also the names of the key stores and of their keys when you are

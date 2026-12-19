@@ -402,7 +402,7 @@ jobs:
           runuser -u postgres -- psql -XAtc "SELECT pg_get_userbyid(datdba) FROM pg_database
             WHERE datname = 'aineca'" | grep -qx aineca-owner
           aineca-manage db upgrade
-          aineca-manage db status | grep -q 'up to date'
+          LANGUAGE=en aineca-manage db status | grep -q 'up to date'
           aineca-manage user list | grep -q '^first	auditor	'
           if runuser -u aineca -- psql -Xqd aineca \
               -c 'ALTER TABLE audit_entries DISABLE TRIGGER USER'; then exit 1; fi
@@ -639,7 +639,7 @@ jobs:
           trap 'cat /tmp/signer.log' EXIT
           aineca-manage audit checkpoint
           for attempt in $(seq 1 30); do
-            aineca-manage audit verify > /tmp/verify || true
+            LANGUAGE=en aineca-manage audit verify > /tmp/verify || true
             grep -q 'checkpoints checked: 1' /tmp/verify && break
             kill -0 "$signer"
             sleep 1

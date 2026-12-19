@@ -239,11 +239,11 @@ class _Context:
                     outcome="failed",
                     details={"error": str(exc)},
                 )
-            raise CommandError(f"key store {config.name}: {exc}") from exc
+            raise CommandError(_(_STORE_FAILED).format(store=config.name, error=exc)) from exc
         try:
             yield store
         except KeyStoreError as exc:
-            raise CommandError(f"key store {config.name}: {exc}") from exc
+            raise CommandError(_(_STORE_FAILED).format(store=config.name, error=exc)) from exc
         finally:
             store.close()
 
@@ -386,6 +386,7 @@ def _new_file(path: Path) -> Iterator[Callable[[bytes], None]]:
             raise
 
 
+_STORE_FAILED: Final = N_("key store {store}: {error}")
 # A profile file for the other kind of CA, by the kind the command makes.
 _PROFILE_KINDS: Final = {
     ca_profiles.ROOT: N_("{path} is a profile for a subordinate CA, not a root CA"),
@@ -755,7 +756,7 @@ def _serve(args: argparse.Namespace) -> None:
         ctx.audit.write(
             "signer.start", target=target, outcome="failed", details={"error": str(exc)}
         )
-        raise CommandError(f"key store {config.name}: {exc}") from exc
+        raise CommandError(_(_STORE_FAILED).format(store=config.name, error=exc)) from exc
     if ctx.settings["AUDIT_KEYSTORE"] == config.name and service.state_dir() is None:
         log.warning(
             "no state directory (STATE_DIRECTORY): the signer cannot write down its last "

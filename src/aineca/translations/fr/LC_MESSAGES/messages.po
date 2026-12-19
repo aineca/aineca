@@ -5445,6 +5445,9 @@ msgstr ""
 msgid "checkpoint requested: job {job}"
 msgstr "point de contrôle demandé : tâche {job}"
 
+msgid "checkpoints: none"
+msgstr "points de contrôle : aucun"
+
 msgid "command"
 msgstr "commande"
 
@@ -5469,6 +5472,18 @@ msgstr "fait"
 
 msgid "done, but its result is not recorded: "
 msgstr "fait, mais son résultat n'est pas consigné : "
+
+#, python-brace-format
+msgid "entries checked: {entries}, checkpoints checked: {checkpoints}"
+msgstr "entrées vérifiées : {entries}, points de contrôle vérifiés : {checkpoints}"
+
+#, python-brace-format
+msgid "entries not yet signed: {count}"
+msgstr "entrées pas encore signées : {count}"
+
+#, python-brace-format
+msgid "entries: {count}"
+msgstr "entrées : {count}"
 
 #, python-format
 msgid "entry %(seq)s, signed %(time)s"
@@ -5544,11 +5559,19 @@ msgid "key store {store} has no passphrase"
 msgstr "le magasin de clés {store} n'a pas de phrase de passe"
 
 #, python-brace-format
+msgid "key store {store}: {error}"
+msgstr "magasin de clés {store} : {error}"
+
+#, python-brace-format
 msgid "key {key} destroyed"
 msgstr "clé {key} détruite"
 
 msgid "label"
 msgstr "libellé"
+
+#, python-brace-format
+msgid "last checkpoint: entry {seq}, {time}"
+msgstr "dernier point de contrôle : entrée {seq}, {time}"
 
 msgid "never"
 msgstr "jamais"
@@ -5679,6 +5702,10 @@ msgstr "auto-enregistrement et envoi d'e-mails"
 
 msgid "show this help message and exit"
 msgstr "afficher ce message d'aide et quitter"
+
+#, python-brace-format
+msgid "signed up to entry: {seq}"
+msgstr "signée jusqu'à l'entrée : {seq}"
 
 msgid "store"
 msgstr "magasin"

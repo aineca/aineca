@@ -34,6 +34,12 @@ def _clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _english(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Commands speak English unless a test asks for another language."""
+    monkeypatch.setenv("LANGUAGE", "en")
+
+
+@pytest.fixture(autouse=True)
 def _fresh_local_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each test starts with no failed sign-ins counted in the process."""
     from aineca.auth import flows

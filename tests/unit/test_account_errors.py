@@ -22,7 +22,7 @@ def _codes(*paths: Path) -> set[str]:
     return {code for path in paths for code in RAISED.findall(path.read_text())}
 
 
-def test_every_refusal_has_a_sentence_on_the_pages(tmp_path: Path) -> None:
+def test_every_refusal_has_a_sentence_on_the_pages() -> None:
     codes = _codes(*SOURCE.rglob("*.py"))
     assert {"username", "email-taken", "no-profile", "confirm"} <= codes
     app: Flask = create_app({"SECRET_KEY": "a-test-secret-of-at-least-32-bytes"})

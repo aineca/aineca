@@ -124,7 +124,7 @@ def create(session: Session, *, actor: str, name: str, content: Mapping[str, Any
         ProfileError: If the name or the content is refused.
     """
     name = name.strip()
-    extra = name_problems(name, taken=find(session, name) is not None)
+    extra = name_problems(name, taken=lambda wanted: find(session, wanted) is not None)
     spec = _checked(content, *extra)
     profile = CAProfile(name=name, active=True, version=1)
     session.add(profile)

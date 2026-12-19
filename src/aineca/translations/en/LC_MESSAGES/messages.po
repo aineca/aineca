@@ -4620,6 +4620,9 @@ msgstr ""
 msgid "checkpoint requested: job {job}"
 msgstr ""
 
+msgid "checkpoints: none"
+msgstr ""
+
 msgid "command"
 msgstr ""
 
@@ -4643,6 +4646,18 @@ msgid "done"
 msgstr ""
 
 msgid "done, but its result is not recorded: "
+msgstr ""
+
+#, python-brace-format
+msgid "entries checked: {entries}, checkpoints checked: {checkpoints}"
+msgstr ""
+
+#, python-brace-format
+msgid "entries not yet signed: {count}"
+msgstr ""
+
+#, python-brace-format
+msgid "entries: {count}"
 msgstr ""
 
 #, python-format
@@ -4715,10 +4730,18 @@ msgid "key store {store} has no passphrase"
 msgstr ""
 
 #, python-brace-format
+msgid "key store {store}: {error}"
+msgstr ""
+
+#, python-brace-format
 msgid "key {key} destroyed"
 msgstr ""
 
 msgid "label"
+msgstr ""
+
+#, python-brace-format
+msgid "last checkpoint: entry {seq}, {time}"
 msgstr ""
 
 msgid "never"
@@ -4842,6 +4865,10 @@ msgid "self-registration and outgoing e-mail"
 msgstr ""
 
 msgid "show this help message and exit"
+msgstr ""
+
+#, python-brace-format
+msgid "signed up to entry: {seq}"
 msgstr ""
 
 msgid "store"

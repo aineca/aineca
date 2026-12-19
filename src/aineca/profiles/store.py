@@ -8,7 +8,7 @@ has letting officers approve their own requests.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -33,19 +33,20 @@ class UnchangedError(ValueError):
     """Raised for a change that changes nothing: no version is added."""
 
 
-def name_problems(name: str, *, taken: bool) -> list[Problem]:
+def name_problems(name: str, *, taken: Callable[[str], bool]) -> list[Problem]:
     """What is wrong with a new profile's name, for either kind of profile.
 
     Args:
         name: The name, stripped.
-        taken: Whether a profile of the same kind has it already.
+        taken: Whether a profile of the same kind has a name already; asked
+            only for a valid name.
 
     Returns:
         The problems, if any.
     """
     if not NAME.fullmatch(name):
         return [Problem("name", "name", "invalid profile name")]
-    if taken:
+    if taken(name):
         return [Problem("name", "exists", "this name is taken")]
     return []
 
@@ -217,7 +218,7 @@ def create(session: Session, *, actor: str, name: str, content: Mapping[str, Any
         ProfileError: If the name or the content is refused.
     """
     name = name.strip()
-    extra = name_problems(name, taken=find(session, name) is not None)
+    extra = name_problems(name, taken=lambda wanted: find(session, wanted) is not None)
     spec = checked(session, content, *extra)
     # With an exception to the floor, it waits for two CA administrators to
     # enable it (ADR 0040).
