@@ -2094,6 +2094,9 @@ msgstr ""
 " été remplacé en chemin, il est refusé. La cérémonie l'a affichée sous le"
 " nom « certificate sha256 »."
 
+msgid "Networks"
+msgstr "Réseaux"
+
 msgid "New certificate SHA-256"
 msgstr "SHA-256 du nouveau certificat"
 
@@ -2443,12 +2446,20 @@ msgstr[2] ""
 "page d'accueil, pour les révoquer."
 
 msgid ""
-"One per line. DNS names and e-mail addresses must be in one of them or in"
-" their subdomains. Leave empty for any domain."
+"One per line, such as 192.0.2.0/24 or 2001:db8::/32. IP addresses, also "
+"in URIs, must be in one of them. Leave empty for any address."
 msgstr ""
-"Un par ligne. Les noms DNS et les adresses e-mail doivent appartenir à "
-"l'un d'eux ou à leurs sous-domaines. Laissez vide pour accepter tous les "
-"domaines."
+"Un par ligne, comme 192.0.2.0/24 ou 2001:db8::/32. Les adresses IP, y "
+"compris dans les URI, doivent appartenir à l'un d'eux. Laissez vide pour "
+"accepter toutes les adresses."
+
+msgid ""
+"One per line. DNS names, e-mail addresses and the hosts of URIs must be "
+"in one of them or in their subdomains. Leave empty for any domain."
+msgstr ""
+"Un par ligne. Les noms DNS, les adresses e-mail et les hôtes des URI "
+"doivent appartenir à l'un d'eux ou à leurs sous-domaines. Laissez vide "
+"pour accepter tous les domaines."
 
 msgid "Online answers (OCSP)"
 msgstr "Réponses en ligne (OCSP)"
@@ -2460,6 +2471,9 @@ msgstr ""
 
 msgid "Only an active CA administrator may do this."
 msgstr "Seul un administrateur d'AC actif peut le faire."
+
+msgid "Only http, https, spiffe and urn URIs are accepted."
+msgstr "Seules les URI http, https, spiffe et urn sont acceptées."
 
 msgid "Only if entries are waiting, as the timer does:"
 msgstr "Seulement si des entrées attendent, comme le fait le minuteur :"
@@ -4167,6 +4181,9 @@ msgstr ""
 msgid "This address is confirmed already."
 msgstr "Cette adresse est déjà confirmée."
 
+msgid "This address is outside the profile's networks."
+msgstr "Cette adresse est hors des réseaux du profil."
+
 msgid "This attribute appears twice in the subject."
 msgstr "Cet attribut figure deux fois dans le sujet."
 
@@ -4796,6 +4813,13 @@ msgstr "Sans elle, les clients ne peuvent pas savoir que cette AC a été révoq
 
 msgid "Write one domain per line, such as example.org, 100 at most."
 msgstr "Écrivez un domaine par ligne, comme example.org, 100 au maximum."
+
+msgid ""
+"Write one network per line in its short form, without host bits, such as "
+"192.0.2.0/24 or 2001:db8::/32, 100 at most."
+msgstr ""
+"Écrivez un réseau par ligne, sous sa forme courte et sans bits d'hôte, "
+"comme 192.0.2.0/24 ou 2001:db8::/32, 100 au maximum."
 
 msgid "X-Forwarded-For header"
 msgstr "En-tête X-Forwarded-For"

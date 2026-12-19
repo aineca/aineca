@@ -467,7 +467,9 @@ client (SNI), sans la déchiffrer.
 
 L'écouteur exige TLS 1.2 ou plus récent, et vérifie la chaîne et les dates
 du certificat, et AINECA refuse les certificats qu'il a émis puis révoqués. Pour un
-certificat d'une autre PKI, c'est en le retirant de son compte qu'on l'arrête.
+certificat d'une autre PKI, AINECA ne télécharge pas les CRL de cette PKI et
+n'interroge pas son répondeur OCSP : quand elle le révoque, retirez-le de son
+compte, c'est ce qui l'arrête.
 Derrière un passthrough, l'écouteur voit l'adresse du mandataire frontal, pas celle
 du client.
 

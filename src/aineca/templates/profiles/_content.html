@@ -28,7 +28,10 @@
   {%- if "dns" in spec.san %}
   <dt>{{ _("Wildcard names") }}</dt><dd>{{ labels.RULE_LABELS["optional" if spec.wildcards else "forbidden"] }}</dd>
   {%- endif %}
-  {%- if spec.san.dns or spec.san.email %}
+  {%- if spec.san.dns or spec.san.email or spec.san.uri %}
   <dt>{{ _("Domains") }}</dt><dd>{{ spec.domains|join(", ") or _("any") }}</dd>
+  {%- endif %}
+  {%- if spec.san.ip or spec.san.uri %}
+  <dt>{{ _("Networks") }}</dt><dd>{{ spec.networks|join(", ") or _("any") }}</dd>
   {%- endif %}
 </dl>

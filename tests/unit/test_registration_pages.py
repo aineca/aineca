@@ -436,3 +436,37 @@ def test_every_refusal_has_a_message(app: Flask) -> None:
     with app.test_request_context():
         for code in errors | {"revoked", "expired"}:
             assert _certificates.message(registration.RegistrationError(code, ""))
+
+
+def test_networks_through_the_form_and_the_api(app: Flask, sam: FlaskClient) -> None:
+    from tests.unit.test_dual import _form
+
+    with app.app_context():
+        profile = profile_store.find(get_session(), "web")
+        assert profile is not None
+        base, content = profile.version, dict(profile.current.content)
+    content["san"] = {**content["san"], "ip": "optional"}
+    carole = _client(app, "carole", "ca")
+    refused = carole.post(
+        "/ca/profiles/web/edit", data=_form({**content, "networks": ["192.0.2.1/24"]}, base)
+    )
+    assert refused.status_code == 400
+    assert "Write one network per line" in refused.get_data(as_text=True)
+    done = carole.post(
+        "/ca/profiles/web/edit", data=_form({**content, "networks": ["192.0.2.0/24"]}, base)
+    )
+    assert done.status_code == 303
+    assert "192.0.2.0/24" in carole.get("/ca/profiles/web").get_data(as_text=True)
+    assert "192.0.2.0/24" in sam.get("/my/requests/new").get_data(as_text=True)
+    headers = api_headers(app, "carla", ("ca",))
+    client = app.test_client()
+    shown = client.get("/api/v1/profiles/web", headers=headers).get_json()
+    assert shown["content"]["networks"] == ["192.0.2.0/24"]
+    wider = {**shown["content"], "networks": ["2001:db8::/32"]}
+    put = client.put(
+        "/api/v1/profiles/web",
+        json={"base_version": shown["version"], "content": wider},
+        headers=headers,
+    )
+    assert put.status_code == 200, put.get_json()
+    assert put.get_json()["content"]["networks"] == ["2001:db8::/32"]

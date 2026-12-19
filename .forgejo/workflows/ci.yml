@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # AINECA pipeline. Runs on a self-hosted Forgejo runner with the "docker"
 # label; every job runs in a Debian 13 container (Python 3.13, as deployed).
+# Images and actions are named by their digest, so that a tag moved upstream
+# changes nothing here: update a digest on purpose, after reading what changed.
 name: CI
 
 # Pull requests, and main once merged; a branch push alone runs nothing.
@@ -19,7 +21,7 @@ jobs:
     name: 1. Lint and format
     runs-on: docker
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
     steps:
       - name: Install system packages
         run: |
@@ -52,7 +54,7 @@ jobs:
     name: 2. Type check
     runs-on: docker
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
     steps:
       - name: Install system packages
         run: |
@@ -72,17 +74,17 @@ jobs:
     name: 3. Unit tests, SoftHSMv2 and coverage
     runs-on: docker
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:aeac2e34763ea1a47606d94ebee87f87da534d7d0620b29590d63b1754877101
         env:
           POSTGRES_USER: aineca
           POSTGRES_PASSWORD: aineca
           POSTGRES_DB: aineca
       # A password, as on a real server: the workers refuse an open Valkey.
       valkey:
-        image: valkey/valkey:8
+        image: valkey/valkey:8@sha256:d7fbb828d41b0d6859be1f33d53f65b5f7c3f07a4052e6b83b3b3664d2f147cd
         env:
           VALKEY_EXTRA_FLAGS: --requirepass ci-only-valkey-password
     env:
@@ -139,7 +141,7 @@ jobs:
     name: 4. Security (bandit, semgrep, gitleaks, pip-audit)
     runs-on: docker
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
     steps:
       - name: Install system packages
         run: |
@@ -223,7 +225,7 @@ jobs:
     name: 5. Translations
     runs-on: docker
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
     steps:
       - name: Install system packages
         run: |
@@ -244,17 +246,17 @@ jobs:
     name: 6. Accessibility (axe-core) and end-to-end
     runs-on: docker
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:aeac2e34763ea1a47606d94ebee87f87da534d7d0620b29590d63b1754877101
         env:
           POSTGRES_USER: aineca
           POSTGRES_PASSWORD: aineca
           POSTGRES_DB: aineca
       # A password, as on a real server: the workers refuse an open Valkey.
       valkey:
-        image: valkey/valkey:8
+        image: valkey/valkey:8@sha256:d7fbb828d41b0d6859be1f33d53f65b5f7c3f07a4052e6b83b3b3664d2f147cd
         env:
           VALKEY_EXTRA_FLAGS: --requirepass ci-only-valkey-password
     env:
@@ -290,7 +292,7 @@ jobs:
     needs: [lint, types, tests, security, i18n, browser]
     runs-on: docker
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
     steps:
       - name: Install system packages
         run: |
@@ -330,7 +332,7 @@ jobs:
     needs: [build]
     runs-on: docker
     container:
-      image: debian:trixie
+      image: debian:trixie@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
     steps:
       - name: Install Node for the artifact action
         run: |

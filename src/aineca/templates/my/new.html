@@ -30,6 +30,9 @@
     {%- if spec.domains %}
     <dt>{{ _("Domains") }}</dt><dd>{{ spec.domains|join(", ") }}</dd>
     {%- endif %}
+    {%- if spec.networks %}
+    <dt>{{ _("Networks") }}</dt><dd>{{ spec.networks|join(", ") }}</dd>
+    {%- endif %}
   </dl>
 </section>
 <form method="post" enctype="multipart/form-data" action="{{ url_for('my.create') }}">

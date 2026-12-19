@@ -38,6 +38,12 @@ from aineca.profiles import (
 MAX_CSR: Final = 64 * 1024
 MAX_NAMES: Final = 100
 MAX_URI: Final = 2000
+# Kinds of URI a certificate may name: web addresses, SPIFFE identities and
+# URNs. Not those a program would run or open, such as javascript: or file:.
+URI_SCHEMES: Final = frozenset({"http", "https", "spiffe", "urn"})
+# urn:<namespace>:<name> (RFC 8141), the namespace being 2 to 32 letters,
+# digits or hyphens.
+_URN: Final = re.compile(r"urn:[A-Za-z0-9][A-Za-z0-9-]{0,30}[A-Za-z0-9]:\S+", re.IGNORECASE)
 _MAX_EMAIL: Final = 254
 # From the most general to the most specific, the usual order in a subject.
 _OIDS: Final = {
@@ -143,11 +149,15 @@ def _dns(spec: ProfileSpec, value: str) -> tuple[str, str]:
     return name, "" if _in_domains(spec, base) else "outside-domains"
 
 
-def _ip(_spec: ProfileSpec, value: str) -> tuple[str, str]:
+def _ip(spec: ProfileSpec, value: str) -> tuple[str, str]:
     try:
-        return str(ipaddress.ip_address(value)), ""
+        address = ipaddress.ip_address(value)
     except ValueError:
         return value, "bad-name"
+    if isinstance(address, ipaddress.IPv6Address) and address.scope_id is not None:
+        return value, "bad-name"
+    inside = not spec.networks or any(address in ipaddress.ip_network(n) for n in spec.networks)
+    return str(address), "" if inside else "outside-networks"
 
 
 def _email(spec: ProfileSpec, value: str) -> tuple[str, str]:
@@ -158,15 +168,72 @@ def _email(spec: ProfileSpec, value: str) -> tuple[str, str]:
     return f"{local}@{domain}", "" if _in_domains(spec, domain) else "outside-domains"
 
 
-def _uri(_spec: ProfileSpec, value: str) -> tuple[str, str]:
+def _uri(spec: ProfileSpec, value: str) -> tuple[str, str]:
+    return value, _uri_problem(spec, value)
+
+
+def _uri_problem(spec: ProfileSpec, value: str) -> str:
+    if not value.isascii() or not is_line(value) or " " in value or len(value) > MAX_URI:
+        return "bad-name"
     try:
         parts = urllib.parse.urlsplit(value)
-        good = bool(parts.scheme and (parts.netloc or parts.path))
+        host, _port = parts.hostname, parts.port
     except ValueError:
-        good = False
-    if not good or not value.isascii() or not is_line(value) or " " in value:
-        return value, "bad-name"
-    return value, "" if len(value) <= MAX_URI else "bad-name"
+        return "bad-name"
+    scheme = parts.scheme.lower()
+    if scheme not in URI_SCHEMES:
+        return "uri-scheme"
+    if scheme == "urn":
+        return "" if _URN.fullmatch(value) else "bad-name"
+    if host is None or _bad_authority(parts, host, scheme):
+        return "bad-name"
+    return _host_problem(spec, host, bracketed="[" in parts.netloc)
+
+
+def _bad_authority(parts: urllib.parse.SplitResult, host: str, scheme: str) -> bool:
+    if not host or parts.username is not None or parts.password is not None:
+        return True
+    # A SPIFFE identity names a trust domain and a path, nothing more.
+    return scheme == "spiffe" and bool(
+        parts.port is not None
+        or parts.query
+        or parts.fragment
+        or parts.netloc != parts.netloc.lower()
+        or _is_ip(host.removesuffix("."))
+    )
+
+
+def _host_problem(spec: ProfileSpec, host: str, *, bracketed: bool) -> str:
+    """What is wrong with the host of a URI under a profile, if anything."""
+    if bracketed:
+        try:
+            address = ipaddress.IPv6Address(host)
+        except ValueError:
+            return "bad-name"
+        return _address_problem(spec, address)
+    if host.endswith(".."):
+        return "bad-name"
+    host = host.removesuffix(".")
+    try:
+        return _address_problem(spec, ipaddress.IPv4Address(host))
+    except ValueError:
+        pass
+    # Hosts that a browser would read as an IPv4 address, such as 127.1 or 0x7f.1.
+    last = host.rpartition(".")[2]
+    if not DOMAIN.fullmatch(host) or last.isdigit() or last.startswith("0x"):
+        return "bad-name"
+    return "" if _in_domains(spec, host) else "outside-domains"
+
+
+def _address_problem(
+    spec: ProfileSpec, address: ipaddress.IPv4Address | ipaddress.IPv6Address
+) -> str:
+    if isinstance(address, ipaddress.IPv6Address) and address.scope_id is not None:
+        return "bad-name"
+    if spec.domains and not spec.networks:
+        # A profile held to domains does not let an address stand in for a name.
+        return "outside-domains"
+    return "" if _ip(spec, str(address))[1] == "" else "outside-networks"
 
 
 _KINDS: Final = {"dns": _dns, "ip": _ip, "email": _email, "uri": _uri}
@@ -174,6 +241,8 @@ _MESSAGES: Final = {
     "bad-name": "this name is not valid",
     "wildcard": "the profile does not allow wildcard names",
     "outside-domains": "this name is outside the profile's domains",
+    "outside-networks": "this address is outside the profile's networks",
+    "uri-scheme": "this kind of URI is not accepted",
 }
 
 

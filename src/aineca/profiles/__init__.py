@@ -8,6 +8,7 @@ and the API that wrote it.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -99,8 +100,10 @@ class ProfileSpec:
         extended_key_usage: Purposes.
         subject: For each attribute, its rule and, if fixed, its value.
         san: For each kind of alternative name, its rule.
-        domains: Domains that DNS names and e-mail addresses must be in; any
-            domain if empty.
+        domains: Domains that DNS names, e-mail addresses and the hosts of
+            URIs must be in; any domain if empty.
+        networks: Networks that IP addresses must be in; any address if
+            empty.
         wildcards: Whether DNS names such as ``*.example.org`` are allowed.
         max_days: The longest validity.
         default_days: The validity given when the request asks for none.
@@ -119,6 +122,7 @@ class ProfileSpec:
     subject: dict[str, dict[str, str]] = field(default_factory=dict)
     san: dict[str, str] = field(default_factory=dict)
     domains: tuple[str, ...] = ()
+    networks: tuple[str, ...] = ()
     wildcards: bool = False
 
     def content(self) -> dict[str, Any]:
@@ -222,6 +226,7 @@ def load(data: Mapping[str, Any]) -> ProfileSpec:
         subject=normalise_subject(data.get("subject") or {}),
         san={str(k): str(r) for k, r in (data.get("san") or {}).items() if r != "forbidden"},
         domains=tuple(sorted(domains - {""})),
+        networks=tuple(sorted({str(n).strip() for n in data.get("networks") or ()} - {""})),
         wildcards=bool(data.get("wildcards", False)),
         max_days=whole_number(data.get("max_days")),
         default_days=whole_number(data.get("default_days")),
@@ -339,6 +344,16 @@ def _check_names(spec: ProfileSpec) -> _Found:
     bad = [d for d in spec.domains if not DOMAIN.fullmatch(d)]
     if bad or len(spec.domains) > MAX_DOMAINS:
         yield "domains", "domain", "one domain per line, such as example.org"
+    if not all(_is_network(n) for n in spec.networks) or len(spec.networks) > MAX_DOMAINS:
+        yield "networks", "network", "one network per line, such as 192.0.2.0/24"
+
+
+def _is_network(text: str) -> bool:
+    """Whether a text is a network written exactly, without host bits."""
+    try:
+        return str(ipaddress.ip_network(text)) == text
+    except ValueError:
+        return False
 
 
 def _check_validity(spec: ProfileSpec) -> _Found:

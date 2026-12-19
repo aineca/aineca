@@ -153,8 +153,14 @@ attach one to their profile.
 4. For each field of the subject and each kind of alternative name, say whether
    it is not allowed, optional or required. A subject field can also have a
    fixed value, such as your organisation's name.
-5. Under **Domains**, list the domains that DNS names and e-mail addresses must
-   belong to. An empty list accepts any domain.
+5. Under **Domains**, list the domains that DNS names, e-mail addresses and the
+   hosts of URIs must belong to. An empty list accepts any domain. Under
+   **Networks**, list the networks that IP addresses must belong to, such as
+   `192.0.2.0/24`, also when written in a URI. An empty list accepts any
+   address. URIs may be `http`, `https`, `spiffe` or `urn` ones, without a user
+   name. A URI's host is held to the domains, or to the networks when it is an
+   address; a profile with domains but no networks refuses addresses there.
+   URNs have no host, so the domains do not limit them.
 
 Certificates are valid for at most 1825 days (five years).
 

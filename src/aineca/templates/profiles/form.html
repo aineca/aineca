@@ -107,7 +107,13 @@
       <label for="domains">{{ _("Domains") }}</label>
       <textarea id="domains" name="domains" rows="3" spellcheck="false"{{ described("domains", "domains") }}>{{ (content.domains or [])|join("\n") }}</textarea>
       {{- error("domains", "domains") }}
-      <p id="domains-hint" class="hint">{{ _("One per line. DNS names and e-mail addresses must be in one of them or in their subdomains. Leave empty for any domain.") }}</p>
+      <p id="domains-hint" class="hint">{{ _("One per line. DNS names, e-mail addresses and the hosts of URIs must be in one of them or in their subdomains. Leave empty for any domain.") }}</p>
+    </div>
+    <div class="field">
+      <label for="networks">{{ _("Networks") }}</label>
+      <textarea id="networks" name="networks" rows="3" spellcheck="false"{{ described("networks", "networks") }}>{{ (content.networks or [])|join("\n") }}</textarea>
+      {{- error("networks", "networks") }}
+      <p id="networks-hint" class="hint">{{ _("One per line, such as 192.0.2.0/24 or 2001:db8::/32. IP addresses, also in URIs, must be in one of them. Leave empty for any address.") }}</p>
     </div>
   </section>
 

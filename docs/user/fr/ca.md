@@ -163,7 +163,14 @@ rattachez-en un à leur profil.
    est interdit, facultatif ou obligatoire. Un champ du sujet peut aussi avoir
    une valeur fixe, comme le nom de votre organisation.
 5. Sous **Domaines**, listez les domaines auxquels doivent appartenir les noms
-   DNS et les adresses e-mail. Une liste vide accepte tous les domaines.
+   DNS, les adresses e-mail et les hôtes des URI. Une liste vide accepte tous
+   les domaines. Sous **Réseaux**, listez les réseaux auxquels doivent
+   appartenir les adresses IP, comme `192.0.2.0/24`, y compris dans une URI.
+   Une liste vide accepte toutes les adresses. Les URI acceptées sont `http`,
+   `https`, `spiffe` ou `urn`, sans nom d'utilisateur. L'hôte d'une URI doit
+   appartenir aux domaines, ou aux réseaux quand c'est une adresse ; un profil
+   avec des domaines mais sans réseaux y refuse les adresses. Les URN n'ont pas
+   d'hôte : les domaines ne les limitent pas.
 
 Les certificats sont valables 1825 jours (cinq ans) au maximum.
 
