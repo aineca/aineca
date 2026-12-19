@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/aineca.css') }}">
   <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='js/menu.js') }}"></script>
   <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='vendor/htmx.min.js') }}" defer></script>
 </head>
 <body>
@@ -27,6 +28,8 @@
         <img class="brand__logo brand__logo--light" src="{{ url_for('ops.logo') }}" alt="AINECA" width="206" height="40">
         <img class="brand__logo brand__logo--dark" src="{{ url_for('ops.logo_dark') }}" alt="AINECA" width="206" height="40">
       </a>
+      {#- Shown by the stylesheet on narrow screens only, once menu.js runs. #}
+      <button id="menu-toggle" class="menu-toggle" type="button" aria-controls="site-nav" aria-expanded="false">{{ _("Menu") }}</button>
       <div class="site-header__tools">
         <a class="header-link" href="{{ url_for('help.show', page=help_section(request.blueprint)) }}">{{ _("Help") }}</a>
         {#- "with", not "set": a top-level set would replace the page's own variables. #}
@@ -58,7 +61,7 @@
         <button id="theme-toggle" class="theme-toggle" type="button" data-label-dark="{{ _('Dark theme') }}" data-label-light="{{ _('Light theme') }}" hidden>{{ _("Dark theme") }}</button>
       </div>
     </div>
-    <nav class="site-nav" aria-label="{{ _('Main') }}">
+    <nav id="site-nav" class="site-nav" aria-label="{{ _('Main') }}">
       <ul>
         {%- for endpoint, label, permissions in NAVIGATION if nav_visible(permissions) %}
         {%- with current = nav_current(endpoint) %}

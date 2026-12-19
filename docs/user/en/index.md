@@ -22,3 +22,7 @@ Use the **English** and **Français** links at the top of each page to change
 language; your choice is remembered. The theme button switches between light
 and dark: it reads **Dark theme** or **Light theme**, the theme it switches to.
 By default AINECA follows your system setting.
+
+On a narrow screen, such as a phone, the main menu folds behind the **Menu**
+button next to the logo, so that each page starts with its title. **Escape**
+folds it again.

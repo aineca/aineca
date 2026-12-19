@@ -2058,6 +2058,9 @@ msgstr "Gère les autorités de certification, leurs clés et leurs profils."
 msgid "Max lost their security key:"
 msgstr "Max a perdu sa clé de sécurité :"
 
+msgid "Menu"
+msgstr "Menu"
+
 msgid ""
 "Message sent. Open the link it holds to confirm the address; your present"
 " address stays until then."
