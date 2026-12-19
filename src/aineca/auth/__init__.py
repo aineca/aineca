@@ -88,7 +88,7 @@ _STALE_BATCH: Final = 100
 
 # Seconds between two updates of the session's last activity.
 _SEEN_RESOLUTION: Final = 60
-# Minutes between two updates of a token's last use.
+# Seconds between two updates of a token's last use.
 _TOKEN_USE_RESOLUTION: Final = 300
 
 F = TypeVar("F", bound=Callable[..., Any])

@@ -221,7 +221,8 @@ def verify_authentication(
 ) -> WebAuthnCredential:
     """Verify the browser's answer to :func:`authentication_options`.
 
-    Updates the credential's signature counter and last use.
+    Updates the credential's signature counter; the caller records its last
+    use.
 
     Args:
         rp: The relying party.

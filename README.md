@@ -12,9 +12,12 @@ obligations; it does not claim any certification itself.
 
 ## Status
 
-**Phase 0 (foundations).** The repository holds a production-shaped skeleton
-with no PKI features: the Flask application, its CI pipeline, the Debian package
-and the architecture decision records. Do not use it to issue certificates yet.
+**End of phase 1 (minimum viable product), under review.** AINECA runs root and
+subordinate CAs whose keys stay in a separate signer, in software key stores or
+PKCS#11 tokens; it issues end-entity certificates from versioned profiles after
+one or more officers approve each request, and publishes revocations as CRLs and
+OCSP answers, with a chained audit log. It is not yet ready for production:
+enrolment protocols (ACME, EST, SCEP) and eIDAS profiles come in later phases.
 
 ## Design in brief
 

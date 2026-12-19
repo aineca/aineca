@@ -38,6 +38,7 @@ dependencies = [
   "gunicorn>=23.0",
   "cryptography>=51.0",
   "python-pkcs11>=0.10",
+  "asn1crypto>=1.5",
   "webauthn>=3.0",
   "segno>=1.6",
 ]

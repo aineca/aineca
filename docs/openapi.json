@@ -1,6 +1,6 @@
 {
   "info": {
-    "description": "AINECA REST API. Authenticate with an API token created on your account page (Authorization: Bearer), or with a client certificate registered on your account when the reverse proxy passes them on. The token or certificate acts with its account's roles. Writes (POST, PUT, PATCH, DELETE) send Content-Type: application/json, even without a body, or multipart/form-data where a file is expected; any other type gets 415. Writes a browser sends from a page of another site (Sec-Fetch-Site, Origin) get 403.",
+    "description": "AINECA REST API. Authenticate with an API token created on your account page (Authorization: Bearer), or with a client certificate registered on your account, on AINECA's own mTLS address: a reverse proxy never passes certificates on. A token acts with the roles it was given that its account still holds, a certificate with its account's roles. Writes (POST, PUT, PATCH, DELETE) send Content-Type: application/json, even without a body, or multipart/form-data where a file is expected; any other type gets 415. Writes a browser sends from a page of another site (Sec-Fetch-Site, Origin) get 403.",
     "license": {
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"

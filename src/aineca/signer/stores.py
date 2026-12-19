@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Key stores the signer may open, from ``[keystores.<name>]`` tables.
 
-Example, in ``/etc/aineca/aineca.toml``::
+Example of tables, each in the settings file of the signer that serves it,
+``/etc/aineca-signer/<name>.toml``:
 
-    [keystores.issuing - p384]
+.. code-block:: toml
+
+    [keystores.issuing-p384]
     backend = "software"
     directory = "/var/lib/aineca-signer/issuing-p384"  # this is the default
 
-    [keystores.issuing - hsm]
+    [keystores.issuing-hsm]
     backend = "pkcs11"
     module = "/usr/lib/softhsm/libsofthsm2.so"
     token_label = "aineca-issuing"
