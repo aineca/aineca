@@ -44,8 +44,10 @@ password change.
 ## Amendment (2026-12-19)
 
 The audit log names a token by its name when it acts (ADR 0027), so that name
-stays in the chain, as the owner decided. An account gives each name once,
-whatever its case: `api_token_names` keeps the names its tokens had, also
-once they are revoked or expired, and goes with the account. Names of tokens
-created before were taken from today's tokens and from the audit entries
-that created the others.
+stays in the chain, as the owner decided. An account gives each name once: two
+names are the same when they differ only in case, compatible forms (such as
+full-width letters), letters that look like Latin ones, or runs of spaces.
+`api_token_names` keeps the SHA-256 of each name an account's tokens had, so
+folded, also once they are revoked or expired; it is erased with the account's
+data (ADR 0019). Names of tokens created before were taken from today's tokens
+and from the audit entries that created the others.

@@ -214,20 +214,22 @@ class ApiToken(Base):
 
 
 class TokenName(Base):
-    """A name an account gave one of its API tokens, kept once the token is gone.
+    """A name an account gave one of its API tokens, known once the token is gone.
 
     The audit log names a token by its name when it acts (ADR 0027): an account
     never gives two tokens the same name, so that the log tells which one
-    acted. The name is kept folded (:meth:`str.casefold`), and goes with the
-    account.
+    acted. Only the SHA-256 of the folded name is kept
+    (:func:`aineca.auth.tokens.name_digest`), erased with the account's data
+    (ADR 0019).
     """
 
     __tablename__ = "api_token_names"
+    __table_args__ = (CheckConstraint("length(digest) = 32", name="digest_length"),)
 
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
-    folded: Mapped[str] = mapped_column(Text, primary_key=True)
+    digest: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
 
 
 class WebSession(Base):

@@ -90,8 +90,9 @@ rôles et vous permet de :
   rôle, vos jetons le perdent aussi, jusqu'à ce que vous le retrouviez. Le
   journal d'audit nomme un jeton par son nom quand il agit : nommez-le
   d'après ce qu'il fait, pas d'après une personne. Chaque nom ne sert qu'une
-  fois : un nom déjà donné à un jeton, même révoqué depuis, est refusé, quelle
-  que soit la casse ;
+  fois : un nom déjà donné à un jeton, même révoqué depuis, est refusé, même
+  s'il ne diffère que par la casse, les espaces ou des lettres qui se
+  ressemblent ;
 - **enregistrer un certificat client**, si votre organisation en utilise
   pour ses programmes. Il authentifie à lui seul les appels à l'API REST sur
   l'adresse mTLS d'AINECA ; il ne sert pas à se connecter à ces pages. Vous

@@ -11,9 +11,10 @@ from collections.abc import Iterable
 from typing import Final
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from aineca import lookalikes
 from aineca.audit import chain
 from aineca.models.auth import ApiToken, TokenName, User
 
@@ -40,15 +41,32 @@ class NameTakenError(ValueError):
 
 
 def fold(name: str) -> str:
-    """A token's name as compared with the others.
+    """A token's name as a reader of the audit log tells it from others.
+
+    Compatible forms (full-width letters), case, letters that look like
+    Latin ones (a Cyrillic "a" in ``backup``) and runs of spaces are not told
+    apart: all these are ``backup``.
 
     Args:
         name: The name given.
 
     Returns:
-        It without the case: ``Backup`` and ``backup`` are the same name.
+        The folded name.
     """
-    return unicodedata.normalize("NFC", name).casefold()
+    folded = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", name).casefold())
+    return " ".join(lookalikes.as_latin(folded).split())
+
+
+def name_digest(name: str) -> bytes:
+    """What :class:`TokenName` keeps of a name: its folded form's SHA-256.
+
+    Args:
+        name: The name given.
+
+    Returns:
+        32 bytes; the name itself is not kept.
+    """
+    return hashlib.sha256(fold(name).encode()).digest()
 
 
 def create(
@@ -74,11 +92,15 @@ def create(
     if not chosen or not set(chosen) <= user.role_names:
         raise ValueError("a token acts with some of its owner's roles, and no other")
     # The audit log names the token: one name, one token, ever (ADR 0043).
-    try:
-        with session.begin_nested():
-            session.add(TokenName(user_id=user.id, folded=fold(name)))
-    except IntegrityError:
-        raise NameTakenError(name) from None
+    # A name taken, even by a request at the same moment, adds no row.
+    taken = (
+        insert(TokenName)
+        .values(user_id=user.id, digest=name_digest(name))
+        .on_conflict_do_nothing()
+        .returning(TokenName.user_id)
+    )
+    if session.execute(taken).first() is None:
+        raise NameTakenError(name)
     secret = PREFIX + secrets.token_urlsafe(32)
     token = ApiToken(
         roles=chosen,

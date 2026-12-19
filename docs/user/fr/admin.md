@@ -542,7 +542,7 @@ doivent pouvoir être effacées. Les entrées gardent donc le nom d'utilisateur,
 qui dit qui a fait quoi, mais ni l'adresse e-mail ni le nom affiché d'un compte,
 ni le sujet ou l'émetteur d'un certificat client, ni le nom donné à un jeton ou
 à une clé de sécurité (le nom d'un jeton reste toutefois dans l'auteur de ce
-qu'il fait), ni l'identifiant et l'adresse d'expéditeur du serveur de
+qu'il fait), ni le nom d'utilisateur et l'adresse d'expéditeur du serveur de
 mail. À leur place, une entrée garde une référence et un HMAC de la valeur ; la
 valeur elle-même est conservée à côté de la chaîne, sous **Valeurs
 personnelles** sur la page de l'entrée, et dans le champ `personal` de l'API.

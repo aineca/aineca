@@ -40,8 +40,10 @@ the erasing is the retention job of phase 2, recorded as it erases. Entries
 written before keep their values.
 
 On 2026-12-19 the same goes for the names people give their API tokens and
-security keys, and for the mail server's login and sender address, often a
+security keys, and for the mail server's user name and sender address, often a
 person's. A token's or key's name belongs to its account; the mail server's
-login and sender belong to none, and are erased by their age. A token's name
+user name and sender belong to none, and are erased by their age. A token's name
 stays in the actor of the entries written with it (ADR 0027), as the owner
-decided: the help asks to name tokens for what they do.
+decided: the help asks to name tokens for what they do. The digests of the
+names an account gave its tokens (`api_token_names`, ADR 0043) are erased with
+the account's data.

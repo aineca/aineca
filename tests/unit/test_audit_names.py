@@ -150,8 +150,17 @@ def test_a_token_name_is_given_once(db_app: Flask) -> None:
         session = get_session()
         sam = accounts.find(session, "sam")
         assert sam is not None
-        with pytest.raises(tokens.NameTakenError):
-            tokens.create(session, sam, "SAMUEL'S LAPTOP", 1, ["auditor"])
+        # What a reader of the log could not tell apart is the same name.
+        for same in (
+            "SAMUEL'S LAPTOP",
+            "Samuel's  laptop",
+            "\uff33amuel's laptop",  # full width
+            "S\u0430muel's laptop",  # Cyrillic a
+        ):
+            with pytest.raises(tokens.NameTakenError):
+                tokens.create(session, sam, same, 1, ["auditor"])
+        # Nothing else was refused or left half done.
+        assert session.is_active
         # Gone, its name stays taken.
         session.delete(session.get(ApiToken, token_id))
         session.commit()
@@ -187,6 +196,20 @@ def test_names_of_past_tokens_are_taken_on_upgrade(db_app: Flask) -> None:
             target="user:sam",
             details={"name": "Old script", "expires": "x", "roles": ["auditor"]},
         )
+        # One kept apart by reference, its token revoked since.
+        sam = accounts.find(session, "sam")
+        assert sam is not None
+        tokens.create(session, sam, "Hidden script", 1, ["auditor"])
+        audit.record(
+            session,
+            actor="sam",
+            action="auth.token.create",
+            target="user:sam",
+            details=personal.apart(
+                session, "auth.token.create", {"name": "Hidden script"}, user_id=sam.id
+            ),
+        )
+        session.execute(text("DELETE FROM api_tokens WHERE name = 'Hidden script'"))
         session.commit()
         session.close()
         command.downgrade(alembic_config(), "0022")
@@ -194,5 +217,6 @@ def test_names_of_past_tokens_are_taken_on_upgrade(db_app: Flask) -> None:
         session = get_session()
         sam = accounts.find(session, "sam")
         assert sam is not None
-        taken = set(session.scalars(select(TokenName.folded).where(TokenName.user_id == sam.id)))
-        assert taken == {"old script", "samuel's laptop"}
+        taken = set(session.scalars(select(TokenName.digest).where(TokenName.user_id == sam.id)))
+        names = ("Old script", "Samuel's laptop", "Hidden script")
+        assert taken == {tokens.name_digest(name) for name in names}

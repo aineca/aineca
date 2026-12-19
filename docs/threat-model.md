@@ -147,7 +147,7 @@ Trust boundaries:
 | R | Audit entries deleted | Append-only triggers, consecutive numbering and a locked chain head, signed checkpoints (ADR 0026) **[P1]**; copy of every entry to syslog for a central server, never holding AINECA up: given up at once on a local socket, after two seconds over the network **[P1]**; offline verifier **[P2]** |
 | S | Chain rewritten and re-signed with a forged key stored in the database | Verification lists the fingerprints of the keys that signed checkpoints, to compare with the ceremony record (ADR 0026) **[P1]**; offline verifier with a pinned key **[P2]** |
 | T | Chain rewritten and re-signed with the real key by whoever owns the database | The signer keeps its last checkpoint outside the database and refuses to sign behind it; each checkpoint is also an audit entry, copied to syslog (ADR 0042) **[P1]** |
-| I | Personal data in backups and dumps | The audit chain holds e-mail addresses, names (of accounts, tokens and keys), certificate names and the mail server's login and sender only through a reference, their values kept apart where they can be erased (ADR 0019) **[P1]**; pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |
+| I | Personal data in backups and dumps | The audit chain holds e-mail addresses, names (of accounts, tokens and keys), certificate names and the mail server's user name and sender only through a reference, their values kept apart where they can be erased (ADR 0019) **[P1]**; pseudonymisation after retention (ADR 0019) **[P2]**; backup guide **[P2]** |
 | D | Connection exhaustion | Connection pooling with pre-ping **[P0]** |
 | E | SQL injection | SQLAlchemy bound parameters only **[P0]**; bandit **[P0]** |
 

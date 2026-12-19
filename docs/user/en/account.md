@@ -80,7 +80,8 @@ lets you:
   you lose a role, your tokens lose it too, until you get it back. The audit
   log names a token by its name when it acts: name it for what it does, not
   for a person. Each name serves once: a name you gave a token before, even
-  one revoked since, is refused, whatever its case;
+  one revoked since, is refused, also when it differs only in case, spaces
+  or letters that look alike;
 - **register a client certificate**, if your organisation uses them for
   programs. It authenticates calls to the REST API on AINECA's mTLS address,
   on its own; it does not sign in to these pages. You prove that you hold its

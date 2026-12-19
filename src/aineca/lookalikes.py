@@ -122,6 +122,19 @@ def _decoded(domain: str) -> str:
     return ".".join(labels)
 
 
+def as_latin(text: str) -> str:
+    """The text with each lookalike replaced by the Latin letter or digit it looks like.
+
+    Args:
+        text: The text.
+
+    Returns:
+        It as a reader may take it: ``backup`` written with a Cyrillic "a"
+        reads ``backup``.
+    """
+    return "".join(_LOOKS_LIKE.get(letter, letter) for letter in text)
+
+
 def check(field: str, text: str) -> Lookalike | None:
     """Look for what may mislead a reader in one text.
 
