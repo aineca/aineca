@@ -37,5 +37,17 @@
   </form>
   {%- endif %}
 </section>
+{%- elif certificate.state == "expired" and (certificate.revocation_requests|first) and (certificate.revocation_requests|first).status == "pending" %}
+{%- set last = certificate.revocation_requests|first %}
+<section class="panel" aria-labelledby="ask-heading">
+  <h2 id="ask-heading">{{ _("Your revocation request") }}</h2>
+  {%- if last.reason == "key_compromise" and reported %}
+  <p>{{ _("You asked on %(time)s, because the key leaked. The certificate expired before a decision, and the key is reported as compromised: no certificate is signed for it again.", time=utc(last.created)) }}</p>
+  {%- elif last.reason == "key_compromise" %}
+  <p>{{ _("You asked on %(time)s, because the key leaked. The certificate expired before a decision: a registration officer still has to report the key, so that no certificate is signed for it again.", time=utc(last.created)) }}</p>
+  {%- else %}
+  <p>{{ _("You asked on %(time)s. The certificate expired before a decision: nobody uses it any more, and the request ends with it.", time=utc(last.created)) }}</p>
+  {%- endif %}
+</section>
 {%- endif %}
 {% endblock %}

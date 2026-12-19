@@ -19,7 +19,7 @@ from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._api_fields import Line, NamePageSchema, Prose, computed, lines
 from aineca.blueprints._certificates import pem
-from aineca.blueprints.api_users import ERRORS
+from aineca.blueprints.api_users import CONFLICTS, ERRORS
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.models.pki import Profile
@@ -677,6 +677,28 @@ class Revocation(MethodView):
         return found
 
 
+@registry.route("/certificates/<int:number>/key-compromise")
+class KeyCompromise(MethodView):
+    """Reporting the key of a revoked or expired certificate."""
+
+    @registry.response(200, CertificateSchema)  # type: ignore[untyped-decorator]
+    def post(self, number: int) -> Certificate:
+        """Report the key of a revoked or expired certificate as compromised.
+
+        No certificate is signed for the key again; a revoked certificate's
+        reason becomes a key compromise. Revoke a valid certificate instead.
+        """
+        session = get_session()
+        found = _certificate(number)
+        try:
+            registration.report_compromise(session, found, actor=current_actor())
+        except registration.RegistrationError as exc:
+            _refuse(exc)
+        session.commit()
+        revocation.announce(session, found.authority)
+        return found
+
+
 @registry.route("/revocation-requests")
 class RevocationRequests(MethodView):
     """The subscribers' revocation requests."""
@@ -686,7 +708,8 @@ class RevocationRequests(MethodView):
     def get(self, page: dict[str, Any]) -> list[RevocationRequest]:
         """List those waiting for your decision, the oldest first, a page at a time.
 
-        To accept one, revoke its certificate.
+        To accept one, revoke its certificate; for an expired certificate whose
+        key leaked, report the key as compromised.
         """
         return registration.revocation_requests(get_session(), _caller(), **page)
 
@@ -757,7 +780,7 @@ def _subscriber(username: str) -> User:
 def _account_error(error: accounts.AccountError) -> NoReturn:
     get_session().rollback()
     message = str(error) if error.code in {"profile", "no-profile"} else ERRORS[error.code]
-    abort(409 if error.code in {"exists", "self"} else 422, message=message)
+    abort(409 if error.code in CONFLICTS else 422, message=message)
     raise AssertionError  # abort() raised
 
 

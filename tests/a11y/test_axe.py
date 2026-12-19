@@ -404,7 +404,7 @@ def test_registration_pages(  # noqa: PLR0917
     waiting = file_request(live_app, ra.subscriber, csr, ra.profile, comment="For the new site")
     done = file_request(live_app, ra.subscriber, csr, ra.profile)
     approve(live_app, done, "browser", reason="By phone")
-    signing = file_request(live_app, ra.subscriber, csr, ra.profile)
+    signing = file_request(live_app, ra.subscriber, csr, ra.profile, comment="Second server")
     run_signer(live_app)
     approve(live_app, signing, "browser")
     shared = two_approvals(live_app, ra)

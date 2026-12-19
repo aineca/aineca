@@ -101,6 +101,10 @@ courte que la limite est la dernière page.
 
 Chaque champ a une limite, indiquée dans sa description : longueur maximale, plus
 petit et plus grand nombre. Au-delà, ou avec un champ inconnu, la réponse est 422.
+Quand les valeurs sont justes mais se heurtent à d'autres comptes ou à qui
+demande, par exemple une adresse qu'un autre compte a confirmée, ou le dernier
+administrateur actif, la réponse est 409. Déposer de nouveau la même demande de
+certificat pendant que la première attend renvoie la première.
 
 Les textes contenant des caractères de contrôle, ou des marques qui inversent le sens
 de lecture, sont refusés avec une erreur 400. Les noms refusent aussi les retours à la

@@ -166,7 +166,7 @@ def email_change() -> Response | tuple[str, int]:
 
 
 @bp.route("/email/<secret>", methods=["GET", "POST"])
-def email_confirm(secret: str) -> Response | str:
+def email_confirm(secret: str) -> Response | str | tuple[str, int]:
     """Use the address whose owner opened the link, after one more click.
 
     Opening the link changes nothing by itself: mail filters open links too.
@@ -185,7 +185,18 @@ def email_confirm(secret: str) -> Response | str:
         return render_template(
             "account/email.html", user=user, email=confirmation.email, secret=secret
         )
-    signup.change_address(get_session(), confirmation, user)
+    try:
+        signup.change_address(get_session(), confirmation, user)
+    except accounts.AccountError:
+        get_session().rollback()
+        error = _(
+            "Another account has confirmed this address. Use another one: "
+            "ana+admin@example.org, with +, is another address."
+        )
+        page = render_template(
+            "account/email.html", user=user, email=confirmation.email, secret=secret, error=error
+        )
+        return page, 409
     return redirect(url_for("account.index", done="email"), code=303)
 
 

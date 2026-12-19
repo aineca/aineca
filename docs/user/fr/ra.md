@@ -205,7 +205,11 @@ auxquels vous êtes rattaché. Ouvrez le certificat, puis :
   réponse et peut redemander.
 
 Un seul opérateur suffit pour révoquer, même sous un profil qui demande plusieurs
-approbations. Si une clé a fuité, n'attendez pas.
+approbations. Si une clé a fuité, n'attendez pas. Quand un certificat dont la clé
+a fuité expire avant une décision, sa demande reste dans la liste : ouvrez-le et
+**signalez la clé comme compromise**, pour qu'aucun certificat ne soit plus signé
+pour elle (`POST /api/v1/registration/certificates/<numéro>/key-compromise` par
+l'API). Les demandes pour d'autres motifs prennent fin avec le certificat.
 
 ## Journal d'audit
 

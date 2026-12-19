@@ -3,7 +3,8 @@
 - Status: Accepted (decided by Max on 2026-12-16, with the rules on client addresses
   below); where the mail server is set amended by
   [ADR 0034](0034-mail-server-from-the-web-pages.md); one chosen profile and the
-  reset notice decided on 2026-12-18
+  reset notice decided on 2026-12-18; one account per confirmed address decided
+  on 2026-12-19
 - Date: 2026-12-15
 - Amends: "No self-registration" in [ADR 0027](0027-accounts-sign-in-and-roles.md)
 
@@ -65,3 +66,13 @@ exist, and an organisation may want them to create their own accounts.
   the next message is asked for.
 - Whoever reads a mailbox can register, whatever its domain: an officer must check
   who they are before approving a request.
+
+## Amendment (2026-12-19)
+
+An address that its owner has confirmed belongs to one account only, as Max
+decided: self-registration, a change of address and an account made by an
+administrator or an officer all refuse an address another account has confirmed,
+whatever the letter case, and the database holds to it. An address with a + part,
+such as `ana+admin@example.org`, is another address: a person who needs two
+accounts gives each its own. The upgrade stops while two accounts share a confirmed
+address, and says so.

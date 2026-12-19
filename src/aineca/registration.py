@@ -92,6 +92,8 @@ OPEN: Final = "open"
 CANCELLABLE: Final = DECIDABLE | {"approved"}
 # A request whose approvals an account change can spoil.
 WAITING: Final = frozenset({"pending", "approved"})
+# The first bytes of the filing locks, apart from other advisory locks.
+_FILING_LOCK_PREFIX: Final = b"RF"
 
 
 class RegistrationError(ValueError):
@@ -143,12 +145,16 @@ def _compromised(session: Session, public_key_sha256: bytes) -> bool:
     return session.get(CompromisedKey, public_key_sha256) is not None
 
 
-def _report(session: Session, certificate: Certificate, actor: str) -> None:
+def _report(session: Session, certificate: Certificate, actor: str) -> list[int]:
     """List a certificate's key as compromised, unless it is already.
 
     The key's lock, which the signer takes before it looks at the list, waits
     for a certificate of the key being signed: it is then among the key's
-    other certificates.
+    other certificates. What subscribers asked for expired certificates of
+    the key, because it leaked, is done then.
+
+    Returns:
+        The numbers of the revocation requests so settled.
     """
     digest = certificate.request.public_key_sha256
     session.execute(select(func.pg_advisory_xact_lock(key_lock(digest))))
@@ -160,6 +166,44 @@ def _report(session: Session, certificate: Certificate, actor: str) -> None:
             reported_by=actor,
         )
         .on_conflict_do_nothing(index_elements=["public_key_sha256"])
+    )
+    settled = session.scalars(
+        select(RevocationRequest)
+        .join(Certificate, RevocationRequest.certificate_id == Certificate.id)
+        .join(CertificateRequest, Certificate.request_id == CertificateRequest.id)
+        .where(
+            CertificateRequest.public_key_sha256 == digest,
+            RevocationRequest.status == "pending",
+            RevocationRequest.reason == KEY_COMPROMISE,
+            Certificate.not_after <= now(),
+        )
+        .order_by(RevocationRequest.id)
+        .with_for_update(of=RevocationRequest)
+    ).all()
+    for request in settled:
+        _settle(request, "accepted", actor)
+    return [request.id for request in settled]
+
+
+def _still_to_report() -> ColumnElement[bool]:
+    """Revocation requests an officer still has to act on.
+
+    Those of valid certificates, and those of expired ones whose subscriber
+    said the key leaked, until the key is reported; other reasons end with
+    the certificate.
+    """
+    reported = (
+        select(CompromisedKey.public_key_sha256)
+        .join(
+            CertificateRequest,
+            CertificateRequest.public_key_sha256 == CompromisedKey.public_key_sha256,
+        )
+        .where(CertificateRequest.id == Certificate.request_id)
+        .exists()
+    )
+    return or_(
+        Certificate.not_after > now(),
+        (RevocationRequest.reason == KEY_COMPROMISE) & ~reported,
     )
 
 
@@ -281,7 +325,8 @@ def file_request(
         comment: A word for the registration officer.
 
     Returns:
-        The request, waiting for a decision.
+        The request, waiting for a decision: the one filed before when the
+        same one still waits.
 
     Raises:
         ProfileError: If the profile does not allow the request.
@@ -317,11 +362,26 @@ def file_request(
             problems.append(Problem("profile", "no-signer", "no signer holds the CA's key"))
     if problems or found.identity is None:
         raise ProfileError(problems)
+    csr_der = parsed.public_bytes(serialization.Encoding.DER)
+    kept_names = {k: v for k, v in wanted.items() if v}
+    # The same request sent twice, as by a double click, is filed once.
+    session.execute(select(func.pg_advisory_xact_lock(_filing_lock(user.id))))
+    same = session.scalars(
+        select(CertificateRequest).where(
+            CertificateRequest.requester_id == user.id,
+            CertificateRequest.profile_id == chosen.id,
+            CertificateRequest.csr == csr_der,
+            CertificateRequest.status.in_(WAITING),
+        )
+    ).all()
+    for earlier in same:
+        if (earlier.names, earlier.days, earlier.comment) == (kept_names, days, comment.strip()):
+            return earlier
     request = CertificateRequest(
         requester_id=user.id,
         profile_id=chosen.id,
-        csr=parsed.public_bytes(serialization.Encoding.DER),
-        names={k: v for k, v in wanted.items() if v},
+        csr=csr_der,
+        names=kept_names,
         identity=found.identity.content(),
         key_type=found.key_type,
         public_key_sha256=_key_digest(parsed),
@@ -350,6 +410,11 @@ def file_request(
         },
     )
     return request
+
+
+def _filing_lock(user_id: int) -> int:
+    """The transaction lock under which one subscriber's requests are filed."""
+    return int.from_bytes(_FILING_LOCK_PREFIX + user_id.to_bytes(6, "big"), "big", signed=True)
 
 
 def _lock(session: Session, request: CertificateRequest, statuses: Iterable[str]) -> None:
@@ -821,8 +886,7 @@ def revoke(session: Session, certificate: Certificate, *, actor: str, reason: st
     certificate.revoked_at = now()
     certificate.revocation_reason = reason
     certificate.revoked_by = actor
-    if reason == KEY_COMPROMISE:
-        _report(session, certificate, actor)
+    settled = _report(session, certificate, actor) if reason == KEY_COMPROMISE else []
     waiting = session.scalars(
         select(RevocationRequest)
         .where(
@@ -844,6 +908,7 @@ def revoke(session: Session, certificate: Certificate, *, actor: str, reason: st
             "reason": reason,
             "authority": certificate.authority.name,
             **({"revocation_request": waiting.id} if waiting is not None else {}),
+            **({"revocation_requests": settled} if settled else {}),
         },
     )
 
@@ -883,14 +948,18 @@ def report_compromise(session: Session, certificate: Certificate, *, actor: str)
             .where(OCSPResponse.certificate_id == certificate.id)
             .values(next_update=func.least(OCSPResponse.next_update, func.now() + RENEW_WITHIN))
         )
-    _report(session, certificate, actor)
+    settled = _report(session, certificate, actor)
     session.flush()
     audit.record(
         session,
         actor=actor,
         action="certificate.key-compromise",
         target=f"certificate:{certificate.serial}",
-        details={"authority": certificate.authority.name, "reason_before": before},
+        details={
+            "authority": certificate.authority.name,
+            "reason_before": before,
+            **({"revocation_requests": settled} if settled else {}),
+        },
     )
 
 
@@ -1045,8 +1114,9 @@ def unattended_revocations(session: Session) -> list[RevocationRequest]:
         session: The database session.
 
     Returns:
-        Those of valid certificates, the oldest first: the CA administrators
-        attach an officer to their profiles.
+        Those of valid certificates, or of expired ones whose key leaked and
+        is not reported yet, the oldest first: the CA administrators attach an officer to their
+        profiles.
     """
     query = (
         select(RevocationRequest)
@@ -1054,7 +1124,7 @@ def unattended_revocations(session: Session) -> list[RevocationRequest]:
         .where(
             RevocationRequest.status == "pending",
             Certificate.revoked_at.is_(None),
-            Certificate.not_after > func.now(),
+            _still_to_report(),
         )
         .order_by(RevocationRequest.id)
     )
@@ -1160,7 +1230,9 @@ def revocation_requests(
         limit: The most requests; all of them when None.
 
     Returns:
-        Those waiting, for certificates of their profiles that are still valid.
+        Those waiting, for certificates of their profiles that are still
+        valid, or expired when the subscriber said the key leaked and it is
+        not reported yet.
     """
     query = (
         select(RevocationRequest)
@@ -1173,7 +1245,7 @@ def revocation_requests(
         )
         .where(
             RevocationRequest.status == "pending",
-            Certificate.not_after > now(),
+            _still_to_report(),
             officers.may_see(officer, in_progress=False),
             RevocationRequest.id > after,
         )

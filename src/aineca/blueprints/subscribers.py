@@ -33,6 +33,10 @@ def _message(error: accounts.AccountError) -> str:
         "profile": _("This profile does not exist, or you are not attached to it."),
         "no-profile": _("Choose at least one of your profiles."),
         "self": _("You cannot disable your own account."),
+        "email-taken": _(
+            "Another account has confirmed this address. Use another one: "
+            "ana+admin@example.org, with +, is another address."
+        ),
     }
     return str(messages[error.code])
 

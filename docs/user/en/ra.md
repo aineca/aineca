@@ -188,7 +188,11 @@ the certificate, then:
   your answer and can ask again.
 
 One officer is enough to revoke, even under a profile that asks for several
-approvals. If a key leaked, do not wait.
+approvals. If a key leaked, do not wait. When a certificate whose key leaked
+expires before a decision, its request stays in the list: open it and **report
+the key as compromised**, so that no certificate is signed for it again
+(`POST /api/v1/registration/certificates/<number>/key-compromise` through the
+API). Requests for other reasons end with the certificate.
 
 ## Audit log
 

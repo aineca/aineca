@@ -32,7 +32,9 @@ service qui l'utilise. `www.csr` est la demande.
 4. Ajoutez des noms alternatifs s'il en manque dans la demande, et choisissez la
    durée de validité.
 5. **Déposer la demande**. Si quelque chose ne respecte pas le profil, la page
-   indique quoi, et rien n'est déposé.
+   indique quoi, et rien n'est déposé. La même demande envoyée deux fois
+   pendant que la première attend, par exemple par un double clic, n'est
+   déposée qu'une fois.
 
 Seuls la clé, le sujet et les noms alternatifs sont repris de la demande. Le
 profil décide de tout le reste, par exemple de l'usage du certificat.
@@ -101,7 +103,10 @@ l'ancienne.
 Vous pouvez aussi demander une révocation quand vous n'utilisez plus un certificat.
 Si l'opérateur refuse, la page dit pourquoi. Une révocation est définitive. Si
 aucun opérateur ne peut en décider pour l'instant, la page le dit, et votre
-demande est signalée aux administrateurs d'AC.
+demande est signalée aux administrateurs d'AC. Si le certificat expire avant une
+décision, une demande pour un autre motif prend fin avec lui ; pour une clé qui a
+fuité, un opérateur doit encore signaler la clé, pour qu'aucun certificat ne
+soit plus signé pour elle.
 
 ## Vérifier un certificat
 

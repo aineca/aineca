@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from cryptography.exceptions import InvalidTag
 from flask import (
     Blueprint,
     abort,
@@ -274,35 +275,51 @@ def verify_totp() -> Response | tuple[str, int]:
     user, pending = found.user, found.pending
     if user.totp is None:
         abort(400)
-    seed = totp.unseal(user.totp.secret, current_app.config["SECRET_KEY"], user.id)
+    try:
+        seed = totp.unseal(user.totp.secret, current_app.config["SECRET_KEY"], user.id)
+    except InvalidTag:
+        # Sealed with another secret key: no code can be checked any more.
+        current_app.logger.warning(
+            "the authenticator app of account %s cannot be read: secret_key changed",
+            user.username,
+        )
+        _record("auth.login", user, "failed", step="totp", reason="sealed with another key")
+        get_session().commit()
+        message = _(
+            "Your authenticator app can no longer be checked here, since the server's "
+            "settings changed. Use a security key, or ask an administrator to reset "
+            "your account."
+        )
+        return _second_page(user, message, totp_ready=False), 409
     step = totp.match(seed, inputs.secret("code"), user.totp.last_step)
-    if step is None:
-        if _second_failed(user, "totp", "wrong code"):
-            return _restart(_("Too many wrong answers. Give your password again."), 401)
-        return render_template(
-            "auth/second.html",
-            user=user,
-            webauthn_ready=bool(user.webauthn) and wa.relying_party() is not None,
-            totp_ready=True,
-            error=_("This code is wrong or was already used. Wait for the next one."),
-        ), 401
     # Taken in one statement: the same code sent twice at once opens one session.
-    claimed = get_session().execute(
-        update(TotpSecret)
-        .where(TotpSecret.user_id == user.id, TotpSecret.last_step < step)
-        .values(last_step=step)
+    claimed = step is not None and (
+        get_session()
+        .execute(
+            update(TotpSecret)
+            .where(TotpSecret.user_id == user.id, TotpSecret.last_step < step)
+            .values(last_step=step)
+        )
+        .rowcount  # type: ignore[attr-defined]
+        == 1
     )
-    if claimed.rowcount != 1:  # type: ignore[attr-defined]
-        if _second_failed(user, "totp", "code used already"):
+    if not claimed:
+        if _second_failed(user, "totp", "wrong code" if step is None else "code used already"):
             return _restart(_("Too many wrong answers. Give your password again."), 401)
-        return render_template(
-            "auth/second.html",
-            user=user,
-            webauthn_ready=bool(user.webauthn) and wa.relying_party() is not None,
-            totp_ready=True,
-            error=_("This code is wrong or was already used. Wait for the next one."),
-        ), 401
+        error = _("This code is wrong or was already used. Wait for the next one.")
+        return _second_page(user, error), 401
     return redirect(_finish(user, pending, "totp"))
+
+
+def _second_page(user: User, error: str, *, totp_ready: bool = True) -> str:
+    """The page asking for a second factor, with an error."""
+    return render_template(
+        "auth/second.html",
+        user=user,
+        webauthn_ready=bool(user.webauthn) and wa.relying_party() is not None,
+        totp_ready=totp_ready,
+        error=error,
+    )
 
 
 @bp.post("/login/verify/webauthn/options")

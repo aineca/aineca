@@ -102,7 +102,7 @@ def test_a_revoked_certificate_key_can_be_reported_compromised(app: Flask) -> No
 
 
 def test_the_other_certificates_of_the_key_are_offered(app: Flask) -> None:
-    numbers = [file_request(app, "sam", CSR) for _ in range(2)]
+    numbers = [file_request(app, "sam", CSR, comment=f"copy {n}") for n in range(2)]
     for number in numbers:
         assert approve(app, number, "rita")
     run_signer(app)
@@ -113,7 +113,8 @@ def test_the_other_certificates_of_the_key_are_offered(app: Flask) -> None:
 
 
 def _issued(app: Flask, count: int = 1) -> list[int]:
-    numbers = [file_request(app, "sam", CSR) for _ in range(count)]
+    # Told apart by their comments, so that each one is filed.
+    numbers = [file_request(app, "sam", CSR, comment=f"copy {n}") for n in range(count)]
     for number in numbers:
         assert approve(app, number, "rita")
     run_signer(app)
@@ -302,6 +303,7 @@ def test_the_upgrade_lists_the_keys_revoked_already(app: Flask) -> None:
         connection.execute(text("DROP TABLE certificate_challenges"))
         connection.execute(text("DROP TABLE audit_personal_values"))
         connection.execute(text("DROP TABLE api_token_names"))
+        connection.execute(text("DROP INDEX uq_users_confirmed_email"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0016'"))
     result = app.test_cli_runner().invoke(args=["db", "upgrade"])
     assert result.exit_code == 0, result.output

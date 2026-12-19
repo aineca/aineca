@@ -35,6 +35,10 @@ def _errors() -> dict[str, str]:
         "role": _("Unknown role."),
         "self": _("You cannot remove your own administrator role or disable your own account."),
         "last-admin": _("AINECA needs at least one active administrator."),
+        "email-taken": _(
+            "Another account has confirmed this address. Use another one: "
+            "ana+admin@example.org, with +, is another address."
+        ),
         "confirm": _("Tick the box to confirm: the reset cannot be undone."),
     }
 

@@ -91,7 +91,11 @@ is the last page.
 ## What is accepted
 
 Each field has a limit, shown in its description: longest text, smallest and largest
-number. Beyond it, or with an unknown field, the answer is 422.
+number. Beyond it, or with an unknown field, the answer is 422. When the values
+are right but clash with other accounts or with who asks, such as an address
+another account has confirmed, or the last active administrator, the answer is
+409. Filing the same certificate request again while the first one waits returns
+the first one.
 
 Texts holding control characters, or marks that reverse the reading direction, are
 refused with 400. Names also refuse line breaks, invisible characters and code points

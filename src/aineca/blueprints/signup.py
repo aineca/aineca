@@ -136,6 +136,7 @@ def register(secret: str) -> str | tuple[str, int] | Response:
             ),
             "exists": _("This user name is taken."),
             "display-name": _("This name is too long, or holds control or invisible characters."),
+            "email-taken": _("An account has this address by now. Sign in to it."),
         }[exc.code]
     except signup.SignupError as exc:
         session.rollback()

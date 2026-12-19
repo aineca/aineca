@@ -17,6 +17,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     Text,
@@ -40,7 +41,16 @@ class User(Base):
     """A person who signs in."""
 
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("username ~ '^[a-z0-9][a-z0-9._-]{0,63}$'", name="username"),)
+    __table_args__ = (
+        CheckConstraint("username ~ '^[a-z0-9][a-z0-9._-]{0,63}$'", name="username"),
+        # An address its owner proved to read belongs to one account (ADR 0031).
+        Index(
+            "uq_users_confirmed_email",
+            text("lower(email)"),
+            unique=True,
+            postgresql_where=text("email_verified IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(Text, unique=True)

@@ -196,6 +196,7 @@ def _certificate_page(number: int, error: str = "") -> str:
         reasons=registration.REVOCATION_REASONS,
         unattended=registration.decided_by_nobody(get_session(), certificate),
         reach=revocation.reach(get_session(), certificate),
+        reported=registration.key_compromised(get_session(), certificate),
     )
 
 
