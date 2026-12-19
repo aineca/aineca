@@ -6,8 +6,8 @@
 <h1>{{ _("CA %(name)s", name=ca.name) }}</h1>
 {% include "ca/_nav.html" %}
 {%- set messages = {"imported": _("CA imported. Compare its fingerprint with the ceremony record."), "updated": _("Certificate updated. Compare its fingerprint with the ceremony record."), "crl": _("CRL imported and published."), "asked": _("The signer was asked: the new CRL appears here in a moment."), "not-asked": _("The signer's queue is out of reach. The signer makes the CRL by itself once it runs."), "revoked": _("CA revoked. It issues nothing any more."), "proposed": _("Proposed. A second CA administrator approves it on this page, or under Second approvals."), "approved": _("Approved and carried out."), "withdrawn": _("Proposal withdrawn.")} %}
-{%- if request.args.get("done") in messages %}
-<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
+{%- if last_done() in messages %}
+<p class="status-message" role="status">{{ messages[last_done()] }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
 {%- if ca.revoked_at %}

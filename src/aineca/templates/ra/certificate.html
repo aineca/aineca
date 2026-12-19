@@ -7,8 +7,8 @@
 <h1>{{ _("Certificate %(name)s", name=short(certificate.request.identity)) }}</h1>
 {% include "ra/_nav.html" %}
 {%- set messages = {"revoked": _("Certificate revoked."), "kept": _("Revocation refused: the certificate stays valid."), "reported": _("Key reported as compromised. No certificate will be signed for it again."), "same-key": _("The other certificates of this key are revoked.")} %}
-{%- if request.args.get("done") in messages %}
-<p class="status-message" role="status">{{ messages[request.args["done"]] }}</p>
+{%- if last_done() in messages %}
+<p class="status-message" role="status">{{ messages[last_done()] }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
 {%- with officer=True %}

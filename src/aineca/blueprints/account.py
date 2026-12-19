@@ -19,6 +19,7 @@ from flask import (
     abort,
     current_app,
     jsonify,
+    make_response,
     redirect,
     render_template,
     request,
@@ -48,6 +49,7 @@ from aineca.auth import (
 from aineca.auth import webauthn as wa
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, permissions_of
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._done import redirect_done, remember
 from aineca.db import get_session
 from aineca.models.auth import ApiToken, TotpSecret, User
 
@@ -162,7 +164,7 @@ def email_change() -> Response | tuple[str, int]:
             ),
         }.get(exc.code, _("The message cannot be sent now. Try again later."))
         return _page(email_error=message), 503 if exc.code in {"mail", "queue", "worker"} else 400
-    return redirect(url_for("account.index", done="email-sent"), code=303)
+    return redirect_done("email-sent", "account.index")
 
 
 @bp.route("/email/<secret>", methods=["GET", "POST"])
@@ -180,7 +182,8 @@ def email_confirm(secret: str) -> Response | str | tuple[str, int]:
     user = _user()
     confirmation = signup.find(get_session(), secret, user)
     if confirmation is None:
-        abort(404)
+        # Still a 404, with a page that says what to do: the same for every reason.
+        abort(make_response(render_template("account/email_expired.html"), 404))
     if request.method != "POST":
         return render_template(
             "account/email.html", user=user, email=confirmation.email, secret=secret
@@ -197,7 +200,7 @@ def email_confirm(secret: str) -> Response | str | tuple[str, int]:
             "account/email.html", user=user, email=confirmation.email, secret=secret, error=error
         )
         return page, 409
-    return redirect(url_for("account.index", done="email"), code=303)
+    return redirect_done("email", "account.index")
 
 
 # Password and sessions --------------------------------------------------------------
@@ -249,7 +252,7 @@ def change_password() -> Response | tuple[str, int]:
     _revoke_tokens_if_asked(user)
     _start_again(user)
     get_session().commit()
-    return redirect(url_for("account.index", done="password"), code=303)
+    return redirect_done("password", "account.index")
 
 
 def _revoke_tokens_if_asked(user: User) -> None:
@@ -289,7 +292,7 @@ def end_other_sessions() -> Response:
     _revoke_tokens_if_asked(user)
     _start_again(user)
     get_session().commit()
-    return redirect(url_for("account.index", done="sessions"), code=303)
+    return redirect_done("sessions", "account.index")
 
 
 # Second factors -------------------------------------------------------------------
@@ -348,7 +351,7 @@ def totp_add() -> Response | tuple[str, int]:
     session.pop("totp_seed", None)
     _record("auth.factor.add", kind="totp", replaced=replaced)
     get_session().commit()
-    return redirect(url_for("account.index", done="totp"), code=303)
+    return redirect_done("totp", "account.index")
 
 
 @bp.post("/totp/remove")
@@ -367,7 +370,7 @@ def totp_remove() -> Response | tuple[str, int]:
     user.totp = None
     _record("auth.factor.remove", kind="totp")
     get_session().commit()
-    return redirect(url_for("account.index", done="removed"), code=303)
+    return redirect_done("removed", "account.index")
 
 
 @bp.post("/webauthn/options")
@@ -407,7 +410,8 @@ def webauthn_add() -> tuple[Response, int] | Response:
     user.webauthn.append(wa.stored(user, new, name))
     _record("auth.factor.add", kind="webauthn", name=name)
     get_session().commit()
-    return jsonify(redirect=url_for("account.index", done="webauthn"))
+    remember("webauthn")
+    return jsonify(redirect=url_for("account.index"))
 
 
 @bp.post("/webauthn/<int:credential_id>/remove")
@@ -430,7 +434,7 @@ def webauthn_remove(credential_id: int) -> Response | tuple[str, int]:
     user.webauthn.remove(credential)
     _record("auth.factor.remove", kind="webauthn", name=credential.name)
     get_session().commit()
-    return redirect(url_for("account.index", done="removed"), code=303)
+    return redirect_done("removed", "account.index")
 
 
 # API tokens -----------------------------------------------------------------------
@@ -494,7 +498,7 @@ def token_revoke(token_id: int) -> Response:
     get_session().delete(token)
     _record("auth.token.revoke", name=token.name)
     get_session().commit()
-    return redirect(url_for("account.index", done="revoked"), code=303)
+    return redirect_done("revoked", "account.index")
 
 
 # Client certificates -----------------------------------------------------------------
@@ -570,7 +574,7 @@ def certificate_add() -> Response | tuple[str, int]:
             return _page(certificate_error=message), 400
         return _proof_page(code, expires, message), 400
     session.commit()
-    return redirect(url_for("account.index", done="certificate"), code=303)
+    return redirect_done("certificate", "account.index")
 
 
 @bp.post("/certificates/<int:certificate_id>/remove")
@@ -590,4 +594,4 @@ def certificate_remove(certificate_id: int) -> Response:
     user.certificates.remove(cert)
     _record("auth.certificate.remove", subject=cert.subject, sha256=cert.fingerprint.hex())
     get_session().commit()
-    return redirect(url_for("account.index", done="removed"), code=303)
+    return redirect_done("removed", "account.index")

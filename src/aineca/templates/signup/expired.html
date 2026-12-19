@@ -1,0 +1,10 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Link no longer valid") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Link no longer valid") }}</h1>
+<p class="lead">{{ _("This link to create your account has expired, or was already used.") }}</p>
+<p>{{ _("If you created your account with it, sign in. Otherwise, give your address again to receive a new link.") }}</p>
+<p><a class="button" href="{{ url_for('auth.login') }}">{{ _("Sign in") }}</a></p>
+<p><a href="{{ url_for('signup.index') }}">{{ _("Receive a new link") }}</a></p>
+{% endblock %}

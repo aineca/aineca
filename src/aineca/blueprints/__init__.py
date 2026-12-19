@@ -17,7 +17,9 @@ from werkzeug.exceptions import BadHost, HTTPException
 from werkzeug.wrappers import Response
 
 from aineca import auth, inputs, lookalikes, security
+from aineca import subscribers as subscriber_rules
 from aineca.blueprints import (
+    _done,
     _inputs,
     _numbers,
     account,
@@ -42,6 +44,8 @@ from aineca.blueprints import (
     validation,
 )
 from aineca.blueprints._pki_labels import KEY_TYPE_LABELS, LOOKALIKE_FIELDS
+from aineca.db import get_session
+from aineca.models.auth import User
 
 # Navigation, in display order: (endpoint, label, permissions). An entry with
 # permissions shows only to accounts holding one of them. Labels are lazy so
@@ -56,6 +60,16 @@ NAVIGATION = (
     ("api.index", _l("API"), ()),
     ("protocols.index", _l("Protocols"), ()),
 )
+
+# The pages under each entry of the menu, by blueprint, besides the entry's own.
+NAVIGATION_SECTIONS = {
+    "ra.index": frozenset({"ra", "subscribers"}),
+    "ca.index": frozenset({"ca", "ca_profiles", "profiles", "officers"}),
+    "admin.index": frozenset({"admin", "audit", "users"}),
+    "my.index": frozenset({"my"}),
+    "authorities.index": frozenset({"authorities"}),
+    "protocols.index": frozenset({"protocols"}),
+}
 
 ApiErrorHandler = Callable[[HTTPException], tuple[dict[str, Any], int, dict[str, str]]]
 
@@ -145,7 +159,39 @@ def _refused_form(error: CSRFError) -> str:
     )
 
 
+def _subscriber_page(user: User) -> bool:
+    """Whether the current account can open this account's subscriber page.
+
+    Args:
+        user: The account, such as the holder of a certificate.
+
+    Returns:
+        False when it is no longer a subscriber, or not one the officer sees.
+    """
+    officer = auth.current_user()
+    if officer is None or not auth.can("subscribers.manage"):
+        return False
+    return subscriber_rules.find(get_session(), user.username, officer) is not None
+
+
+def _nav_current(endpoint: str) -> str:
+    """How a menu entry relates to the current page, for ``aria-current``.
+
+    Args:
+        endpoint: The entry's page.
+
+    Returns:
+        ``page`` for the entry's own page, ``true`` for a page of its section,
+        or an empty text.
+    """
+    if request.endpoint == endpoint:
+        return "page"
+    return "true" if request.blueprint in NAVIGATION_SECTIONS.get(endpoint, ()) else ""
+
+
 def _visible(permissions: tuple[str, ...]) -> bool:
+    if permissions == (auth.OWN,):
+        return auth.holds_certificates()
     return not permissions or any(auth.can(p) for p in permissions)
 
 
@@ -191,6 +237,9 @@ def register(app: Flask) -> None:
     rest = api.init_app(app)
     app.jinja_env.globals["NAVIGATION"] = NAVIGATION
     app.jinja_env.globals["nav_visible"] = _visible
+    app.jinja_env.globals["nav_current"] = _nav_current
+    app.jinja_env.globals["subscriber_page"] = _subscriber_page
+    app.jinja_env.globals["last_done"] = _done.last
     app.jinja_env.globals["help_section"] = helpdocs.section_for
     app.jinja_env.globals["utc_zone"] = datetime.UTC
     app.jinja_env.filters["pki_key_type"] = KEY_TYPE_LABELS.__getitem__

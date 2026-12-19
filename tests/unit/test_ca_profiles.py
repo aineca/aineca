@@ -21,7 +21,7 @@ from aineca import audit
 from aineca.db import get_session
 from aineca.jobs import get_redis
 from aineca.profiles import ProfileError, ca
-from tests.conftest import api_headers, sign_in
+from tests.conftest import api_headers, done_code, sign_in
 
 FIXED = {"rule": "fixed", "value": "Example"}
 
@@ -200,7 +200,8 @@ URL = "/ca/ca-profiles"
 @pytest.mark.services
 def test_create_change_and_download(app: Flask, client: FlaskClient) -> None:
     made = client.post(f"{URL}/new/subordinate", data=_form())
-    assert made.headers["Location"].endswith(f"{URL}/issuing?done=created")
+    assert made.headers["Location"].endswith(f"{URL}/issuing")
+    assert done_code(client) == "created"
     page = client.get(f"{URL}/issuing").get_data(as_text=True)
     file = client.get(f"{URL}/issuing/versions/1/file")
     assert file.headers["Content-Disposition"] == "attachment; filename=issuing-v1.json"
@@ -210,9 +211,11 @@ def test_create_change_and_download(app: Flask, client: FlaskClient) -> None:
     assert (spec.kind, spec.path_length, spec.default_years) == ("subordinate", 0, 8)
 
     changed = client.post(f"{URL}/issuing/edit", data=_form(base="1", path_length="1"))
-    assert changed.headers["Location"].endswith("done=saved")
+    assert changed.status_code == 303
+    assert done_code(client) == "saved"
     same = client.post(f"{URL}/issuing/edit", data=_form(base="2", path_length="1"))
-    assert same.headers["Location"].endswith("done=unchanged")
+    assert same.status_code == 303
+    assert done_code(client) == "unchanged"
     stale = client.post(f"{URL}/issuing/edit", data=_form(base="1"))
     assert stale.status_code == 409
     # An earlier version, and its file, stay as they were.

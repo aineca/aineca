@@ -25,7 +25,7 @@ from aineca.models.pki import EarlierCACertificate
 from aineca.models.ra import SignerKey
 from aineca.models.status import CRL
 from aineca.profiles import HIERARCHIES, templates
-from tests.conftest import api_headers, fingerprint_of, sign_in
+from tests.conftest import api_headers, done_code, fingerprint_of, sign_in
 from tests.pki import TestCA, make_ca
 from tests.registration import LOOKUP_INDEXES
 
@@ -356,8 +356,9 @@ def test_update_the_certificate_of_a_ca(
     newer = make_ca("Issuing", root, key=issuing.key, path_length=0, days=700, age=0)
     fingerprint = newer.certificate.fingerprint(hashes.SHA256()).hex()
     response = _update(with_cas, "issuing", newer, fingerprint)
-    assert response.headers["Location"].endswith("/ca/authorities/issuing?done=updated")
-    page = with_cas.get("/ca/authorities/issuing?done=updated").get_data(as_text=True)
+    assert response.headers["Location"].endswith("/ca/authorities/issuing")
+    assert done_code(with_cas) == "updated"
+    page = with_cas.get("/ca/authorities/issuing").get_data(as_text=True)
     assert "Certificate updated." in page
     assert fingerprint in page
     assert app.test_client().get("/authorities/issuing/certificate.pem").data == newer.pem
@@ -705,7 +706,8 @@ def test_the_template_fills_the_form_in(with_cas: FlaskClient) -> None:
 def test_versions(app: Flask, with_cas: FlaskClient) -> None:
     _create(with_cas, "web", authority_classical="issuing")
     response = _edit(with_cas, "web", 1, authority_classical="issuing", max_days="90")
-    assert response.location.endswith("/ca/profiles/web?done=saved")
+    assert response.location.endswith("/ca/profiles/web")
+    assert done_code(with_cas) == "saved"
     page = with_cas.get("/ca/profiles/web").get_data(as_text=True)
     assert "90 days" in page
     assert "397 days" not in page
@@ -726,7 +728,8 @@ def test_versions(app: Flask, with_cas: FlaskClient) -> None:
 
 def test_an_unchanged_profile_gets_no_version(app: Flask, with_cas: FlaskClient) -> None:
     _create(with_cas, "web")
-    assert _edit(with_cas, "web", 1).location.endswith("done=unchanged")
+    assert _edit(with_cas, "web", 1).location.endswith("/ca/profiles/web")
+    assert done_code(with_cas) == "unchanged"
     assert len(_audit(app, "profile.")) == 1
 
 
@@ -811,8 +814,8 @@ def test_without_an_issuing_ca_the_page_says_so(with_cas: FlaskClient) -> None:
 def test_disable_and_enable(app: Flask, with_cas: FlaskClient) -> None:
     _create(with_cas, "web")
     for active, word in (("0", "disabled"), ("0", "disabled"), ("1", "enabled")):
-        response = with_cas.post("/ca/profiles/web/state", data={"active": active})
-        assert response.location.endswith(f"done={word}")
+        assert with_cas.post("/ca/profiles/web/state", data={"active": active}).status_code == 303
+        assert done_code(with_cas) == word
     assert [a for a, _t, _d in _audit(app, "profile.")][1:] == ["profile.disable", "profile.enable"]
 
 

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, render_template, request
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response as BaseResponse
 
@@ -11,6 +11,7 @@ from aineca import authorities, dual, profiles, registration, revocation
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _dual
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._done import redirect_done
 from aineca.blueprints._pki_labels import HIERARCHY_LABELS, KEY_TYPE_LABELS, REVOCATION_LABELS
 from aineca.db import get_session
 from aineca.models.pki import CertificateAuthority
@@ -200,7 +201,7 @@ def import_ca() -> str | tuple[str, int] | BaseResponse:
     session.commit()
     # Its first CRL and OCSP responses now, not at the next round.
     revocation.announce(session, ca)
-    return redirect(url_for("ca.show", name=ca.name, done="imported"), code=303)
+    return redirect_done("imported", "ca.show", name=ca.name)
 
 
 @bp.get("/authorities/<name>")
@@ -276,7 +277,7 @@ def update(name: str) -> str | tuple[str, int] | BaseResponse:
             "ca/update.html", ca=_load(name), form=form, error=_message(exc)
         ), 400
     session.commit()
-    return redirect(url_for("ca.show", name=name, done="updated"), code=303)
+    return redirect_done("updated", "ca.show", name=name)
 
 
 def _propose_update(
@@ -304,7 +305,7 @@ def _propose_update(
         error = _message(exc)
         return render_template("ca/update.html", ca=_load(name), form=form, error=error), 400
     session.commit()
-    return redirect(url_for("ca.show", name=name, done="proposed"), code=303)
+    return redirect_done("proposed", "ca.show", name=name)
 
 
 @bp.post("/authorities/<name>/remove")
@@ -324,7 +325,7 @@ def remove(name: str) -> BaseResponse | tuple[str, int]:
         session.rollback()
         return _page(_load(name), _message(exc)), 409
     session.commit()
-    return redirect(url_for("ca.index", done="removed"), code=303)
+    return redirect_done("removed", "ca.index")
 
 
 @bp.post("/authorities/<name>/publish")
@@ -338,7 +339,7 @@ def publish(name: str) -> BaseResponse:
         A redirect to the CA.
     """
     asked = revocation.publish_now(get_session(), _load(name), actor=current_actor())
-    return redirect(url_for("ca.show", name=name, done="asked" if asked else "not-asked"), code=303)
+    return redirect_done("asked" if asked else "not-asked", "ca.show", name=name)
 
 
 @bp.route("/authorities/<name>/crl", methods=["GET", "POST"])
@@ -367,7 +368,7 @@ def import_crl(name: str) -> str | tuple[str, int] | BaseResponse:
         session.rollback()
         return render_template("ca/crl.html", ca=_load(name), error=_refusal(exc)), 400
     session.commit()
-    return redirect(url_for("ca.show", name=name, done="crl"), code=303)
+    return redirect_done("crl", "ca.show", name=name)
 
 
 @bp.post("/authorities/<name>/revoke")
@@ -397,7 +398,7 @@ def revoke(name: str) -> BaseResponse | tuple[str, int]:
         session.rollback()
         return _page(_load(name), _dual.refusal(exc)), 409
     session.commit()
-    return redirect(url_for("ca.show", name=name, done="proposed"), code=303)
+    return redirect_done("proposed", "ca.show", name=name)
 
 
 def _proposal(number: int) -> Proposal:
@@ -409,9 +410,9 @@ def _proposal(number: int) -> Proposal:
 
 def _after(proposal: Proposal, done: str) -> BaseResponse:
     if proposal.authority is not None:
-        return redirect(url_for("ca.show", name=proposal.authority.name, done=done), code=303)
+        return redirect_done(done, "ca.show", name=proposal.authority.name)
     name = proposal.profile.name if proposal.profile is not None else ""
-    return redirect(url_for("profiles.show", name=name, done=done), code=303)
+    return redirect_done(done, "profiles.show", name=name)
 
 
 @bp.get("/proposals")

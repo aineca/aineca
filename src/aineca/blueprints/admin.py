@@ -19,6 +19,7 @@ from aineca import mail, proxies, settings, signup
 from aineca.audit import chain
 from aineca.auth import can, current_actor, current_user, require
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._done import redirect_done
 from aineca.blueprints._mail_labels import explain
 from aineca.db import get_session
 from aineca.jobs import SERIALIZER, get_queue, get_redis, worker_state
@@ -133,7 +134,7 @@ def settings_self_registration() -> Response | tuple[str, int]:
         session.rollback()
         return _settings(_("Self-registration needs outgoing e-mail: set it up first.")), 409
     session.commit()
-    return redirect(url_for("admin.settings_page", done="saved"), code=303)
+    return redirect_done("saved", "admin.settings_page")
 
 
 @bp.post("/settings/self-approval")
@@ -152,7 +153,7 @@ def settings_self_approval() -> Response:
         value=inputs.ticked("self_approval"),
     )
     session.commit()
-    return redirect(url_for("admin.settings_page", done="saved"), code=303)
+    return redirect_done("saved", "admin.settings_page")
 
 
 @bp.post("/settings/mail")
@@ -178,7 +179,7 @@ def settings_mail() -> Response | tuple[str, int]:
         session.rollback()
         return _settings(str(MAIL_ERRORS[exc.code]), typed), 409 if exc.code == "file" else 400
     session.commit()
-    return redirect(url_for("admin.settings_page", done="saved"), code=303)
+    return redirect_done("saved", "admin.settings_page")
 
 
 @bp.post("/settings/mail/remove")
@@ -196,7 +197,7 @@ def settings_mail_remove() -> Response | tuple[str, int]:
         session.rollback()
         return _settings(str(MAIL_ERRORS[exc.code])), 409
     session.commit()
-    return redirect(url_for("admin.settings_page", done="saved"), code=303)
+    return redirect_done("saved", "admin.settings_page")
 
 
 @bp.post("/settings/test-mail")

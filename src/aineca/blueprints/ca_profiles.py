@@ -10,10 +10,8 @@ from flask import (
     Response,
     abort,
     current_app,
-    redirect,
     render_template,
     request,
-    url_for,
 )
 from flask_babel import gettext as _
 from redis.exceptions import RedisError
@@ -23,6 +21,7 @@ from aineca import profiles
 from aineca.auth import current_actor, public
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints import _pki_labels as labels
+from aineca.blueprints._done import redirect_done
 from aineca.blueprints.profiles import read_subject
 from aineca.db import get_session
 from aineca.models.pki import CAProfile, CAProfileVersion
@@ -137,7 +136,7 @@ def create(kind: str) -> str | tuple[str, int] | BaseResponse:
         session.rollback()
         return _form_page(content, name=name, problems=exc.problems), 400
     session.commit()
-    return redirect(url_for("ca_profiles.show", name=profile.name, done="created"), code=303)
+    return redirect_done("created", "ca_profiles.show", name=profile.name)
 
 
 @bp.get("/<name>")
@@ -310,9 +309,9 @@ def edit(name: str) -> str | tuple[str, int] | BaseResponse:
         return _form_page(content, profile=_load(name), base=base, message=message), 409
     except store.UnchangedError:
         session.rollback()
-        return redirect(url_for("ca_profiles.show", name=name, done="unchanged"), code=303)
+        return redirect_done("unchanged", "ca_profiles.show", name=name)
     session.commit()
-    return redirect(url_for("ca_profiles.show", name=name, done="saved"), code=303)
+    return redirect_done("saved", "ca_profiles.show", name=name)
 
 
 @bp.post("/<name>/state")
@@ -330,4 +329,4 @@ def set_state(name: str) -> BaseResponse:
     store.set_active(session, _load(name), actor=current_actor(), active=active)
     session.commit()
     done = "enabled" if active else "disabled"
-    return redirect(url_for("ca_profiles.show", name=name, done=done), code=303)
+    return redirect_done(done, "ca_profiles.show", name=name)

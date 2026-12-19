@@ -29,7 +29,7 @@ from aineca.models.auth import (
     WebAuthnCredential,
     WebSession,
 )
-from tests.conftest import FakeTlsSocket, register_certificate, sign_in
+from tests.conftest import FakeTlsSocket, done_code, register_certificate, sign_in
 from tests.pki import make_ca
 from tests.webauthn_soft import SoftAuthenticator
 
@@ -143,7 +143,8 @@ def _add_key(client: FlaskClient, name: str) -> SoftAuthenticator:
         data=key.create(options),
         content_type="application/json",
     )
-    assert added.get_json() == {"redirect": "/account/?done=webauthn"}
+    assert added.get_json() == {"redirect": "/account/"}
+    assert done_code(client) == "webauthn"
     return key
 
 
@@ -267,7 +268,8 @@ def test_replace_the_authenticator_app(app: Flask, client: FlaskClient, seed: by
     step = totp.current_step()
     assert _totp_opens(app, totp.code_at(seed, step)) == 302
     confirmed = client.post("/account/totp", data={"code": totp.code_at(new, step)})
-    assert confirmed.location == "/account/?done=totp"
+    assert confirmed.location == "/account/"
+    assert done_code(client) == "totp"
     assert _totp_opens(app, totp.code_at(seed, step + 1)) == 401
     # The code that confirmed it was used: the next one opens.
     assert _totp_opens(app, totp.code_at(new, step)) == 401
@@ -290,7 +292,8 @@ def test_remove_then_add_the_authenticator_app(
     app: Flask, client: FlaskClient, seed: bytes
 ) -> None:
     key = _add_key(client, "YubiKey")
-    assert client.post("/account/totp/remove").location == "/account/?done=removed"
+    assert client.post("/account/totp/remove").location == "/account/"
+    assert done_code(client) == "removed"
     assert _factors(app) == (False, ["YubiKey"])
     assert _totp_opens(app, totp.code_at(seed, totp.current_step())) != 302
     assert _key_opens(app, key) == 200
@@ -327,14 +330,19 @@ def test_add_and_remove_a_security_key(app: Flask, client: FlaskClient) -> None:
     options = client.post("/account/webauthn/options").get_json()
     assert len(options["excludeCredentials"]) == 1
     removed = client.post(f"/account/webauthn/{_id_of(app, WebAuthnCredential)}/remove")
-    assert removed.location == "/account/?done=removed"
+    assert removed.location == "/account/"
+    assert done_code(client) == "removed"
     assert _factors(app) == (True, [])
     assert _key_opens(app, key) != 200
 
 
 def test_the_last_key_stays(app: Flask, client: FlaskClient) -> None:
     _add_key(client, "YubiKey")
+    assert "Remove YubiKey" in client.get("/account/").get_data(as_text=True)
     client.post("/account/totp/remove")
+    page = client.get("/account/").get_data(as_text=True)
+    assert "Remove YubiKey" not in page  # not offered: it would be refused
+    assert "Your only factor: add another one to remove it." in page
     refused = client.post(f"/account/webauthn/{_id_of(app, WebAuthnCredential)}/remove")
     assert refused.status_code == 400
     assert "only one" in refused.get_data(as_text=True)
@@ -399,7 +407,8 @@ def test_revoke_a_token(app: Flask, client: FlaskClient) -> None:
     headers = _token(client)
     assert app.test_client().get("/api/v1/me", headers=headers).status_code == 200
     revoked = client.post(f"/account/tokens/{_id_of(app, ApiToken)}/revoke")
-    assert revoked.location == "/account/?done=revoked"
+    assert revoked.location == "/account/"
+    assert done_code(client) == "revoked"
     assert app.test_client().get("/api/v1/me", headers=headers).status_code == 401
     assert "script" not in str(_log(app))
     assert ("auth.token.create", "user:max") in [(a, t) for a, t, _d in _log(app)]
@@ -460,7 +469,8 @@ def test_remove_a_client_certificate(app: Flask, client: FlaskClient) -> None:
     assert _upload(client, robot.pem, robot.key).status_code == 303
     assert opens() == 200
     removed = client.post(f"/account/certificates/{_id_of(app, ClientCertificate)}/remove")
-    assert removed.location == "/account/?done=removed"
+    assert removed.location == "/account/"
+    assert done_code(client) == "removed"
     assert opens() == 401
     action, _target, details = _log(app)[-1]
     assert action == "auth.certificate.remove"

@@ -1,0 +1,9 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Link no longer valid") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Link no longer valid") }}</h1>
+<p class="lead">{{ _("This link to confirm an e-mail address has expired, was already used, or is for another account.") }}</p>
+<p>{{ _("Your account keeps its present address. To change it, give the new one again on your account page: a new link is sent to it.") }}</p>
+<p><a class="button" href="{{ url_for('account.index') }}">{{ _("My account") }}</a></p>
+{% endblock %}

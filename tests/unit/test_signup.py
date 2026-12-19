@@ -245,7 +245,11 @@ def test_register_from_the_portal_to_the_second_factor(app: Flask, mailbox: Mail
         assert (sam.email, sam.role_names) == ("sam@example.org", {"subscriber"})
         assert sam.email_verified is not None
         assert [p.name for p in profiles_of(session, sam)] == ["web"]
-    assert client.get(link).status_code == 404, "the link works once"
+    used = client.get(link)
+    assert used.status_code == 404, "the link works once"
+    assert "This link to create your account has expired, or was already used." in used.get_data(
+        as_text=True
+    )
     actions = [a for a, target, _d in _audit(app, "") if target == "user:sam"]
     assert actions == ["user.create", "user.email.confirm", "subscriber.profiles"]
 
@@ -514,7 +518,9 @@ def test_change_of_address(app: Flask, mailbox: Mailbox) -> None:
     assert anonymous.status_code == 302
     assert client.post(link).status_code == 303
     assert address() == ("new@example.org", True)
-    assert client.post(link).status_code == 404
+    used = client.post(link)
+    assert used.status_code == 404
+    assert "Your account keeps its present address." in used.get_data(as_text=True)
     run_jobs(app)
     to, _subject, text = mailbox.last()
     assert to == "old@example.org"

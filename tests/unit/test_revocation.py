@@ -41,6 +41,7 @@ from tests.conftest import (
     FakeTlsSocket,
     api_headers,
     counted_statements,
+    done_code,
     fingerprint_of,
     make_app,
     sign_in,
@@ -900,7 +901,7 @@ def test_crl_pages(app: Flask, keys: SignerStore, ocsp_store: SoftwareKeyStore) 
     assert "This CA has no CRL yet." in page
     assert "A new CRL is due." in page
     response = cora.post("/ca/authorities/issuing-classical/publish")
-    assert response.headers["Location"].endswith("done=asked")
+    assert done_code(cora) == "asked"
     _issue(app)
     _publish(app, keys, ocsp_store)
     page = cora.get("/ca/authorities/issuing-classical").get_data(as_text=True)
@@ -917,7 +918,8 @@ def test_crl_pages(app: Flask, keys: SignerStore, ocsp_store: SoftwareKeyStore) 
     assert "This is not a CRL" in response.get_data(as_text=True)
     data = _root_crl(keys, keys.hierarchies["classical"].issuing.serial_number, number=2)
     response = cora.post(path, data={"crl": (io.BytesIO(data), "root.crl")})
-    assert response.headers["Location"].endswith("root-classical?done=crl")
+    assert response.headers["Location"].endswith("root-classical")
+    assert done_code(cora) == "crl"
     page = cora.get("/ca/authorities/issuing-classical").get_data(as_text=True)
     assert "This CA is revoked" in page
     assert "Revoke this CA" not in page
@@ -947,7 +949,8 @@ def test_revoking_a_ca_whose_issuer_is_online(app: Flask, keys: SignerStore) -> 
     data["confirm"] = "issuing-classical"
     assert cora.post(path, data={**data, "reason": ""}).status_code == 409
     proposed = cora.post(path, data=data)
-    assert proposed.headers["Location"].endswith("issuing-classical?done=proposed")
+    assert proposed.headers["Location"].endswith("issuing-classical")
+    assert done_code(cora) == "proposed"
     assert cora.post(path, data=data).status_code == 409  # proposed already
     page = cora.get("/ca/authorities/issuing-classical").get_data(as_text=True)
     assert "Withdraw my proposal" in page
@@ -958,7 +961,8 @@ def test_revoking_a_ca_whose_issuer_is_online(app: Flask, keys: SignerStore) -> 
     wrong = carl.post("/ca/proposals/1/approve", data={"confirm": "root-classical"})
     assert wrong.status_code == 400
     approved = carl.post("/ca/proposals/1/approve", data={"confirm": "issuing-classical"})
-    assert approved.headers["Location"].endswith("issuing-classical?done=approved")
+    assert approved.headers["Location"].endswith("issuing-classical")
+    assert done_code(carl) == "approved"
     publish(app, keys.store, plan=False)  # type: ignore[arg-type]
     serial = keys.hierarchies["classical"].issuing.serial_number
     assert _crl(app, "root-classical").get_revoked_certificate_by_serial_number(serial)
@@ -1018,8 +1022,8 @@ def test_subscribers_ask_for_a_revocation(
     page = f"/my/certificates/{row.id}"
     ask = {"reason": "key_compromise", "comment": "My <b>laptop</b> was stolen"}
     assert sam.post(f"{page}/revocation", data={"reason": ""}).status_code == 409
-    response = sam.post(f"{page}/revocation", data=ask)
-    assert response.headers["Location"].endswith("done=asked")
+    assert sam.post(f"{page}/revocation", data=ask).status_code == 303
+    assert done_code(sam) == "asked"
     assert "a registration officer will decide" in sam.get(page).get_data(as_text=True)
     assert sam.post(f"{page}/revocation", data=ask).status_code == 409
     other = _client(app, "oscar", "subscriber")

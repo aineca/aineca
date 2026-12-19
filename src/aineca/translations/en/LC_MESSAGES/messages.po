@@ -1494,6 +1494,11 @@ msgstr ""
 msgid "If you can read this, AINECA can send e-mail."
 msgstr ""
 
+msgid ""
+"If you created your account with it, sign in. Otherwise, give your "
+"address again to receive a new link."
+msgstr ""
+
 msgid "If you did not ask for this, ignore this message: nothing changes."
 msgstr ""
 
@@ -2397,6 +2402,9 @@ msgstr ""
 
 #, python-format
 msgid "Reason: %(reason)s"
+msgstr ""
+
+msgid "Receive a new link"
 msgstr ""
 
 msgid "Received from"
@@ -3353,6 +3361,12 @@ msgstr ""
 msgid "The profile is disabled."
 msgstr ""
 
+#, python-format
+msgid ""
+"The profile is now at version %(number)s: the first approval settled this"
+" request on the version above, and the certificate follows it."
+msgstr ""
+
 msgid "The profile requires this."
 msgstr ""
 
@@ -3601,7 +3615,14 @@ msgstr ""
 msgid "This account is not a registration officer."
 msgstr ""
 
-msgid "This account is not set up yet. Ask an administrator for a setup link."
+msgid ""
+"This account is not set up yet, and its setup link has expired. Ask your "
+"registration officer or an administrator for a new one."
+msgstr ""
+
+msgid ""
+"This account is not set up yet: open again the setup link you received, "
+"to add a second factor."
 msgstr ""
 
 msgid ""
@@ -3775,6 +3796,14 @@ msgid ""
 msgstr ""
 
 msgid "This key was reported as compromised. Make a new one."
+msgstr ""
+
+msgid ""
+"This link to confirm an e-mail address has expired, was already used, or "
+"is for another account."
+msgstr ""
+
+msgid "This link to create your account has expired, or was already used."
 msgstr ""
 
 #, python-format
@@ -4329,6 +4358,16 @@ msgid ""
 msgstr ""
 
 msgid ""
+"Your account is no longer a subscriber: you can still see your "
+"certificates and ask for their revocation, but not request new ones."
+msgstr ""
+
+msgid ""
+"Your account keeps its present address. To change it, give the new one "
+"again on your account page: a new link is sent to it."
+msgstr ""
+
+msgid ""
 "Your account may not open this page or do this: it lacks the role, or "
 "this is not in its charge. If your work needs it, ask an administrator."
 msgstr ""
@@ -4373,6 +4412,9 @@ msgid "Your last request was refused on %(time)s."
 msgstr ""
 
 msgid "Your network address changed during the sign-in. Sign in again from here."
+msgstr ""
+
+msgid "Your only factor: add another one to remove it."
 msgstr ""
 
 msgid "Your other sessions have ended."

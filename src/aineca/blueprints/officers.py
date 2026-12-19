@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, redirect, render_template, url_for
+from flask import Blueprint, abort, render_template
 from werkzeug.wrappers import Response
 
 from aineca import officers
 from aineca.auth import accounts, current_actor
 from aineca.auth.roles import RA
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints._done import redirect_done
 from aineca.blueprints._pki_labels import officer_error
 from aineca.db import get_session
 
@@ -59,4 +60,4 @@ def update(username: str) -> Response | tuple[str, int]:
         session.rollback()
         return _page(officer_error(exc)), 409
     session.commit()
-    return redirect(url_for("officers.index", done="saved"), code=303)
+    return redirect_done("saved", "officers.index")

@@ -4,7 +4,7 @@
 {% block content %}
 <h1>{{ _("Public portal") }}</h1>
 <p class="lead">{{ _("This is where you request certificates, follow your requests and download your certificates.") }}</p>
-{%- if can("certificates.own") %}
+{%- if holds_certificates() %}
 <p><a class="button" href="{{ url_for('my.index') }}">{{ _("My certificates") }}</a></p>
 {%- elif current_user() %}
 <p>{{ _("Your account cannot request certificates: an administrator can give it the subscriber role.") }}</p>

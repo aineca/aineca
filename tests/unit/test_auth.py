@@ -340,16 +340,32 @@ def test_unknown_and_disabled_accounts(app: Flask, ready: bytes) -> None:
     assert response.status_code == 401
 
 
+def test_a_failed_sign_in_keeps_the_user_name(app: Flask) -> None:
+    client = app.test_client()
+    wrong = client.post("/login", data={"username": "Max", "password": "not it"})
+    assert wrong.status_code == 401
+    assert 'name="username"' in (page := wrong.get_data(as_text=True))
+    assert 'value="max"' in page
+    # What cannot be a user name may be a password typed in the wrong field.
+    typo = client.post("/login", data={"username": "my secret pass!", "password": "x"})
+    assert "my secret pass" not in typo.get_data(as_text=True)
+
+
 def test_account_without_factor_cannot_sign_in(app: Flask) -> None:
-    _create(app)
+    secret = _create(app)
+    # Halfway through: the password chosen, no second factor yet.
+    app.test_client().post(f"/setup/{secret}", data={"password": PASSWORD, "confirm": PASSWORD})
+    response = app.test_client().post("/login", data={"username": "max", "password": PASSWORD})
+    assert response.status_code == 403
+    assert "open again the setup link you received" in response.get_data(as_text=True)
     with app.app_context():
         user = accounts.find(get_session(), "max")
         assert user is not None
-        accounts.set_password(user, PASSWORD)
+        user.setup_expires = chain.now()
         get_session().commit()
     response = app.test_client().post("/login", data={"username": "max", "password": PASSWORD})
     assert response.status_code == 403
-    assert "not set up" in response.get_data(as_text=True)
+    assert "its setup link has expired" in response.get_data(as_text=True)
 
 
 def test_address_is_throttled(app: Flask, ready: bytes) -> None:

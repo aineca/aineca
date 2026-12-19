@@ -1727,6 +1727,13 @@ msgstr ""
 msgid "If you can read this, AINECA can send e-mail."
 msgstr "Si vous lisez ceci, AINECA peut envoyer des e-mails."
 
+msgid ""
+"If you created your account with it, sign in. Otherwise, give your "
+"address again to receive a new link."
+msgstr ""
+"Si vous avez créé votre compte avec ce lien, connectez-vous. Sinon, "
+"indiquez à nouveau votre adresse pour recevoir un nouveau lien."
+
 msgid "If you did not ask for this, ignore this message: nothing changes."
 msgstr ""
 "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : "
@@ -2779,6 +2786,9 @@ msgstr "Motif du refus"
 #, python-format
 msgid "Reason: %(reason)s"
 msgstr "Motif : %(reason)s"
+
+msgid "Receive a new link"
+msgstr "Recevoir un nouveau lien"
 
 msgid "Received from"
 msgstr "Reçue de"
@@ -3907,6 +3917,15 @@ msgstr "Le profil n'a pas d'AC pour ce type de clé."
 msgid "The profile is disabled."
 msgstr "Le profil est désactivé."
 
+#, python-format
+msgid ""
+"The profile is now at version %(number)s: the first approval settled this"
+" request on the version above, and the certificate follows it."
+msgstr ""
+"Le profil en est maintenant à la version %(number)s : la première "
+"approbation a fixé cette demande sur la version ci-dessus, et le "
+"certificat la suivra."
+
 msgid "The profile requires this."
 msgstr "Le profil l'exige."
 
@@ -4217,10 +4236,20 @@ msgstr ""
 msgid "This account is not a registration officer."
 msgstr "Ce compte n'est pas celui d'un opérateur d'AE."
 
-msgid "This account is not set up yet. Ask an administrator for a setup link."
+msgid ""
+"This account is not set up yet, and its setup link has expired. Ask your "
+"registration officer or an administrator for a new one."
 msgstr ""
-"Ce compte n'est pas encore configuré. Demandez un lien de configuration à"
-" un administrateur."
+"Ce compte n'est pas encore configuré, et son lien de configuration a "
+"expiré. Demandez-en un nouveau à votre opérateur d'AE ou à un "
+"administrateur."
+
+msgid ""
+"This account is not set up yet: open again the setup link you received, "
+"to add a second factor."
+msgstr ""
+"Ce compte n'est pas encore configuré : rouvrez le lien de configuration "
+"que vous avez reçu, pour ajouter un second facteur."
 
 msgid ""
 "This account no longer decides on the profiles it was attached to as an "
@@ -4429,6 +4458,16 @@ msgstr ""
 
 msgid "This key was reported as compromised. Make a new one."
 msgstr "Cette clé a été signalée comme compromise. Créez-en une nouvelle."
+
+msgid ""
+"This link to confirm an e-mail address has expired, was already used, or "
+"is for another account."
+msgstr ""
+"Ce lien de confirmation d'adresse e-mail a expiré, a déjà servi, ou "
+"concerne un autre compte."
+
+msgid "This link to create your account has expired, or was already used."
+msgstr "Ce lien de création de compte a expiré, ou a déjà servi."
 
 #, python-format
 msgid "This machine cannot find the server %(host)s: check its name, and the DNS."
@@ -5101,6 +5140,22 @@ msgstr ""
 "vous ne pouvez pas approuver."
 
 msgid ""
+"Your account is no longer a subscriber: you can still see your "
+"certificates and ask for their revocation, but not request new ones."
+msgstr ""
+"Votre compte n'est plus celui d'un abonné : vous pouvez toujours voir vos"
+" certificats et demander leur révocation, mais pas en demander de "
+"nouveaux."
+
+msgid ""
+"Your account keeps its present address. To change it, give the new one "
+"again on your account page: a new link is sent to it."
+msgstr ""
+"Votre compte garde son adresse actuelle. Pour la changer, indiquez à "
+"nouveau la nouvelle sur la page de votre compte : un nouveau lien y sera "
+"envoyé."
+
+msgid ""
 "Your account may not open this page or do this: it lacks the role, or "
 "this is not in its charge. If your work needs it, ask an administrator."
 msgstr ""
@@ -5159,6 +5214,9 @@ msgid "Your network address changed during the sign-in. Sign in again from here.
 msgstr ""
 "Votre adresse réseau a changé pendant la connexion. Reconnectez-vous "
 "depuis ici."
+
+msgid "Your only factor: add another one to remove it."
+msgstr "Votre seul facteur : ajoutez-en un autre pour pouvoir le retirer."
 
 msgid "Your other sessions have ended."
 msgstr "Vos autres sessions sont closes."

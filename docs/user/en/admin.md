@@ -57,7 +57,10 @@ administrator stays one. Disabling an officer or a subscriber, or taking away
 the officer role, sends the certificate requests concerned back for approval;
 the page lists them. Taking the officer role away also detaches the account
 from its profiles and from the open requests filed under them: giving the role
-back later attaches it to none.
+back later attaches it to none. An account that loses the subscriber role keeps
+**My certificates** in the web pages while it owns certificates: it can still see
+them, download them and ask for their revocation, but not request new ones. Its
+API tokens and client certificates keep only the roles they were given.
 
 **Reset and make a setup link** is for a lost security key or phone, or a
 credential that may have leaked. It removes the password, second factors, API

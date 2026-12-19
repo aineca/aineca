@@ -77,6 +77,10 @@ BLUEPRINT_PERMISSIONS: Final = {
     "users-api": "users.read",
     "settings-api": "settings.manage",
 }
+# One's own certificates and requests.
+OWN: Final = "certificates.own"
+# What only a subscriber may do among them: file a new request.
+FILING: Final = frozenset({"my.create"})
 # The longest session secret read from a cookie (``token_urlsafe(32)`` gives 43).
 _SID_LENGTH: Final = 64
 # Expired sessions deleted at most when one starts.
@@ -272,8 +276,12 @@ def _expire() -> None:
 _POLLING: Final = ("progress", "audit-verification", "mail-trial")
 
 
-def _polling() -> bool:
-    """Whether a page asks again by itself, which is not someone being there."""
+def polling() -> bool:
+    """Whether a page asks again by itself, which is not someone being there.
+
+    Returns:
+        True for the requests htmx sends every few seconds.
+    """
     from aineca.blueprints import _inputs  # noqa: PLC0415 (the blueprints load this package)
 
     return any(_inputs.is_htmx(target) for target in _POLLING)
@@ -302,7 +310,7 @@ def _load_session() -> None:
     ):
         _expire()
         return
-    if now - int(session["seen"]) >= _SEEN_RESOLUTION and not _polling():
+    if now - int(session["seen"]) >= _SEEN_RESOLUTION and not polling():
         session["seen"] = now
     g.principal = Principal(
         user, "session", str(session.get("via", "")), permissions_of(user.role_names)
@@ -412,9 +420,43 @@ def enforce() -> Response | None:
             return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
         abort(401)
     needed = BLUEPRINT_PERMISSIONS.get(request.blueprint or "")
-    if needed and needed not in found.permissions:
+    if needed and needed not in found.permissions and not _still_holder(needed):
         abort(403)
     return None
+
+
+def holds_certificates() -> bool:
+    """Whether the signed-in account may open its own certificates.
+
+    A subscriber may; so may an account that lost the role but still owns
+    certificates, to see them and ask for their revocation in the web pages.
+
+    Returns:
+        True if "My certificates" is open to it.
+    """
+    found = principal()
+    if found is None:
+        return False
+    if OWN in found.permissions:
+        return True
+    if found.via != "session":
+        return False
+    if "holds_certificates" not in g:
+        owned = select(Certificate.id).where(Certificate.owner_id == found.user.id).limit(1)
+        g.holds_certificates = get_session().scalar(owned) is not None
+    return bool(g.holds_certificates)
+
+
+def _still_holder(needed: str) -> bool:
+    """Whether a former subscriber may make this request on its own certificates.
+
+    Only in the web pages, signed in: a token or a client certificate acts
+    with the roles it was given, never more.
+    """
+    found = principal()
+    if needed != OWN or request.endpoint in FILING or found is None or found.via != "session":
+        return False
+    return holds_certificates()
 
 
 def init_app(app: Flask) -> None:
@@ -427,3 +469,5 @@ def init_app(app: Flask) -> None:
     app.before_request(enforce)
     app.jinja_env.globals["current_user"] = current_user
     app.jinja_env.globals["can"] = can
+    app.jinja_env.globals["holds_certificates"] = holds_certificates
+    app.jinja_env.globals["polling"] = polling

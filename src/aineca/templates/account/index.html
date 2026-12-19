@@ -4,7 +4,7 @@
 {% block title %}{{ _("My account") }}{% endblock %}
 {% block content %}
 <h1>{{ _("My account") }}</h1>
-{%- set done = request.args.get("done") %}
+{%- set done = last_done() %}
 {%- if done %}
 <p class="status-message status-message--ok" role="status">{{ {
   "email-sent": _("Message sent. Open the link it holds to confirm the address; your present address stays until then."),
@@ -66,6 +66,8 @@
 <section class="panel" aria-labelledby="factors-heading">
   <h2 id="factors-heading">{{ _("Second factors") }}</h2>
   {%- if factor_error %}<div class="report report--error" role="alert"><p>{{ factor_error }}</p></div>{% endif %}
+  {%- set only_one = (user.webauthn|length + (1 if user.totp else 0)) <= 1 %}
+  {%- set kept = _("Your only factor: add another one to remove it.") %}
   <table class="data-table">
     <caption class="visually-hidden">{{ _("Your second factors") }}</caption>
     <thead><tr><th scope="col">{{ _("Factor") }}</th><th scope="col">{{ _("Added") }}</th><th scope="col">{{ _("Last used") }}</th><th scope="col"><span class="visually-hidden">{{ _("Actions") }}</span></th></tr></thead>
@@ -76,10 +78,12 @@
         <td data-label="{{ _('Added') }}">{{ utc(key.created) }}</td>
         <td data-label="{{ _('Last used') }}">{{ utc(key.last_used) if key.last_used else _("never") }}</td>
         <td data-label="{{ _('Actions') }}">
+          {%- if only_one %}{{ kept }}{% else %}
           <form method="post" action="{{ url_for('account.webauthn_remove', credential_id=key.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="button button--secondary">{{ _("Remove %(name)s", name=key.name) }}</button>
           </form>
+          {%- endif %}
         </td>
       </tr>
       {%- endfor %}
@@ -89,10 +93,12 @@
         <td data-label="{{ _('Added') }}">{{ utc(user.totp.created) }}</td>
         <td data-label="{{ _('Last used') }}">—</td>
         <td data-label="{{ _('Actions') }}">
+          {%- if only_one %}{{ kept }}{% else %}
           <form method="post" action="{{ url_for('account.totp_remove') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="button button--secondary">{{ _("Remove the authenticator application") }}</button>
           </form>
+          {%- endif %}
         </td>
       </tr>
       {%- endif %}
