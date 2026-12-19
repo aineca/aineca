@@ -23,7 +23,7 @@ ROLES: Final = (ADMIN, CA, RA, AUDITOR, SUBSCRIBER)
 ROLE_LABELS: Final[dict[str, LazyString]] = {
     ADMIN: _l("Administrator"),
     CA: _l("CA administrator"),
-    RA: _l("RA officer"),
+    RA: _l("Registration officer"),
     AUDITOR: _l("Auditor"),
     SUBSCRIBER: _l("Subscriber"),
 }

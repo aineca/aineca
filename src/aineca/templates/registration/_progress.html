@@ -15,7 +15,8 @@
   {%- elif req.status == "failed" and not officer %}
   <p>{{ _("The registration authority has to look at this request again: it is among those its officers are to decide on. You have nothing to do unless they ask you.") }}</p>
   {%- elif req.status == "failed" %}
-  <p class="reason">{{ _("The signer's answer: %(reason)s", reason=req.failure) }}</p>
+  {#- The signer answers in English, from another process. #}
+  <p class="reason">{{ _("The signer's answer:") }} <span lang="en">{{ req.failure }}</span></p>
   {%- endif %}
   {%- if req.approvals_required > 1 and req.status not in ("rejected", "cancelled") %}
   <p>{{ _("%(given)s of %(needed)s approvals", given=req.approvals|length, needed=req.approvals_required) }}</p>

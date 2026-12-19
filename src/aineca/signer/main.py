@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import errno
 import getpass
 import hashlib
 import logging
@@ -72,6 +73,7 @@ from aineca.signer.audit import (
     key_target,
 )
 from aineca.signer.stores import (
+    STATE_DIRECTORY,
     StoreConfig,
     StoreConfigError,
     build,
@@ -282,7 +284,9 @@ def _file_error(verb: str, path: str | os.PathLike[str], exc: OSError) -> Comman
     """Explain a file that cannot be used, naming the user the command runs as.
 
     When the file, or the nearest directory above it that exists, belongs to
-    another user, the message says which one to run the command as.
+    another user and refused it, the message says which one to run the
+    command as; for root, whom the packaged command never runs as, it points
+    to a directory the signer's user can use instead.
 
     Args:
         verb: What failed: ``write``, ``read`` or ``use``.
@@ -300,7 +304,19 @@ def _file_error(verb: str, path: str | os.PathLike[str], exc: OSError) -> Comman
             owner = _user_name(place.stat().st_uid)
         except OSError:
             continue
-        if owner != me:
+        # Only a refusal comes from the owner; a missing file or a read-only
+        # disk does not, and a user without a name cannot be named in a command.
+        if owner == me or exc.errno not in {errno.EACCES, errno.EPERM}:
+            break
+        if owner == "root":
+            if me != "root" and not me.startswith("uid "):
+                ceremony = STATE_DIRECTORY / "ceremony"
+                message += (
+                    f"; {place} belongs to root: work in a directory that {me} can use, "
+                    f"for example {ceremony}, made with: "
+                    f"sudo install -d -o {me} -g {me} -m 0700 {ceremony}"
+                )
+        elif not owner.startswith("uid "):
             message += (
                 f"; {place} belongs to {owner}: run the command as {owner}, "
                 f"for example with sudo -u {owner}"

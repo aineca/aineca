@@ -162,8 +162,8 @@ msgid ""
 "machine without a network."
 msgstr ""
 "Un profil d'AC dit ce que contient le certificat d'une racine ou d'une AC"
-" subordonnée. La cérémonie des clés le lit dans un fichier : il sert donc"
-" aussi sur une machine sans réseau."
+" subordonnée. La cérémonie de clés le lit dans un fichier : il sert donc "
+"aussi sur une machine sans réseau."
 
 msgid ""
 "A CRL made in a ceremony says which CAs an offline CA revoked. AINECA "
@@ -237,6 +237,9 @@ msgstr ""
 "Un certificat client enregistré authentifie les appels à l'API REST et "
 "aux protocoles d'inscription, sur l'adresse mTLS d'AINECA. Il ne sert pas"
 " à se connecter à ces pages."
+
+msgid "A registration officer who is also an auditor, with a name:"
+msgstr "Un opérateur d'AE qui est aussi auditeur, avec un nom :"
 
 msgid "A request has 100 alternative names at most."
 msgstr "Une demande contient 100 noms alternatifs au maximum."
@@ -460,7 +463,7 @@ msgid "AINECA sent this message from %(url)s."
 msgstr "Message envoyé par AINECA depuis %(url)s."
 
 msgid "AINECA signer service and key ceremonies."
-msgstr "Service de signature d'AINECA et cérémonies des clés."
+msgstr "Service de signature d'AINECA et cérémonies de clés."
 
 msgid "API"
 msgstr "API"
@@ -606,9 +609,6 @@ msgstr "Noms alternatifs"
 msgid "An ML-DSA-87 root key, for the post-quantum hierarchy:"
 msgstr "Une clé racine ML-DSA-87, pour la hiérarchie post-quantique :"
 
-msgid "An RA officer who is also an auditor, with a name:"
-msgstr "Un opérateur d'AE qui est aussi auditeur, avec un nom :"
-
 msgid "An account has this address by now. Sign in to it."
 msgstr "Un compte a désormais cette adresse. Connectez-vous à ce compte."
 
@@ -630,7 +630,7 @@ msgstr ""
 "configuration à qui l'a demandé."
 
 msgid "An e-mail address."
-msgstr "Une adresse électronique."
+msgstr "Une adresse e-mail."
 
 msgid "An e-mail certificate needs an e-mail address."
 msgstr "Un certificat de messagerie a besoin d'une adresse e-mail."
@@ -919,7 +919,7 @@ msgid ""
 "profile. Import their certificates here, the root first, so that "
 "certificate profiles can issue from them."
 msgstr ""
-"Les AC sont créées lors d'une cérémonie des clés, en ligne de commande, "
+"Les AC sont créées lors d'une cérémonie de clés, en ligne de commande, "
 "selon un profil d'AC. Importez ici leurs certificats, la racine d'abord, "
 "pour que les profils de certificat puissent émettre avec elles."
 
@@ -1292,7 +1292,7 @@ msgstr "Date"
 
 #, python-format
 msgid "Decided by %(name)s."
-msgstr "Décision de %(name)s."
+msgstr "Décidée par %(name)s."
 
 msgid "Decision"
 msgstr "Décision"
@@ -1394,13 +1394,13 @@ msgid "EST, for devices with client certificates"
 msgstr "EST, pour les équipements disposant d'un certificat client"
 
 msgid ""
-"Each account signs in with a password or a client certificate, then a "
-"second factor. An administrator creates the account; its owner sets it up"
-" from a one-time link."
+"Each account signs in with a password, then a second factor. An "
+"administrator creates the account; its owner sets it up from a one-time "
+"link."
 msgstr ""
-"Chaque compte se connecte avec un mot de passe ou un certificat client, "
-"puis un second facteur. Un administrateur crée le compte ; son titulaire "
-"le configure depuis un lien à usage unique."
+"Chaque compte se connecte avec un mot de passe, puis un second facteur. "
+"Un administrateur crée le compte ; son titulaire le configure depuis un "
+"lien à usage unique."
 
 msgid "Each certificate only gets the usages that its key can have."
 msgstr "Chaque certificat ne reçoit que les utilisations possibles pour sa clé."
@@ -1833,6 +1833,18 @@ msgstr "Sa CRL"
 msgid "Its certificate"
 msgstr "Son certificat"
 
+#, python-format
+msgid ""
+"Its certificate gives no address for the CRL of %(issuer)s: programs "
+"cannot find out if this CA is revoked. Sign a new certificate for its key"
+" with a CA profile that gives the addresses, then use Update the "
+"certificate below."
+msgstr ""
+"Son certificat ne donne aucune adresse pour la CRL de %(issuer)s : les "
+"programmes ne peuvent pas savoir si cette AC est révoquée. Signez un "
+"nouveau certificat pour sa clé avec un profil d'AC qui donne les "
+"adresses, puis utilisez Mettre à jour le certificat plus bas."
+
 msgid "Its certificate is valid until"
 msgstr "Son certificat est valide jusqu'au"
 
@@ -1900,7 +1912,7 @@ msgid "Key types below the floor"
 msgstr "Types de clés sous le plancher"
 
 msgid "Key usage"
-msgstr "Utilisation de la clé"
+msgstr "Usage de la clé"
 
 msgid "Keys"
 msgstr "Clés"
@@ -2584,6 +2596,12 @@ msgstr "Paramètres"
 msgid "Password"
 msgstr "Mot de passe"
 
+msgid "Password and authenticator application"
+msgstr "Mot de passe et application d'authentification"
+
+msgid "Password and security key"
+msgstr "Mot de passe et clé de sécurité"
+
 msgid "Password changed. Your other sessions have ended."
 msgstr "Mot de passe changé. Vos autres sessions sont closes."
 
@@ -2741,16 +2759,13 @@ msgid "Published"
 msgstr "Publiée le"
 
 msgid "Purposes"
-msgstr "Usages"
+msgstr "Usages étendus"
 
 msgid "Purposes and key usage"
-msgstr "Usages et utilisation de la clé"
+msgstr "Usages étendus et usage de la clé"
 
 msgid "QR code for your authenticator application"
 msgstr "Code QR pour votre application d'authentification"
-
-msgid "RA officer"
-msgstr "Opérateur d'AE"
 
 msgid "REASON"
 msgstr "MOTIF"
@@ -2827,6 +2842,9 @@ msgstr "Enregistrement"
 
 msgid "Registration authority"
 msgstr "Autorité d'enregistrement"
+
+msgid "Registration officer"
+msgstr "Opérateur d'AE"
 
 msgid "Registration officers"
 msgstr "Opérateurs d'AE"
@@ -3031,8 +3049,8 @@ msgstr "Exécuter le service de signature du magasin issuing au premier plan :"
 
 msgid "Run the worker in the foreground, as the aineca-worker service does:"
 msgstr ""
-"Exécuter le travailleur au premier plan, comme le fait le service aineca-"
-"worker :"
+"Exécuter le service de tâches au premier plan, comme le fait le service "
+"aineca-worker :"
 
 msgid "Running"
 msgstr "En cours"
@@ -3219,6 +3237,12 @@ msgstr "Réglages"
 msgid "Setup link"
 msgstr "Lien de configuration"
 
+msgid "Setup link and authenticator application"
+msgstr "Lien de configuration et application d'authentification"
+
+msgid "Setup link and security key"
+msgstr "Lien de configuration et clé de sécurité"
+
 #, python-format
 msgid "Setup link for %(name)s"
 msgstr "Lien de configuration pour %(name)s"
@@ -3262,7 +3286,7 @@ msgid "Sign out everywhere else"
 msgstr "Se déconnecter partout ailleurs"
 
 msgid "Sign the issuing CA's request on the root machine:"
-msgstr "Signer la demande de l'AC d'émission sur la machine racine :"
+msgstr "Signer la demande de l'AC émettrice sur la machine racine :"
 
 msgid ""
 "Sign this text with the certificate's key, exactly as it is, without a "
@@ -3853,11 +3877,11 @@ msgstr ""
 msgid "The other certificates of this key are revoked."
 msgstr "Les autres certificats de cette clé sont révoqués."
 
+msgid "The owner is no longer entitled to it"
+msgstr "Le titulaire n'y a plus droit"
+
 msgid "The owner left or changed organisation"
 msgstr "Le titulaire est parti ou a changé d'organisation"
-
-msgid "The owner may no longer have it"
-msgstr "Le titulaire n'y a plus droit"
 
 msgid "The password cannot be the user name."
 msgstr "Le mot de passe ne peut pas être le nom d'utilisateur."
@@ -3981,7 +4005,7 @@ msgid "The request names nobody: add a subject or an alternative name."
 msgstr "La demande ne nomme personne : ajoutez un sujet ou un nom alternatif."
 
 msgid "The request of an issuing CA, to carry to the root machine:"
-msgstr "La demande d'une AC d'émission, à porter sur la machine racine :"
+msgstr "La demande d'une AC émettrice, à porter sur la machine racine :"
 
 msgid "The request was not filed. Please correct:"
 msgstr "La demande n'a pas été déposée. À corriger :"
@@ -4061,9 +4085,8 @@ msgstr ""
 "La demande est partie au service de signature : la nouvelle CRL apparaît "
 "ici dans un instant."
 
-#, python-format
-msgid "The signer's answer: %(reason)s"
-msgstr "Réponse du service de signature : %(reason)s"
+msgid "The signer's answer:"
+msgstr "Réponse du service de signature (en anglais) :"
 
 msgid ""
 "The signer's queue is out of reach. The signer makes the CRL by itself "
@@ -4155,6 +4178,9 @@ msgstr "Cette AC n'existe pas dans cette hiérarchie."
 
 msgid "This CA has expired."
 msgstr "Cette AC a expiré."
+
+msgid "This CA has expired: no new CRL is made for it."
+msgstr "Cette AC a expiré : aucune nouvelle CRL n'est produite pour elle."
 
 msgid "This CA has no CRL yet."
 msgstr "Cette AC n'a pas encore de CRL."
@@ -5360,6 +5386,14 @@ msgstr "un argument attendu"
 msgid "expired"
 msgstr "expiré"
 
+msgctxt "a CA"
+msgid "expired"
+msgstr "expirée"
+
+msgctxt "a CRL"
+msgid "expired"
+msgstr "expirée"
+
 msgid "failed"
 msgstr "échec"
 
@@ -5463,6 +5497,10 @@ msgstr "obligatoire"
 
 msgid "revoked"
 msgstr "révoqué"
+
+msgctxt "a CA"
+msgid "revoked"
+msgstr "révoquée"
 
 msgid "roles:"
 msgstr "rôles :"

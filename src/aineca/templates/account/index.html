@@ -33,7 +33,7 @@
   <dl class="facts">
     <dt>{{ _("User name") }}</dt><dd>{{ user.username }}</dd>
     {%- if user.email %}<dt>{{ _("E-mail") }}</dt><dd>{{ user.email }} {% include "users/_email_state.html" %}</dd>{% endif %}
-    <dt>{{ _("Signed in with") }}</dt><dd><code>{{ factors }}</code></dd>
+    <dt>{{ _("Signed in with") }}</dt><dd>{{ sign_in_method }}</dd>
   </dl>
   <h3>{{ _("Roles") }}</h3>
   {%- if roles %}

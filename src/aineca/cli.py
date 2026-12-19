@@ -666,7 +666,7 @@ def user_list() -> None:
     examples=[
         (N_("Create the first administrator:"), "aineca-manage user create max --role admin"),
         (
-            N_("An RA officer who is also an auditor, with a name:"),
+            N_("A registration officer who is also an auditor, with a name:"),
             'aineca-manage user create alice --role ra --role auditor --name "Alice Martin"',
         ),
     ],

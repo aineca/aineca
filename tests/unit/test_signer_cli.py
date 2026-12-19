@@ -789,12 +789,27 @@ def test_write_errors_name_the_user(
     assert f"cannot write {target}: Permission denied (running as {me})" in err
     assert "belongs to" not in err
 
+    # Names are set here, so that the test does not depend on who runs it.
     monkeypatch.setattr(signer_main.os, "geteuid", lambda: 4242)
-    error = signer_main._file_error("write", target, PermissionError(13, "Permission denied"))
-    assert f"(running as {signer_main._user_name(4242)}); {target.parent} belongs to {me}" in str(
-        error
-    )
-    assert f"sudo -u {me}" in str(error)
+    owner = target.parent.stat().st_uid
+    names = {owner: "alice", 4242: "aineca-signer"}
+    monkeypatch.setattr(signer_main, "_user_name", lambda uid: names.get(uid, f"uid {uid}"))
+    error = str(signer_main._file_error("write", target, PermissionError(13, "Permission denied")))
+    assert f"(running as aineca-signer); {target.parent} belongs to alice" in error
+    assert "sudo -u alice" in error
+
+    # The packaged command runs as the signer's user, never as root.
+    names[owner] = "root"
+    advice = str(signer_main._file_error("write", target, PermissionError(13, "Denied")))
+    assert "sudo -u root" not in advice
+    assert f"{target.parent} belongs to root: work in a directory that aineca-signer" in advice
+    assert "sudo install -d -o aineca-signer -g aineca-signer -m 0700 " in advice
+    # Not for what the owner does not cause, nor for a user without a name.
+    missing = str(signer_main._file_error("read", target, FileNotFoundError(2, "Missing")))
+    assert "belongs to" not in missing
+    names[4242] = "uid 4242"
+    nameless = str(signer_main._file_error("write", target, PermissionError(13, "Denied")))
+    assert "belongs to" not in nameless
 
 
 def test_unwritable_key_event_log_is_reported(

@@ -1,6 +1,6 @@
 # AINECA help
 
-AINECA runs certificate authorities: it issues, renews and revokes the digital
+AINECA runs certificate authorities: it issues and revokes the digital
 certificates your organisation uses for websites, devices, people and signatures.
 
 This is an early version. The pages below describe what each part of AINECA is

@@ -8,7 +8,7 @@ from typing import Any
 
 from flask import Flask
 
-__version__ = "0.1.0.dev66"
+__version__ = "0.1.0.dev67"
 
 
 def create_app(overrides: Mapping[str, Any] | None = None) -> Flask:

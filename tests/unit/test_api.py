@@ -74,7 +74,7 @@ def test_reference_names_the_role_of_each_method(app: Flask) -> None:
         }
     assert calls["GET", "/api/v1/users"] == ["Administrator", "Auditor"]
     assert calls["POST", "/api/v1/users"] == ["Administrator"]
-    assert calls["POST", "/api/v1/subscribers"] == ["RA officer"]
+    assert calls["POST", "/api/v1/subscribers"] == ["Registration officer"]
     assert calls["GET", "/api/v1/me"] == []
 
 

@@ -7,14 +7,16 @@
   <dt>{{ _("Number") }}</dt><dd>{{ crl.number }}</dd>
   <dt>{{ _("Certificates revoked") }}</dt><dd>{{ crl.entries }}</dd>
   <dt>{{ _("Published") }}</dt><dd>{{ utc(crl.this_update) }}</dd>
-  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(crl.next_update) }}{% if crl.expired %} <span class="badge badge--danger">{{ _("expired") }}</span>{% endif %}</dd>
+  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(crl.next_update) }}{% if crl.expired %} <span class="badge badge--danger">{{ pgettext("a CRL", "expired") }}</span>{% endif %}</dd>
   <dt>{{ _("CRL SHA-256") }}</dt><dd><code class="hash">{{ crl.fingerprint.hex() }}</code></dd>
   <dt>{{ _("File") }}</dt><dd><a href="{{ url_for('validation.crl', name=ca.name) }}">{{ _("Download the CRL (DER)") }}</a></dd>
 </dl>
 {%- else %}
 <p>{{ _("This CA has no CRL yet.") }}</p>
 {%- endif %}
-{%- if publication.key_store %}
+{%- if ca.expired %}
+<p>{{ _("This CA has expired: no new CRL is made for it.") }}</p>
+{%- elif publication.key_store %}
 <p>{{ _("The signer of key store %(name)s makes a new CRL every day, and as soon as a certificate is revoked.", name=publication.key_store) }}</p>
 {%- if publication.outdated %}
 <div class="notice"><p>{{ _("A new CRL is due. The signer makes it within ten minutes; if it does not, check that it runs.") }}</p></div>

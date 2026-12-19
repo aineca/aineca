@@ -30,8 +30,8 @@ takes you back to where you stopped.
      enter the six-digit code the application shows.
 
 Without a second factor the account cannot sign in. If you lose your only
-one, ask an administrator to **reset** the account: you will receive a new
-setup link.
+one, ask an administrator to **reset** the account; a subscriber can also ask
+a registration officer. You will receive a new setup link.
 
 ## Signing in
 
@@ -100,9 +100,9 @@ more than 15 minutes old.
 
 | Role | What it allows |
 | --- | --- |
-| Administrator | Manages accounts and roles, and the settings of AINECA itself; reads and verifies the audit log |
+| Administrator | Manages accounts and roles, and the settings of AINECA itself; reads, verifies and imports audit logs |
 | CA administrator | Manages the certification authorities, their keys and profiles; reads, verifies and imports audit logs |
-| RA officer | Checks and approves certificate requests, revokes certificates, and manages the subscribers' accounts |
+| Registration officer | Checks and approves certificate requests, revokes certificates, and manages the subscribers' accounts |
 | Auditor | Reads and verifies the audit log and the list of accounts, and changes nothing |
 | Subscriber | Requests certificates and downloads them |
 

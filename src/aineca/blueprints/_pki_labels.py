@@ -191,7 +191,7 @@ REVOCATION_LABELS: Final[dict[str, LazyString]] = {
     "affiliation_changed": _l("The owner left or changed organisation"),
     "superseded": _l("Replaced by another certificate"),
     "cessation_of_operation": _l("No longer used"),
-    "privilege_withdrawn": _l("The owner may no longer have it"),
+    "privilege_withdrawn": _l("The owner is no longer entitled to it"),
     "ca_compromise": _l("The CA's key leaked, or may have leaked"),
 }
 REVOCATION_REQUEST_LABELS: Final[dict[str, LazyString]] = {

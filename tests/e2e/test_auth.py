@@ -88,7 +88,7 @@ def test_setup_with_an_authenticator_app_then_sign_in(
     page.get_by_label("Six-digit code").fill(totp.code_at(seed, totp.current_step()))
     page.get_by_role("button", name="Confirm").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("My account")
-    # The RA officer sees the registration page, not the administration.
+    # The registration officer sees the registration page, not the administration.
     nav = page.get_by_role("navigation", name="Main")
     expect(nav.get_by_role("link", name="Registration")).to_be_visible()
     expect(nav.get_by_role("link", name="Administration")).to_have_count(0)

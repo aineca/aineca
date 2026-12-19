@@ -97,8 +97,18 @@ def needs_fresh_sign_in[F: Callable[..., Any]](view: F) -> F:
     return cast("F", wrapper)
 
 
+# How this session was opened, as the sign-in records it.
+SIGN_IN_METHODS: Final = {
+    "password+totp": _l("Password and authenticator application"),
+    "password+webauthn": _l("Password and security key"),
+    "setup+totp": _l("Setup link and authenticator application"),
+    "setup+webauthn": _l("Setup link and security key"),
+}
+
+
 def _page(**context: Any) -> str:
     user = _user()
+    method = principal().detail if principal() else ""  # type: ignore[union-attr]
     return render_template(
         "account/index.html",
         user=user,
@@ -110,7 +120,7 @@ def _page(**context: Any) -> str:
         mail_ready=mail.ready(get_session()),
         mtls_ready=bool(current_app.config["MTLS_BIND"]),
         fresh=flows.fresh(),
-        factors=principal().detail if principal() else "",  # type: ignore[union-attr]
+        sign_in_method=SIGN_IN_METHODS.get(method, method),
         now=chain.now(),
         **context,
     )

@@ -5,7 +5,7 @@
 {% block content %}
 <h1>{{ _("CA %(name)s", name=ca.name) }}</h1>
 {% include "ca/_nav.html" %}
-{%- set messages = {"imported": _("CA imported. Compare its fingerprint with the ceremony record."), "updated": _("Certificate updated. Compare its fingerprint with the ceremony record."), "crl": _("CRL imported and published."), "asked": _("The signer was asked: the new CRL appears here in a moment."), "not-asked": _("The signer's queue is out of reach. The signer makes the CRL by itself once it runs."), "revoked": _("CA revoked. It issues nothing any more."), "proposed": _("Proposed. A second CA administrator approves it on this page, or under Second approvals."), "approved": _("Approved and carried out."), "withdrawn": _("Proposal withdrawn.")} %}
+{%- set messages = {"imported": _("CA imported. Compare its fingerprint with the ceremony record."), "updated": _("Certificate updated. Compare its fingerprint with the ceremony record."), "crl": _("CRL imported and published."), "asked": _("The signer was asked: the new CRL appears here in a moment."), "not-asked": _("The signer's queue is out of reach. The signer makes the CRL by itself once it runs."), "expired": _("This CA has expired: no new CRL is made for it."), "revoked": _("CA revoked. It issues nothing any more."), "proposed": _("Proposed. A second CA administrator approves it on this page, or under Second approvals."), "approved": _("Approved and carried out."), "withdrawn": _("Proposal withdrawn.")} %}
 {%- if last_done() in messages %}
 <p class="status-message" role="status">{{ messages[last_done()] }}</p>
 {%- endif %}
@@ -24,13 +24,17 @@
 {%- elif ca.distrusted %}
 <div class="notice"><p>{{ _("A CA above this one is revoked: it issues nothing any more.") }}</p></div>
 {%- endif %}
+{#- Only while a new certificate can still replace it: its issuer usable. #}
+{%- if not names_its_crl and not ca.revoked_at and not ca.distrusted and not ca.parent.expired %}
+<div class="notice"><p>{{ _("Its certificate gives no address for the CRL of %(issuer)s: programs cannot find out if this CA is revoked. Sign a new certificate for its key with a CA profile that gives the addresses, then use Update the certificate below.", issuer=ca.parent.name) }}</p></div>
+{%- endif %}
 <dl class="facts">
   <dt>{{ _("Subject") }}</dt><dd>{{ ca.subject }}</dd>
   <dt>{{ _("Issued by") }}</dt><dd>{% if ca.parent %}<a href="{{ url_for('ca.show', name=ca.parent.name) }}">{{ ca.parent.name }}</a>{% else %}{{ _("itself (root)") }}{% endif %}</dd>
   <dt>{{ _("Hierarchy") }}</dt><dd>{{ hierarchy }}</dd>
   <dt>{{ _("Key") }}</dt><dd>{{ key_label }}</dd>
   <dt>{{ _("Valid from") }}</dt><dd>{{ utc(ca.not_before) }}</dd>
-  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(ca.not_after) }}{% if ca.expired %} <span class="badge badge--danger">{{ _("expired") }}</span>{% endif %}</dd>
+  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(ca.not_after) }}{% if ca.expired %} <span class="badge badge--danger">{{ pgettext("a CA", "expired") }}</span>{% endif %}</dd>
   <dt>{{ _("Serial number") }}</dt><dd><code class="hash">{{ ca.serial }}</code></dd>
   <dt>{{ _("Certificate SHA-256") }}</dt><dd><code class="hash">{{ ca.fingerprint.hex() }}</code></dd>
   <dt>{{ _("Public key SHA-256") }}</dt><dd><code class="hash">{{ ca.public_key_sha256.hex() }}</code></dd>
