@@ -408,6 +408,7 @@ OFFLINE_ACTIONS: Final = frozenset(
     {
         "keystore.create",
         "keystore.passphrase",
+        "keystore.open",
         "key.generate",
         "key.destroy",
         "ca.create-root",

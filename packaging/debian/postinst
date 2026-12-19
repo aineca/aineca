@@ -81,11 +81,23 @@ prepare_files() {
     # Encrypted key store secrets for aineca-signer@<store> (systemd-creds):
     # only root, that is systemd, reads them.
     install -d -o root -g root -m 0700 /etc/aineca/credentials
-    if [ ! -e /etc/aineca/secret_key ]; then
-        (umask 0027 && python3.13 -c 'import secrets; print(secrets.token_urlsafe(48))' \
-            > /etc/aineca/secret_key)
-        chown root:aineca /etc/aineca/secret_key
+    make_secret_key
+}
+
+make_secret_key() {
+    # Written beside it, then renamed: a write that fails leaves no empty
+    # key, and an empty one, which no service can start with, is made again.
+    if [ -s /etc/aineca/secret_key ]; then
+        return 0
     fi
+    rm -f /etc/aineca/secret_key.new
+    (umask 0027 && python3.13 -c 'import secrets; print(secrets.token_urlsafe(48))' \
+        > /etc/aineca/secret_key.new) || {
+        rm -f /etc/aineca/secret_key.new
+        return 1
+    }
+    chown root:aineca /etc/aineca/secret_key.new
+    mv -f /etc/aineca/secret_key.new /etc/aineca/secret_key
 }
 
 in_use() {

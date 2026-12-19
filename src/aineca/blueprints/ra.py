@@ -19,7 +19,7 @@ from aineca.blueprints._pki_labels import STATUS_LABELS, problem_label
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.models.ra import Certificate, CertificateRequest
-from aineca.profiles import ProfileError
+from aineca.profiles import ProfileError, store
 
 bp = Blueprint("ra", __name__, url_prefix="/ra")
 bp.context_processor(common.context)
@@ -91,6 +91,7 @@ def _request_page(number: int, error: str = "") -> str:
         decides=registration.decides(session, found, _officer()),
         approved=_officer().id in {a.officer_id for a in found.approvals},
         same_key=registration.same_key(session, found, _officer()),
+        spec=store.spec_of(found.version),
     )
 
 

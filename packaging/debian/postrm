@@ -2,6 +2,32 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -e
 
+say() {
+    # $1 in French or $2 in English, as the locale asks.
+    case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
+        fr*) printf 'AINECA : %s\n' "$1" >&2 ;;
+        *) printf 'AINECA: %s\n' "$2" >&2 ;;
+    esac
+}
+
+tell_what_stays() {
+    # Private keys and what opens them are never deleted by the package:
+    # say which are left, so that nobody believes them gone. Empty
+    # directories, as the package made them, go.
+    kept=""
+    for path in /var/lib/aineca-signer /var/lib/aineca-signer-state /etc/aineca/credentials; do
+        if [ -n "$(ls -A "$path" 2>/dev/null)" ]; then
+            kept="$kept $path"
+        elif [ -d "$path" ]; then
+            rmdir "$path" 2>/dev/null || true
+        fi
+    done
+    if [ -n "$kept" ]; then
+        say "conservés, car ils peuvent contenir des clés privées, les phrases de passe chiffrées qui les ouvrent ou les notes des signataires :$kept. Supprimez-les vous-même quand les clés ne servent plus, après une sauvegarde si elles servent encore. La base de données reste aussi." \
+            "kept, since they may hold private keys, the encrypted passphrases that open them or the signers' notes:$kept. Delete them yourself once the keys are no longer needed, after a backup if they still are. The database stays too."
+    fi
+}
+
 case "$1" in
     remove)
         # The link, and the environments it pointed to.
@@ -17,13 +43,15 @@ case "$1" in
         rm -rf /opt/aineca/venv /opt/aineca/venv-* /opt/aineca/venv.next
         rm -rf /run/aineca-package
         rmdir /opt/aineca 2>/dev/null || true
-        rm -f /etc/aineca/secret_key
+        rm -f /etc/aineca/secret_key /etc/aineca/secret_key.new
         rm -rf /var/lib/aineca
         # The signers' settings, and the copies of secrets they read.
         rm -rf /etc/aineca-signer
         # /var/lib/aineca-signer may hold private keys, and
         # /var/lib/aineca-signer-state the signers' notes of the last audit
-        # checkpoint, which go with them: never deleted here.
+        # checkpoint, which go with them, and /etc/aineca/credentials the
+        # encrypted passphrases: never deleted here.
+        tell_what_stays
         ;;
     upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
         ;;

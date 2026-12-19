@@ -36,6 +36,8 @@ replaced. Only import certificates, never a private key.
 As soon as it is imported, a CA appears on the public
 [Authorities](/authorities/) page, where anyone can see its name, subject and
 fingerprint, and download its certificate and its chain, without an account.
+When a signer of this instance holds its key, its first CRL is asked for at
+once, without waiting for the signer's next round.
 
 The page of a CA shows its fingerprints, its validity and what it publishes about
 revocations, and offers the same downloads. **Remove** makes AINECA forget a CA imported by

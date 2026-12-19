@@ -198,6 +198,8 @@ def import_ca() -> str | tuple[str, int] | BaseResponse:
             form["pem"] = ""
         return render_template("ca/import.html", form=form, error=_message(exc)), 400
     session.commit()
+    # Its first CRL and OCSP responses now, not at the next round.
+    revocation.announce(session, ca)
     return redirect(url_for("ca.show", name=ca.name, done="imported"), code=303)
 
 

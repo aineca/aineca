@@ -8,6 +8,7 @@ import json
 import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cryptography import x509
@@ -16,6 +17,7 @@ from cryptography.hazmat.primitives import serialization
 from aineca import revocation
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
 from aineca.profiles import ca
+from aineca.signer import certificates as certs
 from aineca.signer import configs, service, stores
 from aineca.signer import main as signer_main
 from tests.softhsm import PIN, SoftHsm, softhsm
@@ -220,6 +222,42 @@ def test_outputs_are_never_overwritten(tmp_path: Path, one_store: Path, run: Run
     assert status == 1
     assert "exists" in err
     assert out.read_text() == "keep me"
+    # Nothing was signed for it, nor asked for in the key event log.
+    assert not any(e["action"] == "ca.create-root" for e in _events(one_store))
+
+
+def test_a_failed_step_leaves_no_output(
+    tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    def fail(*_args: object) -> None:
+        raise certs.CertificateError("refused")
+
+    monkeypatch.setattr(certs, "create_root", fail)
+    out = tmp_path / "root.pem"
+    status, _, err = run("create-root", "ca", "root", "--subject", "CN=Root", "--out", str(out))
+    assert status == 1
+    assert "refused" in err
+    assert not out.exists()
+
+
+def test_a_full_disk_is_recorded_as_the_step_failing(
+    tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    out = tmp_path / "root.pem"
+    real_fsync = os.fsync
+
+    def full(descriptor: int) -> None:
+        # Only the certificate's file: the key event log is written as usual.
+        if Path(f"/proc/self/fd/{descriptor}").readlink() == out:
+            raise OSError(28, "No space left on device")
+        real_fsync(descriptor)
+
+    monkeypatch.setattr(os, "fsync", full)
+    status, _, _err = run("create-root", "ca", "root", "--subject", "CN=Root", "--out", str(out))
+    assert status != 0
+    assert not out.exists()
+    steps = [e["outcome"] for e in _events(one_store) if e["action"] == "ca.create-root"]
+    assert steps == ["requested", "failed"]
 
 
 def test_keys_are_found_by_id_or_unique_label(one_store: Path, run: Run) -> None:
@@ -398,6 +436,28 @@ def test_serve_attaches_the_open_store(
     assert seen == ["signer:ca", "root"]
     with pytest.raises(Exception, match="no open key store"):
         service.current_store()
+
+
+def test_serve_closes_the_store_when_it_cannot_start(
+    tmp_path: Path, one_store: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    monkeypatch.setenv("AINECA_SECRET_KEY", "a-test-secret-of-at-least-32-bytes")
+    monkeypatch.setattr(signer_main, "check_closed", lambda _url: None)
+    built: list[Any] = []
+    real_build = signer_main.build
+
+    def keep(*args: Any, **kwargs: Any) -> Any:
+        built.append(real_build(*args, **kwargs))
+        return built[-1]
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("cannot start")
+
+    monkeypatch.setattr(signer_main, "build", keep)
+    monkeypatch.setattr(signer_main, "warn_about_roles", fail)
+    with pytest.raises(RuntimeError, match="cannot start"):
+        run("serve", "ca")
+    assert not built[0].is_open
 
 
 def test_serve_refuses_another_schema(
@@ -889,3 +949,19 @@ def test_change_passphrase_refuses_a_demo_store_first(
     status, _, err = run("change-passphrase", "demo")
     assert status == 1
     assert "has no passphrase" in err
+
+
+def test_a_wrong_passphrase_in_a_ceremony_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    events = _setup(
+        tmp_path, monkeypatch, '[keystores.ca]\nbackend = "software"\ndirectory = "{dir}/ca"\n'
+    )
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: SECRET)
+    _ok(run("init-store", "ca"))
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: "wrong passphrase, long enough")
+    status, _, err = run("list-keys", "ca")
+    assert status == 1
+    assert "wrong passphrase" in err
+    (entry,) = [e for e in _events(events) if e["action"] == "keystore.open"]
+    assert (entry["target"], entry["outcome"]) == ("keystore:ca", "failed")

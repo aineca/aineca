@@ -649,7 +649,9 @@ amovible et importez-le depuis
 [Importer un journal d'événements de clés](/admin/audit/import), ou par l'API.
 Un import vérifie d'abord tout le fichier : si une ligne a été modifiée, rien
 n'est importé et le refus est lui-même consigné. Importer une copie plus
-récente du même fichier n'ajoute que ses nouvelles lignes.
+récente du même fichier n'ajoute que ses nouvelles lignes. Pendant une
+cérémonie, une phrase de passe ou un PIN erroné saisi pour un magasin de clés
+est aussi consigné (`keystore.open`, en échec), comme un PIN verrouillé.
 
 Les entrées importées restent distinctes de celles d'AINECA : leur action et
 leur auteur commencent par `offline.`, par exemple `offline.ca.create-root`
@@ -886,7 +888,18 @@ versions du paquet d'avant cette vérification laissent les environnements
 `/opt/aineca/venv-*` quand elles remplacent celle-ci : supprimez-les à la main.
 
 L'environnement de la version d'avant part à la mise à jour suivante, ou plus
-tard si un processus s'en sert encore.
+tard si un processus s'en sert encore. `aineca-manage db upgrade` termine en
+disant si la base est à jour.
+
+### Désinstaller AINECA
+
+`apt purge aineca` supprime les réglages, la clé secrète et les fichiers de la
+partie web. Il ne supprime jamais les clés privées des signataires, les phrases
+de passe chiffrées qui les ouvrent ni les notes des signataires
+(`/var/lib/aineca-signer`, `/var/lib/aineca-signer-state`,
+`/etc/aineca/credentials`), ni la base de données, et il dit lesquelles restent.
+Supprimez-les vous-même quand les clés ne servent plus, après une sauvegarde si
+elles servent encore.
 
 ## Ligne de commande
 

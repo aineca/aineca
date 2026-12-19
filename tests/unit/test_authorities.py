@@ -194,6 +194,30 @@ def _signer_holds(app: Flask, ca: TestCA) -> None:
         get_session().commit()
 
 
+def test_an_imported_ca_is_published_at_once(
+    app: Flask, client: FlaskClient, root: TestCA, issuing: TestCA, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(revocation, "ask", lambda *a: asked.append(a) or True)
+    app.config["OCSP_KEYSTORE"] = "ocsp"
+    _signer_holds(app, issuing)
+    assert _import(client, "root", root).status_code == 303
+    assert _import(client, "issuing", issuing).status_code == 303
+    with app.app_context():
+        found = authorities.find(get_session(), "issuing")
+        assert found is not None
+        number = found.id
+    assert asked == [("s", revocation.CRL_JOB, number), ("ocsp", revocation.OCSP_JOB, number)]
+    asked.clear()
+    other = make_ca("Other issuing", root, path_length=0)
+    _signer_holds(app, other)
+    body = {"name": "other", "certificate": other.pem.decode(), "sha256": fingerprint_of(other.pem)}
+    headers = api_headers(app, "carole", ("ca",))
+    created = app.test_client().post("/api/v1/authorities", json=body, headers=headers)
+    assert created.status_code == 201
+    assert [job for _store, job, _ca in asked] == [revocation.CRL_JOB, revocation.OCSP_JOB]
+
+
 def test_a_ca_from_elsewhere_needs_its_fingerprint(
     app: Flask, client: FlaskClient, root: TestCA, issuing: TestCA
 ) -> None:

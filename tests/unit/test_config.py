@@ -383,3 +383,22 @@ def test_hsts_subdomains_from_the_file_or_the_environment(tmp_path: Path) -> Non
     assert load_settings(secret, environ=environ)["HSTS_SUBDOMAINS"] is False
     with pytest.raises(ConfigError):
         load_settings(secret, environ={"AINECA_HSTS_SUBDOMAINS": "maybe"})
+
+
+def test_testing_comes_from_no_file_nor_environment(tmp_path: Path) -> None:
+    path = tmp_path / "aineca.toml"
+    path.write_text('secret_key = "a-test-secret-of-at-least-32-bytes"\ntesting = true\n')
+    with pytest.raises(ConfigError, match="unknown setting 'testing'"):
+        load_settings(environ={"AINECA_CONFIG": str(path)})
+    with pytest.raises(ConfigError, match="AINECA_TESTING"):
+        load_settings(
+            {"SECRET_KEY": "a-test-secret-of-at-least-32-bytes"},
+            environ={"AINECA_TESTING": "true"},
+        )
+    flag = tmp_path / "testing"
+    flag.write_text("true\n")
+    with pytest.raises(ConfigError, match="AINECA_TESTING_FILE"):
+        load_settings(
+            {"SECRET_KEY": "a-test-secret-of-at-least-32-bytes"},
+            environ={"AINECA_TESTING_FILE": str(flag)},
+        )

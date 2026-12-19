@@ -272,6 +272,8 @@ class Authorities(MethodView):
             session.rollback()
             abort(409 if exc.code in {"exists", "known", "known-key"} else 422, message=str(exc))
         session.commit()
+        # Its first CRL and OCSP responses now, not at the next round.
+        revocation.announce(session, ca)
         return ca
 
 

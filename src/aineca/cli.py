@@ -90,6 +90,7 @@ def upgrade(revision: str) -> None:
         command.upgrade(alembic_config(), revision)
         if revision == "head":
             _renew_rights(engine)
+        click.echo(schema.read(engine).describe())
     finally:
         engine.dispose()
 
