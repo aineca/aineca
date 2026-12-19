@@ -16,8 +16,11 @@ from sqlalchemy import select, update
 from aineca import audit, authorities, settings, signup
 from aineca.audit import personal
 from aineca.auth import accounts
+from aineca.blueprints.signup import ADDRESS_LIMIT
 from aineca.db import get_session
+from aineca.jobs import mail as mail_jobs
 from aineca.logsecrets import hide_secrets
+from aineca.models.audit import AuditEntry
 from aineca.models.auth import EmailConfirmation, User
 from tests.conftest import api_headers, fingerprint_of, sign_in
 from tests.pki import make_ca
@@ -78,10 +81,17 @@ def _account(app: Flask, username: str) -> User | None:
         return found
 
 
-def _entries(app: Flask, action: str) -> list[tuple[str, str, dict[str, Any]]]:
+def _all(app: Flask, action: str) -> list[AuditEntry]:
     with app.app_context():
         found = audit.list_entries(get_session(), audit.EntryFilter(), 500)
-        return [(e.actor, e.target, e.details) for e in reversed(found) if e.action == action]
+        for entry in found:
+            get_session().expunge(entry)
+        return [e for e in reversed(found) if e.action == action]
+
+
+def _entries(app: Flask, action: str) -> list[tuple[str, str, dict[str, Any]]]:
+    """The links made, as recorded before they are sent."""
+    return [(e.actor, e.target, e.details) for e in _all(app, action) if e.outcome == "requested"]
 
 
 # The officer's box ----------------------------------------------------------------------
@@ -249,7 +259,7 @@ def test_a_new_link_replaces_the_one_before(app: Flask, mailbox: Mailbox) -> Non
     assert actors[1].startswith("anonymous@")
 
 
-def test_limits_per_address_account_and_network(app: Flask, mailbox: Mailbox) -> None:
+def test_limits_per_address_and_account(app: Flask, mailbox: Mailbox) -> None:
     _allow(app)
     _invite(_client(app, "olga", "ra"), "sam", "sam@example.org")
     for _n in range(signup.ADDRESS_LIMIT + 1):
@@ -265,11 +275,8 @@ def test_limits_per_address_account_and_network(app: Flask, mailbox: Mailbox) ->
     _ask(app, "sam@example.org")
     run_jobs(app)
     assert len(mailbox.messages) == signup.ACCOUNT_LIMIT, "per account and day"
-
-    client = app.test_client()
-    for _n in range(7):
-        client.post("/setup-link/", data={"email": "nobody"})
-    assert client.post("/setup-link/", data={"email": "x@example.org"}).status_code == 429
+    refused = [e for e in _all(app, signup.SETUP_ACTION) if e.outcome == "refused"]
+    assert [e.details["reason"] for e in refused] == ["three setup links in a day"]
 
 
 def test_an_address_changed_meanwhile_gets_nothing(app: Flask, mailbox: Mailbox) -> None:
@@ -281,6 +288,7 @@ def test_an_address_changed_meanwhile_gets_nothing(app: Flask, mailbox: Mailbox)
     run_jobs(app)
     assert mailbox.messages == []
     assert _entries(app, signup.SETUP_ACTION) == []
+    assert [e.outcome for e in _all(app, signup.SETUP_ACTION)] == ["refused"]
 
 
 def test_the_page_is_hidden_while_links_go_by_hand(app: Flask) -> None:
@@ -317,8 +325,8 @@ def test_only_administrators_turn_it_on(app: Flask) -> None:
     )
     with app.app_context():
         assert settings.get(get_session(), settings.SETUP_BY_MAIL) is True
-    ((actor, target, _details),) = _entries(app, "settings.change")
-    assert (actor, target) == ("root", "setting:setup_by_mail")
+    (entry,) = _all(app, "settings.change")
+    assert (entry.actor, entry.target) == ("root", "setting:setup_by_mail")
 
 
 def test_api(app: Flask, mailbox: Mailbox) -> None:
@@ -348,3 +356,86 @@ def test_api(app: Flask, mailbox: Mailbox) -> None:
     with app.app_context():
         rows = get_session().scalars(select(EmailConfirmation)).all()
         assert [(r.purpose, r.actor) for r in rows] == [("setup", "olga (API token tests)")]
+
+
+def test_turning_it_off_stops_a_link_asked_from_the_page(app: Flask, mailbox: Mailbox) -> None:
+    """Even for an account its owner registered by themselves."""
+    _allow(app)
+    with app.app_context():
+        session = get_session()
+        sam, _secret = accounts.create(
+            session, actor="t", username="sam", roles=["subscriber"], email="sam@example.org"
+        )
+        accounts.confirm_email(session, sam, actor="sam", email="sam@example.org")
+        session.commit()
+    _ask(app, "sam@example.org")
+    _allow(app, False)
+    run_jobs(app)
+    assert mailbox.messages == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"email": "right@example.org"}, {"roles": ["subscriber", "admin"]}],
+)
+def test_a_change_withdraws_the_link_sent(
+    app: Flask, mailbox: Mailbox, change: dict[str, Any]
+) -> None:
+    """A mistyped address, or rights given before the owner set the account up."""
+    _allow(app)
+    _invite(_client(app, "olga", "ra"), "sam", "wrong@example.org")
+    run_jobs(app)
+    link = mailbox.link()
+    with app.app_context():
+        session = get_session()
+        sam = accounts.find(session, "sam")
+        assert sam is not None
+        accounts.update(session, sam, actor="root", acting_user=None, **change)
+        session.commit()
+    assert app.test_client().get(link).status_code == 404
+    sam = _account(app, "sam")
+    assert sam is not None
+    assert sam.setup_by_mail is ("email" in change)
+
+
+def test_a_failed_send_is_recorded_and_made_again(app: Flask, mailbox: Mailbox) -> None:
+    _allow(app)
+    mailbox.recipient_answer = "550 no"
+    _invite(_client(app, "olga", "ra"), "sam", "sam@example.org")
+    run_jobs(app)
+    assert mailbox.messages == []
+    outcomes = [e.outcome for e in _all(app, signup.SETUP_ACTION)]
+    assert outcomes == ["requested", "failed"], "recorded before the link is sent"
+    with app.app_context():
+        (number,) = get_session().scalars(select(EmailConfirmation.id))
+    mailbox.recipient_answer = "250 ok"
+    with app.app_context():
+        mail_jobs.deliver(number)
+    assert app.test_client().get(mailbox.link()).status_code == 200
+    outcomes = [e.outcome for e in _all(app, signup.SETUP_ACTION)]
+    assert outcomes == ["requested", "failed", "requested"]
+
+
+def test_an_unqueued_message_shows_no_link(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    _allow(app)
+
+    def refuse(*_args: Any, **_kwargs: Any) -> None:
+        raise signup.SignupError("queue", "the job queue is out of reach")
+
+    monkeypatch.setattr(signup, "_queue", refuse)
+    page = _invite(_client(app, "olga", "ra"), "sam", "sam@example.org")
+    assert page.status_code == 200
+    text = page.get_data(as_text=True)
+    assert "/setup/" not in text
+    assert "nobody can set the account up yet" in text
+    sam = _account(app, "sam")
+    assert sam is not None
+    assert sam.setup_hash is None
+
+
+def test_the_page_counts_requests_per_network_address(app: Flask) -> None:
+    _allow(app)
+    client = app.test_client()
+    for _n in range(ADDRESS_LIMIT):
+        assert client.post("/setup-link/", data={"email": "nobody"}).status_code == 400
+    assert client.post("/setup-link/", data={"email": "x@example.org"}).status_code == 429

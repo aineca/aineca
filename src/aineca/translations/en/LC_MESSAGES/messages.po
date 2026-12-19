@@ -326,7 +326,10 @@ msgid ""
 "administrator."
 msgstr ""
 
-msgid "AINECA could not send the message now. Give this link yourself instead."
+msgid ""
+"AINECA could not send the message now, and shows no link: nobody can set "
+"the account up yet. Its owner can ask for a link from the sign-in page "
+"later, or you can reset the account and give the link yourself."
 msgstr ""
 
 msgid "AINECA does not know the CA that signed this certificate. Import it first."

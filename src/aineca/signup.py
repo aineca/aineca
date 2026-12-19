@@ -327,7 +327,8 @@ class Setup:
     secret: str | None
     #: The address the link went to.
     sent_to: str | None = None
-    #: E-mail was asked for, but the message could not be queued.
+    #: E-mail was asked for, but the message could not be queued: the
+    #: account exists, without a link that works.
     unsent: bool = False
 
 
@@ -338,8 +339,9 @@ def give_setup_link(
 
     Sent, nobody else gets a link that works: the one made with the account
     is withdrawn, and the job worker makes the one it sends. When the
-    message cannot be queued once the account is committed, a new link to
-    hand over is made instead.
+    message cannot be queued once the account is committed, the account
+    stays without a working link: its owner asks for one from the portal,
+    or whoever created it resets it to hand one over.
 
     Args:
         session: The database session, holding the account just created.
@@ -375,9 +377,7 @@ def give_setup_link(
         asked = _ask(session, address, language, user, purpose=SETUP, actor=actor)
     except SignupError:
         # Committed, not queued: _queue() logged why.
-        fallback = accounts.new_setup_secret(user)
-        session.commit()
-        return Setup(fallback, unsent=True)
+        return Setup(None, unsent=True)
     if not asked:
         raise SignupError("often", "too many messages to this address: try again in an hour")
     return Setup(None, sent_to=address)
@@ -497,12 +497,15 @@ def unfinished(users: Iterable[User], *, by_mail: bool = False) -> User | None:
     return None
 
 
-def setup_links_sent(session: Session, user: User) -> int:
+def setup_links_sent(session: Session, user: User, *, but: int) -> int:
     """How many setup links went to an account by e-mail in the last day.
+
+    A link counts once made, unless sending it failed and was not tried again.
 
     Args:
         session: The database session.
         user: The account.
+        but: The message being written, which does not count.
 
     Returns:
         The number.
@@ -514,6 +517,8 @@ def setup_links_sent(session: Session, user: User) -> int:
                 EmailConfirmation.purpose == SETUP,
                 EmailConfirmation.user_id == user.id,
                 EmailConfirmation.used.is_not(None),
+                ~EmailConfirmation.failed,
+                EmailConfirmation.id != but,
                 EmailConfirmation.created > since,
             )
         )

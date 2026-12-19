@@ -75,7 +75,7 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | `/api/v1/me` | Votre compte, vos rôles et vos permissions | chaque compte |
 | `/api/v1/me/tokens` | Vos jetons ; `DELETE /api/v1/me/tokens/<id>` en révoque un | chaque compte |
 | `/api/v1/users` | Comptes : lister, créer (renvoie le lien de configuration, ou envoie celui d'un abonné avec `send_link`), lire, modifier, réinitialiser | administrateurs ; les auditeurs lisent |
-| `/api/v1/settings` | Auto-enregistrement et serveur d'e-mail : lire, modifier (`PATCH`) | administrateurs |
+| `/api/v1/settings` | Auto-enregistrement, liens de configuration par e-mail et serveur d'e-mail : lire, modifier (`PATCH`) | administrateurs |
 | `/api/v1/authorities` | AC : liste, import, lecture, mise à jour du certificat (`PUT`), retrait | administrateurs d'AC |
 | `/api/v1/ca-profiles` | Profils d'AC ; `/versions` ajoute le `file` destiné à la cérémonie et son `file_sha256` ; `POST …/versions/<n>/downloads` crée une commande qui le télécharge une fois | administrateurs d'AC |
 | `/api/v1/profiles` | Profils de certificat : liste, création, lecture, modification (`PUT`, avec la `base_version` de départ), activation ou désactivation (`PATCH`), `/versions`, `/approval` (opérateurs et nombre d'approbations), et `/templates` comme point de départ | administrateurs d'AC |

@@ -252,8 +252,10 @@ the sign-in page for a new one. It is off by default and needs outgoing e-mail.
 - AINECA sends at most three messages an hour to one address, three setup links
   a day to one account, and answers ten requests an hour from one network
   address.
-- The audit log records each link sent as `user.setup-link.mail`, with the
-  address kept apart where it can be erased.
+- The audit log records each link as `user.setup-link.mail` before it is sent,
+  with the address kept apart where it can be erased.
+- Changing the address or the roles of an account not yet set up withdraws a
+  link sent by e-mail.
 
 Whoever reads the mailbox first can set the account up. Clearing the box stops
 the links still waiting to be sent.

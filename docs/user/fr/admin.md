@@ -277,8 +277,10 @@ désactivé par défaut et il faut que l'envoi d'e-mails fonctionne.
 - AINECA envoie au plus trois messages par heure à une même adresse, trois liens
   de configuration par jour à un même compte, et répond à dix demandes par heure
   depuis une même adresse réseau.
-- Le journal d'audit inscrit chaque lien envoyé sous `user.setup-link.mail`,
-  l'adresse étant conservée à part, là où elle peut être effacée.
+- Le journal d'audit inscrit chaque lien sous `user.setup-link.mail` avant son
+  envoi, l'adresse étant conservée à part, là où elle peut être effacée.
+- Changer l'adresse ou les rôles d'un compte pas encore configuré retire le lien
+  envoyé par e-mail.
 
 La première personne qui lit la boîte peut configurer le compte. Décocher la
 case arrête les liens qui attendent encore d'être envoyés.

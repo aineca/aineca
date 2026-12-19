@@ -26,7 +26,11 @@ never set up.
 - **Nobody else gets a working link.** The link made with the account is
   withdrawn; the job worker makes the one it sends, stored as a hash only. The
   page says where it went, without the link. If the message cannot be queued
-  once the account is saved, a link to hand over is shown instead.
+  once the account is saved, no link is shown either: the owner asks for one
+  from the sign-in page later, or whoever created the account resets it.
+- **A change withdraws it.** Changing the account's address or roles before it
+  is set up withdraws a link sent by e-mail: it went to a mailbox that may be
+  the wrong one, for an account that held a subscriber's rights only.
 - **A short life.** A link sent by e-mail works once, for 24 hours, against 72
   for one handed over. A new link replaces the one before.
 - **A new link on request.** The sign-in page offers **Get a setup link**. A
@@ -40,9 +44,11 @@ never set up.
 - **Limits.** Three messages an hour per address, as for every message; three
   setup links a day per account; ten requests an hour per network address on
   the page.
-- **Every link sent is in the audit log**, as `user.setup-link.mail`, by who
-  asked for it (the account's creator, or `anonymous@<address>` from the
-  page), on the account. The address is kept apart, where it can be erased,
+- **Every link is in the audit log before it is sent**, as
+  `user.setup-link.mail` with the outcome `requested`, by who asked for it (the
+  account's creator, or `anonymous@<address>` from the page), on the account;
+  a failed send is recorded as `failed`, and a link the job worker no longer
+  makes (limit reached, account no longer waiting) as `refused`. The address is kept apart, where it can be erased,
   with a keyed digest in the chain, as for other personal values (ADR 0019).
   The link's secret is hidden in every log, as the other one-time links.
 

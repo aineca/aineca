@@ -111,7 +111,9 @@ def deliver(number: int) -> None:
     """
     with Session(get_engine(), expire_on_commit=False) as session:
         row = session.get(EmailConfirmation, number, with_for_update=True)
-        if row is None or row.used is not None:
+        # A setup link whose sending failed is made again when the queue retries.
+        again = row is not None and row.purpose == signup.SETUP and row.failed
+        if row is None or (row.used is not None and not again):
             log.warning("confirmation %s is not waiting for a message", number)
             return
         user = session.get(User, row.user_id) if row.user_id else None
@@ -131,25 +133,26 @@ def deliver(number: int) -> None:
             session.commit()
             failure = _send(session, row.email, subject, paragraphs)
         row.failed = failure is not None
-        if failure is None and account is not None:
-            _sent_setup(session, row, account)
+        if account is not None and failure is not None:
+            _record_setup(session, row, account, "failed")
         session.commit()
         _retry_if(failure)
 
 
-def _sent_setup(session: Session, row: EmailConfirmation, account: User) -> None:
-    """Count a setup link sent to an account, and record it without the address."""
-    row.purpose = signup.SETUP
-    row.user_id = account.id
-    row.used = chain.now()
+def _record_setup(
+    session: Session, row: EmailConfirmation, account: User, outcome: str, reason: str = ""
+) -> None:
+    """Record a setup link sent to an account, or not, without the address in the chain."""
+    details: dict[str, str] = {"email": row.email}
+    if reason:
+        details["reason"] = reason
     audit.record(
         session,
         actor=row.actor or "aineca-worker",
         action=signup.SETUP_ACTION,
         target=accounts.target(account),
-        details=personal.apart(
-            session, signup.SETUP_ACTION, {"email": row.email}, user_id=account.id
-        ),
+        outcome=outcome,
+        details=personal.apart(session, signup.SETUP_ACTION, details, user_id=account.id),
     )
 
 
@@ -161,22 +164,42 @@ def _setup(session: Session, row: EmailConfirmation, user: User | None) -> _Mess
     """
     by_mail = signup.setup_by_mail(session)
     if user is not None:
-        # Asked by whoever created the account: the address must still be its.
+        # Asked by whoever created the account, or sent again: the address must
+        # still be its, and administrators may have stopped such links meanwhile.
+        session.refresh(user, with_for_update=True)
         same = mail.normalise(user.email) == row.email if user.email else False
         waiting = signup.unfinished([user], by_mail=by_mail) if same else None
+        if waiting is None:
+            _record_setup(session, row, user, "refused", "the account no longer waits for it")
+            return None
+    elif not by_mail:
+        # Turned off since it was asked for.
+        log.info("setup link %s: setup links no longer go by e-mail", row.id)
+        return None
     else:
-        waiting = signup.unfinished(signup.accounts_at(session, row.email), by_mail=by_mail)
+        waiting = signup.unfinished(signup.accounts_at(session, row.email), by_mail=True)
     if waiting is None:
         log.info("setup link %s: no account waits for it at this address", row.id)
         return None
-    return _setup_message(session, waiting)
+    return _setup_message(session, row, waiting)
 
 
-def _setup_message(session: Session, waiting: User, subject: str = "") -> _Message | None:
-    if signup.setup_links_sent(session, waiting) >= signup.ACCOUNT_LIMIT:
+def _setup_message(
+    session: Session, row: EmailConfirmation, waiting: User, subject: str = ""
+) -> _Message | None:
+    """Make a new setup link for an account, recorded before it is sent."""
+    # Held until the commit: two messages for one account count one after the other.
+    session.refresh(waiting, with_for_update=True)
+    if signup.setup_links_sent(session, waiting, but=row.id) >= signup.ACCOUNT_LIMIT:
         log.info("setup link not sent: the account %s got enough today", waiting.username)
+        _record_setup(session, row, waiting, "refused", "three setup links in a day")
         return None
+    row.purpose = signup.SETUP
+    row.user_id = waiting.id
+    # Made: it counts, and is not made again unless sending it fails.
+    row.used = chain.now()
     secret = accounts.new_setup_secret(waiting, hours=signup.SETUP_LINK_HOURS)
+    _record_setup(session, row, waiting, "requested")
     return (
         subject or _("Set up your account"),
         [
@@ -248,7 +271,7 @@ def _registration(session: Session, row: EmailConfirmation) -> _Message | None:
             ],
             None,
         )
-    return _setup_message(session, waiting, _("Finish creating your account"))
+    return _setup_message(session, row, waiting, _("Finish creating your account"))
 
 
 def notice(number: int) -> None:

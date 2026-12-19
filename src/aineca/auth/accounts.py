@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from aineca import audit, inputs, mail
 from aineca.audit import chain, personal
 from aineca.auth import locks, passwords
-from aineca.auth.roles import ADMIN, CA, RA, ROLES
+from aineca.auth.roles import ADMIN, CA, RA, ROLES, SUBSCRIBER
 from aineca.models.auth import (
     AccountOpening,
     CertificateChallenge,
@@ -312,6 +312,7 @@ def update(
     _lock(session, user)
     before = describe(user)
     was = (user.active, RA in user.role_names, CA in user.role_names)
+    roles_before, address_before = set(user.role_names), user.email.lower()
     if roles is not None:
         chosen = _check_roles(roles)
         losing_admin = ADMIN in user.role_names and ADMIN not in chosen
@@ -341,6 +342,7 @@ def update(
             # Whoever typed it is not its owner, who has proved nothing yet.
             user.email_verified = None
         user.email = typed
+    _withdraw_mailed_link(user, roles_before, address_before)
     session.flush()
     after = describe(user)
     changes: dict[str, Any] = {
@@ -542,6 +544,22 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
             user_id=user.id,
         ),
     )
+
+
+def _withdraw_mailed_link(user: User, roles: set[str], address: str) -> None:
+    """Withdraw a setup link sent by e-mail once the address or the roles change.
+
+    It went to the old address, which may be a typing mistake, or to an
+    account that held a subscriber's rights only.
+    """
+    if not user.setup_by_mail:
+        return
+    if set(user.role_names) == roles and user.email.lower() == address:
+        return
+    user.setup_hash = None
+    user.setup_expires = None
+    if set(user.role_names) != {SUBSCRIBER}:
+        user.setup_by_mail = False
 
 
 def _opened(session: Session, user: User, opened_by: User | None) -> None:
