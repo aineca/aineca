@@ -11,6 +11,7 @@ import contextlib
 import re
 import sys
 from collections.abc import Callable
+from typing import Final
 
 import click
 from alembic import command
@@ -21,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from aineca import schema
 from aineca.auth.roles import ROLES
-from aineca.clitext import N_, CompletedArgument, LocalizedGroup
+from aineca.clitext import N_, CompletedArgument, LocalizedGroup, _
 from aineca.config import (
     ConfigError,
     owner_database_url,
@@ -146,18 +147,35 @@ def _check_owner(engine: Engine) -> None:
         if web and web != me and owner == web
     ]
     if owned or (web != me and may_create):
-        found = ", ".join(owned) or "the right to create in the schema public"
+        found = ", ".join(owned) or _("the right to create in the schema public")
         raise click.ClickException(
-            f"the web tier's role {web} holds {found}, so it could undo what guards "
-            f"the audit chain. Hand them over first, as root:\n"
-            f"  aineca-manage db handover | sudo -u postgres psql -X -d {database}\n"
-            "(see 'Database roles' in the administration help)"
+            _(
+                "the web tier's role {role} holds {found}, so it could undo what guards "
+                "the audit chain. Hand them over first, as root:\n"
+                "  aineca-manage db handover | sudo -u postgres psql -X -d {database}\n"
+                "(see 'Database roles' in the administration help)"
+            ).format(role=web, found=found, database=database)
         )
     if holder not in (None, me) and not superuser:
         raise click.ClickException(
-            f"the tables belong to the role {holder}, not to {me}, which runs the "
-            "migrations: set owner_database_url to the role that owns them"
+            _(
+                "the tables belong to the role {holder}, not to {me}, which runs the "
+                "migrations: set owner_database_url to the role that owns them"
+            ).format(holder=holder, me=me)
         )
+
+
+# What a part that shares the web tier's database role must change, by part.
+_SHARED_ROLE: Final = {
+    "owner": N_(
+        "the owner uses the web tier's database role, which ADR 0042 forbids: set "
+        "owner_database_url (see 'Database roles' in the administration help)"
+    ),
+    "signer": N_(
+        "the signer uses the web tier's database role, which ADR 0042 forbids: set "
+        "signer_database_url (see 'Database roles' in the administration help)"
+    ),
+}
 
 
 def _renew_rights(engine: Engine) -> None:
@@ -181,15 +199,16 @@ def _renew_rights(engine: Engine) -> None:
             grant(engine, role)
         else:
             click.echo(
-                f"the database role {role} does not exist yet; create it with\n"
-                f"  sudo -u postgres createuser {role}\n"
-                f"  sudo aineca-manage db {command_name} {role}",
+                _(
+                    "the database role {role} does not exist yet; create it with\n"
+                    "  sudo -u postgres createuser {role}\n"
+                    "  sudo aineca-manage db {command} {role}"
+                ).format(role=role, command=command_name),
                 err=True,
             )
     for what in shared_roles(config):
         click.echo(
-            f"the {what} uses the web tier's database role, which ADR 0042 forbids: "
-            f"set {what}_database_url (see 'Database roles' in the administration help)",
+            _(_SHARED_ROLE[what]),
             err=True,
         )
 
@@ -210,7 +229,9 @@ def status() -> None:
         found = schema.read(engine)
     except SQLAlchemyError as exc:
         raise click.ClickException(
-            f"the database's schema could not be read: {schema.first_line(exc)}"
+            _("the database's schema could not be read: {error}").format(
+                error=schema.first_line(exc)
+            )
         ) from None
     finally:
         engine.dispose()
@@ -414,7 +435,7 @@ def grant_signer(role: str) -> None:
     right the role had on AINECA's tables is taken away.
     """
     _grant_as_owner(_grant_signer, role)
-    click.echo(f"{role} may now append to the audit chain")
+    click.echo(_("{role} may now append to the audit chain").format(role=role))
 
 
 @db_cli.command(
@@ -430,7 +451,9 @@ def grant_signer(role: str) -> None:
 def grant_web(role: str) -> None:
     """Give the web tier's database ROLE its rights, as the owner of the tables."""
     _grant_as_owner(_grant_web, role)
-    click.echo(f"{role} may now use AINECA's tables and append to the audit chain")
+    click.echo(
+        _("{role} may now use AINECA's tables and append to the audit chain").format(role=role)
+    )
 
 
 def _grant_as_owner(grant: Callable[[Engine, str], None], role: str) -> None:
@@ -524,12 +547,16 @@ def handover() -> None:
     web, owner = web_role(config), owner_role(config)
     if not web or not owner:
         raise click.ClickException(
-            "the web tier and the owner use the same database role: set owner_database_url "
-            "(see 'Database roles' in the administration help)"
+            _(
+                "the web tier and the owner use the same database role: set owner_database_url "
+                "(see 'Database roles' in the administration help)"
+            )
         )
     for role in (web, owner):
         if not ROLE_NAME.fullmatch(role):
-            raise click.ClickException(f"{visible(role)} is not a role name AINECA uses")
+            raise click.ClickException(
+                _("{role} is not a role name AINECA uses").format(role=visible(role))
+            )
     click.echo(
         HANDOVER.format(web=web, owner=owner, web_literal=f"'{web}'", owner_literal=f"'{owner}'"),
         nl=False,
@@ -580,7 +607,7 @@ def audit_verify() -> None:
         click.echo(f"{problem.kind} {problem.seq}: {problem.message}", err=True)
     if not report.ok:
         sys.exit(1)
-    click.echo("the audit chain verifies")
+    click.echo(_("the audit chain verifies"))
 
 
 @audit_cli.command(
@@ -616,9 +643,9 @@ def audit_checkpoint(*, if_unsigned: bool) -> None:
     except CheckpointNotConfiguredError as exc:
         raise click.ClickException(str(exc)) from exc
     if job is None:
-        click.echo("the checkpoint asked for before still waits for the signer")
+        click.echo(_("the checkpoint asked for before still waits for the signer"))
         return
-    click.echo(f"checkpoint requested: job {job}")
+    click.echo(_("checkpoint requested: job {job}").format(job=job))
 
 
 user_cli = LocalizedGroup(
@@ -697,10 +724,14 @@ def user_create(username: str, roles: tuple[str, ...], display_name: str, email:
         )
     except accounts.AccountError as exc:
         session.rollback()
-        click.echo(f"refused: {visible(str(exc))}", err=True)
+        click.echo(_("refused: {reason}").format(reason=visible(str(exc))), err=True)
         sys.exit(1)
     session.commit()
-    click.echo(f"account {user.username} created; setup link (works once, for 72 hours):")
+    click.echo(
+        _("account {user} created; setup link (works once, for 72 hours):").format(
+            user=user.username
+        )
+    )
     click.echo(_setup_link(secret))
 
 
@@ -721,15 +752,17 @@ def user_reset(username: str) -> None:
     session = get_session()
     user = accounts.find(session, username)
     if user is None:
-        click.echo(f"no account {visible(username)}", err=True)
+        click.echo(_("no account {user}").format(user=visible(username)), err=True)
         sys.exit(1)
     secret = accounts.reset(session, user, actor=_cli_actor())
     session.commit()
     signup.tell_reset(session, user, language="en")
-    click.echo(f"account {user.username} reset; setup link (works once, for 72 hours):")
+    click.echo(
+        _("account {user} reset; setup link (works once, for 72 hours):").format(user=user.username)
+    )
     click.echo(_setup_link(secret))
     if not user.active:
-        click.echo("the account is disabled: the link opens once it is enabled", err=True)
+        click.echo(_("the account is disabled: the link opens once it is enabled"), err=True)
 
 
 @user_cli.command(
@@ -759,7 +792,7 @@ def user_update(
     session = get_session()
     user = accounts.find(session, username)
     if user is None:
-        click.echo(f"no account {visible(username)}", err=True)
+        click.echo(_("no account {user}").format(user=visible(username)), err=True)
         sys.exit(1)
     try:
         changes = accounts.update(
@@ -772,7 +805,7 @@ def user_update(
         )
     except accounts.AccountError as exc:
         session.rollback()
-        click.echo(f"refused: {visible(str(exc))}", err=True)
+        click.echo(_("refused: {reason}").format(reason=visible(str(exc))), err=True)
         sys.exit(1)
     session.commit()
-    click.echo(f"{user.username}: {changes or 'no change'}")
+    click.echo(f"{user.username}: {changes or _('no change')}")

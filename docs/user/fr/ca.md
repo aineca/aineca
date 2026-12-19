@@ -439,8 +439,8 @@ passe.
 
 `aineca-signer --help` liste les commandes, et chaque commande a un `--help`
 avec ses options et des exemples réels, par exemple `aineca-signer
-sign-subordinate --help`. L'aide suit la locale : en français avec
-`LANG=fr_FR.UTF-8` ou `LANGUAGE=fr`, en anglais sinon.
+sign-subordinate --help`. L'aide et les messages suivent la locale : en
+français avec `LANG=fr_FR.UTF-8` ou `LANGUAGE=fr`, en anglais sinon.
 
 Dans bash et zsh, Tab complète les commandes, les options, les algorithmes et
 les noms de fichiers, ainsi que les noms des magasins de clés et de leurs

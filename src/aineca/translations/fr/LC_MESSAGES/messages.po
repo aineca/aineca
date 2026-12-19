@@ -20,6 +20,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#, python-brace-format
+msgid " (each signer reads its own file: write {path})"
+msgstr " (chaque service de signature lit son propre fichier : écrivez {path})"
+
 #, python-format
 msgid ""
 "%(address)s forwards the address of someone else, but trusted_proxies "
@@ -124,6 +128,27 @@ msgstr "%(prog)s : erreur : %(message)s\n"
 
 msgid "(revoked already for its key: that reason stays)"
 msgstr "(déjà révoquée pour sa clé : ce motif reste)"
+
+msgid "; aineca-manage db upgrade gives each role its rights"
+msgstr " ; aineca-manage db upgrade donne ses droits à chaque rôle"
+
+#, python-brace-format
+msgid ""
+"; {place} belongs to root: work in a directory that {user} can use, for "
+"example {ceremony}, made with: sudo install -d -o {user} -g {user} -m "
+"0700 {ceremony}"
+msgstr ""
+" ; {place} appartient à root : travaillez dans un répertoire que {user} "
+"peut utiliser, par exemple {ceremony}, créé avec : sudo install -d -o "
+"{user} -g {user} -m 0700 {ceremony}"
+
+#, python-brace-format
+msgid ""
+"; {place} belongs to {owner}: run the command as {owner}, for example "
+"with sudo -u {owner}"
+msgstr ""
+" ; {place} appartient à {owner} : lancez la commande en tant que {owner},"
+" par exemple avec sudo -u {owner}"
 
 msgid "A CA above this one has expired."
 msgstr "Une AC au-dessus de celle-ci a expiré."
@@ -1272,6 +1297,10 @@ msgstr "Créez votre compte"
 msgid "Created"
 msgstr "Créé le"
 
+#, python-brace-format
+msgid "Current passphrase of key store {store}: "
+msgstr "Phrase de passe actuelle du magasin de clés {store} : "
+
 msgid "Current password"
 msgstr "Mot de passe actuel"
 
@@ -2136,6 +2165,10 @@ msgstr "Nouvelle émettrice"
 msgid "New issuer for %(name)s proposed"
 msgstr "Nouvelle émettrice proposée pour %(name)s"
 
+#, python-brace-format
+msgid "New passphrase of key store {store}: "
+msgstr "Nouvelle phrase de passe du magasin de clés {store} : "
+
 msgid "New password"
 msgstr "Nouveau mot de passe"
 
@@ -2884,6 +2917,9 @@ msgstr "Retiré."
 
 msgid "Renewed certificate"
 msgstr "Certificat renouvelé"
+
+msgid "Repeat it: "
+msgstr "Répétez-la : "
 
 msgid "Replace the authenticator application"
 msgstr "Remplacer l'application d'authentification"
@@ -4080,6 +4116,15 @@ msgstr ""
 "Le service de signature du magasin %(name)s fait une nouvelle CRL chaque "
 "jour, et dès qu'un certificat est révoqué."
 
+#, python-brace-format
+msgid ""
+"The signer of {store} reads the old passphrase from a file or credential:"
+" write the new one there before starting it again."
+msgstr ""
+"Le service de signature de {store} lit l'ancienne phrase de passe dans un"
+" fichier ou un identifiant systemd : écrivez-y la nouvelle avant de le "
+"redémarrer."
+
 msgid "The signer was asked: the new CRL appears here in a moment."
 msgstr ""
 "La demande est partie au service de signature : la nouvelle CRL apparaît "
@@ -4304,6 +4349,9 @@ msgid ""
 msgstr ""
 "Ce navigateur ne sait pas utiliser les clés de sécurité. Utilisez un "
 "autre facteur ou un autre navigateur."
+
+msgid "This cannot be undone. Type the key id to destroy the key: "
+msgstr "C'est irréversible. Tapez l'identifiant de la clé pour la détruire : "
 
 msgid "This certificate does not allow the CAs that are below this one."
 msgstr "Ce certificat n'autorise pas les AC qui sont sous celle-ci."
@@ -4784,6 +4832,10 @@ msgstr "Validité et commentaire"
 
 msgid "Validity, in days"
 msgstr "Durée de validité, en jours"
+
+#, python-brace-format
+msgid "Valkey is out of reach: {error}"
+msgstr "Valkey est injoignable : {error}"
 
 msgid "Value"
 msgstr "Valeur"
@@ -5276,6 +5328,15 @@ msgstr "une AC au-dessus est révoquée"
 msgid "a CA certificate profile, downloaded from the web pages"
 msgstr "un profil de certificat d'AC, téléchargé depuis les pages web"
 
+#, python-brace-format
+msgid "a CRL is valid for 1 to {days} days"
+msgstr "une CRL est valable de 1 à {days} jours"
+
+msgid "a key store without a passphrase needs demo mode (demo_mode = true)"
+msgstr ""
+"un magasin de clés sans phrase de passe demande le mode démo (demo_mode ="
+" true)"
+
 msgid "a name for the key, such as root-p384-2026"
 msgstr "un nom pour la clé, par exemple root-p384-2026"
 
@@ -5284,6 +5345,18 @@ msgstr "acceptée"
 
 msgid "accepted by the server"
 msgstr "accepté par le serveur"
+
+#, python-brace-format
+msgid "account {user} created; setup link (works once, for 72 hours):"
+msgstr ""
+"compte {user} créé ; lien de configuration (utilisable une fois, pendant "
+"72 heures) :"
+
+#, python-brace-format
+msgid "account {user} reset; setup link (works once, for 72 hours):"
+msgstr ""
+"compte {user} réinitialisé ; lien de configuration (utilisable une fois, "
+"pendant 72 heures) :"
 
 msgid "accounts, their roles and their setup links"
 msgstr "les comptes, leurs rôles et leurs liens de configuration"
@@ -5333,6 +5406,22 @@ msgstr "avant"
 msgid "below the crypto floor"
 msgstr "sous le plancher cryptographique"
 
+#, python-brace-format
+msgid "cannot create key store {store}: {error}"
+msgstr "impossible de créer le magasin de clés {store} : {error}"
+
+#, python-brace-format
+msgid "cannot read {path}: {error} (running as {user})"
+msgstr "impossible de lire {path} : {error} (exécuté en tant que {user})"
+
+#, python-brace-format
+msgid "cannot use {path}: {error} (running as {user})"
+msgstr "impossible d'utiliser {path} : {error} (exécuté en tant que {user})"
+
+#, python-brace-format
+msgid "cannot write {path}: {error} (running as {user})"
+msgstr "impossible d'écrire {path} : {error} (exécuté en tant que {user})"
+
 #, python-format
 msgid "certificate %(serial)s"
 msgstr "certificat %(serial)s"
@@ -5344,6 +5433,17 @@ msgstr "certificat de %(name)s"
 #, python-format
 msgid "chain of %(name)s"
 msgstr "chaîne de %(name)s"
+
+msgid ""
+"change-passphrase changes software key stores; change a token's PIN with "
+"its own tools"
+msgstr ""
+"change-passphrase modifie les magasins de clés logiciels ; changez le "
+"code PIN d'un jeton matériel avec ses propres outils"
+
+#, python-brace-format
+msgid "checkpoint requested: job {job}"
+msgstr "point de contrôle demandé : tâche {job}"
 
 msgid "command"
 msgstr "commande"
@@ -5366,6 +5466,9 @@ msgstr "désactivé"
 
 msgid "done"
 msgstr "fait"
+
+msgid "done, but its result is not recorded: "
+msgstr "fait, mais son résultat n'est pas consigné : "
 
 #, python-format
 msgid "entry %(seq)s, signed %(time)s"
@@ -5397,6 +5500,18 @@ msgstr "expirée"
 msgid "failed"
 msgstr "échec"
 
+msgid "give both --profile and --profile-sha256, as the profile's page shows them"
+msgstr ""
+"donnez à la fois --profile et --profile-sha256, tels que la page du "
+"profil les affiche"
+
+msgid ""
+"init-store creates software key stores; initialise a token with its own "
+"tools"
+msgstr ""
+"init-store crée des magasins de clés logiciels ; initialisez un jeton "
+"matériel avec ses propres outils"
+
 #, python-format
 msgid "invalid %(type)s value: %(value)r"
 msgstr "valeur %(type)s invalide : %(value)r"
@@ -5420,6 +5535,18 @@ msgstr "identifiant ou libellé de la clé"
 msgid "key store name, a [keystores.<name>] table"
 msgstr "nom du magasin de clés, une table [keystores.<nom>]"
 
+#, python-brace-format
+msgid "key store {store} has no directory"
+msgstr "le magasin de clés {store} n'a pas de répertoire"
+
+#, python-brace-format
+msgid "key store {store} has no passphrase"
+msgstr "le magasin de clés {store} n'a pas de phrase de passe"
+
+#, python-brace-format
+msgid "key {key} destroyed"
+msgstr "clé {key} détruite"
+
 msgid "label"
 msgstr "libellé"
 
@@ -5429,8 +5556,42 @@ msgstr "jamais"
 msgid "no"
 msgstr "non"
 
+#, python-brace-format
+msgid "no [keystores.{name}] table in the configuration"
+msgstr "pas de table [keystores.{name}] dans la configuration"
+
+#, python-brace-format
+msgid "no account {user}"
+msgstr "aucun compte {user}"
+
+msgid "no change"
+msgstr "aucun changement"
+
+msgid ""
+"no database to record this step in: on an offline machine, give --audit-"
+"log FILE (see the CA help page)"
+msgstr ""
+"aucune base de données où consigner cette étape : sur une machine hors "
+"ligne, donnez --audit-log FICHIER (voir la page d'aide de l'AC)"
+
 msgid "no issuing CA"
 msgstr "aucune AC émettrice"
+
+#, python-brace-format
+msgid "no key {key!r} in key store {store}"
+msgstr "aucune clé {key!r} dans le magasin de clés {store}"
+
+msgid "no schema"
+msgstr "aucun schéma"
+
+#, python-brace-format
+msgid ""
+"no secret for key store {store}: give the service its keystore-secret "
+"credential (LoadCredentialEncrypted=, see the CA help page)"
+msgstr ""
+"aucun secret pour le magasin de clés {store} : donnez au service son "
+"identifiant keystore-secret (LoadCredentialEncrypted=, voir la page "
+"d'aide de l'AC)"
 
 msgid "no signer"
 msgstr "aucun service de signature"
@@ -5456,6 +5617,10 @@ msgstr "non envoyé : %(error)s"
 
 msgid "not signed yet"
 msgstr "pas encore signée"
+
+#, python-brace-format
+msgid "nothing was done, because {error}"
+msgstr "rien n'a été fait, car {error}"
 
 msgid ""
 "on an offline machine: record each step in this key event log instead of "
@@ -5485,6 +5650,10 @@ msgstr "refusé"
 
 msgid "refused by the signer"
 msgstr "refusée par le service de signature"
+
+#, python-brace-format
+msgid "refused: {reason}"
+msgstr "refusé : {reason}"
 
 msgid "rejected"
 msgstr "refusée"
@@ -5523,9 +5692,52 @@ msgstr "la dernière CRL de l'AC : ce qu'elle énumère reste révoqué"
 msgid "the PEM certificate of a subordinate CA to revoke; may be repeated"
 msgstr "le certificat PEM d'une AC subordonnée à révoquer ; peut être répété"
 
+msgid "the account is disabled: the link opens once it is enabled"
+msgstr "le compte est désactivé : le lien s'ouvrira une fois le compte réactivé"
+
+msgid "the audit chain verifies"
+msgstr "la chaîne d'audit est vérifiée"
+
+msgid "the checkpoint asked for before still waits for the signer"
+msgstr "le point de contrôle demandé avant attend encore le service de signature"
+
 #, python-format
 msgid "the checkpoint at entry %(seq)s, %(time)s"
 msgstr "le point de contrôle à l'entrée %(seq)s, le %(time)s"
+
+#, python-brace-format
+msgid ""
+"the database is at {found}, from a later version of AINECA than this one "
+"({heads}): install that version again"
+msgstr ""
+"la base de données est à {found}, d'une version d'AINECA plus récente que"
+" celle-ci ({heads}) : réinstallez cette version"
+
+#, python-brace-format
+msgid ""
+"the database is at {found}; this version needs {heads}: run aineca-manage"
+" db upgrade"
+msgstr ""
+"la base de données est à {found} ; cette version demande {heads} : lancez"
+" aineca-manage db upgrade"
+
+#, python-brace-format
+msgid "the database is up to date ({heads})"
+msgstr "la base de données est à jour ({heads})"
+
+#, python-brace-format
+msgid ""
+"the database role {role} does not exist yet; create it with\n"
+"  sudo -u postgres createuser {role}\n"
+"  sudo aineca-manage db {command} {role}"
+msgstr ""
+"le rôle de base de données {role} n'existe pas encore ; créez-le avec\n"
+"  sudo -u postgres createuser {role}\n"
+"  sudo aineca-manage db {command} {role}"
+
+#, python-brace-format
+msgid "the database's schema could not be read: {error}"
+msgstr "le schéma de la base de données n'a pas pu être lu : {error}"
 
 #, python-format
 msgid "the following arguments are required: %s"
@@ -5540,10 +5752,43 @@ msgstr "identifiant ou libellé de la clé de l'émetteur"
 msgid "the key id; asked for when missing"
 msgstr "l'identifiant de la clé ; demandé s'il manque"
 
+msgid "the label holds control or invisible characters"
+msgstr "le libellé contient des caractères de contrôle ou invisibles"
+
+msgid "the new passphrase is the current one"
+msgstr "la nouvelle phrase de passe est l'actuelle"
+
+msgid ""
+"the owner uses the web tier's database role, which ADR 0042 forbids: set "
+"owner_database_url (see 'Database roles' in the administration help)"
+msgstr ""
+"le propriétaire utilise le rôle de base de données du service web, ce que"
+" l'ADR 0042 interdit : réglez owner_database_url (voir « Rôles de la base"
+" de données » dans l'aide de l'administration)"
+
+msgid "the passphrases differ"
+msgstr "les phrases de passe diffèrent"
+
+#, python-brace-format
+msgid "the profile does not allow {algorithm} keys"
+msgstr "le profil n'autorise pas les clés {algorithm}"
+
 msgid "the profile file's sha256, as its page shows it; needed with --profile"
 msgstr ""
 "le sha256 du fichier de profil, tel que sa page l'affiche ; nécessaire "
 "avec --profile"
+
+#, python-brace-format
+msgid "the request's name is refused: {error}"
+msgstr "le nom de la demande est refusé : {error}"
+
+#, python-brace-format
+msgid ""
+"the request's sha256 is {received}, not the one given: it is not the "
+"request made on the subordinate's key store"
+msgstr ""
+"le sha256 de la demande est {received}, pas celui donné : ce n'est pas la"
+" demande faite sur le magasin de clés de l'AC subordonnée"
 
 msgid ""
 "the request's sha256, as create-request printed it on the subordinate's "
@@ -5552,8 +5797,47 @@ msgstr ""
 "le sha256 de la demande, tel que create-request l'a affiché du côté de la"
 " subordonnée"
 
+msgid "the right to create in the schema public"
+msgstr "le droit de créer dans le schéma public"
+
+msgid ""
+"the signer uses the web tier's database role, which ADR 0042 forbids: set"
+" signer_database_url (see 'Database roles' in the administration help)"
+msgstr ""
+"le service de signature utilise le rôle de base de données du service "
+"web, ce que l'ADR 0042 interdit : réglez signer_database_url (voir « "
+"Rôles de la base de données » dans l'aide de l'administration)"
+
 msgid "the subordinate's PEM request"
 msgstr "la demande PEM de la subordonnée"
+
+#, python-brace-format
+msgid ""
+"the tables belong to the role {holder}, not to {me}, which runs the "
+"migrations: set owner_database_url to the role that owns them"
+msgstr ""
+"les tables appartiennent au rôle {holder}, et non à {me}, qui lance les "
+"migrations : réglez owner_database_url sur le rôle qui les possède"
+
+msgid ""
+"the web tier and the owner use the same database role: set "
+"owner_database_url (see 'Database roles' in the administration help)"
+msgstr ""
+"le service web et le propriétaire utilisent le même rôle de base de "
+"données : réglez owner_database_url (voir « Rôles de la base de données »"
+" dans l'aide de l'administration)"
+
+#, python-brace-format
+msgid ""
+"the web tier's role {role} holds {found}, so it could undo what guards "
+"the audit chain. Hand them over first, as root:\n"
+"  aineca-manage db handover | sudo -u postgres psql -X -d {database}\n"
+"(see 'Database roles' in the administration help)"
+msgstr ""
+"le rôle {role} du service web détient {found} : il pourrait donc défaire "
+"ce qui protège la chaîne d'audit. Cédez-les d'abord, en tant que root :\n"
+"  aineca-manage db handover | sudo -u postgres psql -X -d {database}\n"
+"(voir « Rôles de la base de données » dans l'aide de l'administration)"
 
 msgid "this CA never had a CRL"
 msgstr "cette AC n'a jamais eu de CRL"
@@ -5606,6 +5890,13 @@ msgstr "en attente d'approbation"
 msgid "waiting for setup"
 msgstr "en attente de configuration"
 
+msgid ""
+"what you typed is not valid UTF-8 text: check the terminal's character "
+"encoding"
+msgstr ""
+"ce que vous avez tapé n'est pas du texte UTF-8 valide : vérifiez "
+"l'encodage des caractères du terminal"
+
 #, python-format
 msgid "why they are revoked, one of: %(choices)s"
 msgstr "motif de la révocation, parmi : %(choices)s"
@@ -5618,6 +5909,62 @@ msgstr "retirée"
 
 msgid "yes"
 msgstr "oui"
+
+#, python-brace-format
+msgid "{count} keys are labelled {label!r}: name one by identifier"
+msgstr ""
+"{count} clés portent le libellé {label!r} : désignez-en une par son "
+"identifiant"
+
+#, python-brace-format
+msgid "{name}: the database's schema could not be checked: {error}"
+msgstr "{name} : le schéma de la base de données n'a pas pu être vérifié : {error}"
+
+#, python-brace-format
+msgid "{path} exists: choose another file"
+msgstr "{path} existe : choisissez un autre fichier"
+
+#, python-brace-format
+msgid "{path} is a profile for a root CA, not a subordinate CA"
+msgstr "{path} est un profil pour une AC racine, pas pour une AC subordonnée"
+
+#, python-brace-format
+msgid "{path} is a profile for a subordinate CA, not a root CA"
+msgstr "{path} est un profil pour une AC subordonnée, pas pour une AC racine"
+
+#, python-brace-format
+msgid "{path} is not a PEM certificate"
+msgstr "{path} n'est pas un certificat PEM"
+
+#, python-brace-format
+msgid "{path} is not a PEM certificate request"
+msgstr "{path} n'est pas une demande de certificat PEM"
+
+#, python-brace-format
+msgid "{path} is revoked already"
+msgstr "{path} est déjà révoqué"
+
+#, python-brace-format
+msgid "{path} is too large to be a profile"
+msgstr "{path} est trop gros pour être un profil"
+
+#, python-brace-format
+msgid "{path} was not issued by this CA"
+msgstr "{path} n'a pas été émis par cette AC"
+
+#, python-brace-format
+msgid "{role} is not a role name AINECA uses"
+msgstr "{role} n'est pas un nom de rôle qu'AINECA utilise"
+
+#, python-brace-format
+msgid "{role} may now append to the audit chain"
+msgstr "{role} peut désormais ajouter à la chaîne d'audit"
+
+#, python-brace-format
+msgid "{role} may now use AINECA's tables and append to the audit chain"
+msgstr ""
+"{role} peut désormais utiliser les tables d'AINECA et ajouter à la chaîne"
+" d'audit"
 
 #, python-brace-format
 msgid "{value!r} is not {choice}."

@@ -19,6 +19,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#, python-brace-format
+msgid " (each signer reads its own file: write {path})"
+msgstr ""
+
 #, python-format
 msgid ""
 "%(address)s forwards the address of someone else, but trusted_proxies "
@@ -102,6 +106,22 @@ msgid "%(prog)s: error: %(message)s\n"
 msgstr ""
 
 msgid "(revoked already for its key: that reason stays)"
+msgstr ""
+
+msgid "; aineca-manage db upgrade gives each role its rights"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"; {place} belongs to root: work in a directory that {user} can use, for "
+"example {ceremony}, made with: sudo install -d -o {user} -g {user} -m "
+"0700 {ceremony}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"; {place} belongs to {owner}: run the command as {owner}, for example "
+"with sudo -u {owner}"
 msgstr ""
 
 msgid "A CA above this one has expired."
@@ -1094,6 +1114,10 @@ msgstr ""
 msgid "Created"
 msgstr ""
 
+#, python-brace-format
+msgid "Current passphrase of key store {store}: "
+msgstr ""
+
 msgid "Current password"
 msgstr ""
 
@@ -1848,6 +1872,10 @@ msgstr ""
 msgid "New issuer for %(name)s proposed"
 msgstr ""
 
+#, python-brace-format
+msgid "New passphrase of key store {store}: "
+msgstr ""
+
 msgid "New password"
 msgstr ""
 
@@ -2489,6 +2517,9 @@ msgid "Removed."
 msgstr ""
 
 msgid "Renewed certificate"
+msgstr ""
+
+msgid "Repeat it: "
 msgstr ""
 
 msgid "Replace the authenticator application"
@@ -3494,6 +3525,12 @@ msgid ""
 "as a certificate is revoked."
 msgstr ""
 
+#, python-brace-format
+msgid ""
+"The signer of {store} reads the old passphrase from a file or credential:"
+" write the new one there before starting it again."
+msgstr ""
+
 msgid "The signer was asked: the new CRL appears here in a moment."
 msgstr ""
 
@@ -3668,6 +3705,9 @@ msgstr ""
 msgid ""
 "This browser cannot use security keys. Use another factor or another "
 "browser."
+msgstr ""
+
+msgid "This cannot be undone. Type the key id to destroy the key: "
 msgstr ""
 
 msgid "This certificate does not allow the CAs that are below this one."
@@ -4080,6 +4120,10 @@ msgstr ""
 msgid "Validity, in days"
 msgstr ""
 
+#, python-brace-format
+msgid "Valkey is out of reach: {error}"
+msgstr ""
+
 msgid "Value"
 msgstr ""
 
@@ -4469,6 +4513,13 @@ msgstr ""
 msgid "a CA certificate profile, downloaded from the web pages"
 msgstr ""
 
+#, python-brace-format
+msgid "a CRL is valid for 1 to {days} days"
+msgstr ""
+
+msgid "a key store without a passphrase needs demo mode (demo_mode = true)"
+msgstr ""
+
 msgid "a name for the key, such as root-p384-2026"
 msgstr ""
 
@@ -4476,6 +4527,14 @@ msgid "accepted"
 msgstr ""
 
 msgid "accepted by the server"
+msgstr ""
+
+#, python-brace-format
+msgid "account {user} created; setup link (works once, for 72 hours):"
+msgstr ""
+
+#, python-brace-format
+msgid "account {user} reset; setup link (works once, for 72 hours):"
 msgstr ""
 
 msgid "accounts, their roles and their setup links"
@@ -4524,6 +4583,22 @@ msgstr ""
 msgid "below the crypto floor"
 msgstr ""
 
+#, python-brace-format
+msgid "cannot create key store {store}: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "cannot read {path}: {error} (running as {user})"
+msgstr ""
+
+#, python-brace-format
+msgid "cannot use {path}: {error} (running as {user})"
+msgstr ""
+
+#, python-brace-format
+msgid "cannot write {path}: {error} (running as {user})"
+msgstr ""
+
 #, python-format
 msgid "certificate %(serial)s"
 msgstr ""
@@ -4534,6 +4609,15 @@ msgstr ""
 
 #, python-format
 msgid "chain of %(name)s"
+msgstr ""
+
+msgid ""
+"change-passphrase changes software key stores; change a token's PIN with "
+"its own tools"
+msgstr ""
+
+#, python-brace-format
+msgid "checkpoint requested: job {job}"
 msgstr ""
 
 msgid "command"
@@ -4556,6 +4640,9 @@ msgid "disabled"
 msgstr ""
 
 msgid "done"
+msgstr ""
+
+msgid "done, but its result is not recorded: "
 msgstr ""
 
 #, python-format
@@ -4588,6 +4675,14 @@ msgstr ""
 msgid "failed"
 msgstr ""
 
+msgid "give both --profile and --profile-sha256, as the profile's page shows them"
+msgstr ""
+
+msgid ""
+"init-store creates software key stores; initialise a token with its own "
+"tools"
+msgstr ""
+
 #, python-format
 msgid "invalid %(type)s value: %(value)r"
 msgstr ""
@@ -4611,6 +4706,18 @@ msgstr ""
 msgid "key store name, a [keystores.<name>] table"
 msgstr ""
 
+#, python-brace-format
+msgid "key store {store} has no directory"
+msgstr ""
+
+#, python-brace-format
+msgid "key store {store} has no passphrase"
+msgstr ""
+
+#, python-brace-format
+msgid "key {key} destroyed"
+msgstr ""
+
 msgid "label"
 msgstr ""
 
@@ -4620,7 +4727,36 @@ msgstr ""
 msgid "no"
 msgstr ""
 
+#, python-brace-format
+msgid "no [keystores.{name}] table in the configuration"
+msgstr ""
+
+#, python-brace-format
+msgid "no account {user}"
+msgstr ""
+
+msgid "no change"
+msgstr ""
+
+msgid ""
+"no database to record this step in: on an offline machine, give --audit-"
+"log FILE (see the CA help page)"
+msgstr ""
+
 msgid "no issuing CA"
+msgstr ""
+
+#, python-brace-format
+msgid "no key {key!r} in key store {store}"
+msgstr ""
+
+msgid "no schema"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"no secret for key store {store}: give the service its keystore-secret "
+"credential (LoadCredentialEncrypted=, see the CA help page)"
 msgstr ""
 
 msgid "no signer"
@@ -4648,6 +4784,10 @@ msgstr ""
 msgid "not signed yet"
 msgstr ""
 
+#, python-brace-format
+msgid "nothing was done, because {error}"
+msgstr ""
+
 msgid ""
 "on an offline machine: record each step in this key event log instead of "
 "the database's audit chain"
@@ -4673,6 +4813,10 @@ msgid "refused"
 msgstr ""
 
 msgid "refused by the signer"
+msgstr ""
+
+#, python-brace-format
+msgid "refused: {reason}"
 msgstr ""
 
 msgid "rejected"
@@ -4712,8 +4856,44 @@ msgstr ""
 msgid "the PEM certificate of a subordinate CA to revoke; may be repeated"
 msgstr ""
 
+msgid "the account is disabled: the link opens once it is enabled"
+msgstr ""
+
+msgid "the audit chain verifies"
+msgstr ""
+
+msgid "the checkpoint asked for before still waits for the signer"
+msgstr ""
+
 #, python-format
 msgid "the checkpoint at entry %(seq)s, %(time)s"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"the database is at {found}, from a later version of AINECA than this one "
+"({heads}): install that version again"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"the database is at {found}; this version needs {heads}: run aineca-manage"
+" db upgrade"
+msgstr ""
+
+#, python-brace-format
+msgid "the database is up to date ({heads})"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"the database role {role} does not exist yet; create it with\n"
+"  sudo -u postgres createuser {role}\n"
+"  sudo aineca-manage db {command} {role}"
+msgstr ""
+
+#, python-brace-format
+msgid "the database's schema could not be read: {error}"
 msgstr ""
 
 #, python-format
@@ -4729,7 +4909,35 @@ msgstr ""
 msgid "the key id; asked for when missing"
 msgstr ""
 
+msgid "the label holds control or invisible characters"
+msgstr ""
+
+msgid "the new passphrase is the current one"
+msgstr ""
+
+msgid ""
+"the owner uses the web tier's database role, which ADR 0042 forbids: set "
+"owner_database_url (see 'Database roles' in the administration help)"
+msgstr ""
+
+msgid "the passphrases differ"
+msgstr ""
+
+#, python-brace-format
+msgid "the profile does not allow {algorithm} keys"
+msgstr ""
+
 msgid "the profile file's sha256, as its page shows it; needed with --profile"
+msgstr ""
+
+#, python-brace-format
+msgid "the request's name is refused: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"the request's sha256 is {received}, not the one given: it is not the "
+"request made on the subordinate's key store"
 msgstr ""
 
 msgid ""
@@ -4737,7 +4945,34 @@ msgid ""
 "side"
 msgstr ""
 
+msgid "the right to create in the schema public"
+msgstr ""
+
+msgid ""
+"the signer uses the web tier's database role, which ADR 0042 forbids: set"
+" signer_database_url (see 'Database roles' in the administration help)"
+msgstr ""
+
 msgid "the subordinate's PEM request"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"the tables belong to the role {holder}, not to {me}, which runs the "
+"migrations: set owner_database_url to the role that owns them"
+msgstr ""
+
+msgid ""
+"the web tier and the owner use the same database role: set "
+"owner_database_url (see 'Database roles' in the administration help)"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"the web tier's role {role} holds {found}, so it could undo what guards "
+"the audit chain. Hand them over first, as root:\n"
+"  aineca-manage db handover | sudo -u postgres psql -X -d {database}\n"
+"(see 'Database roles' in the administration help)"
 msgstr ""
 
 msgid "this CA never had a CRL"
@@ -4787,6 +5022,11 @@ msgstr ""
 msgid "waiting for setup"
 msgstr ""
 
+msgid ""
+"what you typed is not valid UTF-8 text: check the terminal's character "
+"encoding"
+msgstr ""
+
 #, python-format
 msgid "why they are revoked, one of: %(choices)s"
 msgstr ""
@@ -4798,6 +5038,58 @@ msgid "withdrawn"
 msgstr ""
 
 msgid "yes"
+msgstr ""
+
+#, python-brace-format
+msgid "{count} keys are labelled {label!r}: name one by identifier"
+msgstr ""
+
+#, python-brace-format
+msgid "{name}: the database's schema could not be checked: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "{path} exists: choose another file"
+msgstr ""
+
+#, python-brace-format
+msgid "{path} is a profile for a root CA, not a subordinate CA"
+msgstr ""
+
+#, python-brace-format
+msgid "{path} is a profile for a subordinate CA, not a root CA"
+msgstr ""
+
+#, python-brace-format
+msgid "{path} is not a PEM certificate"
+msgstr ""
+
+#, python-brace-format
+msgid "{path} is not a PEM certificate request"
+msgstr ""
+
+#, python-brace-format
+msgid "{path} is revoked already"
+msgstr ""
+
+#, python-brace-format
+msgid "{path} is too large to be a profile"
+msgstr ""
+
+#, python-brace-format
+msgid "{path} was not issued by this CA"
+msgstr ""
+
+#, python-brace-format
+msgid "{role} is not a role name AINECA uses"
+msgstr ""
+
+#, python-brace-format
+msgid "{role} may now append to the audit chain"
+msgstr ""
+
+#, python-brace-format
+msgid "{role} may now use AINECA's tables and append to the audit chain"
 msgstr ""
 
 #, python-brace-format

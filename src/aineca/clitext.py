@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Help of the command-line tools: translated by locale, with real examples.
+"""Help and messages of the command-line tools: translated by locale, with real examples.
 
-The commands (``aineca-signer``, ``aineca-manage``, ``aineca-worker``) speak
-the language of the environment (``LANGUAGE``, ``LC_ALL``, ``LC_MESSAGES``,
-``LANG``), English or French, using the same catalogues as the web pages
+The commands (``aineca-signer``, ``aineca-manage``, ``aineca-worker``) write
+their help, refusals and results in the language of the environment
+(``LANGUAGE``, ``LC_ALL``, ``LC_MESSAGES``, ``LANG``), English or French,
+using the same catalogues as the web pages
 through the standard library's ``gettext``. Binding the catalogue to the
 default domain also translates argparse's and click's own words (usage,
 options, errors); their strings are listed below so that they are extracted

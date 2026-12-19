@@ -349,6 +349,35 @@ def test_store_tables_are_checked(tables: dict[str, dict[str, str]], message: st
         stores.parse(tables)
 
 
+def test_errors_follow_the_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    _setup(tmp_path, monkeypatch, ONE_STORE)
+    monkeypatch.setenv("LANGUAGE", "fr")
+    status, _, err = run("list-keys", "other")
+    assert status == 1
+    assert "pas de table [keystores.other] dans la configuration" in err
+    missing = str(tmp_path / "none.pem")
+    status, _, err = run(
+        "sign-subordinate",
+        "ca",
+        "k",
+        "--issuer",
+        missing,
+        "--request",
+        missing,
+        "--request-sha256",
+        "0" * 64,
+        "--out",
+        str(tmp_path / "out.pem"),
+    )
+    assert status == 1
+    assert "impossible de lire" in err
+    monkeypatch.setenv("LANGUAGE", "en")
+    status, _, err = run("list-keys", "other")
+    assert "no [keystores.other] table in the configuration" in err
+
+
 def test_software_store_defaults_to_the_state_directory() -> None:
     config = stores.parse({"ca": {"backend": "software"}})["ca"]
     assert config.directory == stores.STATE_DIRECTORY / "ca"

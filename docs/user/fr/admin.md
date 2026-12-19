@@ -956,8 +956,9 @@ connecter, sous l'utilisateur `aineca`. Lancez-le en root
 s'arrête en le disant, puisque la base de données n'accepte qu'eux.
 `aineca-manage --help` les liste, et chaque commande a un `--help` avec ses
 options et des exemples réels, par exemple `aineca-manage user create --help`.
-L'aide est en français quand la locale est française (`LANG=fr_FR.UTF-8`, ou
-`LANGUAGE=fr`), et en anglais sinon.
+L'aide et les messages sont en français quand la locale est française
+(`LANG=fr_FR.UTF-8`, ou `LANGUAGE=fr`), et en anglais sinon ; un script qui
+les lit fixe `LANGUAGE=en`.
 
 Le paquet installe la complétion pour bash et zsh : appuyez sur Tab pour
 compléter les commandes, les options et leurs valeurs. `aineca-manage user
