@@ -3,38 +3,33 @@
 
 from __future__ import annotations
 
+import hashlib
+import unicodedata
+
 import pytest
 
 from aineca import lookalikes, tokennames
-from aineca.lookalikes import _LOOKS_LIKE
 
-# Lookalikes of more than one letter: one of them is kept.
-AMBIGUOUS = {
-    ("0", "o"),
-    ("1", "l"),
-    ("i", "l"),
-    ("o", "c"),
-    ("s", "f"),
-    ("|", "l"),
-    ("\u2014", "l"),
-}
+# What folding makes of every code point, as the digests stored depend on it.
+FOLDED_TABLE = "22d96b2fc2541aa2fee494a5ffb5ff3a3e4245705727d51e8180839f9fc11e35"
 
 
 def test_folding_a_folded_name_changes_nothing() -> None:
+    """Nor does a new Unicode or lookalike table, unless a migration follows."""
+    assert unicodedata.unidata_version == "15.1.0"
+    table = hashlib.sha256()
     for code in range(0x110000):
         if 0xD800 <= code <= 0xDFFF:
             continue
         once = tokennames.fold(chr(code))
         assert tokennames.fold(once) == once, hex(code)
+        table.update(once.encode() + b"\0")
+    assert table.hexdigest() == FOLDED_TABLE
 
 
 def test_lookalikes_fold_as_the_letter_they_look_like() -> None:
-    apart = {
-        (tokennames.fold(letter), tokennames.fold(latin))
-        for letter, latin in _LOOKS_LIKE.items()
-        if tokennames.fold(letter) != tokennames.fold(latin)
-    }
-    assert apart <= AMBIGUOUS
+    for letter, latin in lookalikes.LOOKS_LIKE.items():
+        assert tokennames.fold(letter) == tokennames.fold(latin), hex(ord(letter))
 
 
 @pytest.mark.parametrize(
@@ -47,6 +42,14 @@ def test_lookalikes_fold_as_the_letter_they_look_like() -> None:
         ("\u041a\u0415\u04ae", "KEY"),  # Cyrillic capitals
         ("\u13aadmin", "Admin"),  # Cherokee
         ("\u0430\u0301pi", "\u00e1pi"),  # with a combining accent
+        ("\u03f2i", "ci"),  # Greek lunate sigma
+        ("\u017foo", "foo"),  # long s
+        # Drawn as nothing, or as a space.
+        ("backup\ufe0f", "backup"),
+        ("backup\u034f", "backup"),
+        ("back\u3164up", "backup"),
+        ("backup\u2800", "backup"),
+        ("b\u0430ckup\U000e0100", "backup"),
     ],
 )
 def test_names_a_reader_cannot_tell_apart(one: str, other: str) -> None:

@@ -30,7 +30,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding
 
-from aineca import authorities, inputs, markdown, readx509, revocation, security
+from aineca import authorities, inputs, markdown, readx509, revocation, security, tokennames
 from aineca.audit import LogImportError, _offline_lines, syslog
 from aineca.audit.chain import AuditFormatError, canonical
 from aineca.auth import certproof, mtls, webauthn
@@ -650,6 +650,13 @@ def targets(  # noqa: PLR0915
             assert inputs.is_usable(kept)
         return True
 
+    def token_names(data: bytes) -> bool:
+        text = data.decode("utf-8", "replace")
+        folded = tokennames.fold(text)
+        assert tokennames.fold(folded) == folded
+        assert len(tokennames.name_digest(1, text)) == 32
+        return True
+
     syslog_place = syslog.parse_target("udp:127.0.0.1:514", "authpriv", "aineca@32473")
 
     def syslog_message(data: bytes) -> bool:
@@ -822,6 +829,9 @@ def targets(  # noqa: PLR0915
             [b"# T\n\n[a](https://b) `c` <b>x</b>\n\n* d\n\n| a |\n|---|\n| b |\n"], prose
         ),
         "texts": Target(["Zoé\r\nd'Aÿ \u202e".encode()], texts),
+        "token-names": Target(
+            ["B\u0430ck\u0301up \u13aa\ufe0f\u03f2\u017f\uff22".encode()], token_names
+        ),
         "job-data": Target(
             [b'["aineca.signer.jobs.issue_certificate", null, [12], {}]',
              b'["aineca.jobs.mail.trial", null, ["3f2a"], {}]',
