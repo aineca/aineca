@@ -1,6 +1,6 @@
 # ADR 0001: Post-quantum library (AD-1)
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review)
 - Date: 2026-12-13
 
 ## Context

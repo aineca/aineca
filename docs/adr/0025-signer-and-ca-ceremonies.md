@@ -1,8 +1,10 @@
 # ADR 0025: Signer service and CA key ceremonies
 
-- Status: Proposed; path length of subordinate CAs amended by
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review); path length of subordinate CAs amended by
   [ADR 0032](0032-ca-profiles-and-renewal.md); the check of the exchange with the
-  offline root in [ADR 0039](0039-root-exchange-by-verified-fingerprint.md)
+  offline root in [ADR 0039](0039-root-exchange-by-verified-fingerprint.md); the
+  key event log and the ceremonies' audit trail replaced by
+  [ADR 0026](0026-audit-chain.md)
 - Date: 2026-12-14
 
 ## Context

@@ -1,6 +1,8 @@
 # ADR 0006: Signer and PKCS#11 (AD-6)
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review);
+  [ADR 0024](0024-pkcs11-key-store.md) keeps ML-DSA keys in the software store
+  until a token offers ML-DSA
 - Date: 2026-12-13
 
 ## Context

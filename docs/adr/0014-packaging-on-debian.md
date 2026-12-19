@@ -1,6 +1,6 @@
 # ADR 0014: Packaging on Debian (AD-14)
 
-- Status: Proposed (applied from phase 0, as the phase 0 brief requires)
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review)
 - Date: 2026-12-13
 
 ## Context
@@ -30,8 +30,9 @@ for PostgreSQL, Valkey or Redis, SoftHSM and the web server.
   password. `aineca-signer` is no longer in the `aineca` group; the package
   writes these files from `aineca.toml` on upgrade and says when a shared
   setting differs.
-- Hardened systemd units: `aineca-web` (gunicorn), `aineca-worker` and the
-  template `aineca-signer@<store>`. They are not enabled automatically, because
+- Hardened systemd units: `aineca-web` (gunicorn), `aineca-mtls`,
+  `aineca-worker`, the template `aineca-signer@<store>` and the
+  `aineca-audit-checkpoint` timer and service. They are not enabled automatically, because
   the database must be configured first.
 - Every unit leaves no core file, filters system calls (`@system-service`
   without `@privileged`) and refuses memory both writable and executable

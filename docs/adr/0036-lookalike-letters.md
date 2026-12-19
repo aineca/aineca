@@ -1,7 +1,7 @@
 # ADR 0036: Lookalike letters are shown, not refused
 
-- Status: Proposed (Max asked on 2026-12-16 that subscribers and registration officers
-  be warned)
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review; he
+  asked on 2026-12-16 that subscribers and registration officers be warned)
 - Date: 2026-12-16
 - Completes: [ADR 0035](0035-input-validation.md)
 

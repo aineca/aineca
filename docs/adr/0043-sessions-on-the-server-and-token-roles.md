@@ -1,6 +1,7 @@
 # ADR 0043: Sessions kept on the server, and API tokens with chosen roles
 
-- Status: Proposed (end of phase 1 audit, findings M3 and M9)
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review;
+  findings M3 and M9)
 - Date: 2026-12-17
 - Amends: [ADR 0027](0027-accounts-sign-in-and-roles.md) (sessions and API tokens)
 

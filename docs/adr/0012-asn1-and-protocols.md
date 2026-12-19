@@ -1,6 +1,6 @@
 # ADR 0012: ASN.1 and protocols (AD-12)
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review); protocols come in later phases
 - Date: 2026-12-13
 
 ## Decision
@@ -14,6 +14,7 @@
 ## Consequences
 
 - pyasn1 and pyasn1-alt-modules join with the first protocol that needs them
-  (phase 3 or 4).
+  (phase 3 or 4). pyasn1 is already installed as a dependency of webauthn
+  (ADR 0027); the first protocol declares it in its own right.
 - Protocol endpoints live in the `protocols` blueprint and are enabled per
   deployment; SCEP is behind a feature flag and off by default.

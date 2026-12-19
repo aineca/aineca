@@ -1,6 +1,6 @@
 # ADR 0022: Software key store format
 
-- Status: Proposed
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review)
 - Date: 2026-12-14
 
 ## Context

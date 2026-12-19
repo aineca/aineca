@@ -1,6 +1,6 @@
 # ADR 0015: Internationalisation (AD-15)
 
-- Status: Proposed (applied from phase 0, as the phase 0 brief requires)
+- Status: Accepted (decided by Max on 2026-12-19, end of phase 1 review)
 - Date: 2026-12-13
 
 ## Decision
