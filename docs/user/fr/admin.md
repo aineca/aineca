@@ -535,6 +535,25 @@ qui se termine avec le code 1 quand la chaîne ne se vérifie pas. La
 vérification lit la chaîne telle qu'elle était à son début : les entrées
 écrites entre-temps attendent la suivante.
 
+### Adresses e-mail et noms
+
+Une entrée ne peut pas être modifiée, alors que les données d'une personne
+doivent pouvoir être effacées. Les entrées sur les comptes et les certificats
+clients gardent donc le nom d'utilisateur, qui dit qui a fait quoi, mais ni
+l'adresse e-mail, ni le nom affiché, ni le sujet ou l'émetteur d'un certificat
+client. À leur place, une entrée garde une référence et un HMAC de la valeur ;
+la valeur elle-même est conservée à côté de la chaîne, sous **Valeurs
+personnelles** sur la page de l'entrée, et dans le champ `personal` de l'API. Une fois une valeur effacée, l'entrée ne la dit
+plus, et la chaîne se vérifie toujours. Une valeur modifiée après coup apparaît
+comme *modifiée*.
+
+L'effacement viendra avec les règles de conservation d'une version ultérieure :
+AINECA n'efface pas encore ces valeurs, et les pages web ne le peuvent pas. Les
+entrées écrites par les versions antérieures gardent les valeurs qu'elles
+contenaient. La copie envoyée à syslog ne garde elle aussi que la référence,
+mais les copies antérieures, et les sauvegardes de la base, gardent ce qu'elles
+contenaient jusqu'à la fin de leur propre conservation.
+
 ### Mettre en place la clé d'audit et les points de contrôle
 
 Aucun point de contrôle n'est signé tant que ce n'est pas fait :
@@ -738,7 +757,7 @@ réécrire la chaîne d'audit, même si quelqu'un en prend le contrôle :
 | Rôle | Qui l'utilise | Ce qu'il peut faire |
 | --- | --- | --- |
 | `aineca-owner` | `aineca-manage db` | Possède les tables, passe les migrations, donne les droits |
-| `aineca` | les pages web, `aineca-worker`, `aineca-manage audit` et `user` | Lit et écrit les tables d'AINECA, mais ne fait qu'ajouter à la chaîne d'audit |
+| `aineca` | les pages web, `aineca-worker`, `aineca-manage audit` et `user` | Lit et écrit les tables d'AINECA, mais ne fait qu'ajouter à la chaîne d'audit et aux valeurs personnelles auxquelles elle renvoie |
 | `aineca-signer` | `aineca-signer` | Ajoute des entrées d'audit et des points de contrôle, émet, publie |
 
 Seul le propriétaire d'une table peut désactiver ce qui refuse de modifier une

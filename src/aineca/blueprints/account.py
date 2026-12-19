@@ -31,7 +31,7 @@ from flask_babel import lazy_gettext as _l
 from werkzeug.wrappers import Response
 
 from aineca import audit, authorities, mail, signup
-from aineca.audit import chain
+from aineca.audit import chain, personal
 from aineca.auth import (
     accounts,
     certproof,
@@ -567,6 +567,13 @@ def certificate_remove(certificate_id: int) -> Response:
     if cert is None:
         abort(404)
     user.certificates.remove(cert)
-    _record("auth.certificate.remove", subject=cert.subject, sha256=cert.fingerprint.hex())
+    _record(
+        "auth.certificate.remove",
+        **personal.apart(
+            get_session(),
+            {"subject": cert.subject, "sha256": cert.fingerprint.hex()},
+            user_id=user.id,
+        ),
+    )
     get_session().commit()
     return redirect(url_for("account.index", done="removed"), code=303)

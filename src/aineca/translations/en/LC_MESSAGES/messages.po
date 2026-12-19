@@ -804,6 +804,9 @@ msgstr ""
 msgid "Certificate file (PEM)"
 msgstr ""
 
+msgid "Certificate issuer"
+msgstr ""
+
 msgid "Certificate of the CA that signs"
 msgstr ""
 
@@ -817,6 +820,9 @@ msgid "Certificate request (PKCS#10)"
 msgstr ""
 
 msgid "Certificate revoked."
+msgstr ""
+
+msgid "Certificate subject"
 msgstr ""
 
 msgid "Certificate updated. Compare its fingerprint with the ceremony record."
@@ -1150,6 +1156,9 @@ msgstr ""
 msgid "Disabling an account does not revoke its certificates."
 msgstr ""
 
+msgid "Display name"
+msgstr ""
+
 msgid "Domains"
 msgstr ""
 
@@ -1289,6 +1298,9 @@ msgid "Factor"
 msgstr ""
 
 msgid "Failed"
+msgstr ""
+
+msgid "Field"
 msgstr ""
 
 msgid "File"
@@ -2201,6 +2213,12 @@ msgstr ""
 msgid "People, devices or programs that prove who they are to a server."
 msgstr ""
 
+msgid "Personal values"
+msgstr ""
+
+msgid "Personal values this entry refers to"
+msgstr ""
+
 msgid "Place in the hierarchy"
 msgstr ""
 
@@ -2360,6 +2378,9 @@ msgid "Received from"
 msgstr ""
 
 msgid "Recompute the chain and check every checkpoint; exit 1 on a problem."
+msgstr ""
+
+msgid "Reference"
 msgstr ""
 
 msgid "Refresh"
@@ -3094,6 +3115,11 @@ msgstr ""
 msgid ""
 "The encrypted connection to %(host)s on port %(port)s failed. If the port"
 " expects STARTTLS, choose STARTTLS instead of TLS."
+msgstr ""
+
+msgid ""
+"The entry holds only a reference to each e-mail address or name, "
+"including those in a certificate, so that it can be erased."
 msgstr ""
 
 #, python-format
@@ -3938,6 +3964,9 @@ msgstr ""
 msgid "Validity, in days"
 msgstr ""
 
+msgid "Value"
+msgstr ""
+
 msgid "Value, if fixed"
 msgstr ""
 
@@ -4265,10 +4294,16 @@ msgstr ""
 msgid "active"
 msgstr ""
 
+msgid "after"
+msgstr ""
+
 msgid "algorithm"
 msgstr ""
 
 msgid "all"
+msgstr ""
+
+msgid "altered: no longer the value recorded"
 msgstr ""
 
 #, python-format
@@ -4286,6 +4321,9 @@ msgid "argument %(argument_name)s: %(message)s"
 msgstr ""
 
 msgid "attached to every profile already"
+msgstr ""
+
+msgid "before"
 msgstr ""
 
 msgid "below the crypto floor"
@@ -4327,6 +4365,9 @@ msgstr ""
 
 #, python-format
 msgid "entry %(seq)s, signed %(time)s"
+msgstr ""
+
+msgid "erased"
 msgstr ""
 
 msgid "every action on a key or a CA, chained and signed"

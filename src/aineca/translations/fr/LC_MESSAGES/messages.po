@@ -963,6 +963,9 @@ msgstr "Fichier du certificat"
 msgid "Certificate file (PEM)"
 msgstr "Fichier du certificat (PEM)"
 
+msgid "Certificate issuer"
+msgstr "Émetteur du certificat"
+
 msgid "Certificate of the CA that signs"
 msgstr "Certificat de l'AC qui signe"
 
@@ -977,6 +980,9 @@ msgstr "Demande de certificat (PKCS#10)"
 
 msgid "Certificate revoked."
 msgstr "Certificat révoqué."
+
+msgid "Certificate subject"
+msgstr "Sujet du certificat"
 
 msgid "Certificate updated. Compare its fingerprint with the ceremony record."
 msgstr ""
@@ -1331,6 +1337,9 @@ msgstr "Désactiver"
 msgid "Disabling an account does not revoke its certificates."
 msgstr "Désactiver un compte ne révoque pas ses certificats."
 
+msgid "Display name"
+msgstr "Nom affiché"
+
 msgid "Domains"
 msgstr "Domaines"
 
@@ -1484,6 +1493,9 @@ msgstr "Facteur"
 
 msgid "Failed"
 msgstr "Échec"
+
+msgid "Field"
+msgstr "Champ"
 
 msgid "File"
 msgstr "Fichier"
@@ -2561,6 +2573,12 @@ msgstr ""
 "Personnes, appareils ou programmes qui prouvent leur identité à un "
 "serveur."
 
+msgid "Personal values"
+msgstr "Valeurs personnelles"
+
+msgid "Personal values this entry refers to"
+msgstr "Valeurs personnelles auxquelles renvoie cette entrée"
+
 msgid "Place in the hierarchy"
 msgstr "Place dans la hiérarchie"
 
@@ -2739,6 +2757,9 @@ msgid "Recompute the chain and check every checkpoint; exit 1 on a problem."
 msgstr ""
 "Recalculer la chaîne et vérifier chaque point de contrôle ; code de "
 "sortie 1 en cas de problème."
+
+msgid "Reference"
+msgstr "Référence"
 
 msgid "Refresh"
 msgstr "Actualiser"
@@ -3582,6 +3603,13 @@ msgid ""
 msgstr ""
 "La connexion chiffrée à %(host)s sur le port %(port)s a échoué. Si ce "
 "port attend STARTTLS, choisissez STARTTLS au lieu de TLS."
+
+msgid ""
+"The entry holds only a reference to each e-mail address or name, "
+"including those in a certificate, so that it can be erased."
+msgstr ""
+"L'entrée ne garde qu'une référence à chaque adresse e-mail ou nom, y "
+"compris ceux d'un certificat, pour qu'ils puissent être effacés."
 
 #, python-format
 msgid ""
@@ -4609,6 +4637,9 @@ msgstr "Validité et commentaire"
 msgid "Validity, in days"
 msgstr "Durée de validité, en jours"
 
+msgid "Value"
+msgstr "Valeur"
+
 msgid "Value, if fixed"
 msgstr "Valeur, si elle est fixe"
 
@@ -5009,11 +5040,17 @@ msgstr "les comptes, leurs rôles et leurs liens de configuration"
 msgid "active"
 msgstr "actif"
 
+msgid "after"
+msgstr "après"
+
 msgid "algorithm"
 msgstr "algorithme"
 
 msgid "all"
 msgstr "tous"
+
+msgid "altered: no longer the value recorded"
+msgstr "modifiée : ce n'est plus la valeur enregistrée"
 
 #, python-format
 msgid "ambiguous option: %(option)s could match %(matches)s"
@@ -5031,6 +5068,9 @@ msgstr "argument %(argument_name)s : %(message)s"
 
 msgid "attached to every profile already"
 msgstr "déjà rattaché à tous les profils"
+
+msgid "before"
+msgstr "avant"
 
 msgid "below the crypto floor"
 msgstr "sous le plancher cryptographique"
@@ -5072,6 +5112,9 @@ msgstr "fait"
 #, python-format
 msgid "entry %(seq)s, signed %(time)s"
 msgstr "entrée %(seq)s, signée le %(time)s"
+
+msgid "erased"
+msgstr "effacée"
 
 msgid "every action on a key or a CA, chained and signed"
 msgstr "toute action sur une clé ou une AC, chaînée et signée"

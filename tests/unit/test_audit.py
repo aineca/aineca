@@ -852,8 +852,11 @@ def test_db_upgrade_renews_the_signer_rights(audit_app: Flask, signer_role: str)
     runner = audit_app.test_cli_runner()
     assert runner.invoke(args=["db", "upgrade"]).exit_code == 0
     with audit_app.app_context(), Session(get_engine()) as session:
-        query = text("SELECT has_table_privilege(:role, 'users', 'SELECT')")
-        assert session.execute(query, {"role": signer_role}).scalar_one() is False
+        for table in ("users", "audit_personal_values"):
+            rights = "SELECT, INSERT, UPDATE, DELETE, TRUNCATE"
+            query = text(f"SELECT has_table_privilege(:role, :table, '{rights}')")
+            granted = session.execute(query, {"role": signer_role, "table": table})
+            assert granted.scalar_one() is False
     audit_app.config["SIGNER_DATABASE_URL"] = "postgresql+psycopg://no-such-role@/aineca"
     result = runner.invoke(args=["db", "upgrade"])
     assert result.exit_code == 0

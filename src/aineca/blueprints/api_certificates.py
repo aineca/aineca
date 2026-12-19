@@ -16,6 +16,7 @@ from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 
 from aineca import audit, proxies
+from aineca.audit import personal
 from aineca.auth import certproof, flows, mtls
 from aineca.blueprints._api_fields import Line
 from aineca.db import get_session
@@ -87,7 +88,12 @@ class Registrations(MethodView):
                         action="auth.certificate.add",
                         outcome="failed",
                         target="api:certificate-registration",
-                        details={"reason": "unknown or expired code", "subject": cert.subject},
+                        # Whoever's certificate it is: no account to tie it to.
+                        details=personal.apart(
+                            session,
+                            {"reason": "unknown or expired code", "subject": cert.subject},
+                            user_id=None,
+                        ),
                     )
                     session.commit()
             abort(409, message=ERRORS.get(exc.code, exc.code))

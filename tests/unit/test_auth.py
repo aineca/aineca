@@ -23,13 +23,14 @@ from flask import Flask
 from flask.testing import FlaskClient
 from jinja2 import nodes
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from aineca import audit
 from aineca.audit import chain
 from aineca.auth import accounts, flows, locks, tokens, totp
 from aineca.db import get_session
 from aineca.jobs import get_redis
+from aineca.models.audit import PersonalValue
 from aineca.models.auth import ApiToken, ClientCertificate, SigninFailures, User
 from tests.conftest import FakeTlsSocket, api_headers, proof_code, register_certificate, sign_in
 from tests.webauthn_soft import SoftAuthenticator
@@ -445,6 +446,8 @@ def test_a_sign_in_that_cannot_go_on_says_why(app: Flask, ready: bytes) -> None:
         session = get_session()
         found = accounts.find(session, "ann")
         assert found is not None
+        # Its personal values go first, as they would with the account's data.
+        session.execute(delete(PersonalValue).where(PersonalValue.user_id == found.id))
         session.delete(found)
         session.commit()
     answer = client.get("/login/verify", environ_base=HERE)

@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aineca import audit, inputs, mail
-from aineca.audit import chain
+from aineca.audit import chain, personal
 from aineca.auth import locks, passwords
 from aineca.auth.roles import ADMIN, CA, RA, ROLES
 from aineca.models.auth import (
@@ -257,7 +257,11 @@ def create(
         raise AccountError("exists", "this user name is taken") from None
     _opened(session, user, opened_by)
     audit.record(
-        session, actor=actor, action="user.create", target=target(user), details=describe(user)
+        session,
+        actor=actor,
+        action="user.create",
+        target=target(user),
+        details=_personal_apart(session, user, describe(user)),
     )
     return user, secret
 
@@ -336,9 +340,27 @@ def update(
     changes.update(_leave_duties(session, user, was, actor=actor))
     if changes:
         audit.record(
-            session, actor=actor, action="user.update", target=target(user), details=changes
+            session,
+            actor=actor,
+            action="user.update",
+            target=target(user),
+            details=_personal_apart(session, user, changes),
         )
     return changes
+
+
+def _personal_apart(session: Session, user: User, details: dict[str, Any]) -> dict[str, Any]:
+    """The details of an entry, with the e-mail address and display name apart.
+
+    Args:
+        session: The database session.
+        user: The account the values belong to.
+        details: Fields, each a value or ``{"before": ..., "after": ...}``.
+
+    Returns:
+        A copy for the audit chain (ADR 0019).
+    """
+    return personal.apart(session, details, user_id=user.id)
 
 
 def _lock(session: Session, user: User) -> None:
@@ -486,11 +508,15 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
         actor=actor,
         action="user.email.confirm",
         target=target(user),
-        details={
-            name: {"before": before[name], "after": after[name]}
-            for name in ("email", "email_verified")
-            if before[name] != after[name]
-        },
+        details=_personal_apart(
+            session,
+            user,
+            {
+                name: {"before": before[name], "after": after[name]}
+                for name in ("email", "email_verified")
+                if before[name] != after[name]
+            },
+        ),
     )
 
 

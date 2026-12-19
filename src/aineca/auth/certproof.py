@@ -30,7 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aineca import audit
-from aineca.audit import chain
+from aineca.audit import chain, personal
 from aineca.auth import accounts, mtls
 from aineca.models.auth import CertificateChallenge, ClientCertificate, User
 from aineca.models.ra import Certificate
@@ -228,12 +228,16 @@ def _register(
         actor=actor,
         action="auth.certificate.add",
         target=accounts.target(user),
-        details={
-            "subject": cert.subject,
-            "issuer": cert.issuer,
-            "sha256": cert.fingerprint.hex(),
-            "proof": proof,
-        },
+        details=personal.apart(
+            session,
+            {
+                "subject": cert.subject,
+                "issuer": cert.issuer,
+                "sha256": cert.fingerprint.hex(),
+                "proof": proof,
+            },
+            user_id=user.id,
+        ),
     )
     return added
 

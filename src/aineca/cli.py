@@ -277,8 +277,9 @@ def _grant_web(engine: Engine, role: str) -> None:
     It reads and writes AINECA's tables, but only appends to the audit chain
     and to the records of who opened an account and of the keys reported as
     compromised: it cannot change or delete an
-    entry, write a checkpoint or move the head itself (ADR 0042). It never
-    truncates a table, nor touches the schema.
+    entry, write a checkpoint or move the head itself (ADR 0042). It only adds
+    the personal values the chain refers to (ADR 0019). It never truncates a
+    table, nor touches the schema.
 
     Args:
         engine: The database, as the owner of the tables.
@@ -305,6 +306,10 @@ def _grant_web(engine: Engine, role: str) -> None:
             statements.append(f"REVOKE UPDATE, DELETE ON account_openings FROM {quoted}")
         if connection.scalar(text("SELECT to_regclass('public.compromised_keys')")):
             statements.append(f"REVOKE UPDATE, DELETE ON compromised_keys FROM {quoted}")
+        # Personal values the audit chain refers to: the web tier adds them,
+        # never changes them, and erasing is not its own to do (ADR 0019).
+        if connection.scalar(text("SELECT to_regclass('public.audit_personal_values')")):
+            statements.append(f"REVOKE UPDATE, DELETE ON audit_personal_values FROM {quoted}")
         _run_grants(connection, statements)
         _grant_lock(connection, quoted, "UPDATE")
 

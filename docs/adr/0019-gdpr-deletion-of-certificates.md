@@ -20,3 +20,21 @@ entries are pseudonymised rather than removed. The privacy notice must say so.
 - The data model (phase 1) separates personal data from certificate records so
   it can be pseudonymised without breaking the audit chain (ADR 0010).
 - Retention jobs (phase 2) run on the job queue.
+
+## Amendment (2026-12-18)
+
+The audit chain cannot be changed, so it holds no value that must be erasable.
+An account's e-mail address and display name, in the entries that create or
+change an account, and the subject and issuer of a client certificate added or
+removed, are replaced by a reference and an HMAC-SHA256 of the value under a
+random key. The value, its key and which field it is go into
+`audit_personal_values`, with the account they belong to. The subject of a
+certificate presented with an unknown code belongs to no known account: such
+rows are erased by their age. Erasing the row pseudonymises the entry: the
+reference and the HMAC tell nothing of the value without the key. While the row
+is there, the HMAC shows whether it still holds the value recorded. The user
+name stays in the chain, to tell who did what, and so does the address of a
+failed sign-in, kept as evidence. The web tier may read and add these rows,
+neither change nor erase them: an account with such rows is not deleted, and
+the erasing is the retention job of phase 2, recorded as it erases. Entries
+written before keep their values.

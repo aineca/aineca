@@ -18,7 +18,7 @@ from sqlalchemy import select, update
 from werkzeug.test import TestResponse
 
 from aineca import audit
-from aineca.audit import chain
+from aineca.audit import chain, personal
 from aineca.auth import accounts, flows, locks, start_session, totp
 from aineca.db import get_session
 from aineca.models.auth import (
@@ -437,7 +437,12 @@ def test_remove_a_client_certificate(app: Flask, client: FlaskClient) -> None:
     removed = client.post(f"/account/certificates/{_id_of(app, ClientCertificate)}/remove")
     assert removed.location == "/account/?done=removed"
     assert opens() == 401
-    assert _log(app)[-1][0] == "auth.certificate.remove"
+    action, _target, details = _log(app)[-1]
+    assert action == "auth.certificate.remove"
+    assert "Robot" not in str(details)
+    with app.app_context():
+        [shown] = personal.reveal(get_session(), action, details)
+    assert shown.value == "CN=Robot,O=AINECA Tests,C=FR"
 
 
 def test_refused_client_certificates(app: Flask, client: FlaskClient) -> None:
