@@ -1084,15 +1084,18 @@ def test_revocation_requests_api(app: Flask) -> None:
 
 def test_ocsp_requests_stay_out_of_the_access_log(monkeypatch: pytest.MonkeyPatch) -> None:
     from gunicorn.config import Config
-    from gunicorn.glogging import Logger
 
     from aineca.gunicorn_conf import AccessLogger
 
     logged: list[str] = []
-    monkeypatch.setattr(
-        Logger, "access", lambda _s, _r, _q, env, _t: logged.append(env["PATH_INFO"])
-    )
     logger = AccessLogger(Config())
+    monkeypatch.setattr(logger, "_access_log_enabled", True)
+    monkeypatch.setattr(logger, "atoms", lambda _r, _q, env, _t: {"U": env["PATH_INFO"]})
+    monkeypatch.setattr(
+        logger.access_log,
+        "info",
+        lambda *_a, extra: logged.append(extra["request"]["path"]),
+    )
     for path in ("/pki/ocsp", "/pki/ocsp/MEow", "/pki/crl/a.crl", "/ra/"):
         logger.access(None, None, {"PATH_INFO": path}, None)
     assert logged == ["/pki/crl/a.crl", "/ra/"]

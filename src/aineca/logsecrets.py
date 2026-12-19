@@ -50,7 +50,10 @@ class HideSecrets(logging.Filter):
         Returns:
             Always true: the record is kept.
         """
-        message = record.getMessage()
+        try:
+            message = record.getMessage()
+        except Exception:  # noqa: BLE001 - a wrong log call: the handler reports it, never the caller
+            return True
         cleaned = hide_secrets(message)
         if cleaned != message:
             record.msg, record.args = cleaned, None

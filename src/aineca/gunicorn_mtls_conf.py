@@ -34,6 +34,7 @@ from aineca.gunicorn_conf import (
     limit_request_field_size,
     limit_request_fields,
     limit_request_line,
+    log_in_json,
     logger_class,
     loglevel,
     max_requests,
@@ -97,12 +98,13 @@ threads = int(_env("MTLS_THREADS", "8"))
 proc_name = "aineca-mtls"
 
 
-def on_starting(_server: Any) -> None:
-    """Check Valkey and the schema before the listener serves.
+def on_starting(server: Any) -> None:
+    """Log in JSON, and check Valkey and the schema before the listener serves.
 
     Args:
-        _server: The gunicorn arbiter.
+        server: The gunicorn arbiter.
     """
+    log_in_json(proc_name, server)
     refuse_open_valkey(proc_name)
     refuse_another_schema(proc_name)
 

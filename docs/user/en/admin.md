@@ -376,9 +376,10 @@ the one of your own machine, not a proxy's. If it is a proxy's, add that address
 `trusted_proxies` and restart `aineca-web`. Each proxy must also pass the header on and
 add the address it sees, as the samples do (`$proxy_add_x_forwarded_for` in Nginx).
 
-In the access log (`journalctl -u aineca-web`), each line starts with the client's
-address. It ends with `peer=`, who really connected, and `forwarded-for=`, the header as
-it came: a client can write anything there, so use it for investigations only.
+In the access log (`journalctl -u aineca-web`), each request has the client's
+address in `client`, then `peer`, who really connected, and `forwarded_for`, the
+header as it came: a client can write anything there, so use it for investigations
+only (see *Service logs* below).
 
 One-time links (account setup, sign-up, e-mail change) carry their secret in the
 address: AINECA writes `[hidden]` in its place, in the address and the referrer.
@@ -795,6 +796,30 @@ checkpoint in the database.
 When roles are shared, AINECA still works, but `aineca-manage db upgrade` and
 the signer say so each time they start: the protection of the audit chain then
 rests on the signed checkpoints and the syslog copy alone.
+
+## Service logs
+
+`aineca-web`, `aineca-mtls`, `aineca-worker` and each `aineca-signer@` write their
+logs to the system journal, one JSON object per line: `time` (UTC), `level`,
+`service`, `logger` and `message`, and after a failure, `exception` with its
+traceback. A line break or a control character sent by a client stays inside its
+value, so no one can add a line of their own. A log collector reads the fields
+without a pattern. A service that refuses to start says why in plain text, as do
+the errors of the logging itself; to read both yourself:
+
+```sh
+journalctl -u aineca-web -o cat | jq -R 'fromjson? // .'
+```
+
+A request in the access log also has `request`: `client`, `method`, `path`,
+`query`, `protocol`, `status`, `bytes`, `referrer`, `user_agent`, `duration_ms`,
+`peer` and `forwarded_for`. Its `message` keeps the usual line of a web server.
+Requests to the OCSP responder are not logged; the metrics count them.
+
+The commands an administrator runs (`aineca-signer` ceremonies, `flask`) still
+write plain text for a person to read. `AINECA_GUNICORN_LOG_LEVEL` in
+`/etc/default/aineca` sets the lowest level the web services write (`info` by
+default).
 
 ## Upgrading AINECA
 

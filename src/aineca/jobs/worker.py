@@ -7,14 +7,13 @@ It runs every queued job except signing, which only the signer runs.
 from __future__ import annotations
 
 import argparse
-import logging
 from collections.abc import Sequence
 
 from redis import Redis
 from redis.exceptions import RedisError
 from rq import Worker
 
-from aineca import clitext, create_app, schema
+from aineca import clitext, create_app, logjson, schema
 from aineca.clitext import N_, _
 from aineca.jobs import (
     DEFAULT_QUEUE,
@@ -90,7 +89,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     """
     clitext.setup()
     parser().parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logjson.setup(PROG)
     app = create_app()
     try:
         check_closed(app.config["REDIS_URL"])

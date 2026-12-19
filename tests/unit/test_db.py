@@ -8,7 +8,7 @@ from flask import Flask
 from sqlalchemy import text
 
 from aineca import db
-from tests.conftest import make_app
+from tests.conftest import gunicorn_arbiter, make_app
 
 
 def test_unconfigured_database(app: Flask) -> None:
@@ -186,8 +186,8 @@ def test_each_service_checks_the_schema(tmp_path: Path, monkeypatch: pytest.Monk
 
     monkeypatch.setattr(schema, "refuse_another_schema", refuse)
     for start in (
-        lambda: gunicorn_conf.on_starting(None),
-        lambda: gunicorn_mtls_conf.on_starting(None),
+        lambda: gunicorn_conf.on_starting(gunicorn_arbiter()),
+        lambda: gunicorn_mtls_conf.on_starting(gunicorn_arbiter()),
         lambda: worker.main([]),
     ):
         with pytest.raises(SystemExit):

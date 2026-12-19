@@ -282,3 +282,4 @@ Trust boundaries:
 | 2026-12-18 | RSA keys need a public exponent between 65537 and 2^256 − 1; the secret key needs 32 bytes or more; API answers are kept by no cache; the command wrappers give root's commands a terminal of their own. |
 | 2026-12-18 | Revoking a CA, and opening or widening an exception to the floor, take two CA administrators, checked again by the signer. |
 | 2026-12-19 | Failed sign-ins from an address are counted by each web process while Valkey is down; metrics answer only under their plain path; the sample Nginx configuration limits API and OCSP requests per address. |
+| 2026-12-19 | Services write their logs as one JSON object per line, each value escaped, one-time link secrets hidden. |

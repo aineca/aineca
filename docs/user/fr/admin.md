@@ -408,10 +408,11 @@ celle d'un mandataire, ajoutez-la à `trusted_proxies` et redémarrez `aineca-we
 Chaque mandataire doit aussi transmettre l'en-tête en y ajoutant l'adresse qu'il voit,
 comme dans les exemples (`$proxy_add_x_forwarded_for` pour Nginx).
 
-Dans le journal des accès (`journalctl -u aineca-web`), chaque ligne commence par
-l'adresse du client. Elle se termine par `peer=`, la machine qui s'est vraiment
-connectée, et `forwarded-for=`, l'en-tête tel que reçu : un client peut y écrire
-n'importe quoi, ne vous en servez que pour une enquête.
+Dans le journal des accès (`journalctl -u aineca-web`), chaque requête porte
+l'adresse du client dans `client`, puis `peer`, la machine qui s'est vraiment
+connectée, et `forwarded_for`, l'en-tête tel que reçu : un client peut y écrire
+n'importe quoi, ne vous en servez que pour une enquête (voir *Journaux des
+services* plus bas).
 
 Les liens à usage unique (configuration d'un compte, inscription, changement
 d'adresse e-mail) portent leur secret dans l'adresse : AINECA écrit `[hidden]` à
@@ -852,6 +853,32 @@ Quand des rôles sont partagés, AINECA fonctionne encore, mais
 `aineca-manage db upgrade` et le service de signature le disent à chaque
 démarrage : la protection de la chaîne d'audit repose alors sur les seuls points
 de contrôle signés et la copie syslog.
+
+## Journaux des services
+
+`aineca-web`, `aineca-mtls`, `aineca-worker` et chaque `aineca-signer@` écrivent
+leurs journaux dans le journal du système, un objet JSON par ligne : `time` (UTC),
+`level`, `service`, `logger` et `message`, et après un échec, `exception` avec la
+pile d'appels. Un saut de ligne ou un caractère de contrôle envoyé par un client
+reste dans sa valeur : personne ne peut ajouter une ligne de son cru. Un
+collecteur de journaux lit les champs sans motif. Un service qui refuse de démarrer
+dit pourquoi en texte simple, comme les erreurs de la journalisation elle-même ;
+pour lire les deux vous-même :
+
+```sh
+journalctl -u aineca-web -o cat | jq -R 'fromjson? // .'
+```
+
+Une requête du journal des accès porte aussi `request` : `client`, `method`,
+`path`, `query`, `protocol`, `status`, `bytes`, `referrer`, `user_agent`,
+`duration_ms`, `peer` et `forwarded_for`. Son `message` garde la ligne habituelle
+d'un serveur web. Les requêtes au répondeur OCSP ne sont pas journalisées ; les
+métriques les comptent.
+
+Les commandes qu'un administrateur lance (cérémonies `aineca-signer`, `flask`)
+écrivent toujours du texte simple, pour une personne. `AINECA_GUNICORN_LOG_LEVEL`
+dans `/etc/default/aineca` fixe le niveau le plus bas qu'écrivent les services web
+(`info` par défaut).
 
 ## Mettre AINECA à jour
 
