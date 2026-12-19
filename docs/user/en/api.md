@@ -25,7 +25,8 @@ ignores the browser's session, so a signed-in page cannot be used to call it.
   owner still holds, until it expires (at most 365
   days) or is revoked. AINECA keeps only a hash of it: a lost token cannot be
   shown again, create a new one. The audit log names the token used, such as
-  `max (API token backup script)`.
+  `max (API token backup script)`, and keeps that name: name a token for what
+  it does, not for whose it is. An account gives each name once.
 - **Client certificate.** When the administrator has set up the mTLS
   address (its own port or name, such as `https://mtls.pki.example.org`), a
   certificate registered from your account page, with proof of its key,

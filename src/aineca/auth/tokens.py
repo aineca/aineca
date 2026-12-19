@@ -10,10 +10,12 @@ from collections.abc import Iterable
 from typing import Final
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from aineca import tokennames
 from aineca.audit import chain
-from aineca.models.auth import ApiToken, User
+from aineca.models.auth import ApiToken, TokenName, User
 
 PREFIX: Final = "aineca_"
 MAX_DAYS: Final = 365
@@ -33,6 +35,10 @@ def digest(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
+class NameTakenError(ValueError):
+    """The account already gave one of its tokens, even a past one, this name."""
+
+
 def create(
     session: Session, user: User, name: str, days: int, roles: Iterable[str]
 ) -> tuple[ApiToken, str]:
@@ -46,14 +52,28 @@ def create(
         roles: The roles it acts with, among the owner's.
 
     Raises:
-        ValueError: If no role is given, or one the owner does not hold.
+        ValueError: If no role is given, or one the owner does not hold, or
+            if the name shows nothing.
+        NameTakenError: If the account already gave a token this name.
 
     Returns:
         The stored token and its secret, shown once.
     """
+    if not tokennames.fold(name):
+        raise ValueError("a token's name must show something")
     chosen = sorted(set(roles))
     if not chosen or not set(chosen) <= user.role_names:
         raise ValueError("a token acts with some of its owner's roles, and no other")
+    # The audit log names the token: one name, one token, ever (ADR 0043).
+    # A name taken, even by a request at the same moment, adds no row.
+    taken = (
+        insert(TokenName)
+        .values(user_id=user.id, digest=tokennames.name_digest(user.id, name))
+        .on_conflict_do_nothing(index_elements=[TokenName.user_id, TokenName.digest])
+        .returning(TokenName.user_id)
+    )
+    if session.execute(taken).first() is None:
+        raise NameTakenError(name)
     secret = PREFIX + secrets.token_urlsafe(32)
     token = ApiToken(
         roles=chosen,

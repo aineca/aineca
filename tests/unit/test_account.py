@@ -88,6 +88,27 @@ def _log(app: Flask) -> list[tuple[str, str, dict[str, Any]]]:
         return [(e.action, e.target, e.details) for e in reversed(entries)]
 
 
+def _swap(value: Any, values: dict[str, str | None]) -> Any:
+    if isinstance(value, dict):
+        if value.get("personal") in values:
+            return values[value["personal"]]
+        return {key: _swap(item, values) for key, item in value.items()}
+    return value
+
+
+def _revealed(app: Flask) -> list[tuple[str, str, dict[str, Any]]]:
+    """The log, with the values the entries refer to in place of the references."""
+    with app.app_context():
+        session = get_session()
+        entries = audit.list_entries(session, audit.EntryFilter(), 500)
+        shown = {
+            item.ref: item.value
+            for entry in entries
+            for item in personal.reveal(session, entry.action, entry.details)
+        }
+        return [(e.action, e.target, _swap(e.details, shown)) for e in reversed(entries)]
+
+
 def _password_step(app: Flask, password: str = PASSWORD) -> tuple[FlaskClient, TestResponse]:
     client = app.test_client()
     return client, client.post("/login", data={"username": "max", "password": password})
@@ -278,7 +299,9 @@ def test_remove_then_add_the_authenticator_app(
     new = _new_seed(client)
     client.post("/account/totp", data={"code": totp.code_at(new, totp.current_step())})
     assert _factors(app) == (True, ["YubiKey"])
-    changes = [(a, d) for a, _t, d in _log(app) if a.startswith("auth.factor.")]
+    # The name given to a key may be a person's: kept apart from the chain.
+    assert "YubiKey" not in str(_log(app))
+    changes = [(a, d) for a, _t, d in _revealed(app) if a.startswith("auth.factor.")]
     assert changes == [
         ("auth.factor.add", {"kind": "webauthn", "name": "YubiKey"}),
         ("auth.factor.remove", {"kind": "totp"}),
@@ -362,10 +385,10 @@ def test_names_of_keys(app: Flask, client: FlaskClient) -> None:
 # API tokens ---------------------------------------------------------------------------
 
 
-def _token(client: FlaskClient, roles: tuple[str, ...] = ("auditor",)) -> dict[str, str]:
-    page = client.post(
-        "/account/tokens", data={"name": "script", "days": "30", "roles": list(roles)}
-    )
+def _token(
+    client: FlaskClient, roles: tuple[str, ...] = ("auditor",), name: str = "script"
+) -> dict[str, str]:
+    page = client.post("/account/tokens", data={"name": name, "days": "30", "roles": list(roles)})
     found = re.search(r"aineca_[A-Za-z0-9_-]{40,}", page.get_data(as_text=True))
     assert found is not None
     assert found[0] not in client.get("/account/").get_data(as_text=True)
@@ -378,7 +401,9 @@ def test_revoke_a_token(app: Flask, client: FlaskClient) -> None:
     revoked = client.post(f"/account/tokens/{_id_of(app, ApiToken)}/revoke")
     assert revoked.location == "/account/?done=revoked"
     assert app.test_client().get("/api/v1/me", headers=headers).status_code == 401
-    assert ("auth.token.revoke", "user:max", {"name": "script"}) in _log(app)
+    assert "script" not in str(_log(app))
+    assert ("auth.token.create", "user:max") in [(a, t) for a, t, _d in _log(app)]
+    assert ("auth.token.revoke", "user:max", {"name": "script"}) in _revealed(app)
 
 
 @pytest.mark.parametrize(
@@ -508,7 +533,7 @@ def test_sign_out_everywhere_else_may_revoke_the_tokens(app: Flask, client: Flas
     data = {"revoke_tokens": "1"}
     assert client.post("/account/sessions/end", data=data).status_code == 303
     assert app.test_client().get("/api/v1/me", headers=kept).status_code == 401
-    assert ("auth.token.revoke", "user:max", {"name": "script"}) in _log(app)
+    assert ("auth.token.revoke", "user:max", {"name": "script"}) in _revealed(app)
 
 
 def test_a_new_password_may_revoke_the_tokens(app: Flask, client: FlaskClient) -> None:
@@ -521,7 +546,7 @@ def test_a_new_password_may_revoke_the_tokens(app: Flask, client: FlaskClient) -
 def test_a_token_acts_with_the_roles_chosen(app: Flask) -> None:
     owner = app.test_client()
     sign_in(app, owner, "ana", ("admin", "auditor"))
-    full, narrow = _token(owner, ("admin", "auditor")), _token(owner, ("auditor",))
+    full, narrow = _token(owner, ("admin", "auditor")), _token(owner, ("auditor",), "audit")
     api = app.test_client()
     assert "users.manage" in api.get("/api/v1/me", headers=full).get_json()["permissions"]
     permissions = api.get("/api/v1/me", headers=narrow).get_json()["permissions"]

@@ -28,7 +28,9 @@ L'API ignore la session du navigateur : une page connectée ne peut pas servir
   (365 jours au plus) ou sa révocation. AINECA n'en garde qu'une empreinte :
   un jeton perdu ne peut pas être réaffiché, créez-en un autre. Le journal
   d'audit nomme le jeton utilisé, par exemple
-  `max (API token backup script)`.
+  `max (API token backup script)`, et garde ce nom : nommez un jeton d'après
+  ce qu'il fait, pas d'après la personne à qui il sert. Un compte ne donne
+  chaque nom qu'une fois.
 - **Certificat client.** Quand l'administrateur a mis en place l'adresse
   mTLS (un port ou un nom dédié, par exemple
   `https://mtls.pki.example.org`), un certificat enregistré depuis la page de

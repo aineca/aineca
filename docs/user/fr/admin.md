@@ -538,14 +538,16 @@ vérification lit la chaîne telle qu'elle était à son début : les entrées
 ### Adresses e-mail et noms
 
 Une entrée ne peut pas être modifiée, alors que les données d'une personne
-doivent pouvoir être effacées. Les entrées sur les comptes et les certificats
-clients gardent donc le nom d'utilisateur, qui dit qui a fait quoi, mais ni
-l'adresse e-mail, ni le nom affiché, ni le sujet ou l'émetteur d'un certificat
-client. À leur place, une entrée garde une référence et un HMAC de la valeur ;
-la valeur elle-même est conservée à côté de la chaîne, sous **Valeurs
-personnelles** sur la page de l'entrée, et dans le champ `personal` de l'API. Une fois une valeur effacée, l'entrée ne la dit
-plus, et la chaîne se vérifie toujours. Une valeur modifiée après coup apparaît
-comme *modifiée*.
+doivent pouvoir être effacées. Les entrées gardent donc le nom d'utilisateur,
+qui dit qui a fait quoi, mais ni l'adresse e-mail ni le nom affiché d'un compte,
+ni le sujet ou l'émetteur d'un certificat client, ni le nom donné à un jeton ou
+à une clé de sécurité (le nom d'un jeton reste toutefois dans l'auteur de ce
+qu'il fait), ni le nom d'utilisateur et l'adresse d'expéditeur du serveur de
+mail. À leur place, une entrée garde une référence et un HMAC de la valeur ; la
+valeur elle-même est conservée à côté de la chaîne, sous **Valeurs
+personnelles** sur la page de l'entrée, et dans le champ `personal` de l'API.
+Une fois une valeur effacée, l'entrée ne la dit plus, et la chaîne se vérifie
+toujours. Une valeur modifiée après coup apparaît comme *modifiée*.
 
 L'effacement viendra avec les règles de conservation d'une version ultérieure :
 AINECA n'efface pas encore ces valeurs, et les pages web ne le peuvent pas. Les

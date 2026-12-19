@@ -213,6 +213,25 @@ class ApiToken(Base):
     roles: Mapped[list[str]] = mapped_column(ARRAY(Text))
 
 
+class TokenName(Base):
+    """A name an account gave one of its API tokens, known once the token is gone.
+
+    The audit log names a token by its name when it acts (ADR 0027): an account
+    never gives two tokens the same name, so that the log tells which one
+    acted. Only a SHA-256 fingerprint of the account and the folded name is
+    kept (:func:`aineca.tokennames.name_digest`): personal data still, to be
+    erased with the account's data by the retention job (ADR 0019).
+    """
+
+    __tablename__ = "api_token_names"
+    __table_args__ = (CheckConstraint("length(digest) = 32", name="digest_length"),)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    digest: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+
+
 class WebSession(Base):
     """A signed-in session of the web pages; signing out deletes it.
 

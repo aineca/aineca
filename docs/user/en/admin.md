@@ -503,13 +503,15 @@ written meanwhile are left for the next one.
 ### E-mail addresses and names
 
 An entry cannot be changed, while a person's data must be erasable. So the
-entries about accounts and client certificates hold the user name, which says
-who did what, but not the e-mail address nor the display name, nor the subject
-or issuer of a client certificate. In their place, an entry holds a reference
-and an HMAC of the value; the value itself is kept beside the chain, under
-**Personal values** on the entry's page, and in the `personal` field of the API. Once a value is erased, the entry no
-longer tells it, and the chain still verifies. A value changed after the fact
-shows as *altered*.
+entries hold the user name, which says who did what, but not the e-mail address
+nor the display name of an account, nor the subject or issuer of a client
+certificate, nor the name given to a token or a security key (a token's name
+stays, though, in the actor of the entries the token writes), nor the mail
+server's user name and sender address. In their place, an entry holds a
+reference and an HMAC of the value; the value itself is kept beside the chain,
+under **Personal values** on the entry's page, and in the `personal` field of
+the API. Once a value is erased, the entry no longer tells it, and the chain
+still verifies. A value changed after the fact shows as *altered*.
 
 Erasing comes with the retention rules of a later version: AINECA does not
 erase these values yet, and the web pages cannot. Entries written by earlier

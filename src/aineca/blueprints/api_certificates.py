@@ -91,6 +91,7 @@ class Registrations(MethodView):
                         # Whoever's certificate it is: no account to tie it to.
                         details=personal.apart(
                             session,
+                            "auth.certificate.add",
                             {"reason": "unknown or expired code", "subject": cert.subject},
                             user_id=None,
                         ),

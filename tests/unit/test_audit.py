@@ -852,7 +852,7 @@ def test_db_upgrade_renews_the_signer_rights(audit_app: Flask, signer_role: str)
     runner = audit_app.test_cli_runner()
     assert runner.invoke(args=["db", "upgrade"]).exit_code == 0
     with audit_app.app_context(), Session(get_engine()) as session:
-        for table in ("users", "audit_personal_values"):
+        for table in ("users", "audit_personal_values", "api_token_names"):
             rights = "SELECT, INSERT, UPDATE, DELETE, TRUNCATE"
             query = text(f"SELECT has_table_privilege(:role, :table, '{rights}')")
             granted = session.execute(query, {"role": signer_role, "table": table})

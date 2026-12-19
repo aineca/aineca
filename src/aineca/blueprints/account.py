@@ -30,7 +30,7 @@ from flask_babel import gettext as _
 from flask_babel import lazy_gettext as _l
 from werkzeug.wrappers import Response
 
-from aineca import audit, authorities, mail, signup
+from aineca import audit, authorities, mail, signup, tokennames
 from aineca.audit import chain, personal
 from aineca.auth import (
     accounts,
@@ -69,7 +69,8 @@ def _record(action: str, outcome: str = "done", **details: Any) -> None:
         action=action,
         outcome=outcome,
         target=accounts.target(user),
-        details=details,
+        # Names given to tokens and keys, and certificate names, kept apart.
+        details=personal.apart(get_session(), action, details, user_id=user.id),
     )
 
 
@@ -436,7 +437,8 @@ def token_create() -> str | tuple[str, int]:
     name = inputs.line("name", tokens.MAX_NAME)
     lifetime = inputs.whole("days")
     roles = frozenset(inputs.several("roles"))
-    if not name or not 1 <= lifetime <= tokens.MAX_DAYS:
+    # A name of invisible characters only would show blank in the audit log.
+    if not tokennames.fold(name) or not 1 <= lifetime <= tokens.MAX_DAYS:
         return _page(
             token_error=_(
                 "Give the token a name, and a lifetime from 1 to %(num)d days.",
@@ -445,7 +447,15 @@ def token_create() -> str | tuple[str, int]:
         ), 400
     if not roles or not roles <= user.role_names:
         return _page(token_error=_("Choose at least one of your roles for the token.")), 400
-    token, secret = tokens.create(get_session(), user, name, lifetime, roles)
+    try:
+        token, secret = tokens.create(get_session(), user, name, lifetime, roles)
+    except tokens.NameTakenError:
+        return _page(
+            token_error=_(
+                "You already gave a token this name, or one that looks the same: the audit "
+                "log tells tokens apart by their names. Choose another."
+            )
+        ), 400
     _record(
         "auth.token.create",
         name=name,
@@ -567,13 +577,6 @@ def certificate_remove(certificate_id: int) -> Response:
     if cert is None:
         abort(404)
     user.certificates.remove(cert)
-    _record(
-        "auth.certificate.remove",
-        **personal.apart(
-            get_session(),
-            {"subject": cert.subject, "sha256": cert.fingerprint.hex()},
-            user_id=user.id,
-        ),
-    )
+    _record("auth.certificate.remove", subject=cert.subject, sha256=cert.fingerprint.hex())
     get_session().commit()
     return redirect(url_for("account.index", done="removed"), code=303)

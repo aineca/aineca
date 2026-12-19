@@ -1997,6 +1997,12 @@ msgstr "Facteur perdu"
 msgid "Lower-case letters, digits, dots, dashes and underscores."
 msgstr "Lettres minuscules, chiffres, points, tirets et tirets bas."
 
+msgid "Mail sender address"
+msgstr "Adresse d'expéditeur des mails"
+
+msgid "Mail server user name"
+msgstr "Nom d'utilisateur du serveur de mail"
+
 msgid "Main"
 msgstr "Principal"
 
@@ -2068,6 +2074,9 @@ msgstr "NOM"
 
 msgid "Name"
 msgstr "Nom"
+
+msgid "Name of a token or key"
+msgstr "Nom d'un jeton ou d'une clé"
 
 msgid "Name of this key, to recognise it later"
 msgstr "Nom de cette clé, pour la reconnaître plus tard"
@@ -3605,11 +3614,12 @@ msgstr ""
 "port attend STARTTLS, choisissez STARTTLS au lieu de TLS."
 
 msgid ""
-"The entry holds only a reference to each e-mail address or name, "
+"The entry holds only a reference to each e-mail address, name or login, "
 "including those in a certificate, so that it can be erased."
 msgstr ""
-"L'entrée ne garde qu'une référence à chaque adresse e-mail ou nom, y "
-"compris ceux d'un certificat, pour qu'ils puissent être effacés."
+"L'entrée ne garde qu'une référence à chaque adresse e-mail, nom ou "
+"identifiant, y compris ceux d'un certificat, pour qu'ils puissent être "
+"effacés."
 
 #, python-format
 msgid ""
@@ -4792,6 +4802,14 @@ msgstr "En-tête X-Forwarded-For"
 
 msgid "YEARS"
 msgstr "ANS"
+
+msgid ""
+"You already gave a token this name, or one that looks the same: the audit"
+" log tells tokens apart by their names. Choose another."
+msgstr ""
+"Vous avez déjà donné ce nom à un jeton, ou un nom qui lui ressemble : le "
+"journal d'audit distingue les jetons par leur nom. Choisissez-en un "
+"autre."
 
 msgid "You already have an account"
 msgstr "Vous avez déjà un compte"

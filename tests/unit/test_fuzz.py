@@ -129,6 +129,7 @@ NAMES = (
     "proof-signature",
     "headers",
     "signer-settings",
+    "token-names",
 )  # fmt: skip
 
 

@@ -1729,6 +1729,12 @@ msgstr ""
 msgid "Lower-case letters, digits, dots, dashes and underscores."
 msgstr ""
 
+msgid "Mail sender address"
+msgstr ""
+
+msgid "Mail server user name"
+msgstr ""
+
 msgid "Main"
 msgstr ""
 
@@ -1791,6 +1797,9 @@ msgid "NAME"
 msgstr ""
 
 msgid "Name"
+msgstr ""
+
+msgid "Name of a token or key"
 msgstr ""
 
 msgid "Name of this key, to recognise it later"
@@ -3118,7 +3127,7 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The entry holds only a reference to each e-mail address or name, "
+"The entry holds only a reference to each e-mail address, name or login, "
 "including those in a certificate, so that it can be erased."
 msgstr ""
 
@@ -4097,6 +4106,11 @@ msgid "X-Forwarded-For header"
 msgstr ""
 
 msgid "YEARS"
+msgstr ""
+
+msgid ""
+"You already gave a token this name, or one that looks the same: the audit"
+" log tells tokens apart by their names. Choose another."
 msgstr ""
 
 msgid "You already have an account"

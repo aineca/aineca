@@ -24,6 +24,8 @@ from aineca._confusables import CONFUSABLES
 _LOOKS_LIKE: Final = {
     chr(int(code, 16)): letter for letter, codes in CONFUSABLES.items() for code in codes.split()
 }
+#: Each lookalike, with the Latin letter or digit it is drawn as.
+LOOKS_LIKE: Final[Mapping[str, str]] = _LOOKS_LIKE
 # Letters of living languages written in Latin: readers expect them.
 _USUAL: Final = frozenset("\u0131\u00fe\u00de\u017f\u0192")
 # A whole word in one of these reads as Latin; a whole word in Arabic does not.
@@ -120,6 +122,19 @@ def _decoded(domain: str) -> str:
                 shown = label
         labels.append(shown if shown.isprintable() else label)
     return ".".join(labels)
+
+
+def as_latin(text: str) -> str:
+    """The text with each lookalike replaced by the Latin letter or digit it looks like.
+
+    Args:
+        text: The text.
+
+    Returns:
+        It as a reader may take it: ``backup`` written with a Cyrillic "a"
+        reads ``backup``.
+    """
+    return "".join(_LOOKS_LIKE.get(letter, letter) for letter in text)
 
 
 def check(field: str, text: str) -> Lookalike | None:

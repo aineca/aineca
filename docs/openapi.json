@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev54"
+    "version": "0.1.0.dev55"
   },
   "security": [
     {
@@ -2173,13 +2173,13 @@
           },
           "details": {
             "type": "object",
-            "description": "As in the chain. An e-mail address, a name, or the subject or issuer of a client certificate is a reference: {\"personal\": ref, \"hmac_sha256\": hex}",
+            "description": "As in the chain. An e-mail address, a name (of an account, a token or a security key), the subject or issuer of a client certificate, and the mail server's login and sender are references: {\"personal\": ref, \"hmac_sha256\": hex}",
             "additionalProperties": {}
           },
           "personal": {
             "readOnly": true,
             "type": "array",
-            "description": "The values the references stand for: field (display_name, email, subject or issuer), when (before, after or empty), ref, state (present, erased or altered), and the value when present"
+            "description": "The values the references stand for: field (display_name, email, subject, issuer, name, username or sender), when (before, after or empty), ref, state (present, erased or altered), and the value when present"
           },
           "hash": {
             "readOnly": true,

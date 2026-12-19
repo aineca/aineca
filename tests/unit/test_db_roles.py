@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from aineca import audit
-from aineca.auth import accounts
+from aineca.auth import accounts, tokens
 from aineca.db import get_engine, get_session
 from tests.conftest import make_app
 
@@ -91,10 +91,11 @@ def test_the_web_tier_only_appends_to_the_audit_chain(
         session.execute(text("SELECT count(*) FROM users")).scalar_one()
         session.execute(text("DELETE FROM users WHERE false"))
         session.rollback()
-        # It adds the personal values the chain refers to.
-        accounts.create(
+        # It adds the personal values the chain refers to, and token names.
+        sam, _secret = accounts.create(
             session, actor="max", username="sam", roles=["subscriber"], email="sam@example.org"
         )
+        tokens.create(session, sam, "script", 1, ["subscriber"])
         session.commit()
     _denied(
         as_web,
@@ -116,6 +117,8 @@ def test_the_web_tier_only_appends_to_the_audit_chain(
         "UPDATE audit_personal_values SET value = 'x'",
         # Erasing goes with a record of it, the retention job's, not the web tier's.
         "DELETE FROM audit_personal_values",
+        "UPDATE api_token_names SET digest = digest",
+        "DELETE FROM api_token_names",
     )
 
 

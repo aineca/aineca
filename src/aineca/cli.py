@@ -278,7 +278,8 @@ def _grant_web(engine: Engine, role: str) -> None:
     and to the records of who opened an account and of the keys reported as
     compromised: it cannot change or delete an
     entry, write a checkpoint or move the head itself (ADR 0042). It only adds
-    the personal values the chain refers to (ADR 0019). It never truncates a
+    the personal values the chain refers to (ADR 0019), and the digests of
+    the names tokens were given (ADR 0043). It never truncates a
     table, nor touches the schema.
 
     Args:
@@ -310,6 +311,10 @@ def _grant_web(engine: Engine, role: str) -> None:
         # never changes them, and erasing is not its own to do (ADR 0019).
         if connection.scalar(text("SELECT to_regclass('public.audit_personal_values')")):
             statements.append(f"REVOKE UPDATE, DELETE ON audit_personal_values FROM {quoted}")
+        # What tokens were named (digests): added, never changed; erased with
+        # the account's data, not by the web tier (ADR 0019).
+        if connection.scalar(text("SELECT to_regclass('public.api_token_names')")):
+            statements.append(f"REVOKE UPDATE, DELETE ON api_token_names FROM {quoted}")
         _run_grants(connection, statements)
         _grant_lock(connection, quoted, "UPDATE")
 

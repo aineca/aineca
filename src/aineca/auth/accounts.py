@@ -261,7 +261,7 @@ def create(
         actor=actor,
         action="user.create",
         target=target(user),
-        details=_personal_apart(session, user, describe(user)),
+        details=personal.apart(session, "user.create", describe(user), user_id=user.id),
     )
     return user, secret
 
@@ -344,23 +344,9 @@ def update(
             actor=actor,
             action="user.update",
             target=target(user),
-            details=_personal_apart(session, user, changes),
+            details=personal.apart(session, "user.update", changes, user_id=user.id),
         )
     return changes
-
-
-def _personal_apart(session: Session, user: User, details: dict[str, Any]) -> dict[str, Any]:
-    """The details of an entry, with the e-mail address and display name apart.
-
-    Args:
-        session: The database session.
-        user: The account the values belong to.
-        details: Fields, each a value or ``{"before": ..., "after": ...}``.
-
-    Returns:
-        A copy for the audit chain (ADR 0019).
-    """
-    return personal.apart(session, details, user_id=user.id)
 
 
 def _lock(session: Session, user: User) -> None:
@@ -508,14 +494,15 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
         actor=actor,
         action="user.email.confirm",
         target=target(user),
-        details=_personal_apart(
+        details=personal.apart(
             session,
-            user,
+            "user.email.confirm",
             {
                 name: {"before": before[name], "after": after[name]}
                 for name in ("email", "email_verified")
                 if before[name] != after[name]
             },
+            user_id=user.id,
         ),
     )
 
