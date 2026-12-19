@@ -36,6 +36,7 @@ SECTION_FOR_BLUEPRINT = {
     "account": "account",
     "auth": "account",
     "signup": "account",
+    "setuplink": "account",
     "api": "api",
     "protocols": "protocols",
 }

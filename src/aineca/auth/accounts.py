@@ -154,18 +154,19 @@ def end_sessions(session: Session, user: User) -> None:
     session.execute(delete(CertificateChallenge).where(CertificateChallenge.user_id == user.id))
 
 
-def new_setup_secret(user: User) -> str:
+def new_setup_secret(user: User, hours: int = SETUP_HOURS) -> str:
     """Give the account a new one-time setup link secret.
 
     Args:
         user: The account.
+        hours: How long the link works.
 
     Returns:
         The secret, to put in the link; only its hash is kept.
     """
     secret = secrets.token_urlsafe(32)
     user.setup_hash = hashlib.sha256(secret.encode()).digest()
-    user.setup_expires = chain.now() + datetime.timedelta(hours=SETUP_HOURS)
+    user.setup_expires = chain.now() + datetime.timedelta(hours=hours)
     return secret
 
 

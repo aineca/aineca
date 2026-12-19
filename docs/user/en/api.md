@@ -66,7 +66,7 @@ when there is one, `message`.
 | `/api/v1/ca-certificates` | The CAs' certificates in PEM; `/api/v1/ca-certificates/<name>` adds the `chain` | anyone |
 | `/api/v1/me` | Your account, roles and permissions | everyone |
 | `/api/v1/me/tokens` | Your tokens; `DELETE /api/v1/me/tokens/<id>` revokes one | everyone |
-| `/api/v1/users` | Accounts: list, create (returns the setup link), read, change, reset | administrators; auditors read |
+| `/api/v1/users` | Accounts: list, create (returns the setup link, or sends a subscriber's with `send_link`), read, change, reset | administrators; auditors read |
 | `/api/v1/settings` | Self-registration and the mail server: read, change (`PATCH`) | administrators |
 | `/api/v1/authorities` | CAs: list, import, read, update the certificate (`PUT`), remove | CA administrators |
 | `/api/v1/ca-profiles` | CA profiles; `/versions` adds the `file` for the ceremony and its `file_sha256`; `POST …/versions/<n>/downloads` makes a command that fetches it once | CA administrators |
@@ -74,7 +74,7 @@ when there is one, `message`.
 | `/api/v1/officers` | Registration officers: list with their profiles, attach to every profile (`PATCH`) | CA administrators |
 | `/api/v1/my/...` | Your profiles, requests (list, file, follow, withdraw) and certificates | subscribers |
 | `/api/v1/registration/...` | Requests (approve, reject, send to the signer again) and certificates (revoke) of the profiles you are attached to; `/open-profiles`: those open to self-registration | Registration officers |
-| `/api/v1/subscribers` | Subscribers: list, invite (returns the setup link), read, change, reset | Registration officers |
+| `/api/v1/subscribers` | Subscribers: list, invite (returns the setup link, or sends it with `send_link`), read, change, reset | Registration officers |
 | `/api/v1/audit/...` | Audit log: entries, verification, checkpoints, import | see [Administration](admin) |
 
 ## Lists

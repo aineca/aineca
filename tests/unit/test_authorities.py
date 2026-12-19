@@ -527,6 +527,8 @@ def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(
             "DROP INDEX uq_users_confirmed_email",
             "DROP INDEX " + ", ".join(LOOKUP_INDEXES),
             "DROP TABLE audit_verifications",
+            "ALTER TABLE users DROP COLUMN setup_by_mail",
+            "ALTER TABLE email_confirmations DROP COLUMN purpose, DROP COLUMN actor",
             "UPDATE alembic_version SET version_num = '0014'",
         ):
             session.execute(text(statement))
@@ -576,6 +578,8 @@ def test_the_upgrade_revokes_a_key_condemned_under_another_name(
             "DROP INDEX uq_users_confirmed_email",
             "DROP INDEX " + ", ".join(LOOKUP_INDEXES),
             "DROP TABLE audit_verifications",
+            "ALTER TABLE users DROP COLUMN setup_by_mail",
+            "ALTER TABLE email_confirmations DROP COLUMN purpose, DROP COLUMN actor",
             "UPDATE alembic_version SET version_num = '0014'",
         ):
             session.execute(text(statement))

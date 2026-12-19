@@ -18,7 +18,15 @@ from aineca import audit, inputs, mail, settings, signup
 from aineca.audit import personal
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
 from aineca.auth.roles import ROLES
-from aineca.blueprints._api_fields import Line, NamePageSchema, computed
+from aineca.blueprints._accounts import SETUP_MAIL_STATUS
+from aineca.blueprints._api_fields import (
+    SEND_LINK,
+    Line,
+    NamePageSchema,
+    computed,
+    link_sent_field,
+    setup_link_field,
+)
 from aineca.config import SMTP_SECURITY
 from aineca.db import get_session
 from aineca.jobs import worker_state
@@ -102,6 +110,7 @@ class NewUserSchema(ma.Schema):
         load_default=list,
         metadata={"description": "admin, ca, ra, auditor or subscriber"},
     )
+    send_link = ma.fields.Boolean(load_default=False, metadata={"description": SEND_LINK})
 
 
 class UserChangeSchema(ma.Schema):
@@ -121,9 +130,8 @@ class SetupSchema(ma.Schema):
     """An account and its one-time setup link."""
 
     user = ma.fields.Nested(UserSchema, required=True)
-    setup_link = ma.fields.String(
-        required=True, metadata={"description": "Give it to the owner; it works once, for 72 hours"}
-    )
+    setup_link = setup_link_field(accounts.SETUP_HOURS)
+    link_sent = link_sent_field()
 
 
 class MeSchema(ma.Schema):
@@ -175,12 +183,19 @@ class MailServerSchema(ma.Schema):
     )
 
 
+_SETUP_BY_MAIL = (
+    "Whether a subscriber's setup link may go by e-mail: when their account is created "
+    "with send_link, or when they ask for a new one before setting it up"
+)
+
+
 class SettingsSchema(ma.Schema):
     """Changes to the settings kept in the database; omitted ones stay as they are."""
 
     self_registration = ma.fields.Boolean(
         metadata={"description": "Whether people may create their own account"}
     )
+    setup_by_mail = ma.fields.Boolean(metadata={"description": _SETUP_BY_MAIL})
     self_approval = ma.fields.Boolean(
         metadata={
             "description": "Whether the profiles that say so let officers approve their "
@@ -203,6 +218,7 @@ class SettingsStateSchema(ma.Schema):
     self_registration = ma.fields.Boolean(
         required=True, metadata={"description": "Whether people may create their own account"}
     )
+    setup_by_mail = ma.fields.Boolean(required=True, metadata={"description": _SETUP_BY_MAIL})
     self_approval = ma.fields.Boolean(
         required=True,
         metadata={
@@ -256,16 +272,27 @@ class Users(MethodView):
     @blp.arguments(NewUserSchema)  # type: ignore[untyped-decorator]
     @blp.response(201, SetupSchema)  # type: ignore[untyped-decorator]
     def post(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Create an account; its owner sets it up from the link returned."""
+        """Create an account; its owner sets it up from the link returned or sent."""
+        session = get_session()
+        send = data.pop("send_link")
         try:
             user, secret = accounts.create(
-                get_session(), actor=current_actor(), opened_by=current_user(), **data
+                session, actor=current_actor(), opened_by=current_user(), **data
+            )
+            given = signup.give_setup_link(
+                session, user, secret, send=send, actor=current_actor(), language=str(get_locale())
             )
         except accounts.AccountError as exc:
-            get_session().rollback()
+            session.rollback()
             abort(409 if exc.code in CONFLICTS else 422, message=ERRORS[exc.code])
-        get_session().commit()
-        return {"user": user, "setup_link": flows.setup_link(secret)}
+        except signup.SignupError as exc:
+            session.rollback()
+            abort(SETUP_MAIL_STATUS.get(exc.code, 503), message=str(exc))
+        return {
+            "user": user,
+            "setup_link": flows.setup_link(given.secret) if given.secret else None,
+            "link_sent": given.sent_to is not None,
+        }
 
 
 @blp.route("/<username>")
@@ -308,7 +335,7 @@ class UserReset(MethodView):
         )
         get_session().commit()
         signup.tell_reset(get_session(), user, language=str(get_locale()))
-        return {"user": user, "setup_link": flows.setup_link(secret)}
+        return {"user": user, "setup_link": flows.setup_link(secret), "link_sent": False}
 
 
 @options.route("")
@@ -321,6 +348,7 @@ class Settings(MethodView):
         session = get_session()
         return {
             "self_registration": settings.get(session, settings.SELF_REGISTRATION),
+            "setup_by_mail": settings.get(session, settings.SETUP_BY_MAIL),
             "self_approval": settings.self_approval(session),
             "mail": mail.server(session),
             "mail_from_file": mail.from_file() is not None,
@@ -340,6 +368,10 @@ class Settings(MethodView):
                 mail.configure(session, actor=current_actor(), value=server)
             if "self_registration" in data:
                 signup.allow(session, actor=current_actor(), value=data["self_registration"])
+            if "setup_by_mail" in data:
+                signup.allow_setup_by_mail(
+                    session, actor=current_actor(), value=data["setup_by_mail"]
+                )
             if "self_approval" in data:
                 settings.change(
                     session,

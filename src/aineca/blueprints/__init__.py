@@ -13,10 +13,12 @@ from flask_babel import gettext as _
 from flask_babel import lazy_gettext as _l
 from flask_wtf.csrf import CSRFError
 from gunicorn.http.errors import NoMoreData, ParseException
+from sqlalchemy.exc import OperationalError
 from werkzeug.exceptions import BadHost, HTTPException
 from werkzeug.wrappers import Response
 
 from aineca import auth, inputs, lookalikes, security
+from aineca import signup as signup_rules
 from aineca import subscribers as subscriber_rules
 from aineca.blueprints import (
     _done,
@@ -37,6 +39,7 @@ from aineca.blueprints import (
     protocols,
     public,
     ra,
+    setuplink,
     signin,
     signup,
     subscribers,
@@ -44,7 +47,7 @@ from aineca.blueprints import (
     validation,
 )
 from aineca.blueprints._pki_labels import KEY_TYPE_LABELS, LOOKALIKE_FIELDS
-from aineca.db import get_session
+from aineca.db import DatabaseNotConfiguredError, get_session
 from aineca.models.auth import User
 
 # Navigation, in display order: (endpoint, label, permissions). An entry with
@@ -159,6 +162,17 @@ def _refused_form(error: CSRFError) -> str:
     )
 
 
+def _setup_links_by_mail() -> bool:
+    """Whether to offer a new setup link by e-mail; the page stays up without a database."""
+    try:
+        return signup_rules.setup_by_mail(get_session())
+    except DatabaseNotConfiguredError:
+        return False
+    except OperationalError:
+        current_app.logger.warning("the database is out of reach", exc_info=True)
+        return False
+
+
 def _subscriber_page(user: User) -> bool:
     """Whether the current account can open this account's subscriber page.
 
@@ -229,6 +243,7 @@ def register(app: Flask) -> None:
         account,
         signin,
         signup,
+        setuplink,
         protocols,
         helpdocs,
         ops,
@@ -239,6 +254,7 @@ def register(app: Flask) -> None:
     app.jinja_env.globals["nav_visible"] = _visible
     app.jinja_env.globals["nav_current"] = _nav_current
     app.jinja_env.globals["subscriber_page"] = _subscriber_page
+    app.jinja_env.globals["setup_links_by_mail"] = _setup_links_by_mail
     app.jinja_env.globals["last_done"] = _done.last
     app.jinja_env.globals["help_section"] = helpdocs.section_for
     app.jinja_env.globals["utc_zone"] = datetime.UTC

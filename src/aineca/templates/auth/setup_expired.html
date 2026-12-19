@@ -5,5 +5,8 @@
 <h1>{{ _("Link no longer valid") }}</h1>
 <p class="lead">{{ _("This setup link has expired, was already used, or belongs to an account that is disabled.") }}</p>
 <p>{{ _("Ask whoever gave it to you for a new one. If you set your account up already, sign in.") }}</p>
+{%- if setup_links_by_mail() %}
+<p><a href="{{ url_for('setuplink.index') }}">{{ _("Your link came by e-mail? Get a new one by e-mail") }}</a></p>
+{%- endif %}
 <p><a class="button" href="{{ url_for('auth.login') }}">{{ _("Sign in") }}</a></p>
 {% endblock %}

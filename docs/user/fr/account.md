@@ -2,7 +2,15 @@
 
 Chaque personne a son propre compte. Un administrateur ou un opérateur d'AE le
 crée et vous remet un **lien de configuration**, qui ne sert qu'une fois, pendant
-72 heures.
+72 heures. Si votre organisation le permet, le lien d'un abonné peut aussi
+arriver par e-mail : il ne sert alors qu'une fois, pendant 24 heures.
+
+Si votre lien est arrivé par e-mail et a expiré, ou n'est jamais arrivé, la page
+de connexion propose **Recevoir un lien de configuration par e-mail** : indiquez
+votre adresse, et AINECA envoie un nouveau lien si un compte en attente de
+configuration l'utilise. La page répond de la même façon pour toute adresse. Cela
+ne vaut que pour un compte d'abonné jamais configuré ; sinon, adressez-vous à
+votre opérateur d'AE.
 
 ## Créer votre compte vous-même
 

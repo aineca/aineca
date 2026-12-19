@@ -74,7 +74,7 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | `/api/v1/ca-certificates` | Certificats des AC en PEM ; `/api/v1/ca-certificates/<nom>` ajoute la `chain` | tout le monde |
 | `/api/v1/me` | Votre compte, vos rôles et vos permissions | chaque compte |
 | `/api/v1/me/tokens` | Vos jetons ; `DELETE /api/v1/me/tokens/<id>` en révoque un | chaque compte |
-| `/api/v1/users` | Comptes : lister, créer (renvoie le lien de configuration), lire, modifier, réinitialiser | administrateurs ; les auditeurs lisent |
+| `/api/v1/users` | Comptes : lister, créer (renvoie le lien de configuration, ou envoie celui d'un abonné avec `send_link`), lire, modifier, réinitialiser | administrateurs ; les auditeurs lisent |
 | `/api/v1/settings` | Auto-enregistrement et serveur d'e-mail : lire, modifier (`PATCH`) | administrateurs |
 | `/api/v1/authorities` | AC : liste, import, lecture, mise à jour du certificat (`PUT`), retrait | administrateurs d'AC |
 | `/api/v1/ca-profiles` | Profils d'AC ; `/versions` ajoute le `file` destiné à la cérémonie et son `file_sha256` ; `POST …/versions/<n>/downloads` crée une commande qui le télécharge une fois | administrateurs d'AC |
@@ -82,7 +82,7 @@ nécessaire, elle est `403`. Les erreurs sont des objets JSON avec `code`,
 | `/api/v1/officers` | Opérateurs d'AE : liste avec leurs profils, rattachement à tous les profils (`PATCH`) | administrateurs d'AC |
 | `/api/v1/my/...` | Vos profils, vos demandes (lister, déposer, suivre, retirer) et vos certificats | abonnés |
 | `/api/v1/registration/...` | Demandes (approuver, refuser, renvoyer au service de signature) et certificats (révoquer) des profils auxquels vous êtes rattaché ; `/open-profiles` : ceux ouverts à l'auto-enregistrement | opérateurs d'AE |
-| `/api/v1/subscribers` | Abonnés : lister, inviter (renvoie le lien de configuration), lire, modifier, réinitialiser | opérateurs d'AE |
+| `/api/v1/subscribers` | Abonnés : lister, inviter (renvoie le lien de configuration, ou l'envoie avec `send_link`), lire, modifier, réinitialiser | opérateurs d'AE |
 | `/api/v1/audit/...` | Journal d'audit : entrées, vérification, points de contrôle, import | voir [Administration](admin) |
 
 ## Listes

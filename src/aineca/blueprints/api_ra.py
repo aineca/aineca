@@ -17,7 +17,17 @@ from flask_smorest import abort
 from aineca import inputs, lookalikes, mail, officers, registration, revocation, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _numbers as numbers
-from aineca.blueprints._api_fields import Line, NamePageSchema, Prose, computed, lines
+from aineca.blueprints._accounts import SETUP_MAIL_STATUS
+from aineca.blueprints._api_fields import (
+    SEND_LINK,
+    Line,
+    NamePageSchema,
+    Prose,
+    computed,
+    lines,
+    link_sent_field,
+    setup_link_field,
+)
 from aineca.blueprints._certificates import pem
 from aineca.blueprints.api_users import CONFLICTS, ERRORS
 from aineca.db import get_session
@@ -348,6 +358,7 @@ class NewSubscriberSchema(ma.Schema):
     display_name = Line(inputs.TITLE, load_default="")
     email = Line(mail.MAX_ADDRESS, load_default="")
     profiles = lines(inputs.NAME, load_default=list)
+    send_link = ma.fields.Boolean(load_default=False, metadata={"description": SEND_LINK})
 
 
 class SubscriberChangeSchema(ma.Schema):
@@ -390,9 +401,8 @@ class SubscriberSetupSchema(ma.Schema):
     """A subscriber and their one-time setup link."""
 
     subscriber = ma.fields.Nested(SubscriberSchema, required=True)
-    setup_link = ma.fields.String(
-        required=True, metadata={"description": "Works once, for 72 hours"}
-    )
+    setup_link = setup_link_field(accounts.SETUP_HOURS)
+    link_sent = link_sent_field()
 
 
 def _caller() -> User:
@@ -797,16 +807,26 @@ class Subscribers(MethodView):
     @people.arguments(NewSubscriberSchema)  # type: ignore[untyped-decorator]
     @people.response(201, SubscriberSetupSchema)  # type: ignore[untyped-decorator]
     def post(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Create a subscriber's account; its owner sets it up from the link returned."""
+        """Create a subscriber's account; its owner sets it up from the link returned or sent."""
         session = get_session()
+        send = data.pop("send_link")
         try:
             user, secret = subscribers.create(
                 session, actor=current_actor(), officer=_caller(), **data
             )
+            given = signup.give_setup_link(
+                session, user, secret, send=send, actor=current_actor(), language=str(get_locale())
+            )
         except accounts.AccountError as exc:
             _account_error(exc)
-        session.commit()
-        return {"subscriber": user, "setup_link": flows.setup_link(secret)}
+        except signup.SignupError as exc:
+            session.rollback()
+            abort(SETUP_MAIL_STATUS.get(exc.code, 503), message=str(exc))
+        return {
+            "subscriber": user,
+            "setup_link": flows.setup_link(given.secret) if given.secret else None,
+            "link_sent": given.sent_to is not None,
+        }
 
 
 @people.route("/<username>")
@@ -860,4 +880,4 @@ class SubscriberReset(MethodView):
             abort(403, message=str(exc))
         session.commit()
         signup.tell_reset(session, user, language=str(get_locale()))
-        return {"subscriber": user, "setup_link": flows.setup_link(secret)}
+        return {"subscriber": user, "setup_link": flows.setup_link(secret), "link_sent": False}

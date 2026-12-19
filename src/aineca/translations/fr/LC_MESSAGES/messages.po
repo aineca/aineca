@@ -409,6 +409,11 @@ msgstr ""
 "AINECA ne peut pas encore envoyer d'e-mails, l'auto-enregistrement reste "
 "donc fermé : voir plus bas."
 
+msgid "AINECA cannot send e-mail yet, so setup links go by hand: see below."
+msgstr ""
+"AINECA ne peut pas encore envoyer d'e-mails, les liens de configuration "
+"sont donc remis en main propre : voir plus bas."
+
 msgid "AINECA cannot send e-mail yet: save the server first."
 msgstr ""
 "AINECA ne peut pas encore envoyer d'e-mails : enregistrez d'abord le "
@@ -420,6 +425,11 @@ msgid ""
 msgstr ""
 "AINECA ne peut pas envoyer de messages pour le moment : son service de "
 "tâches ne tourne pas. Prévenez un administrateur."
+
+msgid "AINECA could not send the message now. Give this link yourself instead."
+msgstr ""
+"AINECA n'a pas pu envoyer le message pour l'instant. Remettez plutôt ce "
+"lien vous-même."
 
 msgid "AINECA does not know the CA that signed this certificate. Import it first."
 msgstr "AINECA ne connaît pas l'AC qui a signé ce certificat. Importez-la d'abord."
@@ -437,6 +447,15 @@ msgid ""
 msgstr ""
 "AINECA envoie un message à l'adresse indiquée. Ouvrez le lien qu'il "
 "contient pour continuer."
+
+#, python-format
+msgid ""
+"AINECA is sending the setup link to %(address)s. It works once, for "
+"%(hours)d hours, and nobody else gets it, you neither."
+msgstr ""
+"AINECA envoie le lien de configuration à %(address)s. Il ne sert qu'une "
+"fois, pendant %(hours)d heures, et personne d'autre ne le reçoit, vous "
+"non plus."
 
 msgid ""
 "AINECA makes a one-time link. The subscriber opens it to choose a "
@@ -619,6 +638,9 @@ msgstr "Permettre l'auto-approbation dans les profils qui le disent"
 msgid "Allow self-registration"
 msgstr "Autoriser l'auto-enregistrement"
 
+msgid "Allow setup links by e-mail for subscribers"
+msgstr "Autoriser les liens de configuration par e-mail pour les abonnés"
+
 msgid "Allow the aineca role:"
 msgstr "Autoriser le rôle aineca :"
 
@@ -633,6 +655,13 @@ msgstr "Noms alternatifs"
 
 msgid "An ML-DSA-87 root key, for the post-quantum hierarchy:"
 msgstr "Une clé racine ML-DSA-87, pour la hiérarchie post-quantique :"
+
+msgid ""
+"An account already set up, or with another role, gets no link this way: "
+"ask your registration authority."
+msgstr ""
+"Un compte déjà configuré, ou qui a un autre rôle, ne reçoit pas de lien "
+"ainsi : adressez-vous à votre autorité d'enregistrement."
 
 msgid "An account has this address by now. Sign in to it."
 msgstr "Un compte a désormais cette adresse. Connectez-vous à ce compte."
@@ -1602,6 +1631,9 @@ msgstr ""
 "Générer une clé dans un magasin ; affiche son identifiant et l'empreinte "
 "de sa clé publique."
 
+msgid "Get a setup link"
+msgstr "Recevoir un lien de configuration"
+
 msgid "Give an http:// address, such as http://pki.example.org/root.crl."
 msgstr "Donnez une adresse en http://, comme http://pki.example.org/root.crl."
 
@@ -1711,6 +1743,29 @@ msgid "IP addresses"
 msgstr "Adresses IP"
 
 msgid ""
+"If a subscriber account waiting to be set up uses this address, AINECA is"
+" sending it a setup link."
+msgstr ""
+"Si un compte d'abonné en attente de configuration utilise cette adresse, "
+"AINECA lui envoie un lien de configuration."
+
+msgid ""
+"If a subscriber account waiting to be set up uses this address, AINECA "
+"sends it a new setup link, to choose a password and a second factor."
+msgstr ""
+"Si un compte d'abonné en attente de configuration utilise cette adresse, "
+"AINECA lui envoie un nouveau lien de configuration, pour choisir un mot "
+"de passe et un second facteur."
+
+msgid ""
+"If it does not arrive, its owner can ask for a new one from the sign-in "
+"page, or you can reset the account and give the link yourself."
+msgstr ""
+"S'il n'arrive pas, son titulaire peut en demander un nouveau depuis la "
+"page de connexion, ou vous pouvez réinitialiser le compte et remettre le "
+"lien vous-même."
+
+msgid ""
 "If it runs already, it shows here again within ten minutes; restart it to"
 " see it at once:"
 msgstr ""
@@ -1772,6 +1827,13 @@ msgid "If you did not ask for this, ignore this message: nothing happens."
 msgstr ""
 "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : il "
 "ne se passera rien."
+
+msgid ""
+"If you did not ask for this, ignore this message: nothing happens. A new "
+"link replaces this one."
+msgstr ""
+"Si vous n'avez rien demandé, ignorez ce message : rien ne se passe. Un "
+"nouveau lien remplace celui-ci."
 
 msgid ""
 "If you did not ask for this, tell your organisation's administrators at "
@@ -1993,6 +2055,20 @@ msgstr ""
 "Coupée, aucun opérateur n'approuve sa propre demande, quoi que dise le "
 "profil ; le service de signature le vérifie aussi."
 
+msgid ""
+"Lets whoever creates a subscriber's account send its setup link by e-mail"
+" instead of giving it by hand, and lets a subscriber who never set their "
+"account up ask the sign-in page for a new link. Whoever reads the mailbox"
+" first can set the account up. Accounts with another role always get "
+"their link by hand."
+msgstr ""
+"Permet à qui crée le compte d'un abonné d'envoyer son lien de "
+"configuration par e-mail au lieu de le remettre en main propre, et à un "
+"abonné qui n'a jamais configuré son compte d'en demander un nouveau "
+"depuis la page de connexion. La première personne qui lit la boîte peut "
+"configurer le compte. Les comptes qui ont un autre rôle reçoivent "
+"toujours leur lien en main propre."
+
 msgid "Levels of CAs allowed below"
 msgstr "Niveaux d'AC autorisés en dessous"
 
@@ -2154,6 +2230,11 @@ msgstr ""
 
 msgid "Networks"
 msgstr "Réseaux"
+
+msgid "Never set up your account? Get a setup link by e-mail"
+msgstr ""
+"Jamais configuré votre compte ? Recevoir un lien de configuration par "
+"e-mail"
 
 msgid "New certificate SHA-256"
 msgstr "SHA-256 du nouveau certificat"
@@ -2531,8 +2612,27 @@ msgstr ""
 "Seul un relais sur cette machine (localhost) peut se passer de "
 "chiffrement."
 
+msgid ""
+"Only a subscriber's setup link goes by e-mail. Untick the box: you give "
+"the link to this account yourself."
+msgstr ""
+"Seul le lien de configuration d'un abonné part par e-mail. Décochez la "
+"case : vous remettez vous-même le lien de ce compte."
+
 msgid "Only an active CA administrator may do this."
 msgstr "Seul un administrateur d'AC actif peut le faire."
+
+#, python-format
+msgid ""
+"Only for an account that is a subscriber and nothing else. The link goes "
+"to the address above, works once for %(hours)d hours, and is not shown to"
+" you. Whoever reads that mailbox first can set the account up: send it "
+"only to an address you trust."
+msgstr ""
+"Seulement pour un compte qui est abonné et rien d'autre. Le lien part à "
+"l'adresse ci-dessus, ne sert qu'une fois pendant %(hours)d heures et ne "
+"vous est pas montré. La première personne qui lit cette boîte peut "
+"configurer le compte : ne l'envoyez qu'à une adresse de confiance."
 
 msgid "Only http, https, spiffe and urn URIs are accepted."
 msgstr "Seules les URI http, https, spiffe et urn sont acceptées."
@@ -3236,6 +3336,9 @@ msgstr ""
 msgid "Send the link"
 msgstr "Envoyer le lien"
 
+msgid "Send the setup link by e-mail"
+msgstr "Envoyer le lien de configuration par e-mail"
+
 msgid "Send to"
 msgstr "Envoyer à"
 
@@ -3290,6 +3393,21 @@ msgstr "Lien de configuration et clé de sécurité"
 #, python-format
 msgid "Setup link for %(name)s"
 msgstr "Lien de configuration pour %(name)s"
+
+msgid "Setup links by e-mail"
+msgstr "Liens de configuration par e-mail"
+
+msgid "Setup links by e-mail need outgoing e-mail: set it up first."
+msgstr ""
+"Les liens de configuration par e-mail demandent l'envoi d'e-mails : "
+"configurez-le d'abord."
+
+msgid ""
+"Setup links do not go by e-mail: an administrator allows it in the "
+"settings."
+msgstr ""
+"Les liens de configuration ne partent pas par e-mail : un administrateur "
+"le permet dans les réglages."
 
 msgid "Several messages were sent to this address already. Try again in an hour."
 msgstr ""
@@ -3865,6 +3983,18 @@ msgstr ""
 
 #, python-format
 msgid ""
+"The link works once, for %(hours)d hours, and replaces any link given "
+"before. If nothing comes within a few minutes, look among the unwanted "
+"messages, then check the address and ask again, or ask your registration "
+"authority."
+msgstr ""
+"Le lien ne sert qu'une fois, pendant %(hours)d heures, et remplace tout "
+"lien donné avant. Si rien n'arrive d'ici quelques minutes, regardez parmi"
+" les messages indésirables, puis vérifiez l'adresse et redemandez, ou "
+"adressez-vous à votre autorité d'enregistrement."
+
+#, python-format
+msgid ""
 "The link works once, for %(hours)d hours. If nothing comes within a few "
 "minutes, look among the unwanted messages, then check the address and ask"
 " again."
@@ -3885,6 +4015,13 @@ msgstr ""
 " c'est celle d'un mandataire inverse, tous les utilisateurs partagent les"
 " mêmes limites : ajoutez ce mandataire à trusted_proxies dans le fichier "
 "de configuration, puis redémarrez AINECA."
+
+msgid ""
+"The message cannot be sent now. Try again later, or untick the box and "
+"give the link yourself."
+msgstr ""
+"Le message ne peut pas être envoyé pour l'instant. Réessayez plus tard, "
+"ou décochez la case et remettez le lien vous-même."
 
 msgid "The message cannot be sent now. Try again later."
 msgstr "Le message ne peut pas être envoyé pour l'instant. Réessayez plus tard."
@@ -4720,6 +4857,13 @@ msgstr ""
 "Trop d'échecs de connexion depuis votre adresse. Réessayez dans un quart "
 "d'heure."
 
+msgid ""
+"Too many messages went to this address in the last hour. Try again later,"
+" or untick the box and give the link yourself."
+msgstr ""
+"Trop de messages sont partis vers cette adresse dans l'heure. Réessayez "
+"plus tard, ou décochez la case et remettez le lien vous-même."
+
 msgid "Too many requests from your address. Try again in an hour."
 msgstr "Trop de demandes depuis votre adresse réseau. Réessayez dans une heure."
 
@@ -4752,6 +4896,9 @@ msgstr "Type"
 
 msgid "Type the code the application shows:"
 msgstr "Saisissez le code affiché par l'application :"
+
+msgid "Type the e-mail address the setup link goes to."
+msgstr "Indiquez l'adresse e-mail où envoyer le lien de configuration."
 
 #, python-format
 msgid "Type the name of the CA to confirm: %(name)s"
@@ -5298,6 +5445,9 @@ msgstr "Votre nom complet aide les opérateurs qui décident de vos demandes."
 #, python-format
 msgid "Your last request was refused on %(time)s."
 msgstr "Votre dernière demande a été refusée le %(time)s."
+
+msgid "Your link came by e-mail? Get a new one by e-mail"
+msgstr "Votre lien est arrivé par e-mail ? En recevoir un nouveau par e-mail"
 
 msgid "Your network address changed during the sign-in. Sign in again from here."
 msgstr ""

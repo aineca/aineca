@@ -608,6 +608,7 @@ def test_api(app: Flask) -> None:
     path = "/api/v1/settings"
     assert client.get(path, headers=admin).json == {
         "self_registration": False,
+        "setup_by_mail": False,
         "self_approval": False,
         "mail": {
             "host": "127.0.0.1",

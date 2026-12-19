@@ -4,7 +4,8 @@
   below); where the mail server is set amended by
   [ADR 0034](0034-mail-server-from-the-web-pages.md); one chosen profile and the
   reset notice decided on 2026-12-18; one account per confirmed address decided
-  on 2026-12-19
+  on 2026-12-19; setup links for subscribers by e-mail amended by
+  [ADR 0044](0044-setup-links-by-e-mail.md)
 - Date: 2026-12-15
 - Amends: "No self-registration" in [ADR 0027](0027-accounts-sign-in-and-roles.md)
 
@@ -30,7 +31,9 @@ exist, and an organisation may want them to create their own accounts.
   address; only the message differs.
 - **E-mail never recovers an account.** A reset still goes through an officer or
   an administrator. The one setup link sent by mail is for a self-registered
-  account that was never set up.
+  account that was never set up (and, since
+  [ADR 0044](0044-setup-links-by-e-mail.md), for a subscriber's account never set
+  up whose creator chose e-mail).
 - **A reset is told to its owner.** When an officer or an administrator resets
   an account, the last address its owner confirmed gets a message saying so,
   without the setup link, even if another address was typed since (decided on

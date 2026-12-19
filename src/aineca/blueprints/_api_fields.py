@@ -84,3 +84,41 @@ class NamePageSchema(ma.Schema):
         inputs.NAME, load_default="", metadata={"description": "Only the names after this one"}
     )
     limit = ma.fields.Integer(load_default=50, validate=ma.validate.Range(1, 500))
+
+
+SEND_LINK = (
+    "Send the setup link to the account's address by e-mail instead of returning it. "
+    "Only for an account that is a subscriber and nothing else, while administrators "
+    "allow setup links by e-mail"
+)
+
+
+def setup_link_field(hours: int) -> ma.fields.String:
+    """The setup link of an answer, absent when it went by e-mail.
+
+    Args:
+        hours: How long a link returned works.
+
+    Returns:
+        The field.
+    """
+    return ma.fields.String(
+        required=True,
+        allow_none=True,
+        metadata={
+            "description": f"Give it to the owner; it works once, for {hours} hours. "
+            "Null when it went by e-mail"
+        },
+    )
+
+
+def link_sent_field() -> ma.fields.Boolean:
+    """Whether the setup link went by e-mail.
+
+    Returns:
+        The field.
+    """
+    return ma.fields.Boolean(
+        required=True,
+        metadata={"description": "Whether AINECA is sending the setup link by e-mail"},
+    )

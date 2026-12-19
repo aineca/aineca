@@ -31,6 +31,23 @@
   <p>{{ _("Open profiles: %(names)s.", names=open_profiles|map(attribute="name")|join(", ")) }}</p>
   {%- endif %}
 </section>
+<section class="panel" aria-labelledby="setup-mail-heading">
+  <h2 id="setup-mail-heading">{{ _("Setup links by e-mail") }}</h2>
+  <p>{{ _("Lets whoever creates a subscriber's account send its setup link by e-mail instead of giving it by hand, and lets a subscriber who never set their account up ask the sign-in page for a new link. Whoever reads the mailbox first can set the account up. Accounts with another role always get their link by hand.") }}</p>
+  {%- if not mail_ready %}
+  <div class="notice"><p>{{ _("AINECA cannot send e-mail yet, so setup links go by hand: see below.") }}</p></div>
+  {%- endif %}
+  <form method="post" action="{{ url_for('admin.settings_setup_by_mail') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <div class="check">
+        <input id="setup_by_mail" name="setup_by_mail" type="checkbox" value="1"{% if setup_by_mail %} checked{% endif %}{% if not mail_ready and not setup_by_mail %} disabled{% endif %}>
+        <label for="setup_by_mail">{{ _("Allow setup links by e-mail for subscribers") }}</label>
+      </div>
+    </div>
+    <button type="submit" class="button"{% if not mail_ready and not setup_by_mail %} disabled{% endif %}>{{ _("Save") }}</button>
+  </form>
+</section>
 <section class="panel" aria-labelledby="self-approval-heading">
   <h2 id="self-approval-heading">{{ _("Self-approval") }}</h2>
   <p>{{ _("Lets the profiles that say so allow a registration officer to approve their own request, when one approval is enough. Off, no officer approves their own request, whatever the profile says; the signer checks it again.") }}</p>

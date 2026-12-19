@@ -23,6 +23,15 @@ inviter un :
    fonctionne une seule fois, pendant 72 heures. L'abonné choisit un mot de passe
    et un second facteur.
 
+Si les administrateurs le permettent, le formulaire propose aussi **Envoyer le
+lien de configuration par e-mail**, décoché par défaut. Cochez-le et indiquez
+l'adresse de l'abonné : AINECA y envoie le lien, valable une seule fois pendant
+24 heures, et ne vous le montre pas. La première personne qui lit cette boîte peut
+configurer le compte : ne cochez la case que pour une adresse de confiance. Si le
+lien n'arrive pas, l'abonné peut en demander un nouveau depuis la page de
+connexion, ou vous pouvez réinitialiser le compte et lui remettre le lien
+vous-même.
+
 La page d'un abonné permet de modifier ses profils, son nom et son adresse
 e-mail, de désactiver son compte, ou de le réinitialiser s'il a perdu un
 facteur (cochez la case pour confirmer ; le lien d'un compte désactivé ne s'ouvre

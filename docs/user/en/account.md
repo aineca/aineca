@@ -2,6 +2,14 @@
 
 Each person has their own account. An administrator or a registration officer
 creates it and gives you a **setup link**, which works once, for 72 hours.
+If your organisation allows it, a subscriber's link can come by e-mail
+instead: it then works once, for 24 hours.
+
+If your link came by e-mail and expired, or never came, the sign-in page offers
+**Get a setup link by e-mail**: type your address, and AINECA sends a new link if
+an account waiting to be set up uses it. The page answers the same for every
+address. This works only for a subscriber's account never set up; otherwise ask
+your registration officer.
 
 ## Creating your own account
 

@@ -21,4 +21,7 @@
   <button type="submit" class="button">{{ _("Continue") }}</button>
 </form>
 <p>{{ _("After the password, AINECA asks for your security key or a code from your authenticator application.") }}</p>
+{%- if setup_links_by_mail() %}
+<p><a href="{{ url_for('setuplink.index') }}">{{ _("Never set up your account? Get a setup link by e-mail") }}</a></p>
+{%- endif %}
 {% endblock %}

@@ -11,7 +11,7 @@ from werkzeug.wrappers import Response
 from aineca import mail, officers, settings, signup, subscribers
 from aineca.auth import accounts, current_actor, current_user, flows
 from aineca.blueprints import _inputs as inputs
-from aineca.blueprints._accounts import account_error
+from aineca.blueprints._accounts import account_error, setup_mail_error
 from aineca.blueprints._certificates import PAGE
 from aineca.blueprints._done import redirect_done
 from aineca.db import get_session
@@ -94,35 +94,58 @@ def self_registration() -> Response | tuple[str, int]:
     return redirect_done("self-registration", "subscribers.index")
 
 
+def _new_form(form: dict[str, str], chosen: list[str], send: bool, error: str = "") -> str:
+    return render_template(
+        "subscribers/new.html",
+        form=form,
+        chosen=chosen,
+        choices=_choices(),
+        by_mail=signup.setup_by_mail(get_session()),
+        send=send,
+        hours=signup.SETUP_LINK_HOURS,
+        error=error,
+    )
+
+
 @bp.route("/new", methods=["GET", "POST"])
 def create() -> str | tuple[str, int]:
-    """Create a subscriber's account and show its setup link.
+    """Create a subscriber's account, and show its setup link or send it.
 
     Returns:
         The form, or the page with the setup link.
     """
     form = {k: inputs.line(k) for k in ("username", "display_name", "email")}
     chosen = inputs.several("profiles")
+    send = inputs.ticked("send_link")
     if request.method != "POST":
-        return render_template("subscribers/new.html", form=form, chosen=chosen, choices=_choices())
+        return _new_form(form, chosen, send)
     session = get_session()
     try:
         user, secret = subscribers.create(
             session, actor=current_actor(), officer=_officer(), profiles=chosen, **form
         )
+        given = signup.give_setup_link(
+            session,
+            user,
+            secret,
+            send=send,
+            actor=current_actor(),
+            language=str(get_locale()),
+        )
     except accounts.AccountError as exc:
         session.rollback()
-        page = render_template(
-            "subscribers/new.html",
-            form=form,
-            chosen=chosen,
-            choices=_choices(),
-            error=_account_refusal(exc),
-        )
-        return page, 400
-    session.commit()
+        return _new_form(form, chosen, send, _account_refusal(exc)), 400
+    except signup.SignupError as exc:
+        session.rollback()
+        sentence, status = setup_mail_error(exc)
+        return _new_form(form, chosen, send, sentence), status
     return render_template(
-        "subscribers/setup_link.html", user=user, link=flows.setup_link(secret), created=True
+        "subscribers/setup_link.html",
+        user=user,
+        link=flows.setup_link(given.secret) if given.secret else None,
+        given=given,
+        hours=signup.SETUP_LINK_HOURS,
+        created=True,
     )
 
 

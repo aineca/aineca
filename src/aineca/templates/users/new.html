@@ -23,6 +23,7 @@
   {%- with selected=form.roles or [], disabled=False %}
   {% include "users/_role_fields.html" %}
   {%- endwith %}
+  {% include "users/_send_link.html" %}
   <button type="submit" class="button">{{ _("Create the account") }}</button>
 </form>
 {% endblock %}

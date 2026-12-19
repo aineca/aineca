@@ -14,7 +14,7 @@ from aineca.audit import personal
 from aineca.auth import accounts, current_actor, current_user, flows, require
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, ROLES
 from aineca.blueprints import _inputs as inputs
-from aineca.blueprints._accounts import account_error
+from aineca.blueprints._accounts import account_error, setup_mail_error
 from aineca.blueprints._certificates import PAGE
 from aineca.blueprints._done import redirect_done
 from aineca.db import get_session
@@ -25,7 +25,11 @@ bp = Blueprint("users", __name__, url_prefix="/admin/users")
 
 
 def _roles_context() -> dict[str, object]:
-    return {"roles": [(r, ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in ROLES]}
+    return {
+        "roles": [(r, ROLE_LABELS[r], ROLE_SUMMARIES[r]) for r in ROLES],
+        "by_mail": signup.setup_by_mail(get_session()),
+        "hours": signup.SETUP_LINK_HOURS,
+    }
 
 
 def _load(username: str) -> User:
@@ -57,21 +61,23 @@ def index() -> str:
 @bp.route("/new", methods=["GET", "POST"])
 @require("users.manage")
 def create() -> str | tuple[str, int]:
-    """Create an account and show its setup link.
+    """Create an account, and show its setup link or send it.
 
     Returns:
         The form, or the page with the setup link.
     """
+    send = inputs.ticked("send_link")
     if request.method != "POST":
-        return render_template("users/new.html", form={}, **_roles_context())
+        return render_template("users/new.html", form={}, send=send, **_roles_context())
     username = inputs.line("username")
     display_name = inputs.line("display_name")
     email = inputs.line("email")
     roles = inputs.several("roles")
     form = {"username": username, "display_name": display_name, "email": email, "roles": roles}
+    session = get_session()
     try:
         user, secret = accounts.create(
-            get_session(),
+            session,
             actor=current_actor(),
             username=username,
             roles=roles,
@@ -79,14 +85,27 @@ def create() -> str | tuple[str, int]:
             email=email,
             opened_by=current_user(),
         )
+        given = signup.give_setup_link(
+            session, user, secret, send=send, actor=current_actor(), language=str(get_locale())
+        )
     except accounts.AccountError as exc:
-        get_session().rollback()
+        session.rollback()
         return render_template(
-            "users/new.html", form=form, error=account_error(exc), **_roles_context()
+            "users/new.html", form=form, send=send, error=account_error(exc), **_roles_context()
         ), 400
-    get_session().commit()
+    except signup.SignupError as exc:
+        session.rollback()
+        sentence, status = setup_mail_error(exc)
+        return render_template(
+            "users/new.html", form=form, send=send, error=sentence, **_roles_context()
+        ), status
     return render_template(
-        "users/setup_link.html", user=user, link=flows.setup_link(secret), created=True
+        "users/setup_link.html",
+        user=user,
+        link=flows.setup_link(given.secret) if given.secret else None,
+        given=given,
+        hours=signup.SETUP_LINK_HOURS,
+        created=True,
     )
 
 

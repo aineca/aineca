@@ -307,6 +307,10 @@ def test_the_upgrade_lists_the_keys_revoked_already(app: Flask) -> None:
         connection.execute(text("DROP INDEX uq_users_confirmed_email"))
         connection.execute(text("DROP INDEX " + ", ".join(LOOKUP_INDEXES)))
         connection.execute(text("DROP TABLE audit_verifications"))
+        connection.execute(text("ALTER TABLE users DROP COLUMN setup_by_mail"))
+        connection.execute(
+            text("ALTER TABLE email_confirmations DROP COLUMN purpose, DROP COLUMN actor")
+        )
         connection.execute(text("UPDATE alembic_version SET version_num = '0016'"))
     result = app.test_cli_runner().invoke(args=["db", "upgrade"])
     assert result.exit_code == 0, result.output

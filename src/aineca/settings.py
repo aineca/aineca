@@ -17,6 +17,8 @@ from aineca.audit import personal
 from aineca.models.settings import Setting
 
 SELF_REGISTRATION: Final = "self_registration"
+# The administrators' switch over setup links sent by e-mail to subscribers.
+SETUP_BY_MAIL: Final = "setup_by_mail"
 # The administrators' switch over the profiles that let officers approve their
 # own requests: off, no profile does.
 SELF_APPROVAL: Final = "self_approval"
@@ -29,6 +31,7 @@ MAIL_TRIAL: Final = "mail_trial"
 
 DEFAULTS: Final[dict[str, Any]] = {
     SELF_REGISTRATION: False,
+    SETUP_BY_MAIL: False,
     SELF_APPROVAL: False,
     MAIL_SERVER: None,
     MAIL_STATUS: None,

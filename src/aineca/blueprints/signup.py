@@ -48,9 +48,16 @@ def _only_when_open() -> Response | None:
     return None
 
 
-def _too_many() -> bool:
-    """Count this request, and say whether its sender made too many."""
-    key = f"aineca:signup:{limit_key(request.remote_addr)}"
+def too_many(kind: str = "signup") -> bool:
+    """Count this request, and say whether its sender made too many.
+
+    Args:
+        kind: Which page counts, each on its own.
+
+    Returns:
+        True past :data:`ADDRESS_LIMIT` requests in the hour.
+    """
+    key = f"aineca:{kind}:{limit_key(request.remote_addr)}"
     try:
         client = get_redis()
         count = int(client.incr(key))
@@ -81,11 +88,13 @@ def index() -> str | tuple[str, int] | Response:
     if request.method != "POST":
         return render_template("signup/index.html", email="", titles=_titles())
     email = inputs.line("email")
-    if _too_many():
+    if too_many():
         error, status = _("Too many requests from your address. Try again in an hour."), 429
     else:
         try:
-            signup.ask_registration(get_session(), email=email, language=str(get_locale()))
+            signup.ask_registration(
+                get_session(), email=email, language=str(get_locale()), actor=current_actor()
+            )
         except signup.SignupError as exc:
             get_session().rollback()
             if exc.code == "address":

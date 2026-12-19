@@ -41,7 +41,9 @@ AINECA's address.
 dashes and underscores), a display name, an e-mail address and the roles.
 AINECA then shows the setup link, once. Give it to its owner through a
 channel you trust, such as in person or by phone: whoever opens it first sets
-up the account. It expires after 72 hours.
+up the account. It expires after 72 hours. For an account whose one role is
+subscriber, you may instead tick **Send the setup link by e-mail**, when it is
+allowed (see [Setup links by e-mail](#setup-links-by-e-mail)).
 
 An address that its owner has confirmed belongs to that account only, whatever
 the letter case. A person who needs two accounts, such as one to administer
@@ -231,6 +233,30 @@ Clearing the box closes registration at once; existing accounts stay.
 
 The audit log records `settings.change`, `profile.self-registration.allow` and
 `withdraw`, and `user.email.confirm`.
+
+## Setup links by e-mail
+
+Ticking **Allow setup links by e-mail for subscribers** in
+[Settings](/admin/settings) lets whoever creates a subscriber's account send its
+setup link by e-mail, and lets a subscriber who never set their account up ask
+the sign-in page for a new one. It is off by default and needs outgoing e-mail.
+
+- Only an account whose one role is subscriber gets its link this way; any other
+  account gets it by hand.
+- A link sent works once, for 24 hours, and nobody else sees it: the page only
+  says where it went. A new link replaces the one before.
+- The sign-in page answers the same for every address. A link goes only to an
+  active subscriber's account never set up, whose creator chose e-mail or whose
+  owner registered by themselves. An account reset after use never gets one:
+  its link is handed over.
+- AINECA sends at most three messages an hour to one address, three setup links
+  a day to one account, and answers ten requests an hour from one network
+  address.
+- The audit log records each link sent as `user.setup-link.mail`, with the
+  address kept apart where it can be erased.
+
+Whoever reads the mailbox first can set the account up. Clearing the box stops
+the links still waiting to be sent.
 
 ## Self-approval
 
