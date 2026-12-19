@@ -1,5 +1,5 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
 <time datetime="{{ ca.not_after.isoformat() }}">{{ ca.not_after.astimezone(utc_zone).strftime("%Y-%m-%d") }}</time>
-{%- if ca.expired %} <span class="badge badge--danger">{{ _("expired") }}</span>{% endif -%}
-{%- if ca.revoked_at %} <span class="badge badge--danger">{{ _("revoked") }}</span>
+{%- if ca.expired %} <span class="badge badge--danger">{{ pgettext("a CA", "expired") }}</span>{% endif -%}
+{%- if ca.revoked_at %} <span class="badge badge--danger">{{ pgettext("a CA", "revoked") }}</span>
 {%- elif ca.distrusted %} <span class="badge badge--danger">{{ _("a CA above is revoked") }}</span>{% endif -%}

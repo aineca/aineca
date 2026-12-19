@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
+import itertools
+import re
 from pathlib import Path
 
 import pytest
@@ -17,6 +19,16 @@ DOCS = data_dir("docs/user")
 def test_every_help_page_exists_in_both_languages(page: str) -> None:
     for lang in ("en", "fr"):
         assert (DOCS / lang / f"{page}.md").is_file(), f"docs/user/{lang}/{page}.md"
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_help_headings_skip_no_level(client: FlaskClient, lang: str) -> None:
+    """Screen reader users move by heading level: each one is under its parent."""
+    for page in sorted({"", *SECTION_FOR_BLUEPRINT.values()}):
+        html = client.get(f"/help/{page}?lang={lang}").get_data(as_text=True)
+        levels = [int(level) for level in re.findall(r"<h([1-6])\b", html.split('id="main"', 1)[1])]
+        for before, after in itertools.pairwise(levels):
+            assert after <= before + 1, f"{lang}/{page}: h{after} after h{before}"
 
 
 def test_help_index_in_english_and_french(client: FlaskClient) -> None:

@@ -187,6 +187,9 @@ msgid ""
 " these pages."
 msgstr ""
 
+msgid "A registration officer who is also an auditor, with a name:"
+msgstr ""
+
 msgid "A request has 100 alternative names at most."
 msgstr ""
 
@@ -490,9 +493,6 @@ msgid "Alternative names"
 msgstr ""
 
 msgid "An ML-DSA-87 root key, for the post-quantum hierarchy:"
-msgstr ""
-
-msgid "An RA officer who is also an auditor, with a name:"
 msgstr ""
 
 msgid "An account has this address by now. Sign in to it."
@@ -1211,9 +1211,9 @@ msgid "EST, for devices with client certificates"
 msgstr ""
 
 msgid ""
-"Each account signs in with a password or a client certificate, then a "
-"second factor. An administrator creates the account; its owner sets it up"
-" from a one-time link."
+"Each account signs in with a password, then a second factor. An "
+"administrator creates the account; its owner sets it up from a one-time "
+"link."
 msgstr ""
 
 msgid "Each certificate only gets the usages that its key can have."
@@ -1581,6 +1581,14 @@ msgid "Its CRL"
 msgstr ""
 
 msgid "Its certificate"
+msgstr ""
+
+#, python-format
+msgid ""
+"Its certificate gives no address for the CRL of %(issuer)s: programs "
+"cannot find out if this CA is revoked. Sign a new certificate for its key"
+" with a CA profile that gives the addresses, then use Update the "
+"certificate below."
 msgstr ""
 
 msgid "Its certificate is valid until"
@@ -2225,6 +2233,12 @@ msgstr ""
 msgid "Password"
 msgstr ""
 
+msgid "Password and authenticator application"
+msgstr ""
+
+msgid "Password and security key"
+msgstr ""
+
 msgid "Password changed. Your other sessions have ended."
 msgstr ""
 
@@ -2368,9 +2382,6 @@ msgstr ""
 msgid "QR code for your authenticator application"
 msgstr ""
 
-msgid "RA officer"
-msgstr ""
-
 msgid "REASON"
 msgstr ""
 
@@ -2441,6 +2452,9 @@ msgid "Registration"
 msgstr ""
 
 msgid "Registration authority"
+msgstr ""
+
+msgid "Registration officer"
 msgstr ""
 
 msgid "Registration officers"
@@ -2793,6 +2807,12 @@ msgid "Settings"
 msgstr ""
 
 msgid "Setup link"
+msgstr ""
+
+msgid "Setup link and authenticator application"
+msgstr ""
+
+msgid "Setup link and security key"
 msgstr ""
 
 #, python-format
@@ -3303,10 +3323,10 @@ msgstr ""
 msgid "The other certificates of this key are revoked."
 msgstr ""
 
-msgid "The owner left or changed organisation"
+msgid "The owner is no longer entitled to it"
 msgstr ""
 
-msgid "The owner may no longer have it"
+msgid "The owner left or changed organisation"
 msgstr ""
 
 msgid "The password cannot be the user name."
@@ -3477,8 +3497,7 @@ msgstr ""
 msgid "The signer was asked: the new CRL appears here in a moment."
 msgstr ""
 
-#, python-format
-msgid "The signer's answer: %(reason)s"
+msgid "The signer's answer:"
 msgstr ""
 
 msgid ""
@@ -3549,6 +3568,9 @@ msgid "This CA does not exist in this hierarchy."
 msgstr ""
 
 msgid "This CA has expired."
+msgstr ""
+
+msgid "This CA has expired: no new CRL is made for it."
 msgstr ""
 
 msgid "This CA has no CRL yet."
@@ -4555,6 +4577,14 @@ msgstr ""
 msgid "expired"
 msgstr ""
 
+msgctxt "a CA"
+msgid "expired"
+msgstr ""
+
+msgctxt "a CRL"
+msgid "expired"
+msgstr ""
+
 msgid "failed"
 msgstr ""
 
@@ -4654,6 +4684,10 @@ msgstr ""
 msgid "required"
 msgstr ""
 
+msgid "revoked"
+msgstr ""
+
+msgctxt "a CA"
 msgid "revoked"
 msgstr ""
 

@@ -79,7 +79,7 @@ AC : importez-la sous un autre nom, puis choisissez-la dans les profils.
 ## Profils d'AC
 
 Un profil d'AC dit ce que contient le certificat d'une racine ou d'une AC
-subordonnée. La cérémonie des clés le lit dans un fichier : il sert donc aussi sur
+subordonnée. La cérémonie de clés le lit dans un fichier : il sert donc aussi sur
 la machine racine hors ligne. Il est facultatif : sans profil, la cérémonie suit
 les règles données plus bas sous **Sans profil**.
 
@@ -109,7 +109,7 @@ pas, et une durée trop longue. Donnez le profil de l'AC subordonnée à
 `create-request` et à `sign-subordinate`. Le procès-verbal et le journal d'audit
 nomment le profil, sa version et son empreinte.
 
-#### Télécharger le fichier par une commande
+### Télécharger le fichier par une commande
 
 Quand la machine de la cérémonie peut joindre AINECA, **Créer une commande de
 téléchargement**, sur la page du profil, évite de transporter le fichier. Lancez la
@@ -349,42 +349,67 @@ donnez `--audit-log FICHIER` avant la commande, par exemple
 Chaque étape est alors ajoutée à ce fichier chaîné, que vous importez ensuite
 dans le journal d'audit.
 
+Travaillez dans un dossier où `aineca-signer` peut écrire, et donnez des
+chemins complets : un fichier de votre dossier personnel ou de celui de root
+lui est inaccessible. Les étapes ci-dessous utilisent celui-ci, créé une fois
+sur chaque machine :
+
+```sh
+sudo install -d -o aineca-signer -g aineca-signer -m 0700 /var/lib/aineca-signer/ceremony
+C=/var/lib/aineca-signer/ceremony
+```
+
+Seuls `aineca-signer` et root peuvent l'ouvrir : copiez les fichiers vers lui
+et depuis lui avec `sudo`, par exemple
+`sudo install -o aineca-signer -m 0600 issuing-v1.json $C/` et
+`sudo cp $C/root-p384.pem /media/usb/`.
+
 1. Créez le magasin et la clé, sur la machine racine hors ligne (avec
    `--audit-log`, omis ici) :
 
    ```sh
-   aineca-signer init-store root-p384
-   aineca-signer generate-key root-p384 root-p384-2026 ec-p384
-   aineca-signer create-root root-p384 root-p384-2026 \
-     --subject "CN=Example Root P-384,O=Example,C=FR" --years 25 --out root-p384.pem
+   sudo aineca-signer init-store root-p384
+   sudo aineca-signer generate-key root-p384 root-p384-2026 ec-p384
+   sudo aineca-signer create-root root-p384 root-p384-2026 \
+     --subject "CN=Example Root P-384,O=Example,C=FR" --years 25 --out $C/root-p384.pem
    ```
 
-2. Créez la clé et la demande de l'AC subordonnée sur le service de signature
+2. De retour en ligne, importez d'abord `root-p384.pem`, comme expliqué plus
+   haut sous **Autorités**. Sa page affiche alors, sous **Adresses inscrites
+   dans les certificats**, les adresses de sa CRL et de son certificat :
+   reportez-les dans le profil de l'AC subordonnée (voir **Profils d'AC**), et
+   copiez le fichier du profil dans `$C` sur les deux machines.
+
+3. Créez la clé et la demande de l'AC subordonnée sur le service de signature
    en ligne :
 
    ```sh
-   aineca-signer generate-key issuing issuing-p384 ec-p384
-   aineca-signer create-request issuing issuing-p384 \
-     --subject "CN=Example Issuing CA P-384,O=Example,C=FR" --out issuing-p384.csr
+   sudo aineca-signer generate-key issuing issuing-p384 ec-p384
+   sudo aineca-signer create-request issuing issuing-p384 \
+     --subject "CN=Example Issuing CA P-384,O=Example,C=FR" \
+     --profile $C/issuing-v1.json --profile-sha256 <sha256 du profil> --out $C/issuing-p384.csr
    ```
 
    Notez la valeur `request sha256` affichée.
 
-3. Portez la demande jusqu'à la machine racine et signez-la là-bas. Donnez
+4. Portez la demande jusqu'à la machine racine et signez-la là-bas. Donnez
    l'empreinte notée : si la demande a été échangée en chemin, la signature est
    refusée.
 
    ```sh
-   aineca-signer sign-subordinate root-p384 root-p384-2026 \
-     --issuer root-p384.pem --request issuing-p384.csr \
-     --request-sha256 <empreinte> --years 10 --out issuing-p384.pem
+   sudo aineca-signer sign-subordinate root-p384 root-p384-2026 \
+     --issuer $C/root-p384.pem --request $C/issuing-p384.csr \
+     --request-sha256 <sha256 de la demande> --profile $C/issuing-v1.json \
+     --profile-sha256 <sha256 du profil> --out $C/issuing-p384.pem
    ```
 
 De retour en ligne, importez le journal d'événements de clés de la machine
-racine depuis [Importer un journal d'événements de clés](/admin/audit/import).
+racine depuis [Importer un journal d'événements de clés](/admin/audit/import),
+puis `issuing-p384.pem`.
 
-Importez ensuite les deux certificats, `root-p384.pem` d'abord, comme expliqué
-plus haut sous **Autorités**.
+Sans profil, le certificat de l'AC subordonnée ne donne aucune adresse pour la
+CRL de la racine : les programmes ne peuvent pas savoir si elle est révoquée, et
+sa page ici le signale.
 
 Refaites la cérémonie avec des clés `ml-dsa-87`, dans leur propre magasin
 racine, pour la hiérarchie post-quantique. `aineca-signer list-keys <magasin>`
@@ -444,7 +469,8 @@ Il n'y a rien à faire. Le service de signature qui détient la clé de l'AC fai
 nouvelle CRL chaque jour, et dès qu'un certificat est révoqué. Chaque CRL est valable
 une semaine, ce qui laisse le temps de réparer un service arrêté. Si la page de l'AC
 annonce une nouvelle CRL attendue depuis plus de dix minutes, vérifiez le service :
-`systemctl status aineca-signer@issuing`.
+`systemctl status aineca-signer@issuing`. Une fois l'AC expirée, le service de
+signature ne fait plus de CRL pour elle, et sa page le dit.
 
 Un service de signature qui ne peut pas signer une CRL, certifier sa clé OCSP
 ou signer des réponses OCSP réessaie toutes les dix minutes, et le dit

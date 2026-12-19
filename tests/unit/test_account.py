@@ -187,6 +187,12 @@ def test_sensitive_changes_need_a_recent_sign_in(
 # Password -----------------------------------------------------------------------------
 
 
+def test_the_page_names_how_one_signed_in(client: FlaskClient) -> None:
+    page = client.get("/account/?lang=fr").get_data(as_text=True)
+    assert "<dd>Mot de passe et application d'authentification</dd>" in page
+    assert "password+totp" not in page
+
+
 def test_password_change(app: Flask, client: FlaskClient) -> None:
     data = {"current": PASSWORD, "password": NEW_PASSWORD, "confirm": NEW_PASSWORD}
     assert client.post("/account/password", data=data).status_code == 303

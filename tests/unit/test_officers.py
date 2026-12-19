@@ -353,6 +353,8 @@ def test_approvals_start_again_after_a_refusal_by_the_signer(app: Flask) -> None
     _sql(app, "UPDATE profiles SET active = false")
     run_signer(app)
     assert _status(app, number) == "failed"
+    page = _client(app, "ana", "ra").get(f"/ra/requests/{number}?lang=fr").get_data(as_text=True)
+    assert '(en anglais) : <span lang="en">the profile is disabled</span>' in page
     _sql(app, "UPDATE profiles SET active = true")
     approve(app, number, "ana")
     assert _status(app, number) == "pending"

@@ -3,7 +3,7 @@
 Registration officers check that each certificate request matches its profile
 and that the requester is who they claim to be, then approve or reject it. They
 also manage the subscribers' accounts and revoke certificates. The
-[Registration](/ra/) pages need the RA officer role.
+[Registration](/ra/) pages need the registration officer role.
 
 You only see the requests and certificates of the profiles you are attached to.
 A [CA administrator](ca) attaches you to some profiles, or to all of them. Until

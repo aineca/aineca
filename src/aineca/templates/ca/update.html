@@ -9,7 +9,7 @@
 <p class="lead">{{ _("Use this when a new ceremony has renewed the certificate of this CA, with the same key and the same name. The certificates it issued stay valid, and its profiles go on.") }}</p>
 <dl class="facts">
   <dt>{{ _("Subject") }}</dt><dd>{{ ca.subject }}</dd>
-  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(ca.not_after) }}{% if ca.expired %} <span class="badge badge--danger">{{ _("expired") }}</span>{% endif %}</dd>
+  <dt>{{ _("Valid until") }}</dt><dd>{{ utc(ca.not_after) }}{% if ca.expired %} <span class="badge badge--danger">{{ pgettext("a CA", "expired") }}</span>{% endif %}</dd>
   <dt>{{ _("Certificate SHA-256") }}</dt><dd><code class="hash">{{ ca.fingerprint.hex() }}</code></dd>
 </dl>
 <form method="post" enctype="multipart/form-data" action="{{ url_for('ca.update', name=ca.name) }}">

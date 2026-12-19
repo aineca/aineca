@@ -1,7 +1,8 @@
 # Administration
 
 Administrators manage AINECA itself: accounts and roles, and the settings.
-Auditors see the same pages, but read only.
+Auditors read the list of accounts and the audit log, and change nothing; the
+settings are for administrators only.
 
 Planned features:
 
@@ -899,8 +900,8 @@ configurations already load; in bash, the `bash-completion` package.
 
 ## Logo
 
-The logo at the top left has a version for each theme. Until the settings
-page exists, the server operator can replace them in `/etc/aineca/aineca.toml`:
+The logo at the top left has a version for each theme. The settings page does
+not hold them yet: the server operator replaces them in `/etc/aineca/aineca.toml`:
 
 - `logo_path`: the logo for the light theme;
 - `logo_dark_path`: the logo for the dark theme. When it is not set,

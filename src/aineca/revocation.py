@@ -139,6 +139,29 @@ def addresses(ca: CertificateAuthority, *, ocsp_ready: bool) -> Addresses | None
     )
 
 
+def _names_crl(extensions: x509.Extensions) -> bool:
+    try:
+        return bool(extensions.get_extension_for_class(x509.CRLDistributionPoints).value)
+    except x509.ExtensionNotFound:
+        return False
+
+
+def names_its_crl(ca: CertificateAuthority) -> bool:
+    """Whether a CA's certificate says where the CRL that would revoke it is.
+
+    A root's never does: nothing above it revokes it.
+
+    Args:
+        ca: The CA.
+
+    Returns:
+        True for a root, or a subordinate CA whose certificate names a CRL.
+    """
+    if ca.is_root:
+        return True
+    return _names_crl(x509.load_der_x509_certificate(ca.certificate).extensions)
+
+
 @dataclass(frozen=True, slots=True)
 class Reach:
     """How the revocation of a certificate reaches the programs that check it.
@@ -168,10 +191,7 @@ def reach(session: Session, certificate: Certificate) -> Reach:
         Where its revocation is published.
     """
     found = x509.load_der_x509_certificate(certificate.certificate).extensions
-    try:
-        crl_named = bool(found.get_extension_for_class(x509.CRLDistributionPoints).value)
-    except x509.ExtensionNotFound:
-        crl_named = False
+    crl_named = _names_crl(found)
     try:
         access = found.get_extension_for_class(x509.AuthorityInformationAccess).value
         ocsp_named = any(a.access_method == AuthorityInformationAccessOID.OCSP for a in access)
@@ -712,8 +732,9 @@ def ask(key_store: str, job: str, authority_id: int) -> bool:
 def publish_now(session: Session, ca: CertificateAuthority, *, actor: str) -> bool:
     """Record that someone asks for a CA's CRL, commit, then ask its signer.
 
-    Nothing is recorded when no signer serves the CA. A queue out of reach
-    is recorded as a failure.
+    Nothing is recorded when no signer serves the CA, or once it expired: the
+    signer makes no more CRLs for it. A queue out of reach is recorded as a
+    failure.
 
     Args:
         session: The database session; committed here, before the job is queued.
@@ -723,7 +744,7 @@ def publish_now(session: Session, ca: CertificateAuthority, *, actor: str) -> bo
     Returns:
         Whether a signer's queue took it.
     """
-    if not registration.served_by(session, ca):
+    if ca.expired or not registration.served_by(session, ca):
         return False
     audit.record(
         session,
@@ -812,7 +833,7 @@ def publication(session: Session, ca: CertificateAuthority) -> Publication:
     return Publication(
         key_store=key_store,
         crl=last,
-        outdated=bool(key_store) and outdated(session, ca, last),
+        outdated=bool(key_store) and not ca.expired and outdated(session, ca, last),
         responder=responder(session, ca),
         valid=session.scalar(valid) or 0,
         answered=session.scalar(answered) or 0,

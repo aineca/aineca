@@ -941,3 +941,30 @@ def test_every_refusal_has_a_message(app: Flask) -> None:
     with app.test_request_context():
         for code in codes:
             assert _message(authorities.AuthorityError(code, ""))
+
+
+def test_a_ca_without_crl_address_says_so(app: Flask, client: FlaskClient, root: TestCA) -> None:
+    assert _import(client, "root", root).status_code == 303
+    point = x509.DistributionPoint(
+        [x509.UniformResourceIdentifier("http://pki.example.org/pki/crl/root.crl")],
+        None,
+        None,
+        None,
+    )
+    named = make_ca(
+        "Named", root, path_length=0, extra=((x509.CRLDistributionPoints([point]), False),)
+    )
+    assert _import(client, "named", named).status_code == 303
+    assert _import(client, "bare", make_ca("Bare", root, path_length=0)).status_code == 303
+    warning = "Its certificate gives no address for the CRL of root"
+    assert warning in client.get("/ca/authorities/bare").get_data(as_text=True)
+    for name in ("named", "root"):
+        assert warning not in client.get(f"/ca/authorities/{name}").get_data(as_text=True)
+    # Under a revoked CA no new certificate can replace it: no advice to.
+    with app.app_context():
+        session = get_session()
+        session.execute(
+            text("UPDATE certificate_authorities SET revoked_at = now() WHERE name = 'root'")
+        )
+        session.commit()
+    assert warning not in client.get("/ca/authorities/bare").get_data(as_text=True)

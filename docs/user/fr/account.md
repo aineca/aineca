@@ -36,7 +36,8 @@ vous ramène là où vous vous étiez arrêté.
 
 Sans second facteur, le compte ne peut pas se connecter. Si vous perdez le
 seul que vous aviez, demandez à un administrateur de **réinitialiser** le
-compte : vous recevrez un nouveau lien de configuration.
+compte ; un abonné peut aussi le demander à un opérateur d'AE. Vous recevrez un
+nouveau lien de configuration.
 
 ## Se connecter
 
@@ -112,7 +113,7 @@ dernière connexion date de plus de 15 minutes.
 
 | Rôle | Ce qu'il permet |
 | --- | --- |
-| Administrateur | Gère les comptes et les rôles, ainsi que les réglages d'AINECA lui-même ; lit et vérifie le journal d'audit |
+| Administrateur | Gère les comptes et les rôles, ainsi que les réglages d'AINECA lui-même ; lit, vérifie et importe les journaux d'audit |
 | Administrateur d'AC | Gère les autorités de certification, leurs clés et leurs profils ; lit, vérifie et importe les journaux d'audit |
 | Opérateur d'AE | Vérifie et approuve les demandes de certificat, révoque les certificats et gère les comptes des abonnés |
 | Auditeur | Lit et vérifie le journal d'audit et la liste des comptes, sans rien modifier |

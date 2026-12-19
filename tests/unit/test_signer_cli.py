@@ -796,6 +796,21 @@ def test_write_errors_name_the_user(
     )
     assert f"sudo -u {me}" in str(error)
 
+    # The packaged command runs as the signer's user, never as root.
+    owner = target.parent.stat().st_uid
+    names = {owner: "root", 4242: "aineca-signer"}
+    monkeypatch.setattr(signer_main, "_user_name", lambda uid: names.get(uid, f"uid {uid}"))
+    advice = str(signer_main._file_error("write", target, PermissionError(13, "Denied")))
+    assert "sudo -u root" not in advice
+    assert f"{target.parent} belongs to root: work in a directory that aineca-signer" in advice
+    assert "sudo install -d -o aineca-signer -g aineca-signer -m 0700 " in advice
+    # Not for what the owner does not cause, nor for a user without a name.
+    missing = str(signer_main._file_error("read", target, FileNotFoundError(2, "Missing")))
+    assert "belongs to" not in missing
+    names[4242] = "uid 4242"
+    nameless = str(signer_main._file_error("write", target, PermissionError(13, "Denied")))
+    assert "belongs to" not in nameless
+
 
 def test_unwritable_key_event_log_is_reported(
     tmp_path: Path, one_store: Path, run: Run, monkeypatch: pytest.MonkeyPatch

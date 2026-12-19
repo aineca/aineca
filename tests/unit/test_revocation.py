@@ -895,6 +895,25 @@ def test_a_revoked_ca_signs_nothing_already_approved(app: Flask, keys: SignerSto
         assert (request.status, request.failure) == ("failed", "the CA is revoked")
 
 
+def test_an_expired_ca_awaits_no_crl(app: Flask, keys: SignerStore) -> None:
+    cora = _client(app, "cora", "ca")
+    with app.app_context():
+        session = get_session()
+        ca = authorities.find(session, "issuing-classical")
+        assert ca is not None
+        ca.not_after = NOW - DAY
+        session.commit()
+    page = cora.get("/ca/authorities/issuing-classical").get_data(as_text=True)
+    assert "This CA has expired: no new CRL is made for it." in page
+    assert "A new CRL is due." not in page
+    assert "Ask the signer now" not in page
+    french = cora.get("/ca/authorities/issuing-classical?lang=fr").get_data(as_text=True)
+    assert '<span class="badge badge--danger">expirée</span>' in french  # une AC
+    cora.post("/ca/authorities/issuing-classical/publish")
+    assert done_code(cora) == "expired"
+    assert not _actions(app, "ca.publish")
+
+
 def test_crl_pages(app: Flask, keys: SignerStore, ocsp_store: SoftwareKeyStore) -> None:
     cora = _client(app, "cora", "ca")
     page = cora.get("/ca/authorities/issuing-classical").get_data(as_text=True)

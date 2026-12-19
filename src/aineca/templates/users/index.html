@@ -5,7 +5,7 @@
 {% block content_class %}content--wide{% endblock %}
 {% block content %}
 <h1>{{ _("Users and roles") }}</h1>
-<p class="lead">{{ _("Each account signs in with a password or a client certificate, then a second factor. An administrator creates the account; its owner sets it up from a one-time link.") }}</p>
+<p class="lead">{{ _("Each account signs in with a password, then a second factor. An administrator creates the account; its owner sets it up from a one-time link.") }}</p>
 {%- if can("users.manage") %}
 <p><a class="button" href="{{ url_for('users.create') }}">{{ _("Create an account") }}</a></p>
 {%- endif %}

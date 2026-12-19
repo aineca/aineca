@@ -1,8 +1,8 @@
 # Aide d'AINECA
 
-AINECA fait fonctionner des autorités de certification : il émet, renouvelle et
-révoque les certificats numériques que votre organisation utilise pour ses sites
-web, ses équipements, ses personnes et ses signatures.
+AINECA fait fonctionner des autorités de certification : il émet et révoque les
+certificats numériques que votre organisation utilise pour ses sites web, ses
+équipements, ses personnes et ses signatures.
 
 Ceci est une version préliminaire. Les pages ci-dessous décrivent le rôle de
 chaque partie d'AINECA ; elles deviendront des guides complets à mesure que les

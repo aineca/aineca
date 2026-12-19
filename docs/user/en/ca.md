@@ -103,7 +103,7 @@ and more years than it allows. Give the subordinate CA's profile to both
 `create-request` and `sign-subordinate`. The ceremony record and the audit log
 name the profile, its version and its fingerprint.
 
-#### Fetch the file with a command
+### Fetch the file with a command
 
 When the ceremony's machine reaches AINECA, **Make a download command** on the
 profile's page saves carrying the file. Run the command there: it downloads the file
@@ -180,11 +180,11 @@ any more.
 
 ### Who approves requests
 
-Under **Who approves requests**, the page of a profile says which RA officers
-decide, and how many of them must approve each request: one by default. An
-officer only sees the requests of the profiles they are attached to. A new
-profile has no officer of its own, and nobody can request a certificate under it
-until you attach one.
+Under **Who approves requests**, the page of a profile says which registration
+officers decide, and how many of them must approve each request: one by
+default. An officer only sees the requests of the profiles they are attached
+to. A new profile has no officer of its own, and nobody can request a
+certificate under it until you attach one.
 
 [Registration officers](/ca/officers/) lists every officer with their profiles,
 and lets you attach one to every profile, later ones included.
@@ -324,41 +324,63 @@ command, for example
 Each step is then added to that chained file, which you import into the
 audit log afterwards.
 
+Work in a directory that `aineca-signer` can write, and give full paths: a
+file in your own home directory or in root's is out of its reach. The steps
+below use this one, made once on each machine:
+
+```sh
+sudo install -d -o aineca-signer -g aineca-signer -m 0700 /var/lib/aineca-signer/ceremony
+C=/var/lib/aineca-signer/ceremony
+```
+
+Only `aineca-signer` and root can open it: copy files in and out with `sudo`,
+for example `sudo install -o aineca-signer -m 0600 issuing-v1.json $C/` and
+`sudo cp $C/root-p384.pem /media/usb/`.
+
 1. Create the store and the key, on the offline root machine (with
    `--audit-log`, left out here):
 
    ```sh
-   aineca-signer init-store root-p384
-   aineca-signer generate-key root-p384 root-p384-2026 ec-p384
-   aineca-signer create-root root-p384 root-p384-2026 \
-     --subject "CN=Example Root P-384,O=Example,C=FR" --years 25 --out root-p384.pem
+   sudo aineca-signer init-store root-p384
+   sudo aineca-signer generate-key root-p384 root-p384-2026 ec-p384
+   sudo aineca-signer create-root root-p384 root-p384-2026 \
+     --subject "CN=Example Root P-384,O=Example,C=FR" --years 25 --out $C/root-p384.pem
    ```
 
-2. Create the subordinate CA's key and request on the online signer:
+2. Back online, import `root-p384.pem` first, as explained under
+   **Authorities** above. Its page then shows, under **Addresses in
+   certificates**, the addresses of its CRL and of its certificate: put them
+   in the profile of the subordinate CA (see **CA profiles**), and copy the
+   profile's file to `$C` on both machines.
+
+3. Create the subordinate CA's key and request on the online signer:
 
    ```sh
-   aineca-signer generate-key issuing issuing-p384 ec-p384
-   aineca-signer create-request issuing issuing-p384 \
-     --subject "CN=Example Issuing CA P-384,O=Example,C=FR" --out issuing-p384.csr
+   sudo aineca-signer generate-key issuing issuing-p384 ec-p384
+   sudo aineca-signer create-request issuing issuing-p384 \
+     --subject "CN=Example Issuing CA P-384,O=Example,C=FR" \
+     --profile $C/issuing-v1.json --profile-sha256 <profile sha256> --out $C/issuing-p384.csr
    ```
 
    Write down the printed `request sha256`.
 
-3. Carry the request to the root machine and sign it there. Give the
+4. Carry the request to the root machine and sign it there. Give the
    fingerprint you wrote down: if the request was swapped on the way, the
    signature is refused.
 
    ```sh
-   aineca-signer sign-subordinate root-p384 root-p384-2026 \
-     --issuer root-p384.pem --request issuing-p384.csr \
-     --request-sha256 <fingerprint> --years 10 --out issuing-p384.pem
+   sudo aineca-signer sign-subordinate root-p384 root-p384-2026 \
+     --issuer $C/root-p384.pem --request $C/issuing-p384.csr \
+     --request-sha256 <request sha256> --profile $C/issuing-v1.json \
+     --profile-sha256 <profile sha256> --out $C/issuing-p384.pem
    ```
 
 Back online, import the root machine's key event log from
-[Import a key event log](/admin/audit/import).
+[Import a key event log](/admin/audit/import), then `issuing-p384.pem`.
 
-Then import both certificates, `root-p384.pem` first, as explained under
-**Authorities** above.
+Without a profile, the subordinate CA's certificate gives no address for the
+root's CRL: programs cannot find out if it is revoked, and its page here says
+so.
 
 Repeat the ceremony with `ml-dsa-87` keys, in their own root store, for the
 post-quantum hierarchy. `aineca-signer list-keys <store>` lists a store's keys.
@@ -413,7 +435,8 @@ There is nothing to do. The signer that holds the CA's key makes a new CRL every
 day, and as soon as a certificate is revoked. Each CRL is valid for a week, which
 leaves time to repair a signer that stopped. If the page of the CA says that a new
 CRL is due for more than ten minutes, check the signer:
-`systemctl status aineca-signer@issuing`.
+`systemctl status aineca-signer@issuing`. Once the CA has expired, the signer
+makes no more CRLs for it, and its page says so.
 
 A signer that cannot sign a CRL, certify its OCSP key or sign OCSP responses
 tries again every ten minutes, and says so each time in the system journal

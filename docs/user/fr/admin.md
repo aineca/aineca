@@ -1,7 +1,8 @@
 # Administration
 
 Les administrateurs gèrent AINECA lui-même : les comptes et les rôles, et les
-réglages. Les auditeurs voient les mêmes pages, en lecture seule.
+réglages. Les auditeurs lisent la liste des comptes et le journal d'audit, sans
+rien modifier ; les réglages sont réservés aux administrateurs.
 
 Fonctions prévues :
 
@@ -968,8 +969,8 @@ paquet `bash-completion`.
 
 ## Logo
 
-Le logo en haut à gauche existe en une version par thème. En attendant la page
-des réglages, l'exploitant du serveur peut les remplacer dans
+Le logo en haut à gauche existe en une version par thème. La page des réglages
+ne les propose pas encore : l'exploitant du serveur les remplace dans
 `/etc/aineca/aineca.toml` :
 
 - `logo_path` : le logo du thème clair ;

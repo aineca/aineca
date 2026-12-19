@@ -224,6 +224,7 @@ def _page(ca: CertificateAuthority, error: str = "") -> str:
         "ca/show.html",
         publication=found,
         addresses=revocation.addresses(ca, ocsp_ready=found.responder is not None),
+        names_its_crl=revocation.names_its_crl(ca),
         with_crl=(),
         served=[
             issuer.name
@@ -338,7 +339,10 @@ def publish(name: str) -> BaseResponse:
     Returns:
         A redirect to the CA.
     """
-    asked = revocation.publish_now(get_session(), _load(name), actor=current_actor())
+    ca = _load(name)
+    if ca.expired:
+        return redirect_done("expired", "ca.show", name=name)
+    asked = revocation.publish_now(get_session(), ca, actor=current_actor())
     return redirect_done("asked" if asked else "not-asked", "ca.show", name=name)
 
 

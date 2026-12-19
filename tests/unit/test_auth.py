@@ -108,7 +108,9 @@ def test_setup_with_totp_then_sign_in(app: Flask) -> None:
     client.post("/logout")
     assert client.get("/account/").status_code == 302
     _sign_in(client, seed)
-    assert client.get("/admin/users/").status_code == 200
+    users = client.get("/admin/users/")
+    assert users.status_code == 200
+    assert "client certificate" not in users.get_data(as_text=True)  # never signs in here
     assert [a for a, _o, _u in _actions(app)] == [
         "user.create",
         "auth.setup",
