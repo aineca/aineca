@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from werkzeug.wrappers import Response
 
 from aineca import audit, signup
+from aineca.audit import personal
 from aineca.auth import accounts, current_actor, current_user, flows, require
 from aineca.auth.roles import ROLE_LABELS, ROLE_SUMMARIES, ROLES
 from aineca.blueprints import _inputs as inputs
@@ -225,7 +226,9 @@ def revoke_token(username: str, token_id: int) -> Response:
         actor=current_actor(),
         action="auth.token.revoke",
         target=accounts.target(user),
-        details={"name": token.name},
+        details=personal.apart(
+            get_session(), "auth.token.revoke", {"name": token.name}, user_id=user.id
+        ),
     )
     get_session().commit()
     return redirect(url_for("users.show", username=user.username, done="revoked"), code=303)

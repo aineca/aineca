@@ -230,6 +230,7 @@ def _register(
         target=accounts.target(user),
         details=personal.apart(
             session,
+            "auth.certificate.add",
             {
                 "subject": cert.subject,
                 "issuer": cert.issuer,

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import errno
+import json
 import smtplib
 import ssl
 from collections.abc import Iterator
@@ -20,6 +21,7 @@ from rq.timeouts import JobTimeoutException
 from werkzeug.test import TestResponse
 
 from aineca import audit, mail, settings
+from aineca.audit import personal
 from aineca.blueprints._mail_labels import explain
 from aineca.config import ConfigError, load_settings
 from aineca.db import get_session
@@ -155,6 +157,18 @@ def test_set_use_and_remove(app: Flask, admin: FlaskClient, mailbox: Mailbox) ->
     assert changes[0].details["before"] is None
     assert changes[1].details["after"]["host"] == "smtp.example.org"
     assert changes[2].details["after"] is None
+    # The login and the sender may be a person's: kept apart from the chain.
+    with app.app_context():
+        for entry in changes:
+            text = json.dumps(entry.details)
+            shown = personal.reveal(get_session(), entry.action, entry.details)
+            for item in shown:
+                assert item.value is not None
+                assert item.value not in text
+        first = personal.reveal(get_session(), changes[0].action, changes[0].details)
+    # An empty login is no one's: only the sender is.
+    assert [(item.field, item.when) for item in first] == [("sender", "after")]
+    assert "pki@example.org" not in json.dumps([entry.details for entry in changes])
 
 
 @pytest.mark.parametrize(

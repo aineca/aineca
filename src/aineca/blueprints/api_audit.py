@@ -51,8 +51,10 @@ class EntrySchema(ma.Schema):
     details = ma.fields.Dict(
         required=True,
         metadata={
-            "description": "As in the chain. An e-mail address, a name, or the subject or "
-            'issuer of a client certificate is a reference: {"personal": ref, "hmac_sha256": hex}'
+            "description": "As in the chain. An e-mail address, a name (of an account, a "
+            "token or a security key), the subject or issuer of a client certificate, and "
+            "the mail server's login and sender are references: "
+            '{"personal": ref, "hmac_sha256": hex}'
         },
     )
     personal = computed(
@@ -69,7 +71,8 @@ class EntrySchema(ma.Schema):
                 get_session(), entry.action, entry.details, g.get("audit_personal")
             )
         ],
-        "The values the references stand for: field (display_name, email, subject or issuer), "
+        "The values the references stand for: field (display_name, email, subject, issuer, "
+        "name, username or sender), "
         "when (before, after or empty), ref, state (present, erased or altered), and the "
         "value when present",
     )

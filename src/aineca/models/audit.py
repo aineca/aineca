@@ -81,12 +81,16 @@ class PersonalValue(Base):
     __tablename__ = "audit_personal_values"
     __table_args__ = (
         CheckConstraint("length(key) = 32", name="key_length"),
-        CheckConstraint("field IN ('display_name', 'email', 'subject', 'issuer')", name="field"),
+        CheckConstraint(
+            "field IN ('display_name', 'email', 'subject', 'issuer', 'name', 'username', 'sender')",
+            name="field",
+        ),
     )
 
     ref: Mapped[str] = mapped_column(Text, primary_key=True)
     key: Mapped[bytes] = mapped_column(LargeBinary(32))
-    # Which value: display_name, email, subject or issuer, to answer a
+    # Which value: display_name, email, subject, issuer, name (of a token or
+    # a key), username or sender (of the mail server), to answer a
     # request for one's data without reading every entry.
     field: Mapped[str] = mapped_column(Text)
     value: Mapped[str] = mapped_column(Text)

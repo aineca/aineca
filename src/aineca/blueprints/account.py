@@ -69,7 +69,8 @@ def _record(action: str, outcome: str = "done", **details: Any) -> None:
         action=action,
         outcome=outcome,
         target=accounts.target(user),
-        details=details,
+        # Names given to tokens and keys, and certificate names, kept apart.
+        details=personal.apart(get_session(), action, details, user_id=user.id),
     )
 
 
@@ -567,13 +568,6 @@ def certificate_remove(certificate_id: int) -> Response:
     if cert is None:
         abort(404)
     user.certificates.remove(cert)
-    _record(
-        "auth.certificate.remove",
-        **personal.apart(
-            get_session(),
-            {"subject": cert.subject, "sha256": cert.fingerprint.hex()},
-            user_id=user.id,
-        ),
-    )
+    _record("auth.certificate.remove", subject=cert.subject, sha256=cert.fingerprint.hex())
     get_session().commit()
     return redirect(url_for("account.index", done="removed"), code=303)

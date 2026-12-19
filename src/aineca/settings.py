@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from aineca import audit
+from aineca.audit import personal
 from aineca.models.settings import Setting
 
 SELF_REGISTRATION: Final = "self_registration"
@@ -98,5 +99,8 @@ def change(session: Session, *, actor: str, key: str, value: Any) -> None:
         actor=actor,
         action="settings.change",
         target=f"setting:{key}",
-        details={"before": before, "after": value},
+        # A mail server's login and sender may be a person's: kept apart.
+        details=personal.apart(
+            session, "settings.change", {"before": before, "after": value}, user_id=None
+        ),
     )

@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from aineca import audit, inputs, mail, settings, signup
+from aineca.audit import personal
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
 from aineca.auth.roles import ROLES
 from aineca.blueprints._api_fields import Line, NamePageSchema, computed
@@ -400,6 +401,11 @@ class MyToken(MethodView):
             actor=current_actor(),
             action="auth.token.revoke",
             target=accounts.target(user),
-            details={"name": token.name},  # type: ignore[union-attr]
+            details=personal.apart(
+                get_session(),
+                "auth.token.revoke",
+                {"name": token.name},  # type: ignore[union-attr]
+                user_id=user.id,
+            ),
         )
         get_session().commit()
