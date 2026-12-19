@@ -28,10 +28,12 @@ _PASSES: Final = 8
 _IGNORABLE: Final = re.compile(
     "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f"
     "\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8"
-    "\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"
+    "\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff"
+    # Not in that property, yet drawn as nothing too.
+    "\U00016fe4]"
 )
-# Drawn as a space.
-_BLANK: Final = re.compile("[\u2800]")
+# Drawn as a space: the braille blank, the empty notehead.
+_BLANK: Final = re.compile("[\u2800\U0001d159]")
 
 
 def _step(text: str) -> str:
@@ -58,8 +60,8 @@ def fold(name: str) -> str:
         The folded name.
 
     Raises:
-        RuntimeError: If folding does not settle, which no Unicode text does
-            with today's tables.
+        RuntimeError: If folding does not settle, which no text tried so far
+            does with today's tables (every code point, and fuzzing).
     """
     text = name
     for _ in range(_PASSES):

@@ -220,3 +220,18 @@ def test_names_of_past_tokens_are_taken_on_upgrade(db_app: Flask) -> None:
         taken = set(session.scalars(select(TokenName.digest).where(TokenName.user_id == sam.id)))
         names = ("Old script", "Samuel's laptop", "Hidden script")
         assert taken == {tokennames.name_digest(sam.id, name) for name in names}
+
+
+def test_a_token_name_must_show_something(db_app: Flask) -> None:
+    """A blank actor in the audit log would tell nothing."""
+    db_app.config["WTF_CSRF_ENABLED"] = False
+    client = db_app.test_client()
+    sign_in(db_app, client, "max", ("auditor",))
+    form = {"name": "\u3164\ufe0f", "days": "30", "roles": ["auditor"]}
+    assert client.post("/account/tokens", data=form).status_code == 400
+    with db_app.app_context():
+        max_ = accounts.find(get_session(), "max")
+        assert max_ is not None
+        assert list(max_.tokens) == []
+        with pytest.raises(ValueError, match="show something"):
+            tokens.create(get_session(), max_, "\u3164", 1, ["auditor"])

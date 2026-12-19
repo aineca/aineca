@@ -11,12 +11,12 @@ import pytest
 from aineca import lookalikes, tokennames
 
 # What folding makes of every code point, as the digests stored depend on it.
-FOLDED_TABLE = "22d96b2fc2541aa2fee494a5ffb5ff3a3e4245705727d51e8180839f9fc11e35"
+FOLDED_TABLE = "f705bcc3eba0a15ea51ad207624dfce7a23e21c1666406df8f28916cb9a0995c"
 
 
 def test_folding_a_folded_name_changes_nothing() -> None:
     """Nor does a new Unicode or lookalike table, unless a migration follows."""
-    assert unicodedata.unidata_version == "15.1.0"
+    assert unicodedata.unidata_version == "15.1.0", "another Unicode: see FOLDED_TABLE"
     table = hashlib.sha256()
     for code in range(0x110000):
         if 0xD800 <= code <= 0xDFFF:
@@ -24,7 +24,10 @@ def test_folding_a_folded_name_changes_nothing() -> None:
         once = tokennames.fold(chr(code))
         assert tokennames.fold(once) == once, hex(code)
         table.update(once.encode() + b"\0")
-    assert table.hexdigest() == FOLDED_TABLE
+    assert table.hexdigest() == FOLDED_TABLE, (
+        "folding changed: names given before could be given again, unless a new "
+        "migration derives api_token_names again"
+    )
 
 
 def test_lookalikes_fold_as_the_letter_they_look_like() -> None:
@@ -50,6 +53,8 @@ def test_lookalikes_fold_as_the_letter_they_look_like() -> None:
         ("back\u3164up", "backup"),
         ("backup\u2800", "backup"),
         ("b\u0430ckup\U000e0100", "backup"),
+        ("ba\U00016fe4ckup", "backup"),
+        ("backup\U0001d159script", "backup script"),
     ],
 )
 def test_names_a_reader_cannot_tell_apart(one: str, other: str) -> None:
@@ -73,3 +78,8 @@ def test_the_digests_do_not_change() -> None:
 def test_as_latin() -> None:
     assert lookalikes.as_latin("b\u0430ckup \u0405") == "backup S"
     assert lookalikes.as_latin("été") == "été"
+
+
+@pytest.mark.parametrize("name", ["\u3164", "\ufe0f\u034f", " \u2800 "])
+def test_a_name_that_shows_nothing_folds_to_nothing(name: str) -> None:
+    assert tokennames.fold(name) == ""

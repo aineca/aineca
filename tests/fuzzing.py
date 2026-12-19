@@ -654,7 +654,7 @@ def targets(  # noqa: PLR0915
         text = data.decode("utf-8", "replace")
         folded = tokennames.fold(text)
         assert tokennames.fold(folded) == folded
-        assert len(tokennames.name_digest(1, text)) == 32
+        assert tokennames.name_digest(1, text) == tokennames.name_digest(1, folded)
         return True
 
     syslog_place = syslog.parse_target("udp:127.0.0.1:514", "authpriv", "aineca@32473")
@@ -830,7 +830,11 @@ def targets(  # noqa: PLR0915
         ),
         "texts": Target(["Zoé\r\nd'Aÿ \u202e".encode()], texts),
         "token-names": Target(
-            ["B\u0430ck\u0301up \u13aa\ufe0f\u03f2\u017f\uff22".encode()], token_names
+            [
+                "B\u0430ck\u0301up \u13aa\ufe0f\u03f2\u017f\uff22".encode(),
+                "\u3164\uffa0\u2800\U000e0100\u115f".encode(),
+            ],
+            token_names,
         ),
         "job-data": Target(
             [b'["aineca.signer.jobs.issue_certificate", null, [12], {}]',

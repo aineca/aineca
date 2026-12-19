@@ -52,12 +52,15 @@ def create(
         roles: The roles it acts with, among the owner's.
 
     Raises:
-        ValueError: If no role is given, or one the owner does not hold.
+        ValueError: If no role is given, or one the owner does not hold, or
+            if the name shows nothing.
         NameTakenError: If the account already gave a token this name.
 
     Returns:
         The stored token and its secret, shown once.
     """
+    if not tokennames.fold(name):
+        raise ValueError("a token's name must show something")
     chosen = sorted(set(roles))
     if not chosen or not set(chosen) <= user.role_names:
         raise ValueError("a token acts with some of its owner's roles, and no other")

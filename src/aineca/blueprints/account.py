@@ -30,7 +30,7 @@ from flask_babel import gettext as _
 from flask_babel import lazy_gettext as _l
 from werkzeug.wrappers import Response
 
-from aineca import audit, authorities, mail, signup
+from aineca import audit, authorities, mail, signup, tokennames
 from aineca.audit import chain, personal
 from aineca.auth import (
     accounts,
@@ -437,7 +437,8 @@ def token_create() -> str | tuple[str, int]:
     name = inputs.line("name", tokens.MAX_NAME)
     lifetime = inputs.whole("days")
     roles = frozenset(inputs.several("roles"))
-    if not name or not 1 <= lifetime <= tokens.MAX_DAYS:
+    # A name of invisible characters only would show blank in the audit log.
+    if not tokennames.fold(name) or not 1 <= lifetime <= tokens.MAX_DAYS:
         return _page(
             token_error=_(
                 "Give the token a name, and a lifetime from 1 to %(num)d days.",

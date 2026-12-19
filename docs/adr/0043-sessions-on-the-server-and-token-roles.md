@@ -47,12 +47,13 @@ The audit log names a token by its name when it acts (ADR 0027), so that name
 stays in the chain, as the owner decided. An account gives each name once: two
 names are the same when they differ only in case, compatible forms (such as
 full-width letters), letters that look like Latin ones, small or capital,
-characters drawn as nothing, or runs of spaces (`aineca.tokennames.fold`). Latin
-letters and digits are not merged with each other: l, I and 1, or O and 0, stay
-apart. `api_token_names` keeps a SHA-256 fingerprint of the account and each
-name its tokens had, also once they are revoked or expired. Short names can be
-found from it by trying them: it is personal data, which the retention job
-(phase 2) is to erase with the account's data; the account's row stays, so that
-job deletes these rows itself. Changing how names fold needs a migration that
-derives the table again. Names of tokens created before were taken from today's
-tokens and from the audit entries that created the others.
+characters drawn as nothing, or runs of spaces, blanks such as the braille blank
+counting as spaces (`aineca.tokennames.fold`). A name that shows nothing is
+refused. Latin letters and digits are not merged with each other: l, I and 1, or
+O and 0, stay apart. `api_token_names` keeps a SHA-256 fingerprint of the
+account and each name its tokens had, also once they are revoked or expired.
+Short names can be found from it by trying them: it is personal data, which the
+retention job (phase 2) is to erase with the account's data; the account's row
+stays, so that job deletes these rows itself. Changing how names fold needs a
+migration that derives the table again. Names of tokens created before were
+taken from today's tokens and from the audit entries that created the others.
