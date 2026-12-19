@@ -42,7 +42,7 @@ repos:
         entry: pytest -q tests/unit
         language: system
         pass_filenames: false
-        files: ^(src/|tests/|migrations/|docs/user/|packaging/|scripts/|deploy/|pyproject\.toml)
+        files: ^(src/|tests/|migrations/|docs/user/|packaging/|scripts/|deploy/|requirements/|pyproject\.toml)
       - id: pip-audit
         name: pip-audit
         entry: pip-audit --disable-pip --require-hashes --strict -r requirements/dev.txt

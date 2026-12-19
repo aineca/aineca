@@ -139,13 +139,12 @@ def test_the_signer_keeps_running_jobs_in_its_own_process() -> None:
 def test_a_worker_stops_listening_within_a_second(app: Flask, kind: str) -> None:
     """The thread that listens for commands does not hold a stopping worker."""
     with app.app_context():
-        queues = [queue_name(STORE)]
         if kind == "general":
             worker = build(get_redis())
-        elif kind == "signer":
-            worker = signer_main.SignerWorker(queues, connection=get_redis(), serializer=SERIALIZER)
         else:
-            worker = QuickWorker(queues, connection=get_redis(), serializer=SERIALIZER)
+            worker_class = signer_main.SignerWorker if kind == "signer" else QuickWorker
+            queues = [queue_name(STORE)]
+            worker = worker_class(queues, connection=get_redis(), serializer=SERIALIZER)
         worker.subscribe()
         thread = worker.pubsub_thread
         assert thread is not None

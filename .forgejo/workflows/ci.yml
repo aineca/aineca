@@ -487,7 +487,8 @@ jobs:
           # Installed for their checks only: none of them is started.
           printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
           chmod 755 /usr/sbin/policy-rc.d
-          apt-get install -y -qq --no-install-recommends apache2 haproxy python3-yaml systemd
+          apt-get install -y -qq --no-install-recommends apache2 haproxy python3-yaml systemd \
+            procps
           rm /usr/sbin/policy-rc.d
           samples=/usr/share/doc/aineca/examples/deploy
           # Apache, with the modules the sample asks for.
@@ -495,18 +496,22 @@ jobs:
           cp "$samples/apache/aineca.conf" /etc/apache2/sites-available/aineca.conf
           a2ensite -q aineca
           apache2ctl -t
-          # HAProxy, with the certificate and its key in one file, as the sample asks.
+          # HAProxy, added to Debian's own settings as the sample asks, with the
+          # certificate and its key in one file; a warning counts as an error.
           mkdir -p /etc/haproxy/certs
           cat /etc/ssl/aineca/fullchain.pem /etc/ssl/aineca/privkey.pem > /etc/haproxy/certs/aineca.pem
-          haproxy -c -q -f "$samples/haproxy/aineca.cfg"
+          haproxy -c -dW -f /etc/haproxy/haproxy.cfg -f "$samples/haproxy/aineca.cfg"
           # Traefik is not packaged in Debian: its sample must at least read as YAML.
           python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$samples/traefik/aineca.yml"
-          # The installed units, the signer's template as one store: not even a warning.
+          # The installed units, the signer's template as one store: not even a
+          # warning. procps gives the /bin/kill of their ExecReload.
           units=$(mktemp -d)
           cp /usr/lib/systemd/system/aineca-* "$units"
           mv "$units/aineca-signer@.service" "$units/aineca-signer@issuing.service"
-          systemd-analyze verify --man=no "$units"/* > /tmp/units.log 2>&1
+          status=0
+          systemd-analyze verify --man=no "$units"/* > /tmp/units.log 2>&1 || status=$?
           cat /tmp/units.log
+          test "$status" -eq 0
           test ! -s /tmp/units.log
       - name: Hit /healthz through Nginx
         run: |

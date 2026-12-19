@@ -75,7 +75,10 @@ def role_for(database_url: str, name: str) -> str:
     Roles belong to the whole server: two suites run at once, each on its
     own database, would otherwise make and drop the same role.
     """
-    return f"{name}-{make_url(database_url).database}"
+    role = f"{name}-{make_url(database_url).database}"
+    # What ``db grant-signer`` accepts, and short enough for PostgreSQL to keep whole.
+    assert re.fullmatch(r"[a-z_][a-z0-9_-]{0,62}", role), f"no test role can be named {role}"
+    return role
 
 
 def make_app(**overrides: Any) -> Flask:

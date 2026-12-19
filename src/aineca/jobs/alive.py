@@ -40,12 +40,12 @@ LISTEN_SECONDS = 1
 
 
 class StopsPromptly(BaseWorker):
-    """A worker whose listening thread ends within a second when it stops.
+    """A worker whose listening thread ends about a second after it stops.
 
     RQ listens for the commands sent to a worker in a thread that reads for
     up to sixty seconds at a time, and waits for that thread without limit
     when the worker stops: a stop could then take a minute. Waiting for a
-    message costs no request to Valkey, so a shorter read costs nothing.
+    message sends no request to Valkey: the thread only wakes once a second.
     """
 
     def subscribe(self) -> None:

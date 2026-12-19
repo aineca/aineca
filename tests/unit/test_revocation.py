@@ -799,13 +799,14 @@ def _root_crl(
     start: datetime.datetime | None = None,
     days: int = 9,
 ) -> bytes:
-    start = start or _now()
+    moment = _now()
+    start = start or moment
     key = next(k for k in keys.store.list_keys() if k.label == "root classical")
     crl = status.make_crl(
         keys.store,
         key,
         keys.hierarchies["classical"].root,
-        [revocation.Entry(serial, _now(), "ca_compromise") for serial in serials],
+        [revocation.Entry(serial, moment, "ca_compromise") for serial in serials],
         number=number,
         this_update=start,
         next_update=start + days * DAY,
@@ -1271,15 +1272,16 @@ def test_a_ceremony_crl_revokes_every_certificate_of_the_key(app: Flask, keys: S
     _offline(app, "root-classical")
 
     def crl(*listed: tuple[int, str], number: int) -> bytes:
+        moment = _now()
         key = next(k for k in keys.store.list_keys() if k.label == "root classical")
         made = status.make_crl(
             keys.store,
             key,
             keys.hierarchies["classical"].root,
-            [revocation.Entry(serial, _now(), reason) for serial, reason in listed],
+            [revocation.Entry(serial, moment, reason) for serial, reason in listed],
             number=number,
-            this_update=_now(),
-            next_update=_now() + 9 * DAY,
+            this_update=moment,
+            next_update=moment + 9 * DAY,
         )
         return made.public_bytes(Encoding.PEM)
 

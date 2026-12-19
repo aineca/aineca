@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -80,7 +79,7 @@ def test_metrics_multiprocess_mode(
         "metrics.REQUESTS.labels(method='GET', endpoint='elsewhere', status='200').inc()\n"
     )
     for _ in range(2):  # two worker processes
-        subprocess.run([sys.executable, "-c", count], check=True, env=os.environ.copy())
+        subprocess.run([sys.executable, "-c", count], check=True)
     response = client.get("/metrics")
     assert response.status_code == 200
     assert (
