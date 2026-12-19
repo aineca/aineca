@@ -40,6 +40,8 @@
   <dt>{{ _("Key") }}</dt><dd>{{ req.key_type|pki_key_type }}</dd>
   <dt>{{ _("Public key SHA-256") }}</dt><dd><code class="hash">{{ req.public_key_sha256.hex() }}</code></dd>
   <dt>{{ _("Validity") }}</dt><dd>{{ ngettext("%(num)d day", "%(num)d days", req.days) }}</dd>
+  <dt>{{ _("Purposes") }}</dt><dd>{% for p in spec.extended_key_usage %}{{ labels.PURPOSE_LABELS[p] }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+  <dt>{{ _("Key usage") }}</dt><dd>{% for u in spec.key_usage %}{{ labels.KEY_USAGE_LABELS[u] }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
   <dt>{{ _("Profile") }}</dt><dd>{{ req.profile.name }}, {{ _("version %(number)s", number=req.version.number) }}</dd>
   {%- set authority = assessment.authority if assessment else req.authority %}
   {%- if authority %}

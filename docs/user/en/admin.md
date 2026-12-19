@@ -601,7 +601,8 @@ way. Bring it back on removable media and import it from
 [Import a key event log](/admin/audit/import), or with the API. An import
 checks the whole file first: if any line was changed, nothing is imported and
 the refusal is itself recorded. Importing a newer copy of the same file adds
-only its new lines.
+only its new lines. During a ceremony, a wrong passphrase or PIN typed for a key
+store is recorded too (`keystore.open`, failed), as is a locked PIN.
 
 Imported entries are kept apart from AINECA's own: their action and their
 actor start with `offline.`, such as `offline.ca.create-root` by
@@ -827,7 +828,17 @@ before this check leave the environments `/opt/aineca/venv-*` behind when they
 replace this one: remove them by hand.
 
 The environment of the version before goes at the next upgrade, or later if a
-process still runs from it.
+process still runs from it. `aineca-manage db upgrade` ends by saying whether the
+database is up to date.
+
+### Removing AINECA
+
+`apt purge aineca` removes the settings, the secret key and the web tier's files.
+It never deletes the signers' private keys, the encrypted passphrases that open
+them or the signers' notes (`/var/lib/aineca-signer`,
+`/var/lib/aineca-signer-state`, `/etc/aineca/credentials`), nor the database,
+and it says which of these are left. Delete them yourself once the keys are no
+longer needed, after a backup if they still are.
 
 ## Command line
 

@@ -472,3 +472,15 @@ def test_networks_through_the_form_and_the_api(app: Flask, sam: FlaskClient) -> 
     )
     assert put.status_code == 200, put.get_json()
     assert put.get_json()["content"]["networks"] == ["2001:db8::/32"]
+
+
+def test_the_officer_sees_what_the_certificate_may_be_used_for(
+    app: Flask, sam: FlaskClient, rita: FlaskClient
+) -> None:
+    number = file_request(app, "sam", CSR)
+    page = rita.get(f"/ra/requests/{number}").get_data(as_text=True)
+    assert "<dt>Purposes</dt><dd>TLS server</dd>" in page
+    assert "Digital signature" in page
+    approve(app, number, "rita")
+    page = rita.get(f"/ra/requests/{number}").get_data(as_text=True)
+    assert "<dt>Purposes</dt><dd>TLS server</dd>" in page

@@ -220,10 +220,23 @@ class _Context:
         store = build(config, demo=self.demo)
         secret = self.secret(config, prompt=not self.demo_store(config))
         try:
-            with store.session(secret):
-                yield store
+            store.open(secret)
+        except KeyStoreError as exc:
+            # A wrong secret, or a PIN locked by wrong ones: kept in the log.
+            with suppress(AuditUnavailableError, OSError):
+                self.audit.write(
+                    "keystore.open",
+                    target=f"keystore:{config.name}",
+                    outcome="failed",
+                    details={"error": str(exc)},
+                )
+            raise CommandError(f"key store {config.name}: {exc}") from exc
+        try:
+            yield store
         except KeyStoreError as exc:
             raise CommandError(f"key store {config.name}: {exc}") from exc
+        finally:
+            store.close()
 
     def demo_store(self, config: StoreConfig) -> bool:
         if not self.demo or config.backend != "software" or config.directory is None:
@@ -300,12 +313,18 @@ def _fingerprint(der: bytes) -> str:
     return hashlib.sha256(der).hexdigest()
 
 
-def _write_new(path: Path, data: bytes) -> None:
-    """Write a public file that must not exist yet.
+@contextmanager
+def _new_file(path: Path) -> Iterator[Callable[[bytes], None]]:
+    """Take a public file that must not exist yet, before anything is signed for it.
+
+    The file is removed again if the step fails.
 
     Args:
         path: The file.
-        data: Its contents.
+
+    Yields:
+        Writes the file's contents and syncs them: called within the step,
+        so that a full disk is recorded as its failure.
 
     Raises:
         CommandError: If it exists or cannot be written.
@@ -317,9 +336,17 @@ def _write_new(path: Path, data: bytes) -> None:
     except OSError as exc:
         raise _file_error("write", path, exc) from exc
     with os.fdopen(descriptor, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
+
+        def put(data: bytes) -> None:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        try:
+            yield put
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
 
 
 def _read_pem(path: Path, loader: Callable[[bytes], Any], what: str) -> Any:
@@ -459,9 +486,9 @@ def _certify(
         "key": key_target(key.store, key.key_id),
         **{name.replace(" ", "_"): value for name, value in followed.items()},
     }
-    with _requested(ctx, f"ca.{step}", target, details):
+    with _new_file(Path(ctx.args.out)) as out, _requested(ctx, f"ca.{step}", target, details):
         certificate = make()
-        _write_new(Path(ctx.args.out), certificate.public_bytes(serialization.Encoding.PEM))
+        out(certificate.public_bytes(serialization.Encoding.PEM))
     der = certificate.public_bytes(serialization.Encoding.DER)
     signature_oid = certificate.signature_algorithm_oid
     lines = {
@@ -618,8 +645,32 @@ def _keep_alive(app: Any, name: str, stop: threading.Event) -> None:
             service.still_here(name)
 
 
-def _serve(args: argparse.Namespace) -> None:
+def _signer_app(ctx: _Context, store: KeyStore, signer_url: str) -> Any:
+    """Make the application the signer runs its jobs in.
+
+    Args:
+        ctx: The command's context.
+        store: The open store, closed again if the application cannot be made.
+        signer_url: The signer's own database address; empty if it has none.
+
+    Returns:
+        The application.
+    """
     from aineca import create_app  # noqa: PLC0415
+
+    # The signer serves no page: a key of its own, never written anywhere,
+    # instead of the web tier's.
+    own: dict[str, Any] = {"SECRET_KEY": secrets.token_urlsafe(32)}
+    try:
+        app = create_app({**own, "DATABASE_URL": signer_url} if signer_url else own)
+        warn_about_roles(ctx.settings, signer_url)
+    except BaseException:
+        store.close()
+        raise
+    return app
+
+
+def _serve(args: argparse.Namespace) -> None:
     from aineca.jobs import SERIALIZER, get_redis  # noqa: PLC0415
     from aineca.signer import service  # noqa: PLC0415
 
@@ -662,11 +713,7 @@ def _serve(args: argparse.Namespace) -> None:
             "no state directory (STATE_DIRECTORY): the signer cannot write down its last "
             "audit checkpoint, so it cannot tell when checkpoints were removed"
         )
-    # The signer serves no page: a key of its own, never written anywhere,
-    # instead of the web tier's.
-    own: dict[str, Any] = {"SECRET_KEY": secrets.token_urlsafe(32)}
-    app = create_app({**own, "DATABASE_URL": signer_url} if signer_url else own)
-    warn_about_roles(ctx.settings, signer_url)
+    app = _signer_app(ctx, store, signer_url)
     alive = threading.Event()
     try:
         service.attach(store)
@@ -846,12 +893,15 @@ def _create_request(args: argparse.Namespace) -> None:
             "key": key_target(key.store, key.key_id),
             **{name.replace(" ", "_"): value for name, value in followed.items()},
         }
-        with _requested(ctx, "ca.create-request", target, details):
-            request = certs.create_request(store, key, subject)
-            _write_new(Path(args.out), request.public_bytes(serialization.Encoding.PEM))
-        der = request.public_bytes(serialization.Encoding.DER)
+        with (
+            _new_file(Path(args.out)) as out,
+            _requested(ctx, "ca.create-request", target, details),
+        ):
+            csr = certs.create_request(store, key, subject)
+            out(csr.public_bytes(serialization.Encoding.PEM))
+        der = csr.public_bytes(serialization.Encoding.DER)
         lines = {
-            "subject": request.subject.rfc4514_string(),
+            "subject": csr.subject.rfc4514_string(),
             "public key sha256": _fingerprint(store.public_key(key)),
             "request sha256": _fingerprint(der),
             **followed,
@@ -933,7 +983,7 @@ def _create_crl(args: argparse.Namespace) -> None:
             "number": number,
             "revoked": [f"{entry.serial:x}" for entry in listed],
         }
-        with _requested(ctx, "ca.create-crl", target, details):
+        with _new_file(Path(args.out)) as out, _requested(ctx, "ca.create-crl", target, details):
             crl = status.make_crl(
                 store,
                 key,
@@ -943,7 +993,7 @@ def _create_crl(args: argparse.Namespace) -> None:
                 this_update=moment,
                 next_update=next_update,
             )
-            _write_new(Path(args.out), crl.public_bytes(serialization.Encoding.PEM))
+            out(crl.public_bytes(serialization.Encoding.PEM))
         lines = {
             "issuer": issuer.subject.rfc4514_string(),
             "crl number": str(number),

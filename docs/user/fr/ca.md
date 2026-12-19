@@ -38,6 +38,8 @@ certificat d'une AC. N'importez que des certificats, jamais une clé privée.
 Dès son import, une AC apparaît sur la page publique
 [Autorités](/authorities/), où tout le monde peut voir son nom, son sujet et son
 empreinte, et télécharger son certificat et sa chaîne, sans compte.
+Quand un signataire de cette instance détient sa clé, sa première CRL est
+demandée aussitôt, sans attendre la tournée suivante du signataire.
 
 La page d'une AC montre ses empreintes, sa validité et ce qu'elle publie sur les
 révocations, et propose les mêmes téléchargements. **Retirer** fait oublier à AINECA une AC importée par erreur,

@@ -315,10 +315,12 @@ def _from_environment(environ: Mapping[str, str]) -> dict[str, Any]:
             pass  # the file's name; read when used
         elif key.endswith("_FILE") and key.removesuffix("_FILE") in DEFAULTS:
             key = key.removesuffix("_FILE")
+            if key == "TESTING":
+                raise ConfigError(f"unknown setting in environment variable {name}")
             raw = _read_secret_file(name, value)
         elif key in RETIRED:
             raise ConfigError(f"environment variable {name} was {RETIRED[key]}")
-        elif key not in DEFAULTS:
+        elif key not in DEFAULTS or key == "TESTING":
             raise ConfigError(f"unknown setting in environment variable {name}")
         settings[key] = _coerce(key, raw)
     return settings

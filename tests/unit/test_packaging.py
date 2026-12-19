@@ -771,3 +771,58 @@ def test_the_pipeline_names_what_it_runs_by_digest() -> None:
         assert re.fullmatch(r"[a-z0-9./-]+:[\w.-]+@sha256:[0-9a-f]{64}", image), image
     for action in actions:
         assert re.fullmatch(r"\S+@[0-9a-f]{40}", action), action
+
+
+def _function(script: str, *names: str) -> str:
+    found = [re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", script, re.S | re.M) for name in names]
+    assert all(found)
+    return "".join(f.group(0) for f in found if f)
+
+
+def _make_secret_key(tmp_path: Path, python: str = "python3") -> subprocess.CompletedProcess[str]:
+    body = _function((DEBIAN / "postinst").read_text(), "make_secret_key")
+    body = body.replace("/etc/aineca/", f"{tmp_path}/").replace("python3.13", python)
+    body = re.sub(r"\n\s*chown [^\n]*", "", body)
+    return subprocess.run(
+        ["/bin/sh", "-ec", f"{body}make_secret_key"],
+        env={"PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_postinst_makes_the_secret_key_whole_or_not_at_all(tmp_path: Path) -> None:
+    key = tmp_path / "secret_key"
+    assert _make_secret_key(tmp_path, "false").returncode != 0
+    assert list(tmp_path.iterdir()) == []
+    key.write_text("")
+    assert _make_secret_key(tmp_path).returncode == 0
+    made = key.read_text()
+    assert len(made.strip()) >= 64
+    assert key.stat().st_mode & 0o777 == 0o640
+    assert _make_secret_key(tmp_path).returncode == 0
+    assert key.read_text() == made
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["secret_key"]
+
+
+@pytest.mark.parametrize(("language", "words"), [("en", "kept, since"), ("fr", "conservés, car")])
+def test_purge_says_which_keys_stay(tmp_path: Path, language: str, words: str) -> None:
+    body = _function((DEBIAN / "postrm").read_text(), "say", "tell_what_stays")
+    body = body.replace("/var/lib/", f"{tmp_path}/").replace("/etc/aineca/", f"{tmp_path}/")
+    run = ["/bin/sh", "-ec", f"{body}tell_what_stays"]
+    env = {"PATH": os.environ["PATH"], "LANGUAGE": language}
+    quiet = subprocess.run(run, env=env, capture_output=True, text=True, check=True)
+    assert not quiet.stderr
+    # Empty, as the package made them: removed without a word.
+    for name in ("aineca-signer", "credentials"):
+        (tmp_path / name).mkdir()
+    quiet = subprocess.run(run, env=env, capture_output=True, text=True, check=True)
+    assert not quiet.stderr
+    assert not (tmp_path / "aineca-signer").exists()
+    for name in ("aineca-signer", "credentials"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "kept").write_text("")
+    told = subprocess.run(run, env=env, capture_output=True, text=True, check=True).stderr
+    assert words in told
+    assert f"{tmp_path}/aineca-signer {tmp_path}/credentials." in told
