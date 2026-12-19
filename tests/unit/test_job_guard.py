@@ -23,6 +23,7 @@ from aineca.jobs.guard import (
 )
 from aineca.signer import queue_name
 from aineca.signer.main import SignerJob
+from tests.conftest import gunicorn_arbiter
 
 CALLED: list[str] = []
 
@@ -373,6 +374,16 @@ def test_socket_behind_a_closed_folder(tmp_path: Path) -> None:
     assert not guard_module._open_to_others(str(tmp_path / "other.sock"))
 
 
+def _json_service() -> str | None:
+    """The service named by the JSON lines this process now writes, if any."""
+    import logging
+
+    from aineca.logjson import JsonFormatter
+
+    found = [h.formatter for h in logging.getLogger().handlers]
+    return next((f.service for f in found if isinstance(f, JsonFormatter)), None)
+
+
 def test_worker_will_not_start_on_open_valkey(monkeypatch: pytest.MonkeyPatch) -> None:
     from rq import Worker
 
@@ -383,6 +394,7 @@ def test_worker_will_not_start_on_open_valkey(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(Worker, "work", lambda *_a, **_k: pytest.fail("the worker started"))
     with pytest.raises(SystemExit, match="aineca-worker: Valkey runs commands for anyone"):
         worker.main([])
+    assert _json_service() == "aineca-worker"
 
 
 def test_web_will_not_start_on_open_valkey(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -391,7 +403,8 @@ def test_web_will_not_start_on_open_valkey(monkeypatch: pytest.MonkeyPatch) -> N
     _writes(monkeypatch)
     monkeypatch.delenv("PROMETHEUS_MULTIPROC_DIR", raising=False)
     with pytest.raises(SystemExit, match="aineca-web: Valkey runs commands for anyone"):
-        gunicorn_conf.on_starting(None)
+        gunicorn_conf.on_starting(gunicorn_arbiter())
+    assert _json_service() == "aineca-web"
 
 
 def test_web_will_not_start_on_an_unclear_answer(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -405,7 +418,7 @@ def test_web_will_not_start_on_an_unclear_answer(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(Redis, "set", odd)
     monkeypatch.delenv("PROMETHEUS_MULTIPROC_DIR", raising=False)
     with pytest.raises(SystemExit, match="does not tell whether it is open"):
-        gunicorn_conf.on_starting(None)
+        gunicorn_conf.on_starting(gunicorn_arbiter())
 
 
 def test_web_starts_when_valkey_is_away(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -418,4 +431,4 @@ def test_web_starts_when_valkey_is_away(monkeypatch: pytest.MonkeyPatch) -> None
 
     monkeypatch.setattr(Redis, "set", away)
     monkeypatch.delenv("PROMETHEUS_MULTIPROC_DIR", raising=False)
-    gunicorn_conf.on_starting(None)
+    gunicorn_conf.on_starting(gunicorn_arbiter())

@@ -11,12 +11,15 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import traceback
 from pathlib import Path
 from typing import Any
 
 from gunicorn.glogging import Logger
 from prometheus_client import multiprocess
 
+from aineca import logjson
+from aineca.logjson import JsonFormatter
 from aineca.logsecrets import HideSecrets, hide_secrets
 
 
@@ -53,6 +56,33 @@ secure_scheme_headers: dict[str, str] = {}
 forwarder_headers = ""
 
 
+def _request_fields(atoms: dict[str, Any], environ: Any) -> dict[str, Any]:
+    """The fields of a request for the access log, as gunicorn's atoms give them.
+
+    Args:
+        atoms: The atoms, secrets hidden.
+        environ: The WSGI environment, for the addresses the proxies left.
+
+    Returns:
+        The fields.
+    """
+    status = str(atoms.get("s", ""))
+    return {
+        "client": atoms.get("h"),
+        "method": atoms.get("m"),
+        "path": atoms.get("U"),
+        "query": atoms.get("q") or None,
+        "protocol": atoms.get("H"),
+        "status": int(status) if status.isdigit() else None,
+        "bytes": atoms.get("B"),
+        "referrer": atoms.get("f"),
+        "user_agent": atoms.get("a"),
+        "duration_ms": round(int(atoms.get("D") or 0) / 1000, 1),
+        "peer": environ.get("aineca.peer_addr"),
+        "forwarded_for": environ.get("aineca.forwarded_for"),
+    }
+
+
 class AccessLogger(Logger):  # type: ignore[misc]
     """An access log that leaves out OCSP requests.
 
@@ -61,7 +91,7 @@ class AccessLogger(Logger):  # type: ignore[misc]
     """
 
     def access(self, resp: Any, req: Any, environ: Any, request_time: Any) -> None:
-        """Log a request, unless it is for the OCSP responder.
+        """Log a request, unless it is for the OCSP responder, with its fields apart.
 
         Args:
             resp: The response.
@@ -69,17 +99,32 @@ class AccessLogger(Logger):  # type: ignore[misc]
             environ: The WSGI environment.
             request_time: How long it took.
         """
-        if not str(environ.get("PATH_INFO", "")).startswith("/pki/ocsp"):
-            super().access(resp, req, environ, request_time)
+        if not self.access_log_enabled:
+            return
+        if str(environ.get("PATH_INFO", "")).startswith("/pki/ocsp"):
+            return
+        atoms = self.atoms(resp, req, environ, request_time)
+        try:
+            self.access_log.info(
+                self.cfg.access_log_format,
+                self.atoms_wrapper_class(atoms),
+                extra={"request": _request_fields(atoms, environ)},
+            )
+        except Exception:  # noqa: BLE001 - as gunicorn does: a log line never fails a request
+            self.error(traceback.format_exc())
 
     def setup(self, cfg: Any) -> None:
-        """Set the logs up, the error log hiding the secrets of one-time links.
+        """Set the logs up: JSON lines, the error log hiding the secrets of one-time links.
 
         Args:
             cfg: Gunicorn's settings.
         """
         super().setup(cfg)
         self.error_log.addFilter(HideSecrets())
+        formatter = JsonFormatter(cfg.proc_name)
+        for handler in (*self.error_log.handlers, *self.access_log.handlers):
+            if getattr(handler, "_gunicorn", False):  # its own, not one added by others
+                handler.setFormatter(formatter)
 
     def atoms(self, resp: Any, req: Any, environ: Any, request_time: Any) -> dict[str, Any]:
         """The values of a log line, with the secrets of one-time links hidden.
@@ -160,12 +205,31 @@ def refuse_another_schema(name: str) -> None:
     schema.refuse_another_schema(name, load_settings(require_secret_key=False)["DATABASE_URL"])
 
 
-def on_starting(_server: Any) -> None:
-    """Check Valkey and the schema, and empty the Prometheus directory.
+def log_in_json(name: str, server: Any) -> None:
+    """Send the logs of the service and its workers as JSON lines.
 
     Args:
-        _server: The gunicorn arbiter.
+        name: The service's name.
+        server: The gunicorn arbiter, for the log level it was given.
+
+    Raises:
+        SystemExit: The log level is unknown.
     """
+    level = str(server.cfg.loglevel).upper()
+    if level not in logging.getLevelNamesMapping():
+        known = "debug, info, warning, error, critical"
+        msg = f"{name}: unknown log level {server.cfg.loglevel!r} ({known})"
+        raise SystemExit(msg)
+    logjson.setup(name, level)
+
+
+def on_starting(server: Any) -> None:
+    """Log in JSON, check Valkey and the schema, and empty the Prometheus directory.
+
+    Args:
+        server: The gunicorn arbiter.
+    """
+    log_in_json(proc_name, server)
     refuse_open_valkey(proc_name)
     refuse_another_schema(proc_name)
     directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")

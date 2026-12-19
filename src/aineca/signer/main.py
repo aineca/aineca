@@ -45,7 +45,7 @@ from sqlalchemy import create_engine
 from sqlalchemy import text as sql_text
 from sqlalchemy.exc import SQLAlchemyError
 
-from aineca import clitext, readx509, schema
+from aineca import clitext, logjson, readx509, schema
 from aineca.audit import syslog
 from aineca.clitext import N_, _
 from aineca.config import (
@@ -1411,7 +1411,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     clitext.setup()
     args = parser().parse_args(words)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    if args.command == "serve":
+        logjson.setup(f"aineca-signer@{args.store}")
+    else:
+        # A ceremony: a person reads what it says.
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
         args.handler(args)
     except OSError as exc:

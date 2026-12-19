@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -16,6 +17,7 @@ from cryptography.hazmat.primitives import serialization
 
 from aineca import revocation
 from aineca.keystore.software import Argon2Parameters, SoftwareKeyStore
+from aineca.logjson import JsonFormatter
 from aineca.profiles import ca
 from aineca.signer import certificates as certs
 from aineca.signer import configs, service, stores
@@ -413,6 +415,9 @@ def test_serve_refuses_an_open_valkey(
     status, _, err = run("serve", "ca")
     assert status == 1
     assert "Valkey runs commands for anyone" in err
+    # The service logs JSON lines; a ceremony, plain text for a person.
+    formatters = [h.formatter for h in logging.getLogger().handlers]
+    assert any(isinstance(f, JsonFormatter) and f.service == "aineca-signer@ca" for f in formatters)
 
 
 def test_serve_attaches_the_open_store(

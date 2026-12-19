@@ -10,6 +10,7 @@ the skip into a failure so that CI can never pass by skipping.
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import re
 from collections.abc import Iterator
@@ -38,6 +39,27 @@ def _fresh_local_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     from aineca.auth import flows
 
     monkeypatch.setattr(flows, "_local", flows._LocalCounts())
+
+
+@pytest.fixture(autouse=True)
+def _no_json_logs_left() -> Iterator[None]:
+    """A test that starts a service leaves the process's logs as they were."""
+    from aineca.logjson import OWN
+
+    root = logging.getLogger()
+    level = root.level
+    yield
+    for handler in root.handlers[:]:
+        if getattr(handler, OWN, False):
+            root.removeHandler(handler)
+    root.setLevel(level)
+
+
+def gunicorn_arbiter(loglevel: str = "info") -> Any:
+    """A stand-in for gunicorn's arbiter, as its start-up hooks receive it."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(cfg=SimpleNamespace(loglevel=loglevel))
 
 
 def make_app(**overrides: Any) -> Flask:

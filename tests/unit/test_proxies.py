@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -304,6 +305,11 @@ def test_the_access_log_names_the_proxy_and_the_header(tmp_path: Path) -> None:
         finally:
             server.terminate()
             server.wait(20)
-    (line,) = [one for one in log.read_text().splitlines() if "/x" in one]
-    assert line.startswith("203.0.113.9 ")
-    assert line.endswith(r'peer=127.0.0.1 forwarded-for="\"\u0085evil, 203.0.113.9"')
+    (text,) = [one for one in log.read_text().splitlines() if "/x" in one]
+    line = json.loads(text)
+    assert line["message"].startswith("203.0.113.9 ")
+    assert line["message"].endswith(r'peer=127.0.0.1 forwarded-for="\"\u0085evil, 203.0.113.9"')
+    assert line["request"]["client"] == "203.0.113.9"
+    assert line["request"]["peer"] == "127.0.0.1"
+    assert line["request"]["forwarded_for"] == r'"\u0085evil, 203.0.113.9'
+    assert text.isascii()
