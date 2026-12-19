@@ -76,7 +76,9 @@ Les tests qui ont besoin de PostgreSQL et de Valkey lisent `TEST_DATABASE_URL`
 et `TEST_REDIS_URL`, et sont ignorés sans eux. Ce Valkey doit avoir un mot de
 passe, comme dans l'intégration continue. Les tests de conformité des
 certificats lancent le programme [zlint](https://github.com/zmap/zlint) désigné
-par `TEST_ZLINT`.
+par `TEST_ZLINT`. Les tests de la chaîne lancent `openssl` (3.5 ou plus récent
+pour ML-DSA) et, pour le navigateur, `certutil` du paquet Debian
+`libnss3-tools`.
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) pour le mode de travail et
 les conventions.

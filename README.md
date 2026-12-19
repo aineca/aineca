@@ -71,7 +71,9 @@ pytest tests/e2e tests/a11y         # Playwright: python -m playwright install c
 Tests that need PostgreSQL and Valkey read `TEST_DATABASE_URL` and
 `TEST_REDIS_URL`, and are skipped without them. That Valkey needs a password,
 as in CI. The certificate lint tests run the
-[zlint](https://github.com/zmap/zlint) program named by `TEST_ZLINT`.
+[zlint](https://github.com/zmap/zlint) program named by `TEST_ZLINT`. The
+chain tests run `openssl` (3.5 or later for ML-DSA) and, for the browser,
+`certutil` from Debian's `libnss3-tools`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and conventions.
 
