@@ -9,13 +9,16 @@ the skip into a failure so that CI can never pass by skipping.
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
+from sqlalchemy import event
 
 TEST_SECRET = "test-secret-key-not-for-production"
 
@@ -255,3 +258,29 @@ def fingerprint_of(data: bytes) -> str:
         except ValueError:
             return ""  # not a certificate: refused for that
     return certificate.fingerprint(hashes.SHA256()).hex()
+
+
+@contextlib.contextmanager
+def counted_statements(app: Flask) -> Iterator[list[str]]:
+    """Note each statement sent to the database while the block runs."""
+    from aineca.db import get_engine
+
+    with app.app_context():
+        engine = get_engine()
+    seen: list[str] = []
+
+    def note(*args: object) -> None:
+        # One statement, whatever the ids in its IN (...) list.
+        seen.append(
+            re.sub(
+                r"IN \((?:%\(\w+\)s(?:::\w+)?(?:, )?)+\)",
+                "IN (...)",
+                " ".join(str(args[2]).split()),
+            )
+        )
+
+    event.listen(engine, "before_cursor_execute", note)
+    try:
+        yield seen
+    finally:
+        event.remove(engine, "before_cursor_execute", note)

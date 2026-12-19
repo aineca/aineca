@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import collections
-import contextlib
 import itertools
 import re
 from collections.abc import Iterator
@@ -12,14 +11,13 @@ from collections.abc import Iterator
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
-from sqlalchemy import event
 
 from aineca import registration
 from aineca.auth import accounts
-from aineca.db import get_engine, get_session
+from aineca.db import get_session
 from aineca.models.ra import CertificateRequest
 from aineca.signer import service
-from tests.conftest import api_headers, sign_in
+from tests.conftest import api_headers, counted_statements, sign_in
 from tests.registration import (
     SignerStore,
     add_profile,
@@ -58,32 +56,9 @@ def app(db_app: Flask, keys: SignerStore) -> Iterator[Flask]:
     service.detach()
 
 
-@contextlib.contextmanager
-def _counted(app: Flask) -> Iterator[list[str]]:
-    with app.app_context():
-        engine = get_engine()
-    seen: list[str] = []
-
-    def note(*args: object) -> None:
-        # One statement, whatever the ids in its IN (...) list.
-        seen.append(
-            re.sub(
-                r"IN \((?:%\(\w+\)s(?:::\w+)?(?:, )?)+\)",
-                "IN (...)",
-                " ".join(str(args[2]).split()),
-            )
-        )
-
-    event.listen(engine, "before_cursor_execute", note)
-    try:
-        yield seen
-    finally:
-        event.remove(engine, "before_cursor_execute", note)
-
-
 def _statements(client: FlaskClient, path: str, headers: dict[str, str]) -> list[str]:
     app = client.application
-    with _counted(app) as seen:
+    with counted_statements(app) as seen:
         response = client.get(path, headers=headers)
     assert response.status_code == 200, path
     return seen

@@ -8,6 +8,7 @@ store themselves.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import logging
 import os
@@ -25,6 +26,11 @@ log = logging.getLogger("aineca.signer")
 
 _store: KeyStore | None = None
 
+# The failures recorded last in the audit log, by action and CA, with their
+# reason and when, until the action succeeds again: one that lasts is recorded
+# again only now and then.
+failures: dict[tuple[str, int], tuple[str, datetime.datetime]] = {}
+
 
 def attach(store: KeyStore) -> None:
     """Make an open store the one this process serves.
@@ -34,12 +40,14 @@ def attach(store: KeyStore) -> None:
     """
     global _store  # noqa: PLW0603
     _store = store
+    failures.clear()
 
 
 def detach() -> None:
     """Forget the store, when the signer stops."""
     global _store  # noqa: PLW0603
     _store = None
+    failures.clear()
 
 
 def current_store() -> KeyStore:

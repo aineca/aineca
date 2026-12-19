@@ -27,6 +27,7 @@ from aineca.models.status import CRL
 from aineca.profiles import HIERARCHIES, templates
 from tests.conftest import api_headers, fingerprint_of, sign_in
 from tests.pki import TestCA, make_ca
+from tests.registration import LOOKUP_INDEXES
 
 pytestmark = pytest.mark.services
 
@@ -522,6 +523,7 @@ def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(
             "DROP TABLE earlier_ca_certificates",
             "DROP INDEX ix_certificate_authorities_public_key_sha256",
             "DROP INDEX uq_users_confirmed_email",
+            "DROP INDEX " + ", ".join(LOOKUP_INDEXES),
             "UPDATE alembic_version SET version_num = '0014'",
         ):
             session.execute(text(statement))
@@ -569,6 +571,7 @@ def test_the_upgrade_revokes_a_key_condemned_under_another_name(
             "DROP TABLE earlier_ca_certificates",
             "DROP INDEX ix_certificate_authorities_public_key_sha256",
             "DROP INDEX uq_users_confirmed_email",
+            "DROP INDEX " + ", ".join(LOOKUP_INDEXES),
             "UPDATE alembic_version SET version_num = '0014'",
         ):
             session.execute(text(statement))
