@@ -505,7 +505,8 @@ written meanwhile are left for the next one.
 An entry cannot be changed, while a person's data must be erasable. So the
 entries hold the user name, which says who did what, but not the e-mail address
 nor the display name of an account, nor the subject or issuer of a client
-certificate, nor the name given to a token or a security key, nor the mail
+certificate, nor the name given to a token or a security key (a token's name stays, though,
+in the author of what the token does), nor the mail
 server's login and sender address. In their place, an entry holds a reference
 and an HMAC of the value; the value itself is kept beside the chain, under
 **Personal values** on the entry's page, and in the `personal` field of the API.

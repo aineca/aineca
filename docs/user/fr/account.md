@@ -87,7 +87,11 @@ rôles et vous permet de :
   jeton n'est affiché qu'une fois, à sa création : copiez-le à ce moment-là.
   Il agit avec les rôles que vous lui avez choisis parmi les vôtres, jusqu'à
   son expiration (365 jours au plus) ou sa révocation. Si vous perdez un
-  rôle, vos jetons le perdent aussi, jusqu'à ce que vous le retrouviez ;
+  rôle, vos jetons le perdent aussi, jusqu'à ce que vous le retrouviez. Le
+  journal d'audit nomme un jeton par son nom quand il agit : nommez-le
+  d'après ce qu'il fait, pas d'après une personne. Chaque nom ne sert qu'une
+  fois : un nom déjà donné à un jeton, même révoqué depuis, est refusé, quelle
+  que soit la casse ;
 - **enregistrer un certificat client**, si votre organisation en utilise
   pour ses programmes. Il authentifie à lui seul les appels à l'API REST sur
   l'adresse mTLS d'AINECA ; il ne sert pas à se connecter à ces pages. Vous

@@ -213,6 +213,23 @@ class ApiToken(Base):
     roles: Mapped[list[str]] = mapped_column(ARRAY(Text))
 
 
+class TokenName(Base):
+    """A name an account gave one of its API tokens, kept once the token is gone.
+
+    The audit log names a token by its name when it acts (ADR 0027): an account
+    never gives two tokens the same name, so that the log tells which one
+    acted. The name is kept folded (:meth:`str.casefold`), and goes with the
+    account.
+    """
+
+    __tablename__ = "api_token_names"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    folded: Mapped[str] = mapped_column(Text, primary_key=True)
+
+
 class WebSession(Base):
     """A signed-in session of the web pages; signing out deletes it.
 

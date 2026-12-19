@@ -81,6 +81,14 @@ def put(session: Session, key: str, value: Any) -> None:
     )
 
 
+def _details(session: Session, key: str, before: Any, after: Any) -> dict[str, Any]:
+    details = {"before": before, "after": after}
+    if key != MAIL_SERVER:
+        return details
+    # The mail server's login and sender may be a person's: kept apart.
+    return personal.apart(session, "settings.change", details, user_id=None)
+
+
 def change(session: Session, *, actor: str, key: str, value: Any) -> None:
     """Change a setting on behalf of an administrator; the caller commits.
 
@@ -99,8 +107,5 @@ def change(session: Session, *, actor: str, key: str, value: Any) -> None:
         actor=actor,
         action="settings.change",
         target=f"setting:{key}",
-        # A mail server's login and sender may be a person's: kept apart.
-        details=personal.apart(
-            session, "settings.change", {"before": before, "after": value}, user_id=None
-        ),
+        details=_details(session, key, before, value),
     )

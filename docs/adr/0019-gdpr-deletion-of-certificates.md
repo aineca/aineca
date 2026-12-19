@@ -42,4 +42,6 @@ written before keep their values.
 On 2026-12-19 the same goes for the names people give their API tokens and
 security keys, and for the mail server's login and sender address, often a
 person's. A token's or key's name belongs to its account; the mail server's
-login and sender belong to none, and are erased by their age.
+login and sender belong to none, and are erased by their age. A token's name
+stays in the actor of the entries written with it (ADR 0027), as the owner
+decided: the help asks to name tokens for what they do.

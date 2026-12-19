@@ -26,7 +26,7 @@
 {%- if personal %}
 <h2>{{ _("Personal values") }}</h2>
 <p>{{ _("The entry holds only a reference to each e-mail address, name or login, including those in a certificate, so that it can be erased.") }}</p>
-{%- set field_labels = {"display_name": _("Display name"), "email": _("E-mail address"), "subject": _("Certificate subject"), "issuer": _("Certificate issuer"), "name": _("Name of a token or key"), "username": _("Mail server login"), "sender": _("Mail sender address")} %}
+{%- set field_labels = {"display_name": _("Display name"), "email": _("E-mail address"), "subject": _("Certificate subject"), "issuer": _("Certificate issuer"), "name": _("Name of a token or key"), "username": _("Mail server user name"), "sender": _("Mail sender address")} %}
 {%- set when_labels = {"before": _("before"), "after": _("after")} %}
 <table class="data-table">
   <caption class="visually-hidden">{{ _("Personal values this entry refers to") }}</caption>

@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 
 import pytest
 from alembic import command
@@ -16,6 +18,7 @@ from aineca.auth import accounts, tokens
 from aineca.cli import alembic_config, owner_engine
 from aineca.db import get_session
 from aineca.models.audit import AuditEntry, PersonalValue
+from aineca.models.auth import ApiToken, TokenName
 from tests.conftest import sign_in
 
 
@@ -109,3 +112,87 @@ def test_going_back_does_not_erase_names(db_app: Flask) -> None:
             connection.execute(text("DELETE FROM audit_personal_values WHERE field = 'name'"))
         command.downgrade(alembic_config(), "0021")
         command.upgrade(alembic_config(), "head")
+
+
+def test_the_fields_agree_everywhere() -> None:
+    """Each field kept apart is allowed by the table and has a label on the page."""
+    fields = {name for names in personal.PLACES.values() for name in names}
+    assert fields == set(personal.FIELDS)
+    [check] = [
+        constraint.sqltext.text  # type: ignore[attr-defined]
+        for constraint in PersonalValue.__table__.constraints
+        if constraint.name and str(constraint.name).endswith("field")
+    ]
+    assert set(re.findall(r"'([a-z_]+)'", check)) == fields
+    page = (Path(personal.__file__).parent.parent / "templates/audit/entry.html").read_text()
+    [labels] = re.findall(r"set field_labels = \{(.*?)\} %\}", page)
+    assert set(re.findall(r'"([a-z_]+)": _\(', labels)) == fields
+
+
+def test_only_the_mail_server_setting_keeps_a_login_apart(db_app: Flask) -> None:
+    """Another setting's ``username`` is not the mail server's: it stays."""
+    with db_app.app_context():
+        session = get_session()
+        other = {"username": "sam", "sender": "x@example.org"}
+        assert settings._details(session, "elsewhere", None, other) == {
+            "before": None,
+            "after": other,
+        }
+        kept = settings._details(session, settings.MAIL_SERVER, None, other)
+        assert "sam" not in json.dumps(kept)
+        session.rollback()
+
+
+def test_a_token_name_is_given_once(db_app: Flask) -> None:
+    """The log tells tokens apart by their names: an account never reuses one."""
+    token_id, _secret = _sam_with_a_token(db_app)
+    with db_app.app_context():
+        session = get_session()
+        sam = accounts.find(session, "sam")
+        assert sam is not None
+        with pytest.raises(tokens.NameTakenError):
+            tokens.create(session, sam, "SAMUEL'S LAPTOP", 1, ["auditor"])
+        # Gone, its name stays taken.
+        session.delete(session.get(ApiToken, token_id))
+        session.commit()
+        with pytest.raises(tokens.NameTakenError):
+            tokens.create(session, sam, "Samuel's laptop", 1, ["auditor"])
+        session.rollback()
+        # Another account may use it.
+        ann, _secret = accounts.create(session, actor="max", username="ann", roles=["auditor"])
+        tokens.create(session, ann, "Samuel's laptop", 1, ["auditor"])
+        session.commit()
+
+
+def test_the_account_page_refuses_a_name_given_before(db_app: Flask) -> None:
+    db_app.config["WTF_CSRF_ENABLED"] = False
+    client = db_app.test_client()
+    sign_in(db_app, client, "max", ("auditor",))
+    form = {"name": "script", "days": "30", "roles": ["auditor"]}
+    assert client.post("/account/tokens", data=form).status_code == 200
+    again = client.post("/account/tokens", data=form | {"name": "Script"})
+    assert again.status_code == 400
+    assert "You already gave a token this name" in again.get_data(as_text=True)
+
+
+def test_names_of_past_tokens_are_taken_on_upgrade(db_app: Flask) -> None:
+    """Entries written before this version held the names in clear: kept from them."""
+    _sam_with_a_token(db_app)
+    with db_app.app_context():
+        session = get_session()
+        audit.record(
+            session,
+            actor="sam",
+            action="auth.token.create",
+            target="user:sam",
+            details={"name": "Old script", "expires": "x", "roles": ["auditor"]},
+        )
+        session.commit()
+        session.close()
+        command.downgrade(alembic_config(), "0022")
+        command.upgrade(alembic_config(), "head")
+        session = get_session()
+        sam = accounts.find(session, "sam")
+        assert sam is not None
+        taken = set(session.scalars(select(TokenName.folded).where(TokenName.user_id == sam.id)))
+        assert taken == {"old script", "samuel's laptop"}

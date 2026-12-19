@@ -310,6 +310,9 @@ def _grant_web(engine: Engine, role: str) -> None:
         # never changes them, and erasing is not its own to do (ADR 0019).
         if connection.scalar(text("SELECT to_regclass('public.audit_personal_values')")):
             statements.append(f"REVOKE UPDATE, DELETE ON audit_personal_values FROM {quoted}")
+        # The names tokens had: added, never changed, gone with the account.
+        if connection.scalar(text("SELECT to_regclass('public.api_token_names')")):
+            statements.append(f"REVOKE UPDATE, DELETE ON api_token_names FROM {quoted}")
         _run_grants(connection, statements)
         _grant_lock(connection, quoted, "UPDATE")
 

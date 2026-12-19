@@ -48,7 +48,7 @@ PLACES: Final[Mapping[str, tuple[str, ...]]] = {
     # The mail server's login and sender address, often a person's.
     "settings.change": ("username", "sender"),
 }
-#: Every field kept apart, in the order they are shown.
+#: Every field kept apart, as the table's ``field`` column allows them.
 FIELDS: Final = (
     "display_name",
     "email",
@@ -209,7 +209,7 @@ def reveal(
     details: Mapping[str, Any],
     rows: Mapping[str, PersonalValue | None] | None = None,
 ) -> list[Shown]:
-    """The personal values an entry refers to, in the order of :data:`PLACES`.
+    """The personal values an entry refers to, in the order of its action's fields.
 
     The details themselves stay as stored: their hash is the chain's.
 

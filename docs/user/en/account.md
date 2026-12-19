@@ -77,7 +77,10 @@ lets you:
 - **create API tokens** for scripts (see [REST API](api)). A token is shown
   once, when it is created: copy it then. It acts with the roles you chose for
   it, among yours, until it expires (at most 365 days) or you revoke it. If
-  you lose a role, your tokens lose it too, until you get it back;
+  you lose a role, your tokens lose it too, until you get it back. The audit
+  log names a token by its name when it acts: name it for what it does, not
+  for a person. Each name serves once: a name you gave a token before, even
+  one revoked since, is refused, whatever its case;
 - **register a client certificate**, if your organisation uses them for
   programs. It authenticates calls to the REST API on AINECA's mTLS address,
   on its own; it does not sign in to these pages. You prove that you hold its

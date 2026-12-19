@@ -536,6 +536,7 @@ def test_requests_filed_before_the_rule_existed(app: Flask) -> None:
         "DROP TABLE compromised_keys",
         "DROP TABLE account_openings",
         "DROP TABLE audit_personal_values",
+        "DROP TABLE api_token_names",
         "CREATE TABLE IF NOT EXISTS alembic_version (version_num varchar(32) PRIMARY KEY)",
         "DELETE FROM alembic_version",
         "INSERT INTO alembic_version VALUES ('0005')",

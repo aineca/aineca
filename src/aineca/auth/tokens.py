@@ -6,14 +6,16 @@ from __future__ import annotations
 import datetime
 import hashlib
 import secrets
+import unicodedata
 from collections.abc import Iterable
 from typing import Final
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aineca.audit import chain
-from aineca.models.auth import ApiToken, User
+from aineca.models.auth import ApiToken, TokenName, User
 
 PREFIX: Final = "aineca_"
 MAX_DAYS: Final = 365
@@ -33,6 +35,22 @@ def digest(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
+class NameTakenError(ValueError):
+    """The account already gave one of its tokens, even a past one, this name."""
+
+
+def fold(name: str) -> str:
+    """A token's name as compared with the others.
+
+    Args:
+        name: The name given.
+
+    Returns:
+        It without the case: ``Backup`` and ``backup`` are the same name.
+    """
+    return unicodedata.normalize("NFC", name).casefold()
+
+
 def create(
     session: Session, user: User, name: str, days: int, roles: Iterable[str]
 ) -> tuple[ApiToken, str]:
@@ -47,6 +65,7 @@ def create(
 
     Raises:
         ValueError: If no role is given, or one the owner does not hold.
+        NameTakenError: If the account already gave a token this name.
 
     Returns:
         The stored token and its secret, shown once.
@@ -54,6 +73,12 @@ def create(
     chosen = sorted(set(roles))
     if not chosen or not set(chosen) <= user.role_names:
         raise ValueError("a token acts with some of its owner's roles, and no other")
+    # The audit log names the token: one name, one token, ever (ADR 0043).
+    try:
+        with session.begin_nested():
+            session.add(TokenName(user_id=user.id, folded=fold(name)))
+    except IntegrityError:
+        raise NameTakenError(name) from None
     secret = PREFIX + secrets.token_urlsafe(32)
     token = ApiToken(
         roles=chosen,

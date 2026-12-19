@@ -385,10 +385,10 @@ def test_names_of_keys(app: Flask, client: FlaskClient) -> None:
 # API tokens ---------------------------------------------------------------------------
 
 
-def _token(client: FlaskClient, roles: tuple[str, ...] = ("auditor",)) -> dict[str, str]:
-    page = client.post(
-        "/account/tokens", data={"name": "script", "days": "30", "roles": list(roles)}
-    )
+def _token(
+    client: FlaskClient, roles: tuple[str, ...] = ("auditor",), name: str = "script"
+) -> dict[str, str]:
+    page = client.post("/account/tokens", data={"name": name, "days": "30", "roles": list(roles)})
     found = re.search(r"aineca_[A-Za-z0-9_-]{40,}", page.get_data(as_text=True))
     assert found is not None
     assert found[0] not in client.get("/account/").get_data(as_text=True)
@@ -546,7 +546,7 @@ def test_a_new_password_may_revoke_the_tokens(app: Flask, client: FlaskClient) -
 def test_a_token_acts_with_the_roles_chosen(app: Flask) -> None:
     owner = app.test_client()
     sign_in(app, owner, "ana", ("admin", "auditor"))
-    full, narrow = _token(owner, ("admin", "auditor")), _token(owner, ("auditor",))
+    full, narrow = _token(owner, ("admin", "auditor")), _token(owner, ("auditor",), "audit")
     api = app.test_client()
     assert "users.manage" in api.get("/api/v1/me", headers=full).get_json()["permissions"]
     permissions = api.get("/api/v1/me", headers=narrow).get_json()["permissions"]

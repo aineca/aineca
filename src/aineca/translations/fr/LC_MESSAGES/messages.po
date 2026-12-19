@@ -2000,8 +2000,8 @@ msgstr "Lettres minuscules, chiffres, points, tirets et tirets bas."
 msgid "Mail sender address"
 msgstr "Adresse d'expéditeur des mails"
 
-msgid "Mail server login"
-msgstr "Identifiant du serveur de mail"
+msgid "Mail server user name"
+msgstr "Nom d'utilisateur du serveur de mail"
 
 msgid "Main"
 msgstr "Principal"
@@ -4802,6 +4802,13 @@ msgstr "En-tête X-Forwarded-For"
 
 msgid "YEARS"
 msgstr "ANS"
+
+msgid ""
+"You already gave a token this name: the audit log tells tokens apart by "
+"their names. Choose another."
+msgstr ""
+"Vous avez déjà donné ce nom à un jeton : le journal d'audit distingue les"
+" jetons par leur nom. Choisissez-en un autre."
 
 msgid "You already have an account"
 msgstr "Vous avez déjà un compte"

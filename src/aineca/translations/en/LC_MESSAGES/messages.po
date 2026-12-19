@@ -1732,7 +1732,7 @@ msgstr ""
 msgid "Mail sender address"
 msgstr ""
 
-msgid "Mail server login"
+msgid "Mail server user name"
 msgstr ""
 
 msgid "Main"
@@ -4106,6 +4106,11 @@ msgid "X-Forwarded-For header"
 msgstr ""
 
 msgid "YEARS"
+msgstr ""
+
+msgid ""
+"You already gave a token this name: the audit log tells tokens apart by "
+"their names. Choose another."
 msgstr ""
 
 msgid "You already have an account"

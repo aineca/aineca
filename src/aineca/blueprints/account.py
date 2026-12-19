@@ -446,7 +446,15 @@ def token_create() -> str | tuple[str, int]:
         ), 400
     if not roles or not roles <= user.role_names:
         return _page(token_error=_("Choose at least one of your roles for the token.")), 400
-    token, secret = tokens.create(get_session(), user, name, lifetime, roles)
+    try:
+        token, secret = tokens.create(get_session(), user, name, lifetime, roles)
+    except tokens.NameTakenError:
+        return _page(
+            token_error=_(
+                "You already gave a token this name: the audit log tells tokens apart by "
+                "their names. Choose another."
+            )
+        ), 400
     _record(
         "auth.token.create",
         name=name,
