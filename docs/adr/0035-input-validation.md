@@ -72,3 +72,11 @@ input (2.2.1) on the server (2.2.2), and encoded logs (16.4.1).
 - Characters that only look alike are accepted in names, with a warning:
   [ADR 0036](0036-lookalike-letters.md). User names, profile names and domain names take
   plain letters only.
+
+## Amendment (2026-12-19)
+
+Names also refuse code points that Unicode has not yet given a character (category
+Cn). Browsers draw them all as the same box, so two names differing by one would look
+the same, in the audit log as elsewhere; this was the owner's choice. The Unicode of
+the Python that runs AINECA decides: a newer one accepts the characters it adds. Prose
+texts still accept them.

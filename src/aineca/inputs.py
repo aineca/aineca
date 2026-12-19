@@ -36,9 +36,11 @@ _LAYOUT: Final = frozenset("\t\n\r")
 _REPLACEMENT: Final = chr(0xFFFD)  # left by a decoder in place of broken bytes
 # Embeddings, overrides and isolates of the reading direction.
 _DIRECTION: Final = frozenset(map(chr, (*range(0x202A, 0x202F), *range(0x2066, 0x206A))))
-# Control, format (invisible), surrogate and private-use characters, and
-# separators of lines and paragraphs.
-_NOT_IN_LINES: Final = frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp"})
+# Control, format (invisible), surrogate, private-use and unassigned characters,
+# and separators of lines and paragraphs. Unassigned ones are
+# all drawn as the same box, so two names that differ by one look the same.
+# A newer Unicode in Python accepts the characters it adds.
+_NOT_IN_LINES: Final = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 
 
 class InputError(ValueError):
