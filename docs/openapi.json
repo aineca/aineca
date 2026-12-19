@@ -1129,7 +1129,7 @@
               "string",
               "null"
             ],
-            "description": "Give it to the owner; it works once, for 72 hours. Null when it went by e-mail"
+            "description": "Give it to the owner; it works once, for 72 hours. Null when e-mail was asked for: link_sent says whether it went; if not, the owner asks for one from the sign-in page, or the account is reset"
           },
           "link_sent": {
             "type": "boolean",
@@ -2019,7 +2019,7 @@
               "string",
               "null"
             ],
-            "description": "Give it to the owner; it works once, for 72 hours. Null when it went by e-mail"
+            "description": "Give it to the owner; it works once, for 72 hours. Null when e-mail was asked for: link_sent says whether it went; if not, the owner asks for one from the sign-in page, or the account is reset"
           },
           "link_sent": {
             "type": "boolean",

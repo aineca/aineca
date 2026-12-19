@@ -431,6 +431,7 @@ def test_an_unqueued_message_shows_no_link(app: Flask, monkeypatch: pytest.Monke
     sam = _account(app, "sam")
     assert sam is not None
     assert sam.setup_hash is None
+    assert [e.outcome for e in _all(app, signup.SETUP_ACTION)] == ["failed"]
 
 
 def test_the_page_counts_requests_per_network_address(app: Flask) -> None:
@@ -439,3 +440,79 @@ def test_the_page_counts_requests_per_network_address(app: Flask) -> None:
     for _n in range(ADDRESS_LIMIT):
         assert client.post("/setup-link/", data={"email": "nobody"}).status_code == 400
     assert client.post("/setup-link/", data={"email": "x@example.org"}).status_code == 429
+
+
+def test_a_retry_after_turning_it_off_sends_nothing(app: Flask, mailbox: Mailbox) -> None:
+    """A link asked from the page, refused once by the server, then the switch cleared."""
+    _allow(app)
+    with app.app_context():
+        session = get_session()
+        sam, _secret = accounts.create(
+            session, actor="t", username="sam", roles=["subscriber"], email="sam@example.org"
+        )
+        accounts.confirm_email(session, sam, actor="sam", email="sam@example.org")
+        session.commit()
+    mailbox.recipient_answer = "451 come back later"
+    _ask(app, "sam@example.org")
+    run_jobs(app)
+    _allow(app, False)
+    mailbox.recipient_answer = "250 ok"
+    with app.app_context():
+        (number,) = get_session().scalars(select(EmailConfirmation.id))
+        mail_jobs.deliver(number)
+    assert mailbox.messages == []
+
+
+def test_a_registration_asked_again_does_not_need_the_switch(app: Flask, mailbox: Mailbox) -> None:
+    """Its link is retried even with setup links by e-mail off."""
+    with app.app_context():
+        session = get_session()
+        sam, _secret = accounts.create(
+            session, actor="t", username="sam", roles=["subscriber"], email="sam@example.org"
+        )
+        accounts.confirm_email(session, sam, actor="sam", email="sam@example.org")
+        session.add(EmailConfirmation(email="sam@example.org", previous="", language="en"))
+        session.commit()
+        (number,) = session.scalars(select(EmailConfirmation.id))
+    mailbox.recipient_answer = "451 come back later"
+    with app.app_context(), pytest.raises(mail_jobs.MessageNotSentError):
+        mail_jobs.deliver(number)
+    mailbox.recipient_answer = "250 ok"
+    with app.app_context():
+        mail_jobs.deliver(number)
+        row = get_session().get(EmailConfirmation, number)
+        assert row is not None
+        assert row.purpose == signup.RESUME
+    assert app.test_client().get(mailbox.link()).status_code == 200
+
+
+def test_a_link_handed_over_after_a_reset_stays(app: Flask, mailbox: Mailbox) -> None:
+    _allow(app)
+    _invite(_client(app, "olga", "ra"), "sam", "wrong@example.org")
+    run_jobs(app)
+    with app.app_context():
+        session = get_session()
+        sam = accounts.find(session, "sam")
+        assert sam is not None
+        secret = accounts.reset(session, sam, actor="olga")
+        accounts.update(session, sam, actor="olga", acting_user=None, email="right@example.org")
+        session.commit()
+        assert sam.setup_by_mail is False
+    assert app.test_client().get(f"/setup/{secret}").status_code == 200
+    _ask(app, "right@example.org")
+    run_jobs(app)
+    assert len(mailbox.messages) == 1, "after a reset, links go by hand only"
+
+
+def test_a_withdrawn_link_is_recorded(app: Flask, mailbox: Mailbox) -> None:
+    _allow(app)
+    _invite(_client(app, "olga", "ra"), "sam", "wrong@example.org")
+    run_jobs(app)
+    with app.app_context():
+        session = get_session()
+        sam = accounts.find(session, "sam")
+        assert sam is not None
+        accounts.update(session, sam, actor="olga", acting_user=None, email="right@example.org")
+        session.commit()
+    (entry,) = _all(app, "user.update")
+    assert entry.details["setup_link"] == "withdrawn"

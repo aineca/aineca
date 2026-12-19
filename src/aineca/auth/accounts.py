@@ -342,7 +342,7 @@ def update(
             # Whoever typed it is not its owner, who has proved nothing yet.
             user.email_verified = None
         user.email = typed
-    _withdraw_mailed_link(user, roles_before, address_before)
+    withdrawn = _withdraw_mailed_link(user, roles_before, address_before)
     session.flush()
     after = describe(user)
     changes: dict[str, Any] = {
@@ -351,6 +351,7 @@ def update(
         if before[name] != after[name]
     }
     changes.update(_leave_duties(session, user, was, actor=actor))
+    changes.update({"setup_link": "withdrawn"} if withdrawn else {})
     if changes:
         audit.record(
             session,
@@ -546,20 +547,25 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
     )
 
 
-def _withdraw_mailed_link(user: User, roles: set[str], address: str) -> None:
+def _withdraw_mailed_link(user: User, roles: set[str], address: str) -> bool:
     """Withdraw a setup link sent by e-mail once the address or the roles change.
 
     It went to the old address, which may be a typing mistake, or to an
-    account that held a subscriber's rights only.
+    account that held a subscriber's rights only. A link handed over after a
+    reset stays: a reset stops links by e-mail.
+
+    Returns:
+        Whether a link was withdrawn.
     """
-    if not user.setup_by_mail:
-        return
+    if not user.setup_by_mail or user.setup_hash is None:
+        return False
     if set(user.role_names) == roles and user.email.lower() == address:
-        return
+        return False
     user.setup_hash = None
     user.setup_expires = None
     if set(user.role_names) != {SUBSCRIBER}:
         user.setup_by_mail = False
+    return True
 
 
 def _opened(session: Session, user: User, opened_by: User | None) -> None:
@@ -604,6 +610,8 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
     end_sessions(session, user)
     locks.forget_account(session, user.username)
     secret = new_setup_secret(user)
+    # Handed over: the owner no longer gets links by e-mail.
+    user.setup_by_mail = False
     _opened(session, user, opened_by)
     session.flush()
     _hold_proposals(session, user)

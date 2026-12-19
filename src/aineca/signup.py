@@ -30,7 +30,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from aineca import audit, mail, officers, settings, subscribers
-from aineca.audit import chain
+from aineca.audit import chain, personal
 from aineca.auth import accounts
 from aineca.auth.roles import SUBSCRIBER
 from aineca.jobs import get_queue, worker_running
@@ -48,6 +48,10 @@ ACCOUNT_LIMIT: Final = 3
 # What a message is for (EmailConfirmation.purpose).
 ADDRESS: Final = "address"
 SETUP: Final = "setup"
+# A self-registration asked again, turned into a setup link: it does not
+# depend on the administrators' switch over setup links by e-mail.
+RESUME: Final = "resume"
+LINKS: Final = (SETUP, RESUME)
 SETUP_ACTION: Final = "user.setup-link.mail"
 # Days before the trace of a message is deleted.
 KEPT_DAYS: Final = 2
@@ -377,6 +381,20 @@ def give_setup_link(
         asked = _ask(session, address, language, user, purpose=SETUP, actor=actor)
     except SignupError:
         # Committed, not queued: _queue() logged why.
+        audit.record(
+            session,
+            actor=actor,
+            action=SETUP_ACTION,
+            target=accounts.target(user),
+            outcome="failed",
+            details=personal.apart(
+                session,
+                SETUP_ACTION,
+                {"email": address, "reason": "the job queue is out of reach"},
+                user_id=user.id,
+            ),
+        )
+        session.commit()
         return Setup(None, unsent=True)
     if not asked:
         raise SignupError("often", "too many messages to this address: try again in an hour")
@@ -514,7 +532,7 @@ def setup_links_sent(session: Session, user: User, *, but: int) -> int:
     return int(
         session.scalar(
             select(func.count()).where(
-                EmailConfirmation.purpose == SETUP,
+                EmailConfirmation.purpose.in_(LINKS),
                 EmailConfirmation.user_id == user.id,
                 EmailConfirmation.used.is_not(None),
                 ~EmailConfirmation.failed,

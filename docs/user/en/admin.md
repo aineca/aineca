@@ -255,7 +255,9 @@ the sign-in page for a new one. It is off by default and needs outgoing e-mail.
 - The audit log records each link as `user.setup-link.mail` before it is sent,
   with the address kept apart where it can be erased.
 - Changing the address or the roles of an account not yet set up withdraws a
-  link sent by e-mail.
+  link sent by e-mail. Nothing is sent to the new address: its owner asks the
+  sign-in page for a new link, or you reset the account and give the link
+  yourself. After a reset, the account's links go by hand only.
 
 Whoever reads the mailbox first can set the account up. Clearing the box stops
 the links still waiting to be sent.

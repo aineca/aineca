@@ -30,7 +30,9 @@ never set up.
   from the sign-in page later, or whoever created the account resets it.
 - **A change withdraws it.** Changing the account's address or roles before it
   is set up withdraws a link sent by e-mail: it went to a mailbox that may be
-  the wrong one, for an account that held a subscriber's rights only.
+  the wrong one, for an account that held a subscriber's rights only. Nothing
+  is sent to the new address unless its owner asks. A reset hands the link over
+  and ends links by e-mail for that account.
 - **A short life.** A link sent by e-mail works once, for 24 hours, against 72
   for one handed over. A new link replaces the one before.
 - **A new link on request.** The sign-in page offers **Get a setup link**. A

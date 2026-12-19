@@ -112,14 +112,14 @@ def deliver(number: int) -> None:
     with Session(get_engine(), expire_on_commit=False) as session:
         row = session.get(EmailConfirmation, number, with_for_update=True)
         # A setup link whose sending failed is made again when the queue retries.
-        again = row is not None and row.purpose == signup.SETUP and row.failed
+        again = row is not None and row.purpose in signup.LINKS and row.failed
         if row is None or (row.used is not None and not again):
             log.warning("confirmation %s is not waiting for a message", number)
             return
         user = session.get(User, row.user_id) if row.user_id else None
         with _language(row.language):
             message: _Message | None
-            if row.purpose == signup.SETUP:
+            if row.purpose in signup.LINKS:
                 message = _setup(session, row, user)
             elif user is not None:
                 message = _change(row, user)
@@ -163,6 +163,12 @@ def _setup(session: Session, row: EmailConfirmation, user: User | None) -> _Mess
     links today: the portal answered the same anyway.
     """
     by_mail = signup.setup_by_mail(session)
+    if row.purpose == signup.SETUP and not by_mail:
+        # Turned off since it was asked for.
+        log.info("setup link %s: setup links no longer go by e-mail", row.id)
+        if user is not None:
+            _record_setup(session, row, user, "refused", "setup links do not go by e-mail")
+        return None
     if user is not None:
         # Asked by whoever created the account, or sent again: the address must
         # still be its, and administrators may have stopped such links meanwhile.
@@ -172,29 +178,31 @@ def _setup(session: Session, row: EmailConfirmation, user: User | None) -> _Mess
         if waiting is None:
             _record_setup(session, row, user, "refused", "the account no longer waits for it")
             return None
-    elif not by_mail:
-        # Turned off since it was asked for.
-        log.info("setup link %s: setup links no longer go by e-mail", row.id)
-        return None
     else:
-        waiting = signup.unfinished(signup.accounts_at(session, row.email), by_mail=True)
+        waiting = signup.unfinished(signup.accounts_at(session, row.email), by_mail=by_mail)
     if waiting is None:
         log.info("setup link %s: no account waits for it at this address", row.id)
         return None
-    return _setup_message(session, row, waiting)
+    return _setup_message(session, row, waiting, by_mail=by_mail)
 
 
 def _setup_message(
-    session: Session, row: EmailConfirmation, waiting: User, subject: str = ""
+    session: Session, row: EmailConfirmation, waiting: User, *, by_mail: bool, subject: str = ""
 ) -> _Message | None:
     """Make a new setup link for an account, recorded before it is sent."""
-    # Held until the commit: two messages for one account count one after the other.
+    # Held until the commit: two messages for one account count one after the
+    # other, and a change made meanwhile is seen.
     session.refresh(waiting, with_for_update=True)
+    same = mail.normalise(waiting.email) == row.email if waiting.email else False
+    if not same or signup.unfinished([waiting], by_mail=by_mail) is None:
+        _record_setup(session, row, waiting, "refused", "the account no longer waits for it")
+        return None
     if signup.setup_links_sent(session, waiting, but=row.id) >= signup.ACCOUNT_LIMIT:
         log.info("setup link not sent: the account %s got enough today", waiting.username)
         _record_setup(session, row, waiting, "refused", "three setup links in a day")
         return None
-    row.purpose = signup.SETUP
+    if row.purpose == signup.ADDRESS:
+        row.purpose = signup.RESUME
     row.user_id = waiting.id
     # Made: it counts, and is not made again unless sending it fails.
     row.used = chain.now()
@@ -271,7 +279,13 @@ def _registration(session: Session, row: EmailConfirmation) -> _Message | None:
             ],
             None,
         )
-    return _setup_message(session, row, waiting, _("Finish creating your account"))
+    return _setup_message(
+        session,
+        row,
+        waiting,
+        by_mail=signup.setup_by_mail(session),
+        subject=_("Finish creating your account"),
+    )
 
 
 def notice(number: int) -> None:

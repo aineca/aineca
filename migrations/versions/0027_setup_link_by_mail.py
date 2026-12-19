@@ -32,7 +32,7 @@ def upgrade() -> None:
     op.create_check_constraint(
         op.f("ck_email_confirmations_purpose"),
         "email_confirmations",
-        "purpose IN ('address', 'setup')",
+        "purpose IN ('address', 'setup', 'resume')",
     )
     op.add_column(
         "users",

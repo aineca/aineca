@@ -108,11 +108,13 @@ class EmailConfirmation(Base):
     For ``address``: without an account, it starts a self-registration; with
     one, it changes the account's address. For ``setup``: it carries a new
     setup link to a subscriber who never set their account up; the job
-    worker finds the account when the web pages could not say which.
+    worker finds the account when the web pages could not say which. For
+    ``resume``: a self-registration asked again, which became a setup link
+    for the account its owner never set up.
     """
 
     __tablename__ = "email_confirmations"
-    __table_args__ = (CheckConstraint("purpose IN ('address', 'setup')", name="purpose"),)
+    __table_args__ = (CheckConstraint("purpose IN ('address', 'setup', 'resume')", name="purpose"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int | None] = mapped_column(

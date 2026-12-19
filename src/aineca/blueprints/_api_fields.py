@@ -107,7 +107,8 @@ def setup_link_field(hours: int) -> ma.fields.String:
         allow_none=True,
         metadata={
             "description": f"Give it to the owner; it works once, for {hours} hours. "
-            "Null when it went by e-mail"
+            "Null when e-mail was asked for: link_sent says whether it went; if not, "
+            "the owner asks for one from the sign-in page, or the account is reset"
         },
     )
 
