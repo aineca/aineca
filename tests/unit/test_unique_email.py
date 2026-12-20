@@ -100,9 +100,12 @@ def test_the_api_tells_wrong_values_from_conflicts(db_app: Flask) -> None:
 
 def test_the_upgrade_refuses_shared_addresses(db_app: Flask) -> None:
     with db_app.app_context():
-        command.downgrade(alembic_config(), "0023")
         session = get_session()
         _account("ana"), _account("other")
+        session.commit()
+        session.close()
+        command.downgrade(alembic_config(), "0023")
+        session = get_session()
         session.execute(text("UPDATE users SET email = 'ana@example.org', email_verified = now()"))
         session.commit()
         session.close()

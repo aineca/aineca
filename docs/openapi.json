@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev69"
+    "version": "0.1.0.dev70"
   },
   "security": [
     {
@@ -1106,6 +1106,11 @@
               "type": "string",
               "maxLength": 64
             }
+          },
+          "send_link": {
+            "type": "boolean",
+            "default": false,
+            "description": "Send the setup link to the account's address by e-mail instead of returning it. Only for an account that is a subscriber and nothing else, while administrators allow setup links by e-mail"
           }
         },
         "required": [
@@ -1120,11 +1125,19 @@
             "$ref": "#/components/schemas/Subscriber"
           },
           "setup_link": {
-            "type": "string",
-            "description": "Works once, for 72 hours"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Give it to the owner; it works once, for 72 hours. Null when e-mail was asked for: link_sent says whether it went; if not, the owner asks for one from the sign-in page, or the account is reset"
+          },
+          "link_sent": {
+            "type": "boolean",
+            "description": "Whether AINECA is sending the setup link by e-mail"
           }
         },
         "required": [
+          "link_sent",
           "setup_link",
           "subscriber"
         ],
@@ -1983,6 +1996,11 @@
                 "subscriber"
               ]
             }
+          },
+          "send_link": {
+            "type": "boolean",
+            "default": false,
+            "description": "Send the setup link to the account's address by e-mail instead of returning it. Only for an account that is a subscriber and nothing else, while administrators allow setup links by e-mail"
           }
         },
         "required": [
@@ -1997,11 +2015,19 @@
             "$ref": "#/components/schemas/User"
           },
           "setup_link": {
-            "type": "string",
-            "description": "Give it to the owner; it works once, for 72 hours"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Give it to the owner; it works once, for 72 hours. Null when e-mail was asked for: link_sent says whether it went; if not, the owner asks for one from the sign-in page, or the account is reset"
+          },
+          "link_sent": {
+            "type": "boolean",
+            "description": "Whether AINECA is sending the setup link by e-mail"
           }
         },
         "required": [
+          "link_sent",
           "setup_link",
           "user"
         ],
@@ -2087,6 +2113,10 @@
             "type": "boolean",
             "description": "Whether people may create their own account"
           },
+          "setup_by_mail": {
+            "type": "boolean",
+            "description": "Whether a subscriber's setup link may go by e-mail: when their account is created with send_link, or when they ask for a new one before setting it up"
+          },
           "self_approval": {
             "type": "boolean",
             "description": "Whether the profiles that say so let officers approve their own requests"
@@ -2126,6 +2156,7 @@
           "self_approval",
           "self_registration",
           "self_registration_open",
+          "setup_by_mail",
           "worker_running"
         ],
         "additionalProperties": false
@@ -2136,6 +2167,10 @@
           "self_registration": {
             "type": "boolean",
             "description": "Whether people may create their own account"
+          },
+          "setup_by_mail": {
+            "type": "boolean",
+            "description": "Whether a subscriber's setup link may go by e-mail: when their account is created with send_link, or when they ask for a new one before setting it up"
           },
           "self_approval": {
             "type": "boolean",
@@ -3748,7 +3783,7 @@
             }
           }
         },
-        "summary": "Create a subscriber's account; its owner sets it up from the link returned.",
+        "summary": "Create a subscriber's account; its owner sets it up from the link returned or sent.",
         "tags": [
           "subscribers-api"
         ]
@@ -5009,7 +5044,7 @@
             }
           }
         },
-        "summary": "Create an account; its owner sets it up from the link returned.",
+        "summary": "Create an account; its owner sets it up from the link returned or sent.",
         "tags": [
           "users-api"
         ]

@@ -67,6 +67,16 @@ class User(Base):
     # SHA-256 of the one-time setup link's secret, and when it expires.
     setup_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), unique=True)
     setup_expires: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Whoever created the account chose to send its setup link by e-mail: its
+    # owner may ask for a new one there until the account is set up.
+    setup_by_mail: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    # The waiting setup link was handed over, not sent by e-mail: while it
+    # works, none goes by e-mail, which would replace it.
+    setup_by_hand: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # Bumped to end every session of the account at once.
     session_epoch: Mapped[int] = mapped_column(Integer, default=0)
     created: Mapped[datetime.datetime] = _now_column()
@@ -98,13 +108,18 @@ class User(Base):
 
 
 class EmailConfirmation(Base):
-    """A message sent to prove that someone reads an address (ADR 0031).
+    """A message sent to an address (ADR 0031).
 
-    Without an account, it starts a self-registration; with one, it changes
-    the account's address.
+    For ``address``: without an account, it starts a self-registration; with
+    one, it changes the account's address. For ``setup``: it carries a new
+    setup link to a subscriber who never set their account up; the job
+    worker finds the account when the web pages could not say which. For
+    ``resume``: a self-registration asked again, which became a setup link
+    for the account its owner never set up.
     """
 
     __tablename__ = "email_confirmations"
+    __table_args__ = (CheckConstraint("purpose IN ('address', 'setup', 'resume')", name="purpose"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int | None] = mapped_column(
@@ -121,6 +136,9 @@ class EmailConfirmation(Base):
     # The last try to send it failed: it does not count in the hourly limit.
     failed: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     created: Mapped[datetime.datetime] = _now_column()
+    purpose: Mapped[str] = mapped_column(Text, default="address", server_default="address")
+    # Who asked for it, for the audit entry written when it is sent.
+    actor: Mapped[str] = mapped_column(Text, default="", server_default="")
 
 
 class UserRole(Base):

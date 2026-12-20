@@ -244,6 +244,25 @@ def self_registration(app: Flask, ra: Registration, mailbox: Mailbox) -> Iterato
     app.config.update(before)
 
 
+@contextmanager
+def setup_links_by_mail(app: Flask, mailbox: Mailbox) -> Iterator[None]:
+    """Let subscribers' setup links go by e-mail, and stop it after."""
+    before = {key: app.config[key] for key in ("SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY")}
+    use(app, mailbox)
+
+    def set_to(value: bool) -> None:
+        with app.app_context():
+            signup.allow_setup_by_mail(get_session(), actor="tests", value=value)
+            get_session().commit()
+
+    set_to(True)
+    with app.app_context():
+        get_redis().delete("aineca:setup-link:127.0.0.1")
+    yield
+    set_to(False)
+    app.config.update(before)
+
+
 @dataclass
 class BrowserErrors:
     """Console errors and uncaught exceptions seen by a page."""

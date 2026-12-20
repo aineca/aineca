@@ -59,6 +59,7 @@ Statuses:
 | [0041](0041-approvals-backed-by-the-audit-chain.md) | The signer counts only approvals that the audit chain holds | Accepted |
 | [0042](0042-database-roles.md) | Three database roles, and a signer that remembers its checkpoints | Accepted |
 | [0043](0043-sessions-on-the-server-and-token-roles.md) | Sessions kept on the server, and API tokens with chosen roles | Accepted |
+| [0044](0044-setup-links-by-e-mail.md) | Setup links sent to subscribers by e-mail | Accepted |
 
 ## Runtime dependencies
 

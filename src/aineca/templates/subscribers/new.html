@@ -22,6 +22,7 @@
     <input id="email" name="email" type="email" value="{{ form.email }}" maxlength="200" autocomplete="off">
   </div>
   {% include "subscribers/_profiles.html" %}
+  {% include "users/_send_link.html" %}
   <button type="submit" class="button">{{ _("Create the account") }}</button>
 </form>
 {% endblock %}

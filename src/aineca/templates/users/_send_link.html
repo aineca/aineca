@@ -1,0 +1,10 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- if by_mail %}
+  <div class="field">
+    <div class="check">
+      <input id="send_link" name="send_link" type="checkbox" value="1" aria-describedby="send_link-hint"{% if send %} checked{% endif %}>
+      <label for="send_link">{{ _("Send the setup link by e-mail") }}</label>
+      <p id="send_link-hint" class="hint">{{ _("Only for an account that is a subscriber and nothing else. The link goes to the address above, works once for %(hours)d hours, and is not shown to you. Whoever reads that mailbox first can set the account up: send it only to an address you trust.", hours=hours) }}</p>
+    </div>
+  </div>
+{%- endif %}

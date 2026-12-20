@@ -17,8 +17,8 @@ from flask_babel import gettext as _
 from rq.timeouts import JobTimeoutException
 from sqlalchemy.orm import Session
 
-from aineca import mail, settings, signup
-from aineca.audit import chain
+from aineca import audit, mail, settings, signup
+from aineca.audit import chain, personal
 from aineca.auth import accounts, flows
 from aineca.config import LANGUAGES
 from aineca.db import get_engine
@@ -99,28 +99,135 @@ def _link(endpoint: str, secret: str) -> str:
     return f"{current_app.config['PUBLIC_URL'].rstrip('/')}{url_for(endpoint, secret=secret)}"
 
 
+# What a message says, and the account a setup link in it opens, if any.
+_Message = tuple[str, list[str], User | None]
+
+
 def deliver(number: int) -> None:
-    """Send the link that proves someone reads an address.
+    """Send the link that proves someone reads an address, or a setup link.
 
     Args:
         number: The confirmation's id.
     """
     with Session(get_engine(), expire_on_commit=False) as session:
         row = session.get(EmailConfirmation, number, with_for_update=True)
-        if row is None or row.used is not None:
+        # A setup link whose sending failed is made again when the queue retries.
+        again = row is not None and row.purpose in signup.LINKS and row.failed
+        if row is None or (row.used is not None and not again):
             log.warning("confirmation %s is not waiting for a message", number)
             return
         user = session.get(User, row.user_id) if row.user_id else None
         with _language(row.language):
-            subject, paragraphs = (
-                _change(row, user) if user is not None else _registration(session, row)
-            )
+            message: _Message | None
+            if row.purpose in signup.LINKS:
+                message = _setup(session, row, user)
+            elif user is not None:
+                message = _change(row, user)
+            else:
+                message = _registration(session, row)
+            if message is None:
+                session.commit()
+                return
+            subject, paragraphs, account = message
             # Before sending: a link that arrives must work.
             session.commit()
             failure = _send(session, row.email, subject, paragraphs)
         row.failed = failure is not None
+        if account is not None and failure is not None:
+            _record_setup(session, row, account, "failed")
         session.commit()
         _retry_if(failure)
+
+
+def _record_setup(
+    session: Session, row: EmailConfirmation, account: User, outcome: str, reason: str = ""
+) -> None:
+    """Record a setup link sent to an account, or not, without the address in the chain."""
+    details: dict[str, str] = {"email": row.email}
+    if reason:
+        details["reason"] = reason
+    audit.record(
+        session,
+        actor=row.actor or "aineca-worker",
+        action=signup.SETUP_ACTION,
+        target=accounts.target(account),
+        outcome=outcome,
+        details=personal.apart(session, signup.SETUP_ACTION, details, user_id=account.id),
+    )
+
+
+def _setup(session: Session, row: EmailConfirmation, user: User | None) -> _Message | None:
+    """A new setup link for the subscriber who waits for one at the address.
+
+    Nothing is sent when no such account has the address, or it got enough
+    links today: the portal answered the same anyway.
+    """
+    by_mail = signup.setup_by_mail(session)
+    if row.purpose == signup.SETUP and not by_mail:
+        # Turned off since it was asked for.
+        log.info("setup link %s: setup links no longer go by e-mail", row.id)
+        if user is not None:
+            _record_setup(session, row, user, "refused", "setup links do not go by e-mail")
+        return None
+    if user is not None:
+        # Asked by whoever created the account, or sent again: the address must
+        # still be its, and administrators may have stopped such links meanwhile.
+        session.refresh(user, with_for_update=True)
+        same = mail.normalise(user.email) == row.email if user.email else False
+        waiting = signup.unfinished([user], by_mail=by_mail) if same else None
+        if waiting is None:
+            _record_setup(session, row, user, "refused", "the account no longer waits for it")
+            return None
+    else:
+        waiting = signup.unfinished(signup.accounts_at(session, row.email), by_mail=by_mail)
+    if waiting is None:
+        log.info("setup link %s: no account waits for it at this address", row.id)
+        return None
+    return _setup_message(session, row, waiting, by_mail=by_mail)
+
+
+def _setup_message(
+    session: Session, row: EmailConfirmation, waiting: User, *, by_mail: bool, subject: str = ""
+) -> _Message | None:
+    """Make a new setup link for an account, recorded before it is sent."""
+    # Held until the commit: two messages for one account count one after the
+    # other, and a change made meanwhile is seen.
+    session.refresh(waiting, with_for_update=True)
+    same = mail.normalise(waiting.email) == row.email if waiting.email else False
+    if not same or signup.unfinished([waiting], by_mail=by_mail) is None:
+        _record_setup(session, row, waiting, "refused", "the account no longer waits for it")
+        return None
+    if accounts.handed_over(waiting):
+        _record_setup(session, row, waiting, "refused", "a link handed over still works")
+        return None
+    if signup.setup_links_sent(session, waiting, but=row.id) >= signup.ACCOUNT_LIMIT:
+        log.info("setup link not sent: the account %s got enough today", waiting.username)
+        _record_setup(session, row, waiting, "refused", "three setup links in a day")
+        return None
+    if row.purpose == signup.ADDRESS:
+        row.purpose = signup.RESUME
+    row.user_id = waiting.id
+    # Made: it counts, and is not made again unless sending it fails.
+    row.used = chain.now()
+    secret = accounts.new_setup_secret(waiting, hours=signup.SETUP_LINK_HOURS, by_hand=False)
+    _record_setup(session, row, waiting, "requested")
+    return (
+        subject or _("Set up your account"),
+        [
+            _(
+                "Your account %(name)s is waiting for its password and second factor. "
+                "Choose them from this link:",
+                name=waiting.username,
+            ),
+            flows.setup_link(secret),
+            _("It works once, for %(hours)d hours.", hours=signup.SETUP_LINK_HOURS),
+            _(
+                "If you did not ask for this, ignore this message: nothing happens. "
+                "A new link replaces this one."
+            ),
+        ],
+        waiting,
+    )
 
 
 def _language(language: str) -> RequestContext:
@@ -129,51 +236,59 @@ def _language(language: str) -> RequestContext:
     return current_app.test_request_context(f"/?lang={chosen}")
 
 
-def _change(row: EmailConfirmation, user: User) -> tuple[str, list[str]]:
+def _change(row: EmailConfirmation, user: User) -> _Message:
     link = _link("account.email_confirm", signup.new_secret(row))
-    return _("Confirm your e-mail address"), [
-        _(
-            "The account %(name)s wants to use this address. To confirm, open this link, "
-            "signed in to that account:",
-            name=user.username,
-        ),
-        link,
-        _("It works once, for %(hours)d hours.", hours=signup.LINK_HOURS),
-        _("If you did not ask for this, ignore this message: nothing changes."),
-    ]
+    return (
+        _("Confirm your e-mail address"),
+        [
+            _(
+                "The account %(name)s wants to use this address. To confirm, open this link, "
+                "signed in to that account:",
+                name=user.username,
+            ),
+            link,
+            _("It works once, for %(hours)d hours.", hours=signup.LINK_HOURS),
+            _("If you did not ask for this, ignore this message: nothing changes."),
+        ],
+        None,
+    )
 
 
-def _registration(session: Session, row: EmailConfirmation) -> tuple[str, list[str]]:
+def _registration(session: Session, row: EmailConfirmation) -> _Message | None:
     ignore = _("If you did not ask for this, ignore this message: nothing happens.")
     known = signup.accounts_at(session, row.email)
     if not known:
-        return _("Create your account"), [
-            _("To create your account, open this link:"),
-            _link("signup.register", signup.new_secret(row)),
-            _("It works once, for %(hours)d hours.", hours=signup.LINK_HOURS),
-            ignore,
-        ]
-    waiting = signup.unfinished(known)
+        return (
+            _("Create your account"),
+            [
+                _("To create your account, open this link:"),
+                _link("signup.register", signup.new_secret(row)),
+                _("It works once, for %(hours)d hours.", hours=signup.LINK_HOURS),
+                ignore,
+            ],
+            None,
+        )
+    waiting = signup.unfinished(known, by_mail=signup.setup_by_mail(session))
     if waiting is None:
-        return _("You already have an account"), [
-            _(
-                "Someone asked to create an account with this address, but an account has it "
-                "already. Sign in to that account. If you cannot, ask the registration "
-                "authority of your organisation."
-            ),
-            ignore,
-        ]
-    secret = accounts.new_setup_secret(waiting)
-    return _("Finish creating your account"), [
-        _(
-            "Your account %(name)s is waiting for its password and second factor. Choose them "
-            "from this link:",
-            name=waiting.username,
-        ),
-        flows.setup_link(secret),
-        _("It works once, for %(hours)d hours.", hours=accounts.SETUP_HOURS),
-        ignore,
-    ]
+        return (
+            _("You already have an account"),
+            [
+                _(
+                    "Someone asked to create an account with this address, but an account has it "
+                    "already. Sign in to that account. If you cannot, ask the registration "
+                    "authority of your organisation."
+                ),
+                ignore,
+            ],
+            None,
+        )
+    return _setup_message(
+        session,
+        row,
+        waiting,
+        by_mail=signup.setup_by_mail(session),
+        subject=_("Finish creating your account"),
+    )
 
 
 def notice(number: int) -> None:

@@ -8,6 +8,10 @@ it sends the message, so that it is never stored nor queued.
 Self-registration needs the administrators' switch, at least one profile that
 a registration officer opened to it, and a working mail configuration. It only
 gives the right to ask: an officer still approves every request.
+
+A subscriber who never set their account up can also get its setup link by
+e-mail (ADR 0044), when administrators allow it: from whoever creates the
+account, or later from the portal, which answers the same for every address.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ import datetime
 import hashlib
 import secrets
 from collections.abc import Iterable
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from typing import Final
 
 from flask import current_app
@@ -26,7 +30,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from aineca import audit, mail, officers, settings, subscribers
-from aineca.audit import chain
+from aineca.audit import chain, personal
 from aineca.auth import accounts
 from aineca.auth.roles import SUBSCRIBER
 from aineca.jobs import get_queue, worker_running
@@ -37,6 +41,18 @@ from aineca.profiles import store
 LINK_HOURS: Final = 24
 # Messages to one address, per hour.
 ADDRESS_LIMIT: Final = 3
+# A setup link sent by e-mail works for a shorter time than one handed over.
+SETUP_LINK_HOURS: Final = 24
+# Setup links sent to one account, per day.
+ACCOUNT_LIMIT: Final = 3
+# What a message is for (EmailConfirmation.purpose).
+ADDRESS: Final = "address"
+SETUP: Final = "setup"
+# A self-registration asked again, turned into a setup link: it does not
+# depend on the administrators' switch over setup links by e-mail.
+RESUME: Final = "resume"
+LINKS: Final = (SETUP, RESUME)
+SETUP_ACTION: Final = "user.setup-link.mail"
 # Days before the trace of a message is deleted.
 KEPT_DAYS: Final = 2
 DELIVER_JOB: Final = "aineca.jobs.mail.deliver"
@@ -92,6 +108,34 @@ def is_open(session: Session) -> bool:
         and bool(settings.get(session, settings.SELF_REGISTRATION))
         and bool(open_profiles(session))
     )
+
+
+def setup_by_mail(session: Session) -> bool:
+    """Whether setup links may go to subscribers by e-mail now.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        True if AINECA sends e-mail and administrators allow it.
+    """
+    return mail.ready(session) and bool(settings.get(session, settings.SETUP_BY_MAIL))
+
+
+def allow_setup_by_mail(session: Session, *, actor: str, value: bool) -> None:
+    """Turn the administrators' switch over setup links sent by e-mail; the caller commits.
+
+    Args:
+        session: The database session.
+        actor: Who turns it.
+        value: Whether setup links may go to subscribers by e-mail.
+
+    Raises:
+        SignupError: If AINECA cannot send messages.
+    """
+    if value and not mail.ready(session):
+        raise SignupError("mail", "setup links by e-mail need outgoing e-mail: set it up first")
+    settings.change(session, actor=actor, key=settings.SETUP_BY_MAIL, value=value)
 
 
 def allow(session: Session, *, actor: str, value: bool) -> None:
@@ -184,7 +228,15 @@ def _queue(job: str, *args: int | str, again: bool = True) -> None:
         raise SignupError("queue", "the job queue is out of reach") from exc
 
 
-def _ask(session: Session, email: str, language: str, user: User | None) -> bool:
+def _ask(
+    session: Session,
+    email: str,
+    language: str,
+    user: User | None,
+    *,
+    purpose: str = ADDRESS,
+    actor: str = "",
+) -> bool:
     """Record a message to send, and queue it.
 
     Returns:
@@ -204,7 +256,12 @@ def _ask(session: Session, email: str, language: str, user: User | None) -> bool
     if (session.scalar(lately) or 0) >= ADDRESS_LIMIT:
         return False
     row = EmailConfirmation(
-        user_id=user.id if user else None, email=email, previous="", language=language
+        user_id=user.id if user else None,
+        email=email,
+        previous="",
+        language=language,
+        purpose=purpose,
+        actor=actor,
     )
     session.add(row)
     session.commit()
@@ -219,7 +276,7 @@ def _address(typed: str) -> str:
     return email
 
 
-def ask_registration(session: Session, *, email: str, language: str) -> None:
+def ask_registration(session: Session, *, email: str, language: str, actor: str = "") -> None:
     """Send a registration link to an address.
 
     The answer is the same whether or not an account has this address, or it
@@ -229,6 +286,7 @@ def ask_registration(session: Session, *, email: str, language: str) -> None:
         session: The database session; this commits.
         email: The address typed.
         language: The language of the message.
+        actor: Who asks, for the audit entry if a setup link is sent.
 
     Raises:
         SignupError: If registration is closed, the address is not one, or the
@@ -238,7 +296,109 @@ def ask_registration(session: Session, *, email: str, language: str) -> None:
         raise SignupError("closed", "self-registration is closed")
     address = _address(email)
     _need_worker()
-    _ask(session, address, language, None)
+    _ask(session, address, language, None, actor=actor)
+
+
+def ask_setup(session: Session, *, email: str, language: str, actor: str) -> None:
+    """Send a new setup link to the subscriber who waits for one at an address.
+
+    The answer is the same whether or not such an account exists, or the
+    address or the account was written to too often: the job worker decides,
+    and only the address's owner learns more, from the message.
+
+    Args:
+        session: The database session; this commits.
+        email: The address typed.
+        language: The language of the message.
+        actor: Who asks, for the audit entry if a link is sent.
+
+    Raises:
+        SignupError: If setup links do not go by e-mail, the address is not
+            one, or the message cannot be queued.
+    """
+    if not setup_by_mail(session):
+        raise SignupError("closed", "setup links are not sent by e-mail")
+    address = _address(email)
+    _need_worker()
+    _ask(session, address, language, None, purpose=SETUP, actor=actor)
+
+
+@dataclass(frozen=True)
+class Setup:
+    """How a new account's setup link reaches its owner."""
+
+    #: A link's secret to hand over, or None when it went by e-mail.
+    secret: str | None
+    #: The address the link went to.
+    sent_to: str | None = None
+    #: E-mail was asked for, but the message could not be queued: the
+    #: account exists, without a link that works.
+    unsent: bool = False
+
+
+def give_setup_link(
+    session: Session, user: User, secret: str, *, send: bool, actor: str, language: str
+) -> Setup:
+    """Commit a new account, with its setup link handed over or sent by e-mail.
+
+    Sent, nobody else gets a link that works: the one made with the account
+    is withdrawn, and the job worker makes the one it sends. When the
+    message cannot be queued once the account is committed, the account
+    stays without a working link: its owner asks for one from the portal,
+    or whoever created it resets it to hand one over.
+
+    Args:
+        session: The database session, holding the account just created.
+        user: The account.
+        secret: The setup link's secret made with it.
+        send: Whether to send it by e-mail.
+        actor: Who creates it.
+        language: The language of the message.
+
+    Returns:
+        What to tell whoever created the account.
+
+    Raises:
+        SignupError: Before anything is committed, if setup links do not go
+            by e-mail, the account is not only a subscriber's, it has no
+            address, or nothing can be sent.
+    """
+    if not send:
+        session.commit()
+        return Setup(secret)
+    if not setup_by_mail(session):
+        raise SignupError("closed", "setup links are not sent by e-mail")
+    if not subscribers.manageable(user):
+        raise SignupError("roles", "only a subscriber's setup link goes by e-mail")
+    address = mail.normalise(user.email) if user.email else None
+    if address is None:
+        raise SignupError("address", "type the address to send the setup link to")
+    _need_worker()
+    user.setup_by_mail = True
+    user.setup_hash = None
+    user.setup_expires = None
+    try:
+        asked = _ask(session, address, language, user, purpose=SETUP, actor=actor)
+    except SignupError:
+        # Committed, not queued: _queue() logged why.
+        audit.record(
+            session,
+            actor=actor,
+            action=SETUP_ACTION,
+            target=accounts.target(user),
+            outcome="failed",
+            details=personal.apart(
+                session,
+                SETUP_ACTION,
+                {"email": address, "reason": "the job queue is out of reach"},
+                user_id=user.id,
+            ),
+        )
+        session.commit()
+        return Setup(None, unsent=True)
+    if not asked:
+        raise SignupError("often", "too many messages to this address: try again in an hour")
+    return Setup(None, sent_to=address)
 
 
 def ask_change(session: Session, user: User, *, email: str, language: str) -> str:
@@ -327,15 +487,18 @@ def accounts_at(session: Session, email: str) -> list[User]:
     return list(session.scalars(select(User).where(func.lower(User.email) == email)))
 
 
-def unfinished(users: Iterable[User]) -> User | None:
-    """The account whose owner registered, then never set it up.
+def unfinished(users: Iterable[User], *, by_mail: bool = False) -> User | None:
+    """The subscriber's account that waits to be set up, and may get its link by e-mail.
 
-    Sending a new setup link is safe only here. After a reset, a setup link
-    would let whoever reads the mailbox take over an account in use: officers
-    give that one themselves.
+    Sending a new setup link is safe only to an account never set up. After a
+    reset, a setup link would let whoever reads the mailbox take over an
+    account in use: officers give that one themselves.
 
     Args:
         users: The accounts with an address.
+        by_mail: Whether administrators let setup links go by e-mail: then an
+            account whose creator chose to send its link there counts too,
+            besides one whose owner registered by themselves.
 
     Returns:
         The account, or None.
@@ -343,13 +506,42 @@ def unfinished(users: Iterable[User]) -> User | None:
     for user in users:
         if (
             user.active
-            and user.email_verified is not None
+            and (user.email_verified is not None or (by_mail and user.setup_by_mail))
             and user.last_login is None
             and not user.password_hash
             and subscribers.manageable(user)
         ):
             return user
     return None
+
+
+def setup_links_sent(session: Session, user: User, *, but: int) -> int:
+    """How many setup links went to an account by e-mail in the last day.
+
+    A link counts once made, unless sending it failed and was not tried again.
+
+    Args:
+        session: The database session.
+        user: The account.
+        but: The message being written, which does not count.
+
+    Returns:
+        The number.
+    """
+    since = chain.now() - datetime.timedelta(days=1)
+    return int(
+        session.scalar(
+            select(func.count()).where(
+                EmailConfirmation.purpose.in_(LINKS),
+                EmailConfirmation.user_id == user.id,
+                EmailConfirmation.used.is_not(None),
+                ~EmailConfirmation.failed,
+                EmailConfirmation.id != but,
+                EmailConfirmation.created > since,
+            )
+        )
+        or 0
+    )
 
 
 # Finishing ---------------------------------------------------------------------------
@@ -399,6 +591,8 @@ def register(
     user, secret = accounts.create(
         session, actor=actor, username=username, roles=[SUBSCRIBER], display_name=display_name
     )
+    # The link goes on in the browser that followed the one mailed: it came by e-mail.
+    user.setup_by_hand = False
     accounts.confirm_email(session, user, actor=actor, email=confirmation.email)
     subscribers.set_profiles(
         session,

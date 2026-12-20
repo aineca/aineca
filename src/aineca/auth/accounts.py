@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from aineca import audit, inputs, mail
 from aineca.audit import chain, personal
 from aineca.auth import locks, passwords
-from aineca.auth.roles import ADMIN, CA, RA, ROLES
+from aineca.auth.roles import ADMIN, CA, RA, ROLES, SUBSCRIBER
 from aineca.models.auth import (
     AccountOpening,
     CertificateChallenge,
@@ -154,19 +154,39 @@ def end_sessions(session: Session, user: User) -> None:
     session.execute(delete(CertificateChallenge).where(CertificateChallenge.user_id == user.id))
 
 
-def new_setup_secret(user: User) -> str:
+def new_setup_secret(user: User, hours: int = SETUP_HOURS, *, by_hand: bool = True) -> str:
     """Give the account a new one-time setup link secret.
 
     Args:
         user: The account.
+        hours: How long the link works.
+        by_hand: Whether a person hands it over, rather than an e-mail.
 
     Returns:
         The secret, to put in the link; only its hash is kept.
     """
     secret = secrets.token_urlsafe(32)
     user.setup_hash = hashlib.sha256(secret.encode()).digest()
-    user.setup_expires = chain.now() + datetime.timedelta(hours=SETUP_HOURS)
+    user.setup_expires = chain.now() + datetime.timedelta(hours=hours)
+    user.setup_by_hand = by_hand
     return secret
+
+
+def handed_over(user: User) -> bool:
+    """Whether the account holds a setup link handed over that still works.
+
+    Args:
+        user: The account.
+
+    Returns:
+        True while such a link works: none goes by e-mail meanwhile.
+    """
+    return (
+        user.setup_by_hand
+        and user.setup_hash is not None
+        and user.setup_expires is not None
+        and user.setup_expires > chain.now()
+    )
 
 
 def find_by_setup_secret(session: Session, secret: str) -> User | None:
@@ -311,6 +331,7 @@ def update(
     _lock(session, user)
     before = describe(user)
     was = (user.active, RA in user.role_names, CA in user.role_names)
+    roles_before, address_before = set(user.role_names), user.email.lower()
     if roles is not None:
         chosen = _check_roles(roles)
         losing_admin = ADMIN in user.role_names and ADMIN not in chosen
@@ -340,6 +361,7 @@ def update(
             # Whoever typed it is not its owner, who has proved nothing yet.
             user.email_verified = None
         user.email = typed
+    withdrawn = _withdraw_mailed_link(user, roles_before, address_before)
     session.flush()
     after = describe(user)
     changes: dict[str, Any] = {
@@ -348,6 +370,7 @@ def update(
         if before[name] != after[name]
     }
     changes.update(_leave_duties(session, user, was, actor=actor))
+    changes.update({"setup_link": "withdrawn"} if withdrawn else {})
     if changes:
         audit.record(
             session,
@@ -543,6 +566,27 @@ def confirm_email(session: Session, user: User, *, actor: str, email: str) -> No
     )
 
 
+def _withdraw_mailed_link(user: User, roles: set[str], address: str) -> bool:
+    """Withdraw a setup link sent by e-mail once the address or the roles change.
+
+    It went to the old address, which may be a typing mistake, or to an
+    account that held a subscriber's rights only; whether its creator chose
+    e-mail or its owner registered by themselves. A link handed over stays.
+
+    Returns:
+        Whether a link was withdrawn.
+    """
+    if user.setup_hash is None or user.setup_by_hand:
+        return False
+    if set(user.role_names) == roles and user.email.lower() == address:
+        return False
+    user.setup_hash = None
+    user.setup_expires = None
+    if set(user.role_names) != {SUBSCRIBER}:
+        user.setup_by_mail = False
+    return True
+
+
 def _opened(session: Session, user: User, opened_by: User | None) -> None:
     """Note who got an account's setup link (:mod:`aineca.openings`)."""
     if opened_by is not None:
@@ -585,6 +629,8 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
     end_sessions(session, user)
     locks.forget_account(session, user.username)
     secret = new_setup_secret(user)
+    # Handed over: the owner no longer gets links by e-mail.
+    user.setup_by_mail = False
     _opened(session, user, opened_by)
     session.flush()
     _hold_proposals(session, user)

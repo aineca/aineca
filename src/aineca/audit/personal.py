@@ -38,6 +38,8 @@ PLACES: Final[Mapping[str, tuple[str, ...]]] = {
     "user.create": ("display_name", "email"),
     "user.update": ("display_name", "email"),
     "user.email.confirm": ("display_name", "email"),
+    # A setup link sent by e-mail: the address it went to.
+    "user.setup-link.mail": ("email",),
     "auth.certificate.add": ("subject", "issuer"),
     "auth.certificate.remove": ("subject", "issuer"),
     # Names people give their tokens and security keys.

@@ -91,6 +91,7 @@ def _settings(error: str = "", typed: Mapping[str, str] | None = None) -> str:
         forwarded_for=request.environ.get(proxies.CHAIN_KEY, ""),
         unlisted=request.environ.get(proxies.UNLISTED_KEY, ""),
         allowed=settings.get(session, settings.SELF_REGISTRATION),
+        setup_by_mail=settings.get(session, settings.SETUP_BY_MAIL),
         self_approval=settings.self_approval(session),
         open_profiles=signup.open_profiles(session),
         mail_ready=mail.ready(session),
@@ -133,6 +134,26 @@ def settings_self_registration() -> Response | tuple[str, int]:
     except signup.SignupError:
         session.rollback()
         return _settings(_("Self-registration needs outgoing e-mail: set it up first.")), 409
+    session.commit()
+    return redirect_done("saved", "admin.settings_page")
+
+
+@bp.post("/settings/setup-by-mail")
+@require("settings.manage")
+def settings_setup_by_mail() -> Response | tuple[str, int]:
+    """Allow or refuse setup links sent to subscribers by e-mail.
+
+    Returns:
+        A redirect to the settings, or the page with an error.
+    """
+    session = get_session()
+    try:
+        signup.allow_setup_by_mail(
+            session, actor=current_actor(), value=inputs.ticked("setup_by_mail")
+        )
+    except signup.SignupError:
+        session.rollback()
+        return _settings(_("Setup links by e-mail need outgoing e-mail: set it up first.")), 409
     session.commit()
     return redirect_done("saved", "admin.settings_page")
 

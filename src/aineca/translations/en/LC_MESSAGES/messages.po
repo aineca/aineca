@@ -315,12 +315,21 @@ msgid ""
 "below."
 msgstr ""
 
+msgid "AINECA cannot send e-mail yet, so setup links go by hand: see below."
+msgstr ""
+
 msgid "AINECA cannot send e-mail yet: save the server first."
 msgstr ""
 
 msgid ""
 "AINECA cannot send messages now: its job worker is not running. Tell an "
 "administrator."
+msgstr ""
+
+msgid ""
+"AINECA could not send the message now, and shows no link: nobody can set "
+"the account up yet. Its owner can ask for a link from the sign-in page "
+"later, or you can reset the account and give the link yourself."
 msgstr ""
 
 msgid "AINECA does not know the CA that signed this certificate. Import it first."
@@ -334,6 +343,12 @@ msgstr ""
 msgid ""
 "AINECA is sending a message to the address you gave. Open the link it "
 "holds to go on."
+msgstr ""
+
+#, python-format
+msgid ""
+"AINECA is sending the setup link to %(address)s. It works once, for "
+"%(hours)d hours, and nobody else gets it, you neither."
 msgstr ""
 
 msgid ""
@@ -500,6 +515,9 @@ msgstr ""
 msgid "Allow self-registration"
 msgstr ""
 
+msgid "Allow setup links by e-mail for subscribers"
+msgstr ""
+
 msgid "Allow the aineca role:"
 msgstr ""
 
@@ -513,6 +531,11 @@ msgid "Alternative names"
 msgstr ""
 
 msgid "An ML-DSA-87 root key, for the post-quantum hierarchy:"
+msgstr ""
+
+msgid ""
+"An account already set up, or with another role, gets no link this way: "
+"ask your registration authority."
 msgstr ""
 
 msgid "An account has this address by now. Sign in to it."
@@ -1394,6 +1417,9 @@ msgid ""
 "fingerprint."
 msgstr ""
 
+msgid "Get a setup link"
+msgstr ""
+
 msgid "Give an http:// address, such as http://pki.example.org/root.crl."
 msgstr ""
 
@@ -1485,6 +1511,21 @@ msgid "IP addresses"
 msgstr ""
 
 msgid ""
+"If a subscriber account waiting to be set up uses this address, AINECA is"
+" sending it a setup link."
+msgstr ""
+
+msgid ""
+"If a subscriber account waiting to be set up uses this address, AINECA "
+"sends it a new setup link, to choose a password and a second factor."
+msgstr ""
+
+msgid ""
+"If it does not arrive, its owner can ask for a new one from the sign-in "
+"page, or you can reset the account and give the link yourself."
+msgstr ""
+
+msgid ""
 "If it runs already, it shows here again within ten minutes; restart it to"
 " see it at once:"
 msgstr ""
@@ -1527,6 +1568,11 @@ msgid "If you did not ask for this, ignore this message: nothing changes."
 msgstr ""
 
 msgid "If you did not ask for this, ignore this message: nothing happens."
+msgstr ""
+
+msgid ""
+"If you did not ask for this, ignore this message: nothing happens. A new "
+"link replaces this one."
 msgstr ""
 
 msgid ""
@@ -1714,6 +1760,14 @@ msgid ""
 "their own request, whatever the profile says; the signer checks it again."
 msgstr ""
 
+msgid ""
+"Lets whoever creates a subscriber's account send its setup link by e-mail"
+" instead of giving it by hand, and lets a subscriber who never set their "
+"account up ask the sign-in page for a new link. Whoever reads the mailbox"
+" first can set the account up. Accounts with another role always get "
+"their link by hand."
+msgstr ""
+
 msgid "Levels of CAs allowed below"
 msgstr ""
 
@@ -1860,6 +1914,9 @@ msgid ""
 msgstr ""
 
 msgid "Networks"
+msgstr ""
+
+msgid "Never set up your account? Get a setup link by e-mail"
 msgstr ""
 
 msgid "New certificate SHA-256"
@@ -2164,7 +2221,20 @@ msgstr ""
 msgid "Only a relay on this machine (localhost) can go without encryption."
 msgstr ""
 
+msgid ""
+"Only a subscriber's setup link goes by e-mail. Untick the box: you give "
+"the link to this account yourself."
+msgstr ""
+
 msgid "Only an active CA administrator may do this."
+msgstr ""
+
+#, python-format
+msgid ""
+"Only for an account that is a subscriber and nothing else. The link goes "
+"to the address above, works once for %(hours)d hours, and is not shown to"
+" you. Whoever reads that mailbox first can set the account up: send it "
+"only to an address you trust."
 msgstr ""
 
 msgid "Only http, https, spiffe and urn URIs are accepted."
@@ -2805,6 +2875,9 @@ msgstr ""
 msgid "Send the link"
 msgstr ""
 
+msgid "Send the setup link by e-mail"
+msgstr ""
+
 msgid "Send to"
 msgstr ""
 
@@ -2856,6 +2929,17 @@ msgstr ""
 
 #, python-format
 msgid "Setup link for %(name)s"
+msgstr ""
+
+msgid "Setup links by e-mail"
+msgstr ""
+
+msgid "Setup links by e-mail need outgoing e-mail: set it up first."
+msgstr ""
+
+msgid ""
+"Setup links do not go by e-mail: an administrator allows it in the "
+"settings."
 msgstr ""
 
 msgid "Several messages were sent to this address already. Try again in an hour."
@@ -3318,6 +3402,14 @@ msgstr ""
 
 #, python-format
 msgid ""
+"The link works once, for %(hours)d hours, and replaces any link given "
+"before. If nothing comes within a few minutes, look among the unwanted "
+"messages, then check the address and ask again, or ask your registration "
+"authority."
+msgstr ""
+
+#, python-format
+msgid ""
 "The link works once, for %(hours)d hours. If nothing comes within a few "
 "minutes, look among the unwanted messages, then check the address and ask"
 " again."
@@ -3330,6 +3422,11 @@ msgid ""
 "The logs and the limits on sign-in attempts use it. If it is a reverse "
 "proxy's, all users share the same limits: add the proxy to "
 "trusted_proxies in the configuration file, then restart AINECA."
+msgstr ""
+
+msgid ""
+"The message cannot be sent now. Try again later, or untick the box and "
+"give the link yourself."
 msgstr ""
 
 msgid "The message cannot be sent now. Try again later."
@@ -4017,6 +4114,11 @@ msgid ""
 "hour."
 msgstr ""
 
+msgid ""
+"Too many messages went to this address in the last hour. Try again later,"
+" or untick the box and give the link yourself."
+msgstr ""
+
 msgid "Too many requests from your address. Try again in an hour."
 msgstr ""
 
@@ -4046,6 +4148,9 @@ msgid "Type"
 msgstr ""
 
 msgid "Type the code the application shows:"
+msgstr ""
+
+msgid "Type the e-mail address the setup link goes to."
 msgstr ""
 
 #, python-format
@@ -4486,6 +4591,9 @@ msgstr ""
 
 #, python-format
 msgid "Your last request was refused on %(time)s."
+msgstr ""
+
+msgid "Your link came by e-mail? Get a new one by e-mail"
 msgstr ""
 
 msgid "Your network address changed during the sign-in. Sign in again from here."

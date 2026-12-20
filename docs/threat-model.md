@@ -108,11 +108,12 @@ Trust boundaries:
 | --- | --- | --- |
 | S | Registering with someone else's address | The account is created only from a link sent to that address **[P1]**; the address is marked confirmed only then **[P1]** |
 | S | Taking over an account through its owner's mailbox | E-mail never resets an account; changing the address needs a recent sign-in and the same session, and tells the old address **[P1]** |
+| S | Setting up someone else's new account from a setup link sent by e-mail | Off by default; only for an account whose one role is subscriber, never set up, whose creator chose e-mail or whose owner registered by themselves; one-time link for 24 hours, stored as a hash, hidden in the logs, never shown to the creator; a new one replaces the old; changing the address or the roles withdraws it; each link recorded before it is sent, its address kept apart (ADR 0044) **[P1]** |
 | T | Message altered or redirected on the way | TLS with the server's certificate checked, never clear text except to a relay on the same machine **[P1]**; links built from `public_url` only **[P1]** |
 | S | An administrator, or a stolen session, names a mail server of their own to receive its password | The password stays in a file, which names the only server that may receive it; checked when saving and before sending **[P1]**; every change audited **[P1]** |
-| I | Finding out who has an account | The page answers the same for every address **[P1]** |
+| I | Finding out who has an account | The registration and setup link pages answer the same for every address; the job worker decides what to send **[P1]** |
 | I | Link or address read in the queue or the logs | Jobs carry a row's number, secrets are stored as hashes, errors are reported without addresses **[P1]** |
-| D | Flooding a mailbox, or the server | Three messages an hour per address, ten requests an hour per network address **[P1]** |
+| D | Flooding a mailbox, or the server | Three messages an hour per address, three setup links a day per account, ten requests an hour per network address on each page **[P1]** |
 | E | Strangers obtaining certificates | Off by default, opened by an administrator then per profile by an officer; every request still needs an officer's approval **[P1]** |
 
 ### Job queue: RQ on Valkey (TB3)
@@ -283,3 +284,4 @@ Trust boundaries:
 | 2026-12-18 | Revoking a CA, and opening or widening an exception to the floor, take two CA administrators, checked again by the signer. |
 | 2026-12-19 | Failed sign-ins from an address are counted by each web process while Valkey is down; metrics answer only under their plain path; the sample Nginx configuration limits API and OCSP requests per address. |
 | 2026-12-19 | Services write their logs as one JSON object per line, each value escaped, one-time link secrets hidden. |
+| 2026-12-19 | A subscriber's setup link may go by e-mail when administrators allow it (ADR 0044). |

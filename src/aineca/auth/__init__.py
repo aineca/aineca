@@ -41,6 +41,7 @@ PUBLIC_BLUEPRINTS: Final = frozenset(
     {
         "public",
         "signup",
+        "setuplink",
         "authorities",
         "validation",
         "help",

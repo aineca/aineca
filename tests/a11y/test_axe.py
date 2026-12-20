@@ -17,6 +17,7 @@ from tests.browser import (
     Registration,
     revocation_status,
     self_registration,
+    setup_links_by_mail,
     two_approvals,
 )
 from tests.conftest import fingerprint_of
@@ -329,6 +330,32 @@ def test_self_registration_pages(  # noqa: PLR0917
         themed_page.locator(".status-message").wait_for()
         run_jobs(live_app)
         themed_page.goto(f"{live_server}{mailbox.link()}")
+        _check(themed_page)
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_setup_link_pages(  # noqa: PLR0917
+    themed_page: Page,
+    anonymous_page: Page,
+    live_app: Flask,
+    live_server: str,
+    live_registration: Registration,
+    lang: str,
+) -> None:
+    """The box to send a setup link, the page that says where it went, and the page to ask again."""
+    with mail_server() as mailbox, setup_links_by_mail(live_app, mailbox):
+        for path in ("/login", "/setup-link/", "/setup-link/sent"):
+            anonymous_page.goto(f"{live_server}{path}?lang={lang}")
+            _check(anonymous_page)
+        for path in ("/admin/users/new", "/ra/subscribers/new"):
+            themed_page.goto(f"{live_server}{path}?lang={lang}")
+            _check(themed_page)
+        themed_page.fill("#username", f"mailed-{uuid.uuid4().hex[:8]}")
+        themed_page.fill("#email", f"{uuid.uuid4().hex}@example.org")
+        themed_page.check(f"input[name='profiles'][value='{live_registration.profile}']")
+        themed_page.check("#send_link")
+        themed_page.locator("main form button[type='submit']").click()
+        themed_page.locator(".report--ok").wait_for()
         _check(themed_page)
 
 

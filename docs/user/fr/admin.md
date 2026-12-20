@@ -45,7 +45,10 @@ chiffres, points, tirets et tirets bas), un nom affiché, une adresse
 e-mail et les rôles. AINECA affiche alors le lien de configuration, une
 seule fois. Transmettez-le à son titulaire par un canal de confiance, par
 exemple en personne ou par téléphone : la première personne qui l'ouvre
-configure le compte. Il expire au bout de 72 heures.
+configure le compte. Il expire au bout de 72 heures. Pour un compte dont le
+seul rôle est abonné, vous pouvez plutôt cocher **Envoyer le lien de
+configuration par e-mail**, quand c'est permis (voir
+[Liens de configuration par e-mail](#liens-de-configuration-par-e-mail)).
 
 Une adresse que son titulaire a confirmée n'appartient qu'à ce compte, quelle
 que soit la casse. Une personne qui a besoin de deux comptes, par exemple un
@@ -252,6 +255,43 @@ existants restent.
 
 Le journal d'audit inscrit `settings.change`, `profile.self-registration.allow`
 et `withdraw`, et `user.email.confirm`.
+
+## Liens de configuration par e-mail
+
+Cocher **Autoriser les liens de configuration par e-mail pour les abonnés** dans
+[Réglages](/admin/settings) permet à qui crée le compte d'un abonné de lui
+envoyer son lien de configuration par e-mail, et à un abonné qui n'a jamais
+configuré son compte d'en demander un nouveau depuis la page de connexion. C'est
+désactivé par défaut et il faut que l'envoi d'e-mails fonctionne.
+
+- Seul un compte dont le seul rôle est abonné reçoit son lien ainsi ; tout autre
+  compte le reçoit en main propre.
+- Un lien envoyé ne sert qu'une fois, pendant 24 heures, et personne d'autre ne
+  le voit : la page dit seulement où il est parti. Un nouveau lien remplace le
+  précédent.
+- La page de connexion répond de la même façon pour toute adresse. Un lien ne
+  part que vers le compte actif d'un abonné jamais configuré, dont le créateur a
+  choisi l'e-mail ou dont le titulaire s'est inscrit lui-même. Un compte
+  réinitialisé après usage n'en reçoit jamais : son lien est remis en main
+  propre.
+- AINECA envoie au plus trois messages par heure à une même adresse, trois liens
+  de configuration par jour à un même compte, et répond à dix demandes par heure
+  depuis une même adresse réseau.
+- Le journal d'audit inscrit chaque lien sous `user.setup-link.mail` avant son
+  envoi, l'adresse étant conservée à part, là où elle peut être effacée.
+- Changer l'adresse ou les rôles d'un compte pas encore configuré retire le lien
+  envoyé par e-mail. Rien n'est envoyé à la nouvelle adresse : si le créateur du
+  compte avait choisi l'e-mail, son titulaire demande un nouveau lien depuis la
+  page de connexion ; sinon, ou dans tous les cas, vous réinitialisez le compte
+  et remettez le lien vous-même. Un compte créé par son titulaire ne reçoit
+  aucun lien à une nouvelle adresse avant d'être réinitialisé, car cette
+  adresse n'est pas confirmée. Tant qu'un lien remis en main propre
+  fonctionne, aucun ne part par e-mail ; après une réinitialisation, un compte
+  dont le créateur avait choisi l'e-mail reçoit ses liens en main propre
+  seulement.
+
+La première personne qui lit la boîte peut configurer le compte. Décocher la
+case arrête les liens qui attendent encore d'être envoyés.
 
 ## Auto-approbation
 
