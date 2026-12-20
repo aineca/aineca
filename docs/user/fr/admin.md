@@ -302,8 +302,8 @@ administrateurs peuvent y lire et y écrire, comme dans l'API
 nouveaux messages par e-mail. Chaque message est consigné dans le journal
 d'audit (`request.message`) avec son auteur et une empreinte HMAC de son texte,
 jamais le texte. Les messages sont supprimés 30 jours après l'émission, le refus
-ou le retrait de leur demande : le service des tâches s'en charge à son
-démarrage, puis toutes les heures.
+ou le retrait de leur demande : le service des tâches s'en charge environ une
+fois par heure, tant qu'il tourne.
 
 ## Auto-approbation
 

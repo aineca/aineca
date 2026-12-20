@@ -274,7 +274,7 @@ number; administrators may read and write there, as in the API
 messages by e-mail. Each message is recorded in the audit log
 (`request.message`) with who wrote and an HMAC of its text, never the text.
 Messages are deleted 30 days after their request is issued, rejected or
-withdrawn: the job worker does it when it starts, then every hour.
+withdrawn: the job worker asks for that about once an hour, while it runs.
 
 ## Self-approval
 

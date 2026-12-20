@@ -4,7 +4,7 @@
 Every general worker, in the maintenance RQ runs about every ten minutes
 and when it starts, asks for the purge unless one was asked for within the
 hour. A run that fails or is killed stops nothing: the next one is asked
-for at most an hour later, while any worker runs.
+for an hour later, give or take one maintenance, while any worker runs.
 """
 
 from __future__ import annotations
