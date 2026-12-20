@@ -417,6 +417,14 @@ jobs:
           test -L /opt/aineca/venv
           test "$(find /opt/aineca -maxdepth 1 -name 'venv-*' -type d | wc -l)" -le 2
           runuser -u aineca-signer -- psql -XAtd aineca -c 'SELECT seq FROM audit_head' | grep -Eqx '[0-9]+'
+      - name: Upgrade an installation that put the signer in the web tier's group
+        run: |
+          usermod -a -G aineca aineca-signer
+          id -nG aineca-signer | tr ' ' '\n' | grep -qx aineca
+          apt-get install -y -qq --reinstall ./dist/aineca_*.deb
+          if id -nG aineca-signer | tr ' ' '\n' | grep -qx aineca; then exit 1; fi
+          id -nG aineca-signer | tr ' ' '\n' | grep -qx valkey
+          dpkg-query -W -f='${db:Status-Abbrev}' aineca | grep -qx 'ii '
       - name: Say at installation when PostgreSQL keeps the signer out
         run: |
           hba=$(runuser -u postgres -- psql -XAtc 'SHOW hba_file')
