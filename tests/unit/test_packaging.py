@@ -271,7 +271,7 @@ def test_signers_read_only_their_own_settings() -> None:
     script = (DEBIAN / "postinst").read_text()
     # Earlier versions put the signer in the web tier's group: it leaves it.
     assert "adduser --quiet aineca-signer aineca" not in script
-    assert "deluser --quiet aineca-signer aineca" in script
+    assert "gpasswd -d aineca-signer aineca >/dev/null" in script
     assert "install -d -o root -g aineca-signer -m 0750 /etc/aineca-signer" in script
     assert "split_signer_settings\n" in script
     # Not the web tier's environment, which may name its own files.
@@ -285,6 +285,52 @@ def test_signers_read_only_their_own_settings() -> None:
         'signer.toml" "$STAGE/usr/share/doc/aineca/examples/signer.toml"'
         in (DEBIAN / "build.sh").read_text()
     )
+
+
+@pytest.mark.parametrize(
+    ("members", "removed"), [("aineca-owner,aineca-signer", True), ("aineca-owner", False)]
+)
+def test_an_upgrade_takes_the_signer_out_of_the_web_tiers_group(
+    tmp_path: Path, members: str, removed: bool
+) -> None:
+    """The signer an earlier version put in the group "aineca" leaves it.
+
+    Debian 13's deluser refuses a name with a dash when it takes a user out
+    of a group: the stub does the same. gpasswd fails when the user is not
+    in the group: it runs only when the signer is.
+    """
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    calls = tmp_path / "calls"
+    _stub(
+        bin_ / "getent",
+        f'[ "$*" = "-s files group aineca" ] && echo "aineca:x:990:{members}" && exit 0\n'
+        '[ "$1" = passwd ]\n',
+    )
+    # What the system says, as versions before this one asked it.
+    groups = "aineca-signer aineca" if removed else "aineca-signer"
+    _stub(bin_ / "id", f'echo "{groups}"\n')
+    for name in ("adduser", "gpasswd"):
+        _stub(bin_ / name, f'echo "{name} $*" >> {calls}\n')
+    _stub(
+        bin_ / "deluser",
+        f'echo "deluser $*" >> {calls}\n'
+        'for arg; do case "$arg" in --*) ;; *-*)\n'
+        '    echo "invalid characters in input string" >&2; exit 255;; esac; done\n',
+    )
+    done = subprocess.run(
+        ["/bin/sh", "-c", f"set -e\n{_functions('create_users')}create_users\necho done"],
+        env={"PATH": f"{bin_}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "done\n"
+    made = calls.read_text().splitlines()
+    assert ("gpasswd -d aineca-signer aineca" in made) is removed
+    assert not [call for call in made if call.startswith("deluser")]
+    assert re.search(r"^\s*deluser\b", (DEBIAN / "postinst").read_text(), re.M) is None
 
 
 def test_the_sample_signer_file_loads(monkeypatch: pytest.MonkeyPatch) -> None:

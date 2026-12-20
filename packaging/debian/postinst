@@ -20,8 +20,12 @@ create_users() {
         adduser --quiet --system --group --home /var/lib/aineca-signer --no-create-home \
             --shell /usr/sbin/nologin --gecos "AINECA signer" aineca-signer
     fi
-    if id -nG aineca-signer | tr ' ' '\n' | grep -qx aineca; then
-        deluser --quiet aineca-signer aineca >/dev/null
+    # gpasswd, not deluser: Debian 13's deluser refuses a name with a dash
+    # when it takes a user out of a group. gpasswd changes the local files
+    # only: asked there, so that it never stops the upgrade on a membership
+    # it cannot remove.
+    if getent -s files group aineca | cut -d: -f4 | tr ',' '\n' | grep -qx aineca-signer; then
+        gpasswd -d aineca-signer aineca >/dev/null
     fi
     # The tables' owner (ADR 0042): "aineca-manage db" runs as this user, so
     # that the web tier owns nothing. It reads the configuration through the
