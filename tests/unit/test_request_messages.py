@@ -17,6 +17,7 @@ from rq.registry import ScheduledJobRegistry
 from sqlalchemy import func, select, text
 
 from aineca import audit, discussion
+from aineca.auth import tokens
 from aineca.db import get_engine, get_session
 from aineca.jobs import DEFAULT_FUNCTIONS, DEFAULT_QUEUE, SERIALIZER, get_redis, retention
 from aineca.jobs import mail as mail_jobs
@@ -225,8 +226,6 @@ def test_nobody_else_reads_or_writes(app: Flask, who: str) -> None:
     guesses = [n for n in (number, number + 1, number + 7, 2**31 - 1) if n != theirs]
     for n in guesses:
         for method, path in PAGES:
-            if who == "eve" and path.startswith("/my/") and n != number:
-                continue  # her own pages: none of these numbers is hers
             answer = getattr(page, method)(path.format(n=n), data={"message": "Let me in"})
             assert answer.status_code in {302, 401, 403, 404}, (method, path, n)
             assert SECRET not in answer.get_data(as_text=True)
@@ -374,7 +373,7 @@ def test_the_notice_holds_a_link_and_never_the_text(app: Flask, mailbox: Mailbox
     assert mailbox.link() == f"/ra/requests/{number}"
     _write(app, "sam", number, "And another")
     run_jobs(app)
-    assert len(mailbox.messages) == 1, "one notice for messages close together"
+    assert len(mailbox.messages) == 2, "each message is told"
     _write(app, "rita", number, "The answer")
     run_jobs(app)
     to, _subject, body = mailbox.last()
@@ -499,3 +498,136 @@ def test_the_worker_job_purges_and_comes_again(app: Flask) -> None:
         retention.start()
         assert len(queue) == 0
         assert ScheduledJobRegistry(queue=queue).get_job_ids() == planned
+
+
+def test_a_failed_purge_plans_the_next_one(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(_session: Any) -> int:
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(discussion, "purge", broken)
+    with app.app_context():
+        get_redis().delete(retention.PLANNED)
+        retention.start()
+    run_jobs(app)
+    with app.app_context():
+        queue = Queue(DEFAULT_QUEUE, connection=get_redis(), serializer=SERIALIZER)
+        planned = ScheduledJobRegistry(queue=queue).get_job_ids()
+        assert len(planned) == 1
+        assert get_redis().get(retention.PLANNED) == planned[0].encode()
+
+
+def test_a_run_left_from_before_plans_nothing(app: Flask) -> None:
+    """After a long stop, the run planned before and the one a new worker plans meet once."""
+    with app.app_context():
+        queue = Queue(DEFAULT_QUEUE, connection=get_redis(), serializer=SERIALIZER)
+        old = queue.enqueue(retention.PURGE_JOB)
+        get_redis().delete(retention.PLANNED)
+        retention.start()
+        assert get_redis().get(retention.PLANNED) != old.id.encode()
+    run_jobs(app)
+    with app.app_context():
+        assert len(ScheduledJobRegistry(queue=queue).get_job_ids()) == 1, "one chain"
+
+
+def test_a_retried_notice_tells_only_those_it_missed(app: Flask, mailbox: Mailbox) -> None:
+    for name in ("rita", "otto"):
+        _sql(
+            app,
+            "UPDATE users SET email = :email, email_verified = now() WHERE username = :name",
+            email=f"{name}@example.org",
+            name=name,
+        )
+    attach_everywhere(app, "otto")
+    number = file_request(app, "sam", CSR)
+    mailbox.recipient_answer = "250 ok"
+    with app.app_context():
+        session = get_session()
+        request = session.get(discussion.CertificateRequest, number)
+        assert request is not None
+        message = discussion.write(session, request, _user(app, "sam"), actor="sam", body="Hi")
+        session.commit()
+        refused = {"otto@example.org"}
+        original = mail_jobs._send
+
+        def flaky(session: Any, address: str, *rest: Any) -> Exception | None:
+            if address in refused:
+                return OSError("try later")
+            return original(session, address, *rest)
+
+        mail_jobs._send = flaky  # type: ignore[assignment]
+        try:
+            with pytest.raises(mail_jobs.MessageNotSentError):
+                mail_jobs.message_notice(message.id, "en")
+            refused.clear()
+            mail_jobs.message_notice(message.id, "en")
+        finally:
+            mail_jobs._send = original  # type: ignore[assignment]
+    assert sorted(m["To"] for m in mailbox.messages) == ["otto@example.org", "rita@example.org"]
+
+
+def test_an_author_who_cannot_open_the_page_is_not_told(app: Flask, mailbox: Mailbox) -> None:
+    _sql(
+        app,
+        "UPDATE users SET email = 'sam@example.org', email_verified = now() WHERE username = 'sam'",
+    )
+    number = file_request(app, "sam", CSR)
+    _sql(
+        app,
+        "DELETE FROM user_roles WHERE user_id = (SELECT id FROM users WHERE username = :n)",
+        n="sam",
+    )
+    _write(app, "rita", number, "Still there?")
+    run_jobs(app)
+    assert mailbox.messages == []
+
+
+def test_a_refused_message_is_given_back(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    answer = _client(app, "sam").post(
+        f"/my/requests/{number}/messages", data={"message": "x" * (discussion.MAX_LENGTH + 1)}
+    )
+    assert answer.status_code == 400
+    page = answer.get_data(as_text=True)
+    assert "x" * (discussion.MAX_LENGTH + 1) in page
+    assert 'aria-invalid="true" aria-describedby="message-error message-hint"' in page
+    assert 'id="message-error"' in page
+
+
+def test_the_forms_need_their_token(app: Flask) -> None:
+    app.config["WTF_CSRF_ENABLED"] = True
+    number = file_request(app, "sam", CSR)
+    for name, path in (
+        ("sam", f"/my/requests/{number}/messages"),
+        ("rita", f"/ra/requests/{number}/messages"),
+        ("adam", f"/admin/requests/{number}"),
+    ):
+        assert _client(app, name).post(path, data={"message": "x"}).status_code == 400
+    assert _count(app) == 0
+
+
+def test_an_officer_detached_reads_while_the_request_is_open(app: Flask) -> None:
+    rule(app, "other", 1, ["otto"])
+    number = file_request(app, "eve", CSR, profile="other")
+    rule(app, "other", 1, ["rita"])
+    otto = _client(app, "otto")
+    assert otto.get(f"/ra/requests/{number}").status_code == 200
+    assert _write(app, "otto", number, "Still mine") == 303
+    _client(app, "eve").post(f"/my/requests/{number}/cancel")
+    assert otto.get(f"/ra/requests/{number}").status_code == 404
+
+
+def test_a_token_acts_with_its_roles_only(app: Flask) -> None:
+    number = file_request(app, "sam", CSR)
+    sign_in(app, app.test_client(), "both", ("admin", "ra"))
+    attach_everywhere(app, "both")
+    with app.app_context():
+        session = get_session()
+        _token, secret = tokens.create(session, _user(app, "both"), "officer only", 1, ["ra"])
+        session.commit()
+    headers = {"Authorization": f"Bearer {secret}"}
+    client = app.test_client()
+    path = f"/api/v1/admin/requests/{number}/messages"
+    assert client.get(path, headers=headers).status_code == 403
+    assert client.post(path, json={"body": "x"}, headers=headers).status_code == 403
+    officer = f"/api/v1/registration/requests/{number}/messages"
+    assert client.post(officer, json={"body": "x"}, headers=headers).status_code == 201

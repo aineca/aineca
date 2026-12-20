@@ -112,8 +112,8 @@ def message(number: int) -> BaseResponse | tuple[str, int]:
     try:
         return messages.post(found, _officer(), endpoint="ra.show_request")
     except discussion.DiscussionError as exc:
-        sentence, status = messages.refusal(exc)
-        return _request_page(number, sentence), status
+        status = messages.refused(exc)
+        return _request_page(number), status
 
 
 @bp.get("/requests/<int:number>")

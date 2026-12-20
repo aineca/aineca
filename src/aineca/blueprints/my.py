@@ -182,8 +182,8 @@ def message(number: int) -> BaseResponse | tuple[str, int]:
     try:
         return messages.post(found, _me(), endpoint="my.show_request")
     except discussion.DiscussionError as exc:
-        sentence, status = messages.refusal(exc)
-        return _request_page(_request(number), sentence), status
+        status = messages.refused(exc)
+        return _request_page(_request(number)), status
 
 
 @bp.post("/requests/<int:number>/cancel")

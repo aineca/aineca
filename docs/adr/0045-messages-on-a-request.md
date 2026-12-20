@@ -35,8 +35,11 @@ wonders about a request waiting has no way to ask.
   the request are told by e-mail, if their address is confirmed; when anyone
   else writes, the author is. The notice holds a link to the request and
   never the message, so that the text stays behind the sign-in and its
-  second factor. One notice per request and recipient every 15 minutes. No
-  outgoing e-mail, no notice: the message stands.
+  second factor. One notice per message and recipient, in the writer's
+  language (accounts keep none of their own); a retry tells only those it
+  missed, and the writer's limits bound them. An author who can no longer
+  open their requests' pages is not told. No outgoing e-mail, no notice: the
+  message stands.
 - **Audit.** Each message is recorded (`request.message`) with who wrote,
   when, the request, the message's number and an HMAC-SHA256 of its text
   under a random key kept with the message, never the text. The digest shows

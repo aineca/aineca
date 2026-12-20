@@ -1,5 +1,5 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
-{#- Messages on a request. Expects: req, thread, as_author, writable, message_action, max_length. -#}
+{#- Messages on a request. Expects what blueprints._messages.context gives, and req. -#}
 {% from "audit/_time.html" import utc %}
 <section class="panel" aria-labelledby="messages-heading" id="messages">
   <h2 id="messages-heading">{{ _("Messages") }}</h2>
@@ -31,7 +31,12 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="field">
       <label for="message">{{ _("Your message") }}</label>
-      <textarea id="message" name="message" rows="4" maxlength="{{ max_length }}" aria-describedby="message-hint" required></textarea>
+      {#- Kept when the signer's answer replaces the page. #}
+      <textarea id="message" name="message" rows="4" maxlength="{{ max_length }}" hx-preserve="true" required
+        {%- if problem %} aria-invalid="true" aria-describedby="message-error message-hint"{% else %} aria-describedby="message-hint"{% endif %}>{{ draft }}</textarea>
+      {%- if problem %}
+      <p id="message-error" class="field-error">{{ problem }}</p>
+      {%- endif %}
       <p id="message-hint" class="hint">{{ _("Plain text, at most %(num)d characters, no attachment. Never write a private key or a password here.", num=max_length) }}</p>
     </div>
     <button type="submit" class="button">{{ _("Send the message") }}</button>

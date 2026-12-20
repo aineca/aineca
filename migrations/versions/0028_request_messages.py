@@ -25,6 +25,11 @@ def upgrade() -> None:
         "certificate_requests",
         sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
     )
+    # Requests closed before: rejected when decided, withdrawn at some time unknown.
+    op.execute(
+        "UPDATE certificate_requests SET closed_at = coalesce(decided_at, now()) "
+        "WHERE status IN ('rejected', 'cancelled')"
+    )
     op.create_table(
         "request_messages",
         sa.Column("id", sa.BigInteger(), nullable=False),

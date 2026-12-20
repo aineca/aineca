@@ -85,5 +85,5 @@ def write(number: int) -> Response | tuple[str, int]:
     try:
         return messages.post(found, _admin(), endpoint="messages.show")
     except discussion.DiscussionError as exc:
-        sentence, status = messages.refusal(exc)
-        return _page(_request(number), sentence), status
+        status = messages.refused(exc)
+        return _page(_request(number)), status

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import url_for
+from flask import g, url_for
 from flask_babel import get_locale
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response
@@ -17,6 +17,9 @@ from aineca.blueprints._done import redirect_done
 from aineca.db import get_session
 from aineca.models.auth import User
 from aineca.models.ra import CertificateRequest
+
+# Where a refused message waits for the page that shows it again.
+_REFUSED = "refused_message"
 
 
 def context(
@@ -35,7 +38,10 @@ def context(
         The template's values.
     """
     session = get_session()
+    draft, problem = g.get(_REFUSED, ("", ""))
     return {
+        "draft": draft,
+        "problem": problem,
         "thread": discussion.thread(session, request),
         "as_author": as_author,
         "writable": request.status in discussion.OPEN
@@ -44,6 +50,23 @@ def context(
         "max_length": discussion.MAX_LENGTH,
         "open_statuses": discussion.OPEN,
     }
+
+
+def refused(error: discussion.DiscussionError) -> int:
+    """Keep the refused message and why, for the page that shows it again.
+
+    The text passed the checks of every form already: only its length, the
+    request or the limits refused it.
+
+    Args:
+        error: The refusal.
+
+    Returns:
+        The HTTP status of the page.
+    """
+    sentence, status = refusal(error)
+    g.setdefault(_REFUSED, (inputs.prose("message"), sentence))
+    return status
 
 
 def refusal(error: discussion.DiscussionError) -> tuple[str, int]:

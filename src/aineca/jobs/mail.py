@@ -359,8 +359,8 @@ def reset_notice(user_id: int, language: str) -> None:
         _retry_if(failure)
 
 
-# A recipient is told of new messages on one request at most once in this time.
-NOTICE_PAUSE: Final = 900
+# How long a sent notice is remembered, so that a retry does not send it again.
+NOTICE_KEPT: Final = 86400
 
 
 def message_notice(number: int, language: str) -> None:
@@ -379,8 +379,9 @@ def message_notice(number: int, language: str) -> None:
             address = mail.normalise(user.email) if user.email_verified and user.email else None
             if address is None:
                 continue
-            key = f"aineca:message-notice:{message.request_id}:{user.id}"
-            if not get_redis().set(key, "1", nx=True, ex=NOTICE_PAUSE):
+            # Marked once sent: a retry tells only those it missed.
+            key = f"aineca:message-notice:{message.id}:{user.id}"
+            if get_redis().exists(key):
                 continue
             endpoint = "my.show_request" if author else "ra.show_request"
             with _language(language):
@@ -398,8 +399,9 @@ def message_notice(number: int, language: str) -> None:
                         _("AINECA never copies the messages into e-mail."),
                     ],
                 )
-            if failure is not None:
-                get_redis().delete(key)
+            if failure is None:
+                get_redis().set(key, "1", ex=NOTICE_KEPT)
+            else:
                 failures.append(failure)
         _retry_if(failures[0] if failures else None)
 

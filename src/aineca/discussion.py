@@ -268,6 +268,14 @@ def write(
 # Who is told ---------------------------------------------------------------------------
 
 
+def _opens_own_pages(session: Session, user: User) -> bool:
+    """Whether the account still opens its requests' pages: a subscriber, or a holder."""
+    if SUBSCRIBER in user.role_names:
+        return True
+    owned = select(Certificate.id).where(Certificate.owner_id == user.id).limit(1)
+    return session.scalar(owned) is not None
+
+
 def recipients(session: Session, message: RequestMessage) -> list[tuple[User, bool]]:
     """Whom to tell of a new message, and whether each is the request's author.
 
@@ -287,7 +295,9 @@ def recipients(session: Session, message: RequestMessage) -> list[tuple[User, bo
         return []
     found: list[tuple[User, bool]] = []
     if message.author_id != request.requester_id:
-        if request.requester.active:
+        if may_read(session, request.requester, request) and _opens_own_pages(
+            session, request.requester
+        ):
             found.append((request.requester, True))
         return found
     query = (
