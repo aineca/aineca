@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import datetime
 import hashlib
 import hmac
 from collections.abc import Iterator
@@ -12,8 +11,8 @@ from typing import Any
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
+from redis.exceptions import RedisError
 from rq import Queue
-from rq.registry import ScheduledJobRegistry
 from sqlalchemy import func, select, text
 
 from aineca import audit, discussion
@@ -21,6 +20,7 @@ from aineca.auth import tokens
 from aineca.db import get_engine, get_session
 from aineca.jobs import DEFAULT_FUNCTIONS, DEFAULT_QUEUE, SERIALIZER, get_redis, retention
 from aineca.jobs import mail as mail_jobs
+from aineca.jobs.worker import build
 from aineca.models.ra import RequestMessage
 from aineca.signer import service
 from tests.conftest import api_headers, sign_in
@@ -175,7 +175,9 @@ def test_the_administrators_read_and_write_on_their_page(app: Flask) -> None:
     assert found.status_code == 303
     page = adam.get(found.headers["Location"]).get_data(as_text=True)
     assert "Anyone there?" in page
-    assert adam.post(f"/admin/requests/{number}", data={"message": "Yes."}).status_code == 303
+    assert (
+        adam.post(f"/admin/requests/{number}/messages", data={"message": "Yes."}).status_code == 303
+    )
     assert adam.get("/admin/requests/?number=12x").status_code == 400
     assert adam.get("/admin/requests/?number=99999999999").status_code == 400
 
@@ -189,7 +191,7 @@ PAGES = (
     ("get", "/ra/requests/{n}"),
     ("post", "/ra/requests/{n}/messages"),
     ("get", "/admin/requests/{n}"),
-    ("post", "/admin/requests/{n}"),
+    ("post", "/admin/requests/{n}/messages"),
 )
 API = (
     ("get", "/api/v1/my/requests/{n}/messages"),
@@ -207,7 +209,11 @@ OPEN_TO = {
         "/ra/requests/{n}/messages",
         "/api/v1/registration/requests/{n}/messages",
     },
-    "adam": {"/admin/requests/{n}", "/api/v1/admin/requests/{n}/messages"},
+    "adam": {
+        "/admin/requests/{n}",
+        "/admin/requests/{n}/messages",
+        "/api/v1/admin/requests/{n}/messages",
+    },
 }
 SECRET = "only for sam and the authority"
 
@@ -268,6 +274,9 @@ def test_a_former_subscriber_reads_but_no_longer_writes(app: Flask) -> None:
     )
     sam = _client(app, "sam")
     assert "Here it is." in sam.get(f"/my/requests/{number}").get_data(as_text=True)
+    refused = sam.post(f"/my/requests/{number}/messages", data={"message": "One more"})
+    assert refused.status_code == 403
+    assert "You may not write on this request." in refused.get_data(as_text=True)
     with app.app_context():
         found = discussion.find(get_session(), number, _user(app, "sam"))
         assert found is not None
@@ -477,56 +486,56 @@ def test_messages_go_30_days_after_the_certificate(app: Flask) -> None:
     assert _count(app) == 0
 
 
-def test_the_worker_job_purges_and_comes_again(app: Flask) -> None:
+def test_the_worker_asks_for_the_purge_once_an_hour(app: Flask) -> None:
     number = file_request(app, "sam", CSR)
     _write(app, "sam", number, "Bye")
     _client(app, "sam").post(f"/my/requests/{number}/cancel")
     _age(app, number, discussion.KEPT_DAYS + 1)
     with app.app_context():
-        get_redis().delete(retention.PLANNED)
-        retention.start()
+        get_redis().delete(retention.ASKED)
+        worker = build(get_redis())
+        worker.run_maintenance_tasks()
+        queue = Queue(DEFAULT_QUEUE, connection=get_redis(), serializer=SERIALIZER)
+
+        def purges() -> int:
+            return sum(job.func_name == retention.PURGE_JOB for job in queue.jobs)
+
+        assert purges() == 1
+        worker.run_maintenance_tasks()
+        assert purges() == 1, "not again within the hour"
+        assert 3500 < get_redis().ttl(retention.ASKED) <= 3600
     run_jobs(app)
     assert _count(app) == 0
-    with app.app_context():
-        queue = Queue(DEFAULT_QUEUE, connection=get_redis(), serializer=SERIALIZER)
-        planned = ScheduledJobRegistry(queue=queue).get_job_ids()
-        assert len(planned) == 1
-        when = ScheduledJobRegistry(queue=queue).get_scheduled_time(planned[0])
-        left = when - datetime.datetime.now(datetime.UTC)
-        assert datetime.timedelta(minutes=55) < left <= retention.EVERY
-        # A worker starting meanwhile plans nothing more.
-        retention.start()
-        assert len(queue) == 0
-        assert ScheduledJobRegistry(queue=queue).get_job_ids() == planned
 
 
-def test_a_failed_purge_plans_the_next_one(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_failed_purge_stops_nothing(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(_session: Any) -> int:
         raise RuntimeError("the database went away")
 
     monkeypatch.setattr(discussion, "purge", broken)
     with app.app_context():
-        get_redis().delete(retention.PLANNED)
-        retention.start()
+        get_redis().delete(retention.ASKED)
+        assert retention.ask(get_redis())
     run_jobs(app)
+    monkeypatch.undo()
     with app.app_context():
-        queue = Queue(DEFAULT_QUEUE, connection=get_redis(), serializer=SERIALIZER)
-        planned = ScheduledJobRegistry(queue=queue).get_job_ids()
-        assert len(planned) == 1
-        assert get_redis().get(retention.PLANNED) == planned[0].encode()
+        # An hour later, whatever happened to the run before.
+        get_redis().delete(retention.ASKED)
+        assert retention.ask(get_redis())
 
 
-def test_a_run_left_from_before_plans_nothing(app: Flask) -> None:
-    """After a long stop, the run planned before and the one a new worker plans meet once."""
+def test_a_queue_out_of_reach_asks_again_next_time(
+    app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(*_args: Any, **_kwargs: Any) -> None:
+        raise RedisError("connection reset")
+
     with app.app_context():
-        queue = Queue(DEFAULT_QUEUE, connection=get_redis(), serializer=SERIALIZER)
-        old = queue.enqueue(retention.PURGE_JOB)
-        get_redis().delete(retention.PLANNED)
-        retention.start()
-        assert get_redis().get(retention.PLANNED) != old.id.encode()
-    run_jobs(app)
-    with app.app_context():
-        assert len(ScheduledJobRegistry(queue=queue).get_job_ids()) == 1, "one chain"
+        get_redis().delete(retention.ASKED)
+        monkeypatch.setattr(Queue, "enqueue", refused)
+        assert not retention.ask(get_redis())
+        monkeypatch.undo()
+        assert retention.ask(get_redis()), "nothing waits an hour for a run never queued"
 
 
 def test_a_retried_notice_tells_only_those_it_missed(app: Flask, mailbox: Mailbox) -> None:
@@ -599,7 +608,7 @@ def test_the_forms_need_their_token(app: Flask) -> None:
     for name, path in (
         ("sam", f"/my/requests/{number}/messages"),
         ("rita", f"/ra/requests/{number}/messages"),
-        ("adam", f"/admin/requests/{number}"),
+        ("adam", f"/admin/requests/{number}/messages"),
     ):
         assert _client(app, name).post(path, data={"message": "x"}).status_code == 400
     assert _count(app) == 0

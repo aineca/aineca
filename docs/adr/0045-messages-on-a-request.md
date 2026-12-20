@@ -47,11 +47,13 @@ wonders about a request waiting has no way to ask.
   once it is deleted, as for other personal values (ADR 0019).
 - **Kept 30 days after the request closes:** after its certificate is
   issued, or after it is rejected or withdrawn (decided by Max). The general
-  job worker deletes them at start and every hour after; the pages and the API
-  show none past that time, even before the deletion. Deleting an account
-  leaves its messages without author, until they go with the request. This is
-  shorter than what ADR 0019 plans for requests themselves, whose retention
-  job comes in phase 2.
+  job worker deletes them: each worker, in the maintenance RQ runs when it
+  starts and about every ten minutes, asks for a purge unless one was asked
+  for within the hour, so that a run that fails or is killed stops nothing.
+  The pages and the API show none past that time, even before the deletion.
+  Deleting an account leaves its messages without author, until they go with
+  the request. This is shorter than what ADR 0019 plans for requests
+  themselves, whose retention job comes in phase 2.
 
 ## Consequences
 

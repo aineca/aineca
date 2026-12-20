@@ -52,7 +52,7 @@ def context(
     }
 
 
-def refused(error: discussion.DiscussionError) -> int:
+def refused(error: discussion.DiscussionError) -> tuple[str, int]:
     """Keep the refused message and why, for the page that shows it again.
 
     The text passed the checks of every form already: only its length, the
@@ -62,11 +62,11 @@ def refused(error: discussion.DiscussionError) -> int:
         error: The refusal.
 
     Returns:
-        The HTTP status of the page.
+        The sentence, for the top of the page too, and the HTTP status.
     """
     sentence, status = refusal(error)
     g.setdefault(_REFUSED, (inputs.prose("message"), sentence))
-    return status
+    return sentence, status
 
 
 def refusal(error: discussion.DiscussionError) -> tuple[str, int]:

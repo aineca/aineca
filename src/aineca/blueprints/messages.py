@@ -71,7 +71,7 @@ def show(number: int) -> str:
     return _page(_request(number))
 
 
-@bp.post("/<int:number>")
+@bp.post("/<int:number>/messages")
 def write(number: int) -> Response | tuple[str, int]:
     """Write a message on a request.
 
@@ -85,5 +85,5 @@ def write(number: int) -> Response | tuple[str, int]:
     try:
         return messages.post(found, _admin(), endpoint="messages.show")
     except discussion.DiscussionError as exc:
-        status = messages.refused(exc)
-        return _page(_request(number)), status
+        sentence, status = messages.refused(exc)
+        return _page(_request(number), sentence), status
