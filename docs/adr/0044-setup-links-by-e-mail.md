@@ -31,7 +31,9 @@ never set up.
 - **A change withdraws it.** Changing the account's address or roles before it
   is set up withdraws a link sent by e-mail, whoever asked for it: it went to a
   mailbox that may be the wrong one, for an account that held a subscriber's
-  rights only. Nothing is sent to the new address unless its owner asks.
+  rights only. Nothing is sent to the new address unless its owner asks, and
+  only if the creator chose e-mail: a new address of a self-registered
+  account is not confirmed, so only a reset gives it a link.
 - **A link handed over stays.** While a link given by hand (on creation or by a
   reset) works, none goes by e-mail, which would replace it. A reset also ends
   links by e-mail for an account whose creator chose them.
@@ -63,5 +65,6 @@ never set up.
   request.
 - Whoever creates the account still counts as having opened it for the rules
   on approving its owner's requests, even though they never saw the link.
-- Two columns are added: what a message is for and who asked for it, and
-  whether an account's link went by e-mail.
+- Four columns are added: what a message is for and who asked for it, whether
+  the account's creator chose e-mail, and whether its waiting link was handed
+  over. Links waiting at the upgrade count as handed over.

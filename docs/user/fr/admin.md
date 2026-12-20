@@ -280,9 +280,12 @@ désactivé par défaut et il faut que l'envoi d'e-mails fonctionne.
 - Le journal d'audit inscrit chaque lien sous `user.setup-link.mail` avant son
   envoi, l'adresse étant conservée à part, là où elle peut être effacée.
 - Changer l'adresse ou les rôles d'un compte pas encore configuré retire le lien
-  envoyé par e-mail. Rien n'est envoyé à la nouvelle adresse : son titulaire
-  demande un nouveau lien depuis la page de connexion, ou vous réinitialisez le
-  compte et remettez le lien vous-même. Tant qu'un lien remis en main propre
+  envoyé par e-mail. Rien n'est envoyé à la nouvelle adresse : si le créateur du
+  compte avait choisi l'e-mail, son titulaire demande un nouveau lien depuis la
+  page de connexion ; sinon, ou dans tous les cas, vous réinitialisez le compte
+  et remettez le lien vous-même. Un compte créé par son titulaire ne reçoit
+  aucun lien à une nouvelle adresse avant d'être réinitialisé, car cette
+  adresse n'est pas confirmée. Tant qu'un lien remis en main propre
   fonctionne, aucun ne part par e-mail ; après une réinitialisation, un compte
   dont le créateur avait choisi l'e-mail reçoit ses liens en main propre
   seulement.

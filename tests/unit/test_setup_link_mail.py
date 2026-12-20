@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 import pytest
+from alembic import command
 from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import func, select, update
@@ -17,6 +18,7 @@ from aineca import audit, authorities, settings, signup
 from aineca.audit import personal
 from aineca.auth import accounts
 from aineca.blueprints.signup import ADDRESS_LIMIT
+from aineca.cli import alembic_config
 from aineca.db import get_session
 from aineca.jobs import mail as mail_jobs
 from aineca.logsecrets import hide_secrets
@@ -573,3 +575,22 @@ def test_nobody_replaces_a_link_handed_over(app: Flask, mailbox: Mailbox) -> Non
     _ask(app, "sam@example.org")
     run_jobs(app)
     assert len(mailbox.messages) == 1
+
+
+def test_links_waiting_at_the_upgrade_count_as_handed_over(app: Flask) -> None:
+    with app.app_context():
+        session = get_session()
+        _made, _secret = accounts.create(
+            session, actor="t", username="ana", roles=["ra"], email="ana@example.org"
+        )
+        session.commit()
+        session.close()
+        command.downgrade(alembic_config(), "0026")
+        command.upgrade(alembic_config(), "head")
+        session = get_session()
+        ana = accounts.find(session, "ana")
+        assert ana is not None
+        assert ana.setup_by_hand
+        accounts.update(session, ana, actor="t", acting_user=None, roles=["ra", "auditor"])
+        session.commit()
+        assert ana.setup_hash is not None, "a link handed over stays"

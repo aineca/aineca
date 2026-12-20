@@ -42,6 +42,8 @@ def upgrade() -> None:
         "users",
         sa.Column("setup_by_hand", sa.Boolean(), server_default=sa.text("false"), nullable=False),
     )
+    # Until now, a waiting link was handed over, but for a registration's.
+    op.execute("UPDATE users SET setup_by_hand = true WHERE setup_hash IS NOT NULL")
 
 
 def downgrade() -> None:
