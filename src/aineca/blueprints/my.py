@@ -7,10 +7,11 @@ from flask import Blueprint, Response, abort, render_template, request
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response as BaseResponse
 
-from aineca import registration, revocation, subscribers
+from aineca import discussion, registration, revocation, subscribers
 from aineca.auth import OWN, can, current_actor, current_user
 from aineca.blueprints import _certificates as common
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints import _messages as messages
 from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._done import redirect_done
 from aineca.blueprints._pki_labels import problem_label
@@ -155,7 +156,34 @@ def show_request(number: int) -> str | Response:
         The page.
     """
     found = _request(number)
-    return common.request_page(render_template("my/request.html", req=found), found)
+    return common.request_page(_request_page(found), found)
+
+
+def _request_page(found: CertificateRequest, error: str = "") -> str:
+    return render_template(
+        "my/request.html",
+        req=found,
+        error=error,
+        **messages.context(found, _me(), as_author=True, endpoint="my.message"),
+    )
+
+
+@bp.post("/requests/<int:number>/messages")
+def message(number: int) -> BaseResponse | tuple[str, int]:
+    """Write a message to the registration authority on one of the subscriber's requests.
+
+    Args:
+        number: The request's number.
+
+    Returns:
+        A redirect to the request, or its page with an error.
+    """
+    found = _request(number)
+    try:
+        return messages.post(found, _me(), endpoint="my.show_request")
+    except discussion.DiscussionError as exc:
+        sentence, status = messages.refused(exc)
+        return _request_page(_request(number), sentence), status
 
 
 @bp.post("/requests/<int:number>/cancel")
@@ -173,8 +201,7 @@ def cancel(number: int) -> BaseResponse | tuple[str, int]:
         registration.cancel(session, _request(number), actor=current_actor())
     except registration.RegistrationError as exc:
         session.rollback()
-        page = render_template("my/request.html", req=_request(number), error=common.message(exc))
-        return page, 409
+        return _request_page(_request(number), common.message(exc)), 409
     session.commit()
     return redirect_done("cancelled", "my.show_request", number=number)
 

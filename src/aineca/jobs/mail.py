@@ -17,12 +17,14 @@ from flask_babel import gettext as _
 from rq.timeouts import JobTimeoutException
 from sqlalchemy.orm import Session
 
-from aineca import audit, mail, settings, signup
+from aineca import audit, discussion, mail, settings, signup
 from aineca.audit import chain, personal
 from aineca.auth import accounts, flows
 from aineca.config import LANGUAGES
 from aineca.db import get_engine
+from aineca.jobs import get_redis
 from aineca.models.auth import EmailConfirmation, User
+from aineca.models.ra import RequestMessage
 
 log = logging.getLogger(__name__)
 
@@ -355,6 +357,57 @@ def reset_notice(user_id: int, language: str) -> None:
                 ],
             )
         _retry_if(failure)
+
+
+# How long a sent notice is remembered, so that a retry does not send it again.
+NOTICE_KEPT: Final = 86400
+
+
+def message_notice(number: int, language: str) -> None:
+    """Tell who reads a request that a message was written there, without its text.
+
+    Args:
+        number: The message's id.
+        language: The language of the notice: the writer's.
+    """
+    with Session(get_engine(), expire_on_commit=False) as session:
+        message = session.get(RequestMessage, number)
+        if message is None:
+            return
+        failures: list[Exception] = []
+        for user, author in discussion.recipients(session, message):
+            address = mail.normalise(user.email) if user.email_verified and user.email else None
+            if address is None:
+                continue
+            # Marked once sent: a retry tells only those it missed.
+            key = f"aineca:message-notice:{message.id}:{user.id}"
+            if get_redis().exists(key):
+                continue
+            endpoint = "my.show_request" if author else "ra.show_request"
+            with _language(language):
+                failure = _send(
+                    session,
+                    address,
+                    _("New message on request %(number)s", number=message.request_id),
+                    [
+                        _(
+                            "A message was written on the certificate request %(number)s. "
+                            "Sign in to read it:",
+                            number=message.request_id,
+                        ),
+                        _page(endpoint, number=message.request_id),
+                        _("AINECA never copies the messages into e-mail."),
+                    ],
+                )
+            if failure is None:
+                get_redis().set(key, "1", ex=NOTICE_KEPT)
+            else:
+                failures.append(failure)
+        _retry_if(failures[0] if failures else None)
+
+
+def _page(endpoint: str, **values: Any) -> str:
+    return f"{current_app.config['PUBLIC_URL'].rstrip('/')}{url_for(endpoint, **values)}"
 
 
 def trial(identifier: str) -> None:

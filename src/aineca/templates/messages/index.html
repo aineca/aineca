@@ -1,0 +1,19 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{% extends "base.html" %}
+{% block title %}{{ _("Messages on a request") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Messages on a request") }}</h1>
+<p><a href="{{ url_for('admin.index') }}">{{ _("Administration") }}</a></p>
+<p class="lead">{{ _("Read and answer the messages between the author of a request and the registration authority.") }}</p>
+<form method="get" action="{{ url_for('messages.index') }}" class="panel">
+  <div class="field">
+    <label for="number">{{ _("Request number") }}</label>
+    <input id="number" name="number" inputmode="numeric" autocomplete="off" required
+      {%- if wrong %} aria-invalid="true" aria-describedby="number-error"{% endif %}>
+    {%- if wrong %}
+    <p id="number-error" class="field-error">{{ _("Write the number of the request, with digits only.") }}</p>
+    {%- endif %}
+  </div>
+  <button type="submit" class="button">{{ _("Open") }}</button>
+</form>
+{% endblock %}

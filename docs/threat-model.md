@@ -94,6 +94,7 @@ Trust boundaries:
 | T | XSS through Markdown, profile fields or uploaded logos | Strict CSP with per-request nonces, no inline script or style **[P0]**; Jinja autoescaping **[P0]**; Markdown with raw HTML disabled and nh3 sanitising **[P0]**; SVG logos served with a sandbox CSP **[P0]** |
 | T | Hostile or malformed input: control characters, huge numbers, oversized or deeply nested bodies | Every request checked before any view, then each field by type, characters, length and range, on the server; unknown JSON fields refused (ADR 0035) **[P1]**; queries always parameterised **[P0]** |
 | S | A name that does not show as it is, in a request, a certificate or a log | Invisible and unassigned characters and marks that reverse the reading direction refused in names, and again by the signer before it signs (ADR 0035) **[P1]** |
+| I | Reading or writing the messages on someone else's request | Only the request's author, the officers who see it and the administrators, checked on the server for the pages and the API, the same answer as for a request that does not exist; plain text of 2000 characters at most, escaped, no attachment; 20 messages per request and 50 a day per account; e-mail notices hold a link and never the text; the audit chain holds an HMAC of the text, not the text; deleted 30 days after the request closes (ADR 0045) **[P1]** |
 | S | A name that passes for another one, with letters that look alike | Subscribers and officers warned on the pages, in the lists and in the API; `xn--` names shown decoded (ADR 0036) **[P1]** |
 | R | Changes made without a trace | Every action in the audit chain **[P1]** |
 | D | A file, a request or a job made to crash what reads it | Files read in full at the door, one error for whatever goes wrong; every parser fuzzed in the pipeline; worker and signer restarted after any stop (ADR 0035) **[P1]** |
@@ -285,3 +286,4 @@ Trust boundaries:
 | 2026-12-19 | Failed sign-ins from an address are counted by each web process while Valkey is down; metrics answer only under their plain path; the sample Nginx configuration limits API and OCSP requests per address. |
 | 2026-12-19 | Services write their logs as one JSON object per line, each value escaped, one-time link secrets hidden. |
 | 2026-12-19 | A subscriber's setup link may go by e-mail when administrators allow it (ADR 0044). |
+| 2026-12-19 | Messages on a request between its author and the registration authority (ADR 0045). |

@@ -10,10 +10,11 @@ from __future__ import annotations
 from flask import Blueprint, Response, abort, redirect, render_template, url_for
 from werkzeug.wrappers import Response as BaseResponse
 
-from aineca import officers, openings, registration, revocation
+from aineca import discussion, officers, openings, registration, revocation
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _certificates as common
 from aineca.blueprints import _inputs as inputs
+from aineca.blueprints import _messages as messages
 from aineca.blueprints import _numbers as numbers
 from aineca.blueprints._done import redirect_done
 from aineca.blueprints._pki_labels import STATUS_LABELS, problem_label
@@ -93,7 +94,26 @@ def _request_page(number: int, error: str = "", found: CertificateRequest | None
         approved=_officer().id in {a.officer_id for a in found.approvals},
         same_key=registration.same_key(session, found, _officer()),
         spec=store.spec_of(found.version),
+        **messages.context(found, _officer(), as_author=False, endpoint="ra.message"),
     )
+
+
+@bp.post("/requests/<int:number>/messages")
+def message(number: int) -> BaseResponse | tuple[str, int]:
+    """Write a message to the author of a request.
+
+    Args:
+        number: The request's number.
+
+    Returns:
+        A redirect to the request, or its page with an error.
+    """
+    found = _request(number)
+    try:
+        return messages.post(found, _officer(), endpoint="ra.show_request")
+    except discussion.DiscussionError as exc:
+        sentence, status = messages.refused(exc)
+        return _request_page(number, sentence), status
 
 
 @bp.get("/requests/<int:number>")

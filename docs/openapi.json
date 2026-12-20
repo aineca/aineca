@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev70"
+    "version": "0.1.0.dev71"
   },
   "security": [
     {
@@ -811,6 +811,41 @@
         ],
         "additionalProperties": false
       },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain text, as written"
+          },
+          "by_author": {
+            "readOnly": true,
+            "description": "Written by the request's author, else by the authority"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewMessage": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Plain text, never interpreted; no attachment"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "additionalProperties": false
+      },
       "GivenApproval": {
         "type": "object",
         "properties": {
@@ -1036,6 +1071,31 @@
         "required": [
           "profiles"
         ],
+        "additionalProperties": false
+      },
+      "NamedMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain text, as written"
+          },
+          "by_author": {
+            "readOnly": true,
+            "description": "Written by the request's author, else by the authority"
+          },
+          "author": {
+            "readOnly": true,
+            "description": "The account that wrote it; null once deleted"
+          }
+        },
         "additionalProperties": false
       },
       "Subscriber": {
@@ -3097,6 +3157,78 @@
         }
       ]
     },
+    "/api/v1/my/requests/{number}/messages": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Message"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List them, the first one first.",
+        "tags": [
+          "my-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMessage"
+              }
+            }
+          }
+        },
+        "summary": "Write to the registration authority, while the request is open.",
+        "tags": [
+          "my-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0
+          }
+        }
+      ]
+    },
     "/api/v1/registration/requests": {
       "get": {
         "parameters": [
@@ -3702,6 +3834,78 @@
         ]
       }
     },
+    "/api/v1/registration/requests/{number}/messages": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NamedMessage"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List them, the first one first.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamedMessage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMessage"
+              }
+            }
+          }
+        },
+        "summary": "Write to the request's author, while the request is open.",
+        "tags": [
+          "registration-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0
+          }
+        }
+      ]
+    },
     "/api/v1/subscribers": {
       "get": {
         "parameters": [
@@ -3887,6 +4091,78 @@
           "schema": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/admin/requests/{number}/messages": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NamedMessage"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List them, the first one first.",
+        "tags": [
+          "messages-api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamedMessage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMessage"
+              }
+            }
+          }
+        },
+        "summary": "Write on a request, while it is open.",
+        "tags": [
+          "messages-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0
           }
         }
       ]
@@ -5627,6 +5903,10 @@
     {
       "name": "subscribers-api",
       "description": "Subscribers' accounts (registration officers)."
+    },
+    {
+      "name": "messages-api",
+      "description": "Messages on any request (administrators)."
     },
     {
       "name": "authorities-api",

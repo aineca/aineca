@@ -9,6 +9,7 @@ import json
 from typing import Any, Final
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     ForeignKey,
@@ -96,6 +97,31 @@ class RequestApproval(Base):
     officer: Mapped[User] = relationship()
 
 
+class RequestMessage(Base):
+    """A message between a request's author and the registration authority (ADR 0045).
+
+    Plain text, deleted 30 days after the request is issued, rejected or
+    withdrawn. The audit chain holds an HMAC of the text under ``mac_key``,
+    which goes with the message: once it is deleted, the digest tells nothing.
+    """
+
+    __tablename__ = "request_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("certificate_requests.id", ondelete="CASCADE"), index=True
+    )
+    author_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    body: Mapped[str] = mapped_column(Text)
+    mac_key: Mapped[bytes] = mapped_column(LargeBinary(32))
+    created: Mapped[datetime.datetime] = _created()
+
+    author: Mapped[User | None] = relationship()
+    request: Mapped[CertificateRequest] = relationship()
+
+
 class SignerKey(Base):
     """A key that a signer said it serves, and when it last said so (every few minutes).
 
@@ -153,6 +179,8 @@ class CertificateRequest(Base):
     authority_id: Mapped[int | None] = mapped_column(ForeignKey("certificate_authorities.id"))
     # Why the signer did not issue.
     failure: Mapped[str] = mapped_column(Text, default="")
+    # When it was rejected or withdrawn; an issued one closes with its certificate.
+    closed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
 
     requester: Mapped[User] = relationship(foreign_keys=[requester_id])
     decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])

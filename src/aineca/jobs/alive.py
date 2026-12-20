@@ -63,3 +63,13 @@ class StopsPromptly(BaseWorker):
 
 class GeneralWorker(StayRegistered, StopsPromptly, Worker):
     """The general worker: RQ's, one process per job, staying known to Valkey."""
+
+    def run_maintenance_tasks(self) -> None:
+        """Clean RQ's registries, and ask for the purge of old messages once an hour.
+
+        RQ runs this when the worker starts, then about every ten minutes.
+        """
+        super().run_maintenance_tasks()  # type: ignore[no-untyped-call]
+        from aineca.jobs import retention  # noqa: PLC0415 (it loads the database models)
+
+        retention.ask(self.connection)

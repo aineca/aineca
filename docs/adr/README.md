@@ -60,6 +60,7 @@ Statuses:
 | [0042](0042-database-roles.md) | Three database roles, and a signer that remembers its checkpoints | Accepted |
 | [0043](0043-sessions-on-the-server-and-token-roles.md) | Sessions kept on the server, and API tokens with chosen roles | Accepted |
 | [0044](0044-setup-links-by-e-mail.md) | Setup links sent to subscribers by e-mail | Accepted |
+| [0045](0045-messages-on-a-request.md) | Messages on a request | Accepted |
 
 ## Runtime dependencies
 

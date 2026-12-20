@@ -33,6 +33,7 @@ SECTION_FOR_BLUEPRINT = {
     "admin": "admin",
     "audit": "admin",
     "users": "admin",
+    "messages": "admin",
     "account": "account",
     "auth": "account",
     "signup": "account",

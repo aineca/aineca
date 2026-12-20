@@ -59,6 +59,22 @@ Une fois le certificat émis, téléchargez-le :
 La racine n'est pas dans la chaîne : les machines qui lui font confiance doivent
 déjà l'avoir.
 
+## Messages sur une demande
+
+Tant qu'une demande est ouverte (en attente, approuvée, ou refusée par le
+service de signature), vous et l'autorité d'enregistrement pouvez vous écrire au
+bas de sa page : une question sur un nom, un détail manquant. Texte brut
+seulement, 2000 caractères au plus, sans pièce jointe ; n'y écrivez jamais une
+clé privée ni un mot de passe. Les opérateurs et les administrateurs les lisent.
+
+Quand un opérateur répond, AINECA vous prévient par e-mail si votre adresse est
+confirmée. L'e-mail contient un lien vers la demande et jamais le message :
+connectez-vous pour le lire. Vous pouvez écrire 20 messages sur une demande, et
+50 par jour.
+
+Une fois la demande émise, refusée ou retirée, ses messages restent lisibles, et
+sont supprimés 30 jours plus tard.
+
 ## Faire confiance aux certificats
 
 [Autorités](/authorities/) dessine les arbres de certification : chaque racine,

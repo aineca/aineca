@@ -310,6 +310,8 @@ def test_the_upgrade_lists_the_keys_revoked_already(app: Flask) -> None:
         connection.execute(
             text("ALTER TABLE users DROP COLUMN setup_by_mail, DROP COLUMN setup_by_hand")
         )
+        connection.execute(text("DROP TABLE request_messages"))
+        connection.execute(text("ALTER TABLE certificate_requests DROP COLUMN closed_at"))
         connection.execute(
             text("ALTER TABLE email_confirmations DROP COLUMN purpose, DROP COLUMN actor")
         )

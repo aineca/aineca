@@ -131,6 +131,17 @@ the officer role, the requests concerned go back for approval, by every officer
 again. Before it signs, the signer checks again that the accounts are active
 and that the officers still hold the role; a reset is checked only here.
 
+### Messages
+
+At the bottom of a request's page, you and its author can write to each other
+while it is open: ask for a detail rather than rejecting it. Every officer who
+sees the request reads the thread; the author sees "Registration authority",
+not your name. Plain text only, at most 2000 characters, 20 messages per
+request and 50 a day for each account. When the author writes, the officers
+who see the request are told by e-mail, with a link and never the text. A
+message is not a decision: approve or reject as usual. Messages are deleted 30
+days after the request is issued, rejected or withdrawn.
+
 ## When the certificate does not come
 
 - **No signer serves the key of this profile's CA**: the signer that holds the

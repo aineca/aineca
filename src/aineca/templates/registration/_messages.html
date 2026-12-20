@@ -1,0 +1,47 @@
+{#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{#- Messages on a request. Expects what blueprints._messages.context gives, and req. -#}
+{% from "audit/_time.html" import utc %}
+<section class="panel" aria-labelledby="messages-heading" id="messages">
+  <h2 id="messages-heading">{{ _("Messages") }}</h2>
+  <p class="hint">{{ _("Between the author of the request and the registration authority, as plain text. They are deleted 30 days after the request is issued, rejected or withdrawn.") }}</p>
+  {%- if last_done() == "message" %}
+  <p class="status-message" role="status">{{ _("Message sent.") }}</p>
+  {%- endif %}
+  {%- if thread %}
+  <ol class="plain-list">
+    {%- for m in thread %}
+    <li>
+      <p class="hint">
+        {%- if m.author_id == req.requester_id -%}
+          {{ _("You") if as_author else _("Author of the request, %(name)s", name=req.requester.username) }}
+        {%- elif as_author -%}
+          {{ _("Registration authority") }}
+        {%- else -%}
+          {{ m.author.username if m.author else _("A deleted account") }}
+        {%- endif %} · {{ utc(m.created) }}</p>
+      <p class="message-text">{{ m.body }}</p>
+    </li>
+    {%- endfor %}
+  </ol>
+  {%- else %}
+  <p>{{ _("No message yet.") }}</p>
+  {%- endif %}
+  {%- if writable %}
+  <form method="post" action="{{ message_action }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="message">{{ _("Your message") }}</label>
+      {#- Kept when the signer's answer replaces the page. #}
+      <textarea id="message" name="message" rows="4" maxlength="{{ max_length }}" hx-preserve="true" required
+        {%- if problem %} aria-invalid="true" aria-describedby="message-error message-hint"{% else %} aria-describedby="message-hint"{% endif %}>{{ draft }}</textarea>
+      {%- if problem %}
+      <p id="message-error" class="field-error">{{ problem }}</p>
+      {%- endif %}
+      <p id="message-hint" class="hint">{{ _("Plain text, at most %(num)d characters, no attachment. Never write a private key or a password here.", num=max_length) }}</p>
+    </div>
+    <button type="submit" class="button">{{ _("Send the message") }}</button>
+  </form>
+  {%- elif req.status not in open_statuses %}
+  <p>{{ _("The request is closed: no new message can be written.") }}</p>
+  {%- endif %}
+</section>

@@ -151,6 +151,7 @@ def test_role_permissions() -> None:
         "users.read",
         "users.manage",
         "settings.manage",
+        "requests.messages",
         "audit.read",
         "audit.verify",
         "audit.checkpoint",
