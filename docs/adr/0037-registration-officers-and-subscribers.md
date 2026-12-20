@@ -3,7 +3,8 @@
 - Status: Accepted (the model Max set on 2026-12-15, written down on 2026-12-17;
   the reach of an officer over subscribers and the self-approval switch decided
   on 2026-12-17; who sets self-approval, the officer who opened an account and
-  resets decided on 2026-12-18)
+  resets decided on 2026-12-18; the change of address of an account never set
+  up on 2026-12-20)
 - Date: 2026-12-17
 - Completes: [ADR 0027](0027-accounts-sign-in-and-roles.md),
   [ADR 0029](0029-authorities-and-certificate-profiles.md),
@@ -57,7 +58,9 @@ to approve their own request.
   approvers, never the only one: among the approvals, at least one comes from
   an officer who neither created nor reset the account in those 14 days
   (decided on 2026-12-18; until then that officer could not approve at all).
-  The signer checks it again before it signs.
+  The signer checks it again before it signs. Whoever changes the address of
+  an account never set up opens it too, since its setup link can go there
+  (decided on 2026-12-20, A2-M1).
 - **A reset withdraws an officer's approvals.** Resetting an officer's account
   sends the requests they approved, still waiting, back for approval, as
   disabling it does (decided on 2026-12-18).

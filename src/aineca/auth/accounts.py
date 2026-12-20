@@ -304,7 +304,9 @@ def update(
 ) -> dict[str, Any]:
     """Change an account's roles, state or names.
 
-    The last active administrator cannot lose the role or be disabled, and
+    Whoever changes the address of an account never set up opens it, as if
+    they had created it (:mod:`aineca.openings`). The last active
+    administrator cannot lose the role or be disabled, and
     nobody can disable their own account or remove their own administrator
     role, so that AINECA always keeps someone able to manage accounts.
     Requests the account can no longer stand for, as officer or subscriber,
@@ -332,6 +334,7 @@ def update(
     before = describe(user)
     was = (user.active, RA in user.role_names, CA in user.role_names)
     roles_before, address_before = set(user.role_names), user.email.lower()
+    opened = False
     if roles is not None:
         chosen = _check_roles(roles)
         losing_admin = ADMIN in user.role_names and ADMIN not in chosen
@@ -353,14 +356,7 @@ def update(
     if display_name is not None:
         user.display_name = _display_name(display_name)
     if email is not None and email.strip() != user.email:
-        typed = _email(email)
-        if _confirmed_elsewhere(session, user, typed):
-            raise AccountError("email-taken", "another account has confirmed this address")
-        # The same address in other letter case stays the one its owner proved.
-        if typed.lower() != user.email.lower():
-            # Whoever typed it is not its owner, who has proved nothing yet.
-            user.email_verified = None
-        user.email = typed
+        opened = _change_email(session, user, email, acting_user)
     withdrawn = _withdraw_mailed_link(user, roles_before, address_before)
     session.flush()
     after = describe(user)
@@ -371,6 +367,7 @@ def update(
     }
     changes.update(_leave_duties(session, user, was, actor=actor))
     changes.update({"setup_link": "withdrawn"} if withdrawn else {})
+    changes.update({"opened_by": acting_user.username} if opened and acting_user else {})
     if changes:
         audit.record(
             session,
@@ -380,6 +377,31 @@ def update(
             details=personal.apart(session, "user.update", changes, user_id=user.id),
         )
     return changes
+
+
+def _change_email(session: Session, user: User, email: str, acting_user: User | None) -> bool:
+    """Give an account another address, unproved.
+
+    Returns:
+        Whether whoever typed it opened the account: never set up, its link
+        goes there now, as if they had created it (A2-M1).
+
+    Raises:
+        AccountError: If the address is refused or confirmed by another account.
+    """
+    typed = _email(email)
+    if _confirmed_elsewhere(session, user, typed):
+        raise AccountError("email-taken", "another account has confirmed this address")
+    opened = False
+    # The same address in other letter case stays the one its owner proved.
+    if typed.lower() != user.email.lower():
+        # Whoever typed it is not its owner, who has proved nothing yet.
+        user.email_verified = None
+        opened = not user.password_hash and acting_user is not None
+        if opened:
+            _opened(session, user, acting_user)
+    user.email = typed
+    return opened
 
 
 def _lock(session: Session, user: User) -> None:

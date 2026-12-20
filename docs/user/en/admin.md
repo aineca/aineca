@@ -78,8 +78,8 @@ list`, `create`, `update` (`--role`, `--no-roles`, `--enable`, `--disable`)
 and `reset`. Every change, from wherever it comes, is recorded in the audit
 log with its values before and after. Resetting a registration officer sends
 the requests they approved, still waiting, back for approval, as disabling does.
-On the pages and through the API, whoever creates or resets an account is, for
-14 days, taken as its owner when approving its certificate requests: under a
+On the pages and through the API, whoever creates or resets an account, or
+changes the address of one not yet set up, is, for 14 days, taken as its owner when approving its certificate requests: under a
 profile that asks for one approval, they approve only if self-approval is
 allowed; under one that asks for several, they may be one of the approvers,
 beside an officer who did not. The command line names nobody, so give the

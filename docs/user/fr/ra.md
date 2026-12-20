@@ -126,8 +126,9 @@ administrateur permet l'auto-approbation dans les réglages. La page du profil
 affiche alors un cadre jaune. Le journal d'audit indique alors que le demandeur
 a approuvé lui-même la demande.
 
-Pour un compte que vous avez créé ou réinitialisé il y a moins de 14 jours, vous
-en avez remis le lien de configuration. Dans un profil qui demande une seule
+Pour un compte que vous avez créé ou réinitialisé il y a moins de 14 jours, ou
+dont vous avez changé l'adresse avant sa configuration, vous en avez remis le
+lien de configuration, ou auriez pu le faire. Dans un profil qui demande une seule
 approbation, votre approbation compte comme celle de l'abonné : un autre
 opérateur l'approuve. Dans un profil qui en demande plusieurs, vous pouvez être
 l'un des approbateurs, mais jamais sans un opérateur qui n'a ni créé ni

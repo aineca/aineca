@@ -88,8 +88,9 @@ Les mêmes actions existent en ligne de commande : `aineca-manage user list`,
 `reset`. Chaque modification, d'où qu'elle vienne, est inscrite au journal
 d'audit avec ses valeurs avant et après. Réinitialiser un opérateur d'AE renvoie
 en approbation les demandes qu'il a approuvées et qui attendent encore, comme la
-désactivation. Sur les pages et par l'API, qui crée ou réinitialise un compte en
-est tenu pour le titulaire pendant 14 jours quand il approuve ses demandes de
+désactivation. Sur les pages et par l'API, qui crée ou réinitialise un compte, ou
+change l'adresse d'un compte pas encore configuré, en est tenu pour le titulaire
+pendant 14 jours quand il approuve ses demandes de
 certificat : dans un profil qui demande une seule approbation, il n'approuve que
 si l'auto-approbation est permise ; dans un profil qui en demande plusieurs, il
 peut être l'un des approbateurs, à côté d'un opérateur qui ne l'a pas fait. La

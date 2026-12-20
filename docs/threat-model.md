@@ -287,3 +287,4 @@ Trust boundaries:
 | 2026-12-19 | Services write their logs as one JSON object per line, each value escaped, one-time link secrets hidden. |
 | 2026-12-19 | A subscriber's setup link may go by e-mail when administrators allow it (ADR 0044). |
 | 2026-12-19 | Messages on a request between its author and the registration authority (ADR 0045). |
+| 2026-12-20 | Whoever changes the address of an account never set up counts as its opener for 14 days. |

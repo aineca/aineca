@@ -117,8 +117,8 @@ profile's page; the Subscribers page lists your profiles that allow it, under
 allows self-approval in the settings. The profile's page then shows a yellow
 warning. The audit log then says that the requester approved the request.
 
-For an account you created or reset less than 14 days ago, you gave out its
-setup link. Under a profile that asks for one approval, your approval counts as
+For an account you created or reset less than 14 days ago, or whose address you
+changed before it was set up, you gave out its setup link, or could have. Under a profile that asks for one approval, your approval counts as
 the subscriber's own: another officer approves it. Under a profile that asks for
 several, you may be one of the approvers, but never without an officer who did
 not create or reset the account: the request's page says so. The audit log
