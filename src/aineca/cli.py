@@ -729,6 +729,7 @@ def user_create(username: str, roles: tuple[str, ...], display_name: str, email:
             roles=roles,
             display_name=display_name,
             email=email,
+            agreement="server",
         )
     except accounts.AccountError as exc:
         session.rollback()
@@ -762,7 +763,7 @@ def user_reset(username: str) -> None:
     if user is None:
         click.echo(_("no account {user}").format(user=visible(username)), err=True)
         sys.exit(1)
-    secret = accounts.reset(session, user, actor=_cli_actor())
+    secret = accounts.reset(session, user, actor=_cli_actor(), agreement="server")
     session.commit()
     signup.tell_reset(session, user, language="en")
     click.echo(
@@ -810,6 +811,7 @@ def user_update(
             acting_user=None,
             roles=[] if no_roles else (roles or None),
             active=active,
+            agreement="server",
         )
     except accounts.AccountError as exc:
         session.rollback()

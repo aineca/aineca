@@ -61,9 +61,10 @@ adresse : avec une partie +, `ana+admin@example.org` est une autre adresse que
 Sur la page d'un compte, vous pouvez modifier son nom, son adresse
 e-mail et ses rôles, ou décocher **Le compte peut se connecter** pour le
 désactiver. La désactivation met fin à ses sessions et arrête ses jetons
-d'API. Pour éviter qu'AINECA ne se retrouve sans administrateur, vous ne
-pouvez ni retirer votre propre rôle d'administrateur ni désactiver votre
-propre compte, et le dernier administrateur actif le reste. Désactiver un
+d'API. Vous ne changez jamais vos propres rôles : un autre administrateur le
+fait, ou le serveur avec `aineca-manage`. Pour éviter qu'AINECA ne se
+retrouve sans administrateur, vous ne pouvez pas désactiver votre propre
+compte, et le dernier administrateur actif le reste. Désactiver un
 opérateur ou un abonné, ou retirer le rôle d'opérateur, renvoie en approbation
 les demandes de certificat concernées ; la page les énumère. Retirer le rôle
 d'opérateur détache aussi le compte de ses profils et des demandes encore ouvertes
@@ -95,6 +96,31 @@ si l'auto-approbation est permise ; dans un profil qui en demande plusieurs, il
 peut être l'un des approbateurs, à côté d'un opérateur qui ne l'a pas fait. La
 ligne de commande ne nomme personne : remettez donc vous-même à leurs titulaires
 les liens de configuration qu'elle affiche.
+
+### Administrateurs d'AC
+
+Un administrateur d'AC prend part aux décisions qui en demandent deux, comme la
+révocation d'une AC. Le rôle se donne, et un administrateur d'AC se
+réinitialise, de deux façons seulement :
+
+- **Sur le serveur**, avec `aineca-manage user create --role ca`, `user update
+  --role ca` ou `user reset` : c'est fait aussitôt.
+- **Dans les pages ou par l'API, avec l'accord d'un administrateur d'AC.**
+  Cocher **Administrateur d'AC** pour un compte, ou réinitialiser un
+  administrateur d'AC, crée une proposition ; le compte garde ses autres
+  rôles, et rien n'est encore réinitialisé. Un autre administrateur d'AC, ni
+  vous ni le compte lui-même, l'approuve dans **Certification › Secondes
+  approbations**, où la proposition indique les
+  administrateurs d'AC dont vous avez eu le lien de configuration. Pour une
+  réinitialisation, vous recevez aussitôt le nouveau lien : il n'ouvre rien
+  avant l'approbation, puis sert pendant 72 heures. D'ici là, vous pouvez
+  retirer la proposition depuis la page du compte.
+
+Chaque fois, les administrateurs d'AC dont l'adresse est confirmée reçoivent un
+court e-mail, en anglais et en français, et la même page énumère les
+administrateurs d'AC nommés ou réinitialisés ces 30 derniers jours. Un
+administrateur d'AC dont vous avez ouvert ou réinitialisé en dernier le compte
+n'approuve pas vos propositions, et vous n'approuvez pas les siennes.
 
 ### Sessions et limites de connexion
 

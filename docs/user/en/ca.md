@@ -243,7 +243,8 @@ closing an exception, or disabling the profile, takes one CA administrator.
 
 The second CA administrator must have held the role before the proposal, given
 by another account than the proposer's; their account must not have been opened
-or last reset by the proposer, nor reset since the proposal. The proposal shows each
+or last reset by the proposer, nor reset since the proposal, and they must not
+have opened or last reset the proposer's account. The proposal shows each
 setting that changes, before and after. Check it with its author by other means
 than AINECA before approving it. The signer signs a certificate for
 a key below the floor only when the audit log holds both steps, by two different
@@ -493,8 +494,10 @@ issues nothing any more, and programs refuse every certificate it issued.
   if the proposer's account is disabled or reset, or loses the role. The second
   must have held the role before the proposal, given by another account than
   the proposer's, and their account must not have been opened or last reset by
-  the proposer, nor reset since: name the second CA administrator before an
-  emergency. The signer lists a certificate of a CA in its CRL only when the
+  the proposer, nor reset since, nor have they opened or last reset the
+  proposer's: name the second CA administrator before an emergency, on the
+  server or with a CA administrator's agreement (see *CA administrators* in
+  [Administration](admin)). The signer lists a certificate of a CA in its CRL only when the
   audit log holds both steps, by two different accounts, for that CA or for a
   CA of the same key revoked with it.
 

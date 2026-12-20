@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 from flask import Blueprint, abort, render_template, request
+from flask_babel import get_locale
 from flask_babel import gettext as _
 from werkzeug.wrappers import Response as BaseResponse
 
-from aineca import authorities, dual, profiles, registration, revocation
+from aineca import authorities, dual, nominations, profiles, registration, revocation, signup
 from aineca.auth import current_actor, current_user
+from aineca.auth.roles import ROLE_LABELS
 from aineca.blueprints import _dual
 from aineca.blueprints import _inputs as inputs
 from aineca.blueprints._done import redirect_done
@@ -24,6 +26,12 @@ bp = Blueprint("ca", __name__, url_prefix="/ca")
 def _proposal_changes(proposal: Proposal) -> list[tuple[str, str, str]]:
     """What a proposal changes in its profile, for the pages that show it."""
     return dual.changes(get_session(), proposal)
+
+
+@bp.app_template_global("opened_by_proposer")
+def _opened_by_proposer(proposal: Proposal) -> list[str]:
+    """The CA administrators whose setup link the one who proposed had, for the pages."""
+    return nominations.opened_by_proposer(get_session(), proposal)
 
 
 def _message(error: authorities.AuthorityError) -> str:
@@ -413,6 +421,8 @@ def _proposal(number: int) -> Proposal:
 
 
 def _after(proposal: Proposal, done: str) -> BaseResponse:
+    if proposal.user is not None:
+        return redirect_done(done, "ca.proposals")
     if proposal.authority is not None:
         return redirect_done(done, "ca.show", name=proposal.authority.name)
     name = proposal.profile.name if proposal.profile is not None else ""
@@ -426,9 +436,7 @@ def proposals() -> str:
     Returns:
         The page.
     """
-    return render_template(
-        "ca/proposals.html", proposals=dual.pending(get_session()), labels=REVOCATION_LABELS
-    )
+    return _proposals_page()
 
 
 @bp.post("/proposals/<int:number>/approve")
@@ -463,6 +471,8 @@ def approve(number: int) -> BaseResponse | tuple[str, int]:
     if ca is not None:
         for issuer in revocation.issuers(session, ca):
             revocation.announce(session, issuer)
+    if proposal.kind == dual.RESET_CA and proposal.user is not None:
+        signup.tell_reset(session, proposal.user, language=str(get_locale()))
     return _after(proposal, "approved")
 
 
@@ -489,10 +499,14 @@ def withdraw(number: int) -> BaseResponse | tuple[str, int]:
     return _after(proposal, "withdrawn")
 
 
-def _proposals_page(error: str) -> str:
+def _proposals_page(error: str = "") -> str:
+    session = get_session()
     return render_template(
         "ca/proposals.html",
-        proposals=dual.pending(get_session()),
+        proposals=dual.pending(session),
+        recent=nominations.recent(session),
+        role_labels=ROLE_LABELS,
+        days=nominations.RECENT_DAYS,
         labels=REVOCATION_LABELS,
         error=error,
     )

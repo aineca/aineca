@@ -5,7 +5,9 @@
 {%- set h = heading_level | default(2) %}
 <section class="notice" aria-labelledby="proposal-{{ proposal.id }}-heading">
   <h{{ h }} id="proposal-{{ proposal.id }}-heading">
-    {%- if proposal.kind == "ca.update" %}{{ _("New issuer for %(name)s proposed", name=proposal.authority.name) }}
+    {%- if proposal.kind == "user.ca" %}{{ _("Proposed: making %(name)s a CA administrator", name=proposal.user.username) }}
+    {%- elif proposal.kind == "user.reset" %}{{ _("Proposed: resetting the CA administrator %(name)s", name=proposal.user.username) }}
+    {%- elif proposal.kind == "ca.update" %}{{ _("New issuer for %(name)s proposed", name=proposal.authority.name) }}
     {%- elif proposal.authority %}{{ _("Revocation of %(name)s proposed", name=proposal.authority.name) }}
     {%- elif proposal.reason == "enable" %}{{ _("Proposed: enabling profile %(name)s, with its exception", name=proposal.profile.name) }}
     {%- else %}{{ _("Exception to the floor in profile %(name)s proposed", name=proposal.profile.name) }}{% endif -%}
@@ -13,7 +15,12 @@
   <dl class="facts">
     <dt>{{ _("Proposed by") }}</dt><dd>{{ proposal.proposed_by.username }}</dd>
     <dt>{{ _("On") }}</dt><dd>{{ utc(proposal.proposed_at) }}</dd>
-    {%- if proposal.kind == "ca.update" %}
+    {%- if proposal.user %}
+    <dt>{{ _("Account") }}</dt><dd>{{ proposal.user.username }}{% if proposal.user.display_name %} ({{ proposal.user.display_name }}){% endif %}</dd>
+    <dt>{{ _("Its roles now") }}</dt><dd>{% for role in proposal.user.role_names %}{{ role_labels[role] if role_labels is defined else role }}{% if not loop.last %}, {% endif %}{% else %}{{ _("none") }}{% endfor %}</dd>
+    {%- set held = opened_by_proposer(proposal) %}
+    <dt>{{ _("CA administrators whose setup link %(name)s had", name=proposal.proposed_by.username) }}</dt><dd>{{ held | join(", ") if held else _("none") }}</dd>
+    {%- elif proposal.kind == "ca.update" %}
     <dt>{{ _("Issuer now") }}</dt><dd>{{ proposal.authority.parent.name if proposal.authority.parent }}</dd>
     <dt>{{ _("New issuer") }}</dt><dd>{{ proposal.content.issuer }}</dd>
     <dt>{{ _("Valid until") }}</dt><dd>{{ proposal.content.not_after[:16] | replace("T", " ") }} UTC</dd>
@@ -54,7 +61,17 @@
   <p>{{ _("Nothing: its content stays as it is.") }}</p>
   {%- endif %}
   {%- endif %}
+  {%- if proposal.user %}
   {%- if me and me.id == proposal.proposed_by_id %}
+  <p>{{ _("It waits for a CA administrator. Withdraw it from the account's page.") }}</p>
+  {%- else %}
+  <p>{{ _("Check it with %(by)s and with the owner of the account, by other means than AINECA, then approve it: it is done at once.", by=proposal.proposed_by.username) }}{% if proposal.kind == "user.reset" %} {{ _("%(by)s holds the account's new setup link.", by=proposal.proposed_by.username) }}{% endif %}</p>
+  <form method="post" action="{{ url_for('ca.approve', number=proposal.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button">{{ _("Approve: make %(name)s a CA administrator", name=proposal.user.username) if proposal.kind == "user.ca" else _("Approve: reset %(name)s", name=proposal.user.username) }}</button>
+  </form>
+  {%- endif %}
+  {%- elif me and me.id == proposal.proposed_by_id %}
   <p>{{ _("It waits for a second CA administrator. Nothing changes until one approves it.") }}</p>
   <form method="post" action="{{ url_for('ca.withdraw', number=proposal.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

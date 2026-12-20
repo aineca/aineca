@@ -5,6 +5,9 @@ Revoking a CA, and opening or widening a profile's exception to the floor:
 one CA administrator proposes, with the reason; a second, different one
 approves, and only then is it done. Only the one who proposed may withdraw
 it. Narrowing or closing an exception needs one CA administrator, as before.
+Making an account a CA administrator, or resetting one, from the web pages
+or the API: an administrator proposes, a CA administrator approves
+(:mod:`aineca.nominations`).
 
 The audit chain holds both steps, ``dual.propose`` then ``dual.approve``,
 naming the two accounts: the signer finds them there before it publishes a
@@ -41,6 +44,11 @@ END: Final = "dual.end"
 REVOKE_CA: Final = "ca.revoke"
 MOVE_CA: Final = "ca.update"
 EXCEPTION: Final = "profile.exception"
+GIVE_CA: Final = "user.ca"
+RESET_CA: Final = "user.reset"
+# What a CA administrator proposes, and what an administrator proposes.
+CA_KINDS: Final = frozenset({REVOKE_CA, MOVE_CA, EXCEPTION})
+ACCOUNT_KINDS: Final = frozenset({GIVE_CA, RESET_CA})
 
 
 class DualError(ValueError):
@@ -113,14 +121,28 @@ def pending(session: Session) -> list[Proposal]:
 def _target(proposal: Proposal) -> str:
     if proposal.authority is not None:
         return authorities.target(proposal.authority)
+    if proposal.user is not None:
+        return accounts.target(proposal.user)
     if proposal.profile is None:
-        raise DualError("entry", "a proposal names a CA or a profile")
+        raise DualError("entry", "a proposal names a CA, a profile or an account")
     return store.target(proposal.profile)
 
 
-def _record(
+def record(
     session: Session, proposal: Proposal, *, actor: str, action: str, **details: Any
 ) -> AuditEntry:
+    """Record a step of a proposal in the audit chain.
+
+    Args:
+        session: The database session; the caller commits.
+        proposal: The proposal.
+        actor: Who takes the step.
+        action: :data:`PROPOSE`, :data:`APPROVE`, :data:`WITHDRAW` or :data:`END`.
+        **details: More facts.
+
+    Returns:
+        The entry.
+    """
     return audit.record(
         session,
         actor=actor,
@@ -168,7 +190,7 @@ def propose_revocation(
     )
     session.add(proposal)
     session.flush()
-    _record(
+    record(
         session,
         proposal,
         actor=actor,
@@ -232,7 +254,7 @@ def propose_update(
     )
     session.add(proposal)
     session.flush()
-    _record(
+    record(
         session,
         proposal,
         actor=actor,
@@ -301,7 +323,7 @@ def propose_exception(
     )
     session.add(proposal)
     session.flush()
-    _record(
+    record(
         session,
         proposal,
         actor=actor,
@@ -360,6 +382,43 @@ def _proposed_entry(session: Session, proposal: Proposal) -> AuditEntry | None:
     ).first()
 
 
+def holder(session: Session, entry: AuditEntry) -> str:
+    """Who an entry that opened, reset or named an account stands for.
+
+    Its actor; or, when a second CA administrator agreed to it, the
+    administrator who proposed it, and so got the setup link or chose the
+    account.
+
+    Args:
+        session: The database session.
+        entry: A ``user.create``, ``user.reset`` or ``user.update`` entry.
+
+    Returns:
+        A user name, or the actor as it is for the server's.
+    """
+    details = entry.details if isinstance(entry.details, dict) else {}
+    number = details.get("proposal")
+    if type(number) is int:
+        proposal = session.get(Proposal, number)
+        if proposal is not None:
+            return proposal.proposed_by.username
+    return _account_name(entry.actor)
+
+
+def opened_entry(session: Session, user: User) -> AuditEntry | None:
+    """The entry that opened the account or last reset it: whoever had its setup link."""
+    return session.scalars(
+        select(AuditEntry)
+        .where(
+            AuditEntry.target == accounts.target(user),
+            AuditEntry.action.in_(("user.create", "user.reset")),
+            AuditEntry.outcome == "done",
+        )
+        .order_by(AuditEntry.seq.desc())
+        .limit(1)
+    ).first()
+
+
 def _given_by(session: Session, user: User) -> AuditEntry | None:
     """The last entry that gave the account the CA administrator role."""
     for entry in session.scalars(
@@ -385,16 +444,34 @@ def _given_by(session: Session, user: User) -> AuditEntry | None:
     return None
 
 
+SERVER: Final = " via aineca-manage"
+
+
 def _account_name(actor: str) -> str:
-    """The user name an audit actor starts with, before any ``(API token …)``."""
-    return actor.split(" ", 1)[0]
+    """The user name an audit actor starts with, before any ``(API token …)``.
+
+    The server's actor, ``<Unix user> via aineca-manage``, stays whole: it
+    names no account.
+    """
+    return actor if actor.endswith(SERVER) else actor.split(" ", 1)[0]
 
 
-def _check_second(session: Session, proposal: Proposal, user: User) -> None:
-    """The approver is a second person: another account, CA administrator before."""
+def check_second(session: Session, proposal: Proposal, user: User) -> None:
+    """Check that the approver is a second person: another account, CA administrator before.
+
+    Args:
+        session: The database session.
+        proposal: The proposal, locked.
+        user: Who approves.
+
+    Raises:
+        DualError: If this account may not approve it.
+    """
     if user.id == proposal.proposed_by_id:
         raise DualError("own", "a second CA administrator approves it, not the one who proposed")
     _proposer(user)
+    if proposal.user_id is not None and user.id == proposal.user_id:
+        raise DualError("yours", "it is about your own account: another CA administrator approves")
     proposed = _proposed_entry(session, proposal)
     if proposed is None:
         raise DualError("entry", "the audit chain does not hold this proposal")
@@ -404,36 +481,54 @@ def _check_second(session: Session, proposal: Proposal, user: User) -> None:
             "too-new", "you became a CA administrator after it was proposed: another one approves"
         )
     proposer = proposal.proposed_by.username
-    if _account_name(given.actor) == proposer:
+    if holder(session, given) == proposer:
         raise DualError(
             "given-by-proposer",
             "the one who proposed it gave you your role: another CA administrator approves",
         )
     # Whoever opened or last reset the account had its setup link.
-    opened = session.scalars(
-        select(AuditEntry)
-        .where(
-            AuditEntry.target == accounts.target(user),
-            AuditEntry.action.in_(("user.create", "user.reset")),
-            AuditEntry.outcome == "done",
-        )
-        .order_by(AuditEntry.seq.desc())
-        .limit(1)
-    ).first()
-    if opened is not None and (
-        opened.seq > proposed.seq or _account_name(opened.actor) == proposer
-    ):
+    opened = opened_entry(session, user)
+    if opened is not None and (opened.seq > proposed.seq or holder(session, opened) == proposer):
         raise DualError(
             "opened",
             "your account was opened or last reset by the one who proposed it, or reset since: "
             "another CA administrator approves",
         )
+    # And the other way round: the one who proposed holds no account the approver opened.
+    theirs = opened_entry(session, proposal.proposed_by)
+    if theirs is not None and holder(session, theirs) == user.username:
+        raise DualError(
+            "opened-proposer",
+            "you opened or last reset the account of the one who proposed it: "
+            "another CA administrator approves",
+        )
 
 
-def _lock(session: Session, proposal: Proposal) -> None:
+def lock_open(session: Session, proposal: Proposal) -> None:
+    """Lock a proposal until the commit.
+
+    Args:
+        session: The database session.
+        proposal: The proposal.
+
+    Raises:
+        DualError: If it is no longer open.
+    """
     session.refresh(proposal, with_for_update=True)
     if proposal.status != "open":
         raise DualError("closed", "this proposal is no longer open")
+
+
+def decide(session: Session, proposal: Proposal, user: User) -> None:
+    """Mark a proposal approved, by this account.
+
+    Args:
+        session: The database session; the caller commits.
+        proposal: The proposal, locked and checked.
+        user: Who approves.
+    """
+    proposal.status, proposal.decided_by_id, proposal.closed_at = "done", user.id, now()
+    session.flush()
 
 
 def approve(session: Session, proposal: Proposal, *, user: User, actor: str) -> None:
@@ -455,16 +550,20 @@ def approve(session: Session, proposal: Proposal, *, user: User, actor: str) -> 
     # what the proposal is about, then the proposal, as their changes do.
     session.refresh(user, with_for_update={"read": True, "key_share": True})
     ca, profile, content = proposal.authority, proposal.profile, proposal.content
+    if proposal.kind in ACCOUNT_KINDS:
+        from aineca import nominations  # noqa: PLC0415  (it builds on dual)
+
+        nominations.carry_out(session, proposal, user=user, actor=actor)
+        return
     if ca is not None:
         session.refresh(ca, with_for_update=True)
     elif profile is not None and content is not None:
         session.refresh(profile, with_for_update=True)
     else:
-        raise DualError("entry", "a proposal names a CA or a profile")
-    _lock(session, proposal)
-    _check_second(session, proposal, user)
-    proposal.status, proposal.decided_by_id, proposal.closed_at = "done", user.id, now()
-    session.flush()
+        raise DualError("entry", "a proposal names a CA, a profile or an account")
+    lock_open(session, proposal)
+    check_second(session, proposal, user)
+    decide(session, proposal, user)
     if ca is not None and proposal.kind == MOVE_CA:
         _move(session, proposal, ca, user=user, actor=actor)
     elif ca is not None:
@@ -489,7 +588,7 @@ def _move(
         )
     except authorities.AuthorityError as exc:
         raise DualError("stale", f"the certificate is refused now: {exc}") from exc
-    _record(
+    record(
         session,
         proposal,
         actor=actor,
@@ -511,7 +610,7 @@ def _revoke(
         session, ca, actor=actor, reason=proposal.reason, approval=approval
     )
     end_moves(session, [ca, *twins], actor=actor)
-    _record(
+    record(
         session,
         proposal,
         actor=actor,
@@ -553,7 +652,7 @@ def _apply_exception(
         )
         if proposal.reason == "enable":
             store.set_active(session, profile, actor=actor, active=True, approved=True)
-    _record(
+    record(
         session,
         proposal,
         actor=actor,
@@ -580,7 +679,7 @@ def end_moves(session: Session, cas: list[CertificateAuthority], *, actor: str) 
         session.refresh(moving, with_for_update=True)
         if moving.status == "open":
             moving.status, moving.closed_at = "ended", now()
-            _record(session, moving, actor=actor, action=END)
+            record(session, moving, actor=actor, action=END)
 
 
 def withdraw(session: Session, proposal: Proposal, *, user: User, actor: str) -> None:
@@ -595,20 +694,18 @@ def withdraw(session: Session, proposal: Proposal, *, user: User, actor: str) ->
     Raises:
         DualError: If it is not open, or not this account's.
     """
-    _lock(session, proposal)
+    lock_open(session, proposal)
     if user.id != proposal.proposed_by_id:
         raise DualError("not-own", "only the one who proposed it may withdraw it")
     proposal.status, proposal.closed_at = "withdrawn", now()
-    _record(session, proposal, actor=actor, action=WITHDRAW)
+    record(session, proposal, actor=actor, action=WITHDRAW)
 
 
-def _open_of(user: User) -> Any:
-    return (
-        select(Proposal)
-        .where(Proposal.proposed_by_id == user.id, Proposal.status == "open")
-        .order_by(Proposal.id)
-        .with_for_update()
-    )
+def _open_of(user: User, kinds: frozenset[str] | None = None) -> Any:
+    query = select(Proposal).where(Proposal.proposed_by_id == user.id, Proposal.status == "open")
+    if kinds is not None:
+        query = query.where(Proposal.kind.in_(sorted(kinds)))
+    return query.order_by(Proposal.id).with_for_update()
 
 
 def hold_for(session: Session, user: User) -> None:
@@ -621,23 +718,27 @@ def hold_for(session: Session, user: User) -> None:
     session.scalars(_open_of(user)).all()
 
 
-def end_for(session: Session, user: User, *, actor: str) -> list[int]:
+def end_for(
+    session: Session, user: User, *, actor: str, kinds: frozenset[str] | None = None
+) -> list[int]:
     """End the open proposals of an account that no longer stands for them.
 
-    For an account disabled, reset, or no longer a CA administrator.
+    For an account disabled, reset, or no longer a CA administrator or an
+    administrator.
 
     Args:
         session: The database session; the caller commits.
         user: The account, locked.
         actor: Who changed it.
+        kinds: Only the proposals of these kinds; all when None.
 
     Returns:
         The numbers of the proposals ended.
     """
     ended = []
-    for proposal in session.scalars(_open_of(user)):
+    for proposal in session.scalars(_open_of(user, kinds)):
         proposal.status, proposal.closed_at = "ended", now()
-        _record(session, proposal, actor=actor, action=END)
+        record(session, proposal, actor=actor, action=END)
         ended.append(proposal.id)
     return ended
 

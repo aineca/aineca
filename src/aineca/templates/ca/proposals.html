@@ -5,10 +5,39 @@
 <h1>{{ _("Awaiting a second CA administrator") }}</h1>
 {% include "ca/_nav.html" %}
 {% include "auth/_error.html" %}
-<p class="lead">{{ _("Revoking a CA, and opening or widening an exception to the cryptographic floor, take two CA administrators: one proposes, another approves. Only the one who proposed may withdraw it.") }}</p>
+<p class="lead">{{ _("Revoking a CA, and opening or widening an exception to the cryptographic floor, take two CA administrators: one proposes, another approves. Making an account a CA administrator, or resetting one, from the pages or the API: an administrator proposes, a CA administrator approves. Only the one who proposed may withdraw it.") }}</p>
+{%- if last_done() == "approved" %}
+<p class="status-message status-message--ok" role="status">{{ _("Approved and done.") }}</p>
+{%- endif %}
 {%- for proposal in proposals %}
 {% include "ca/_proposal.html" %}
 {%- else %}
 <p>{{ _("Nothing waits.") }}</p>
 {%- endfor %}
+{%- from "audit/_time.html" import utc %}
+<h2 id="recent-heading">{{ _("CA administrators named or reset in the last %(days)d days", days=days) }}</h2>
+{%- if recent %}
+<table class="data-table" aria-labelledby="recent-heading">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("When") }}</th>
+      <th scope="col">{{ _("Account") }}</th>
+      <th scope="col">{{ _("What") }}</th>
+      <th scope="col">{{ _("By") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for entry in recent %}
+    <tr>
+      <td data-label="{{ _('When') }}">{{ utc(entry.time) }}</td>
+      <th scope="row" data-label="{{ _('Account') }}">{{ entry.target | replace("user:", "", 1) }}</th>
+      <td data-label="{{ _('What') }}">{{ _("Reset") if entry.details.ca_admin == "reset" else _("Named") }}</td>
+      <td data-label="{{ _('By') }}">{{ entry.actor }}{% if entry.details.proposal %} ({{ _("proposal %(number)s", number=entry.details.proposal) }}){% endif %}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- else %}
+<p>{{ _("None.") }}</p>
+{%- endif %}
 {% endblock %}

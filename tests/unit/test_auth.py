@@ -688,15 +688,19 @@ def test_admin_creates_and_changes_accounts(app: Flask) -> None:
     response = client.post(
         "/admin/users/alice", data={"roles": ["ca"], "active": "1", "display_name": "Alice B."}
     )
-    assert response.status_code == 303
+    # The CA administrator role waits for a CA administrator's agreement.
+    assert response.status_code == 200
+    assert "waits for the agreement of a CA administrator" in response.get_data(as_text=True)
     with app.app_context():
         user = accounts.find(get_session(), "alice")
         assert user is not None
-        assert user.role_names == {"ca"}
+        assert user.role_names == set()
         assert user.display_name == "Alice B."
         last = audit.list_entries(get_session(), audit.EntryFilter(action="user.update"), 1)[0]
-        assert last.details["roles"] == {"before": ["auditor", "ra"], "after": ["ca"]}
+        assert last.details["roles"] == {"before": ["auditor", "ra"], "after": []}
         assert last.actor == "root"
+        proposed = audit.list_entries(get_session(), audit.EntryFilter(action="dual.propose"), 1)
+        assert proposed[0].details["kind"] == "user.ca"
 
 
 def test_account_page_shows_the_chosen_account(app: Flask) -> None:
@@ -742,7 +746,7 @@ def test_administrators_cannot_lock_themselves_out(app: Flask) -> None:
     sign_in(app, client, "root", ("admin",))
     response = client.post("/admin/users/root", data={"roles": ["auditor"], "active": "1"})
     assert response.status_code == 400
-    assert "own administrator role" in response.get_data(as_text=True)
+    assert "change your own roles" in response.get_data(as_text=True)
     response = client.post("/admin/users/root", data={"roles": ["admin"]})
     assert response.status_code == 400
     with app.app_context():
@@ -876,7 +880,10 @@ def test_users_api(app: Flask) -> None:
     )
     assert response.status_code == 422
     response = client.patch("/api/v1/users/bob", headers=headers, json={"roles": ["ra", "ca"]})
-    assert response.get_json()["roles"] == ["ca", "ra"]
+    # The CA administrator role waits for a CA administrator's agreement.
+    assert response.status_code == 202
+    assert response.get_json()["roles"] == ["ra"]
+    assert [a["kind"] for a in response.get_json()["awaiting"]] == ["user.ca"]
     assert client.get("/api/v1/users/nobody", headers=headers).status_code == 404
     response = client.post(
         "/api/v1/users/bob/reset", headers=headers, content_type="application/json"

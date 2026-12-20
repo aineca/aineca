@@ -54,8 +54,9 @@ part, `ana+admin@example.org` is another address than `ana@example.org`.
 
 On an account's page you can change its name, e-mail address and roles, or
 clear **The account may sign in** to disable it. Disabling ends its sessions
-and stops its API tokens. To protect AINECA from a lock-out, you cannot remove
-your own administrator role or disable your own account, and the last active
+and stops its API tokens. You never change your own roles: another
+administrator does it, or the server with `aineca-manage`. To protect AINECA
+from a lock-out, you cannot disable your own account, and the last active
 administrator stays one. Disabling an officer or a subscriber, or taking away
 the officer role, sends the certificate requests concerned back for approval;
 the page lists them. Taking the officer role away also detaches the account
@@ -84,6 +85,29 @@ profile that asks for one approval, they approve only if self-approval is
 allowed; under one that asks for several, they may be one of the approvers,
 beside an officer who did not. The command line names nobody, so give the
 setup links it prints to their owners yourself.
+
+### CA administrators
+
+A CA administrator takes part in the decisions that need two of them, such as
+revoking a CA. The role is given, and a CA administrator reset, in two ways
+only:
+
+- **On the server**, with `aineca-manage user create --role ca`, `user update
+  --role ca` or `user reset`: done at once.
+- **In the pages or the API, with the agreement of a CA administrator.**
+  Ticking **CA administrator** for an account, or resetting a CA administrator,
+  makes a proposal; the account keeps its other roles, and a CA administrator
+  resets nothing yet. Another CA administrator, neither you nor the account
+  itself, approves it under **Certification › Second approvals**, where the proposal shows which CA administrators' setup
+  links you had. For a reset, you get the new setup link at once: it opens
+  nothing until the reset is approved, then works for 72 hours. Until then,
+  you may withdraw the proposal from the account's page.
+
+Each time, the CA administrators whose address is confirmed get a short
+e-mail, in English and French, and the same page lists the CA administrators
+named or reset in the last 30 days. A CA administrator whose account you
+opened or last reset does not approve your proposals, nor do you approve
+theirs.
 
 ### Sessions and sign-in limits
 

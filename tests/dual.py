@@ -28,7 +28,9 @@ def ca_administrator(app: Flask, username: str) -> int:
         session = get_session()
         user = accounts.find(session, username)
         if user is None:
-            user, _secret = accounts.create(session, actor="admin", username=username, roles=["ca"])
+            user, _secret = accounts.create(
+                session, actor="admin", username=username, roles=["ca"], agreement="server"
+            )
             session.commit()
         return user.id
 

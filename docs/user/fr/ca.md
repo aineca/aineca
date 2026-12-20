@@ -261,7 +261,8 @@ un seul administrateur d'AC.
 Le second administrateur d'AC doit avoir eu ce rôle avant la proposition, donné
 par un autre compte que celui de l'auteur ; son compte ne doit pas avoir été
 ouvert ou réinitialisé en dernier par l'auteur, ni réinitialisé depuis la
-proposition. La proposition
+proposition, et il ne doit pas avoir ouvert ou réinitialisé en dernier le compte
+de l'auteur. La proposition
 montre chaque réglage qui change, avant et après. Vérifiez-la avec son auteur
 par un autre moyen qu'AINECA avant de l'approuver. Le service de signature
 ne signe un certificat pour une clé sous le plancher que si le journal d'audit
@@ -531,8 +532,11 @@ n'émet plus rien, et les programmes refusent tous les certificats qu'elle a ém
   auteur est désactivé, réinitialisé ou perd son rôle. Le second doit avoir eu
   ce rôle avant la proposition, donné par un autre compte que celui de
   l'auteur, et son compte ne doit pas avoir été ouvert ou réinitialisé en
-  dernier par l'auteur, ni réinitialisé depuis : désignez le second
-  administrateur d'AC avant une urgence. Le service de signature n'inscrit le
+  dernier par l'auteur, ni réinitialisé depuis, et il ne doit pas avoir ouvert
+  ou réinitialisé en dernier celui de l'auteur : désignez le second
+  administrateur d'AC avant une urgence, sur le serveur ou avec l'accord d'un
+  administrateur d'AC (voir *Administrateurs d'AC* dans
+  [Administration](admin)). Le service de signature n'inscrit le
   certificat d'une AC dans sa CRL que si le journal d'audit contient les deux
   étapes, par deux comptes différents, pour cette AC ou pour une AC de même clé
   révoquée avec elle.

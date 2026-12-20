@@ -204,7 +204,7 @@ def test_authority_and_legacy_profile_pages(
     themed_page: Page, live_app: Flask, live_server: str, lang: str
 ) -> None:
     """A CA, the red pages of a legacy profile, and the form with its errors."""
-    from aineca import authorities, dual
+    from aineca import authorities, dual, nominations
     from aineca.auth import accounts
     from aineca.db import get_session
     from aineca.profiles import store, templates
@@ -231,7 +231,7 @@ def test_authority_and_legacy_profile_pages(
         profile = store.create(session, actor="a11y", name=f"mail-{tag}", content=content)
         # Created disabled, as its exception waits for two CA administrators.
         proposer, _secret = accounts.create(
-            session, actor="a11y", username=f"p-{tag}", roles=["ca"]
+            session, actor="a11y", username=f"p-{tag}", roles=["ca"], agreement="server"
         )
         dual.propose_exception(
             session,
@@ -243,9 +243,19 @@ def test_authority_and_legacy_profile_pages(
             content={**content, "legacy_key_types": ["ec-p256", "rsa-2048"]},
             why="enable",
         )
+        # And an account to make a CA administrator, the other one to reset.
+        nominator, _secret = accounts.create(
+            session, actor="a11y", username=f"a-{tag}", roles=["admin"]
+        )
+        nominee, _secret = accounts.create(
+            session, actor="a11y", username=f"n-{tag}", roles=["auditor"]
+        )
+        nominations.propose_role(session, nominee, by=nominator, actor=f"a-{tag}")
+        nominations.propose_reset(session, proposer, by=nominator, actor=f"a-{tag}")
         session.commit()
     for path in (
         "/ca/proposals",
+        f"/admin/users/n-{tag}",
         "/ca/",
         "/authorities/",
         f"/ca/authorities/i-{tag}",

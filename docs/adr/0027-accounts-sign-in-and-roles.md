@@ -5,7 +5,9 @@
   [ADR 0038](0038-sign-in-lock-per-account-and-address.md), dual control by
   [ADR 0040](0040-dual-control-for-ca-revocation-and-floor-exceptions.md),
   "API" and the registration of client certificates after the end-of-phase-1
-  audit (2026-12-18), the count per address when Valkey is down on 2026-12-19
+  audit (2026-12-18), the count per address when Valkey is down on 2026-12-19,
+  who gives the CA administrator role and one's own roles by ADR 0040
+  (2026-12-20)
 - Date: 2026-12-15
 
 ## Context
@@ -117,9 +119,11 @@ settles the details and states what is left for later.
   | Demo job (demo mode only) | yes | | | |
 
   An administrator manages AINECA, not the CAs. Someone who does both holds
-  both roles. Roles are not yet scoped per CA. An administrator cannot remove
-  their own admin role or disable their own account, and the last active
-  administrator cannot be removed.
+  both roles. Roles are not yet scoped per CA. An administrator cannot change
+  their own roles or disable their own account, and the last active
+  administrator cannot be removed. The CA administrator role is given, and a
+  CA administrator reset, on the server or with a CA administrator's agreement
+  (ADR 0040, amended on 2026-12-20).
 - **Audit.** Sign-in (successful, failed or refused), sign-out, account setup,
   factor and certificate changes, password changes, ending sessions, tokens,
   and the creation, changes and reset of accounts are all recorded in the audit

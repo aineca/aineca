@@ -7,6 +7,7 @@ from typing import Any
 
 import marshmallow as ma
 from flask import abort as http_abort
+from flask import g
 from flask.views import MethodView
 from flask_babel import get_locale
 from flask_smorest import Blueprint as ApiBlueprint
@@ -14,10 +15,10 @@ from flask_smorest import abort
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from aineca import audit, inputs, mail, settings, signup
+from aineca import audit, dual, inputs, mail, nominations, settings, signup
 from aineca.audit import personal
 from aineca.auth import accounts, current_actor, current_user, flows, principal, require
-from aineca.auth.roles import ROLES
+from aineca.auth.roles import CA, ROLES
 from aineca.blueprints._accounts import SETUP_MAIL_STATUS
 from aineca.blueprints._api_fields import (
     SEND_LINK,
@@ -31,6 +32,7 @@ from aineca.config import SMTP_SECURITY
 from aineca.db import get_session
 from aineca.jobs import worker_state
 from aineca.models.auth import ApiToken, User
+from aineca.models.ra import Proposal
 
 blp = ApiBlueprint(
     "users-api",
@@ -61,12 +63,39 @@ ERRORS = {
     "display-name": "a display name has at most 200 characters, none invisible",
     "email": "this is not an e-mail address AINECA can write to",
     "role": "unknown role",
-    "self": "you cannot remove your own administrator role or disable your own account",
+    "self": "you cannot disable your own account",
+    "self-roles": "you cannot change your own roles",
+    "ca-agreement": (
+        "the CA administrator role is given, and a CA administrator reset, on the server "
+        "(aineca-manage) or with a CA administrator's agreement"
+    ),
     "last-admin": "AINECA needs at least one active administrator",
     "email-taken": "another account has confirmed this address",
 }
 # Refusals that depend on other accounts or on who asks, not on the values sent.
-CONFLICTS = frozenset({"exists", "self", "last-admin", "email-taken"})
+CONFLICTS = frozenset({"exists", "self", "self-roles", "ca-agreement", "last-admin", "email-taken"})
+_AWAITING = (
+    "The CA administrator role (user.ca) and the reset (user.reset) proposed for the "
+    "account, which wait for a CA administrator's agreement: id, kind, proposed_by"
+)
+
+
+def _awaiting(user: User) -> list[dict[str, Any]]:
+    """The open proposals about an account, read once for a whole list."""
+    found: dict[int, list[dict[str, Any]]] | None = g.get("aineca_awaiting")
+    if found is None:
+        found = {}
+        for p in get_session().scalars(
+            select(Proposal)
+            .where(Proposal.user_id.is_not(None), Proposal.status == "open")
+            .options(selectinload(Proposal.proposed_by))
+            .order_by(Proposal.id)
+        ):
+            found.setdefault(p.user_id or 0, []).append(
+                {"id": p.id, "kind": p.kind, "proposed_by": p.proposed_by.username}
+            )
+        g.aineca_awaiting = found
+    return found.get(user.id, [])
 
 
 class UserSchema(ma.Schema):
@@ -91,6 +120,7 @@ class UserSchema(ma.Schema):
     totp = computed("boolean", lambda u: u.totp is not None)
     created = ma.fields.AwareDateTime(required=True)
     last_login = ma.fields.AwareDateTime(allow_none=True)
+    awaiting = computed("array", _awaiting, _AWAITING)
 
 
 _ROLE_FIELD = ma.fields.List(
@@ -108,7 +138,10 @@ class NewUserSchema(ma.Schema):
     roles = ma.fields.List(
         ma.fields.String(validate=ma.validate.OneOf(ROLES)),
         load_default=list,
-        metadata={"description": "admin, ca, ra, auditor or subscriber"},
+        metadata={
+            "description": "admin, ca, ra, auditor or subscriber. ca is proposed, and given "
+            "once a CA administrator agrees (proposal)"
+        },
     )
     send_link = ma.fields.Boolean(load_default=False, metadata={"description": SEND_LINK})
 
@@ -122,7 +155,13 @@ class UserChangeSchema(ma.Schema):
     email = Line(
         mail.MAX_ADDRESS,
     )
-    roles = _ROLE_FIELD
+    roles = ma.fields.List(
+        ma.fields.String(validate=ma.validate.OneOf(ROLES)),
+        metadata={
+            "description": "admin, ca, ra, auditor or subscriber; never one's own. ca added "
+            "is proposed, and given once a CA administrator agrees (202, awaiting)"
+        },
+    )
     active = ma.fields.Boolean()
 
 
@@ -132,6 +171,14 @@ class SetupSchema(ma.Schema):
     user = ma.fields.Nested(UserSchema, required=True)
     setup_link = setup_link_field(accounts.SETUP_HOURS)
     link_sent = link_sent_field()
+    proposal = ma.fields.Integer(
+        allow_none=True,
+        metadata={
+            "description": "The proposal that waits for a CA administrator's agreement: the "
+            "CA administrator role of a new account, or the reset of a CA administrator, "
+            "whose link opens nothing until then"
+        },
+    )
 
 
 class MeSchema(ma.Schema):
@@ -257,6 +304,13 @@ def _load(username: str) -> User:
     return user  # type: ignore[return-value]
 
 
+def _me() -> User:
+    user = current_user()
+    if user is None:  # users.manage needs an account
+        http_abort(401)
+    return user
+
+
 @blp.route("")
 class Users(MethodView):
     """Accounts."""
@@ -274,17 +328,32 @@ class Users(MethodView):
     def post(self, data: dict[str, Any]) -> dict[str, Any]:
         """Create an account; its owner sets it up from the link returned or sent."""
         session = get_session()
-        send = data.pop("send_link")
+        send, roles = data.pop("send_link"), data.pop("roles")
+        proposal = None
         try:
+            # The CA administrator role waits for a CA administrator's agreement (A2-H3).
             user, secret = accounts.create(
-                session, actor=current_actor(), opened_by=current_user(), **data
+                session,
+                actor=current_actor(),
+                opened_by=current_user(),
+                roles=[role for role in roles if role != CA],
+                **data,
             )
+            if CA in roles:
+                if send:
+                    raise signup.SignupError(
+                        "roles", "only a subscriber's setup link goes by e-mail"
+                    )
+                proposal = nominations.propose_role(session, user, by=_me(), actor=current_actor())
             given = signup.give_setup_link(
                 session, user, secret, send=send, actor=current_actor(), language=str(get_locale())
             )
         except accounts.AccountError as exc:
             session.rollback()
             abort(409 if exc.code in CONFLICTS else 422, message=ERRORS[exc.code])
+        except dual.DualError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
         except signup.SignupError as exc:
             session.rollback()
             abort(SETUP_MAIL_STATUS.get(exc.code, 503), message=str(exc))
@@ -292,6 +361,7 @@ class Users(MethodView):
             "user": user,
             "setup_link": flows.setup_link(given.secret) if given.secret else None,
             "link_sent": given.sent_to is not None,
+            "proposal": proposal.id if proposal else None,
         }
 
 
@@ -307,18 +377,37 @@ class UserItem(MethodView):
     @require("users.manage")
     @blp.arguments(UserChangeSchema)  # type: ignore[untyped-decorator]
     @blp.response(200, UserSchema)  # type: ignore[untyped-decorator]
-    def patch(self, data: dict[str, Any], username: str) -> User:
+    @blp.alt_response(  # type: ignore[untyped-decorator]
+        202, schema=UserSchema, description="The CA administrator role is proposed: see awaiting"
+    )
+    def patch(self, data: dict[str, Any], username: str) -> User | tuple[User, int]:
         """Change an account's roles, state or names."""
-        user = _load(username)
+        user, session = _load(username), get_session()
+        roles = data.pop("roles", None)
+        # The CA administrator role waits for a CA administrator's agreement (A2-H3).
+        naming = roles is not None and CA in roles and CA not in user.role_names
         try:
             accounts.update(
-                get_session(), user, actor=current_actor(), acting_user=current_user(), **data
+                session,
+                user,
+                actor=current_actor(),
+                acting_user=current_user(),
+                roles=None if roles is None else [r for r in roles if r != CA or not naming],
+                **data,
             )
+            proposed = naming and not any(
+                p.kind == dual.GIVE_CA for p in nominations.open_about(session, user)
+            )
+            if proposed:
+                nominations.propose_role(session, user, by=_me(), actor=current_actor())
         except accounts.AccountError as exc:
-            get_session().rollback()
+            session.rollback()
             abort(409 if exc.code in CONFLICTS else 422, message=ERRORS[exc.code])
-        get_session().commit()
-        return user
+        except dual.DualError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        session.commit()
+        return (user, 202) if naming else user
 
 
 @blp.route("/<username>/reset")
@@ -327,15 +416,56 @@ class UserReset(MethodView):
 
     @require("users.manage")
     @blp.response(200, SetupSchema)  # type: ignore[untyped-decorator]
-    def post(self, username: str) -> dict[str, Any]:
+    @blp.alt_response(  # type: ignore[untyped-decorator]
+        202,
+        schema=SetupSchema,
+        description="A CA administrator's reset is proposed: nothing is removed, and the "
+        "link opens nothing, until another CA administrator agrees",
+    )
+    def post(self, username: str) -> dict[str, Any] | tuple[dict[str, Any], int]:
         """Remove the password and second factors, and return a new setup link."""
-        user = _load(username)
-        secret = accounts.reset(
-            get_session(), user, actor=current_actor(), opened_by=current_user()
-        )
-        get_session().commit()
-        signup.tell_reset(get_session(), user, language=str(get_locale()))
+        user, session = _load(username), get_session()
+        if CA in user.role_names:
+            # A CA administrator's reset waits for another one's agreement (A2-H3).
+            try:
+                proposal, secret = nominations.propose_reset(
+                    session, user, by=_me(), actor=current_actor()
+                )
+            except dual.DualError as exc:
+                session.rollback()
+                abort(409, message=str(exc))
+            session.commit()
+            link = flows.setup_link(secret)
+            return {
+                "user": user,
+                "setup_link": link,
+                "link_sent": False,
+                "proposal": proposal.id,
+            }, 202
+        secret = accounts.reset(session, user, actor=current_actor(), opened_by=current_user())
+        session.commit()
+        signup.tell_reset(session, user, language=str(get_locale()))
         return {"user": user, "setup_link": flows.setup_link(secret), "link_sent": False}
+
+
+@blp.route("/<username>/proposals/<int:number>")
+class UserProposal(MethodView):
+    """A proposal about an account."""
+
+    @require("users.manage")
+    @blp.response(204)  # type: ignore[untyped-decorator]
+    def delete(self, username: str, number: int) -> None:
+        """Withdraw one's own proposal about the account."""
+        user, session = _load(username), get_session()
+        proposal = session.get(Proposal, number)
+        if proposal is None or proposal.user_id != user.id:
+            abort(404, message="no such proposal")
+        try:
+            dual.withdraw(session, proposal, user=_me(), actor=current_actor())  # type: ignore[arg-type]
+        except dual.DualError as exc:
+            session.rollback()
+            abort(409, message=str(exc))
+        session.commit()
 
 
 @options.route("")

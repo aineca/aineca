@@ -6,7 +6,7 @@
       "identifier": "GPL-3.0-or-later"
     },
     "title": "AINECA",
-    "version": "0.1.0.dev72"
+    "version": "0.1.0.dev73"
   },
   "security": [
     {
@@ -310,6 +310,11 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "awaiting": {
+            "readOnly": true,
+            "type": "array",
+            "description": "The CA administrator role (user.ca) and the reset (user.reset) proposed for the account, which wait for a CA administrator's agreement: id, kind, proposed_by"
           }
         },
         "required": [
@@ -1281,7 +1286,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "ca.revoke, ca.update (another issuer) or profile.exception"
+            "description": "ca.revoke, ca.update (another issuer), profile.exception, user.ca (make an account a CA administrator) or user.reset (reset a CA administrator)"
           },
           "status": {
             "type": "string",
@@ -1309,6 +1314,14 @@
               "string",
               "null"
             ]
+          },
+          "account": {
+            "readOnly": true,
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For user.ca and user.reset: the account"
           },
           "base_version": {
             "type": [
@@ -2045,7 +2058,7 @@
           },
           "roles": {
             "type": "array",
-            "description": "admin, ca, ra, auditor or subscriber",
+            "description": "admin, ca, ra, auditor or subscriber. ca is proposed, and given once a CA administrator agrees (proposal)",
             "items": {
               "type": "string",
               "enum": [
@@ -2084,6 +2097,13 @@
           "link_sent": {
             "type": "boolean",
             "description": "Whether AINECA is sending the setup link by e-mail"
+          },
+          "proposal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The proposal that waits for a CA administrator's agreement: the CA administrator role of a new account, or the reset of a CA administrator, whose link opens nothing until then"
           }
         },
         "required": [
@@ -2106,7 +2126,7 @@
           },
           "roles": {
             "type": "array",
-            "description": "admin, ca, ra, auditor or subscriber",
+            "description": "admin, ca, ra, auditor or subscriber; never one's own. ca added is proposed, and given once a CA administrator agrees (202, awaiting)",
             "items": {
               "type": "string",
               "enum": [
@@ -5353,6 +5373,16 @@
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
           },
+          "202": {
+            "description": "The CA administrator role is proposed: see awaiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -5397,6 +5427,16 @@
     "/api/v1/users/{username}/reset": {
       "post": {
         "responses": {
+          "202": {
+            "description": "A CA administrator's reset is proposed: nothing is removed, and the link opens nothing, until another CA administrator agrees",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -5424,6 +5464,43 @@
           "schema": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/users/{username}/proposals/{number}": {
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Withdraw one's own proposal about the account.",
+        "tags": [
+          "users-api"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "username",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "in": "path",
+          "name": "number",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0
           }
         }
       ]

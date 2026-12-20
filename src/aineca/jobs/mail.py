@@ -8,23 +8,26 @@ and makes the link itself, so that neither goes through the queue.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from typing import Any, Final
 
 from flask import current_app, url_for
-from flask.ctx import RequestContext
 from flask_babel import gettext as _
+from flask_babel import refresh
 from rq.timeouts import JobTimeoutException
 from sqlalchemy.orm import Session
 
-from aineca import audit, discussion, mail, settings, signup
+from aineca import audit, discussion, dual, mail, nominations, settings, signup
 from aineca.audit import chain, personal
 from aineca.auth import accounts, flows
 from aineca.config import LANGUAGES
 from aineca.db import get_engine
 from aineca.jobs import get_redis
+from aineca.models.audit import AuditEntry
 from aineca.models.auth import EmailConfirmation, User
-from aineca.models.ra import RequestMessage
+from aineca.models.ra import Proposal, RequestMessage
 
 log = logging.getLogger(__name__)
 
@@ -61,15 +64,27 @@ def outcome(
     return found
 
 
-def _send(session: Session, to: str, subject: str, paragraphs: list[str]) -> Exception | None:
+def _signature() -> str:
+    return str(_("AINECA sent this message from %(url)s.", url=current_app.config["PUBLIC_URL"]))
+
+
+def _send(
+    session: Session, to: str, subject: str, paragraphs: list[str], *, signed: bool = True
+) -> Exception | None:
     """Send a message and remember how it went, for the settings page.
+
+    Args:
+        session: The database session.
+        to: The address.
+        subject: The subject, without the prefix.
+        paragraphs: The text.
+        signed: Whether to add where it comes from, in the current language.
 
     Returns:
         Why it was not sent, or None.
     """
-    paragraphs.append(
-        _("AINECA sent this message from %(url)s.", url=current_app.config["PUBLIC_URL"])
-    )
+    if signed:
+        paragraphs.append(_signature())
     failure: Exception | None = None
     server = mail.server(session)
     session.commit()  # no transaction stays open while the server answers
@@ -232,10 +247,20 @@ def _setup_message(
     )
 
 
-def _language(language: str) -> RequestContext:
-    """A request in the recipient's language, for translations and addresses."""
+@contextmanager
+def _language(language: str) -> Iterator[None]:
+    """A request in the recipient's language, for translations and addresses.
+
+    The application context may be the caller's, where Flask-Babel keeps the
+    language it chose: it chooses again on the way in and out.
+    """
     chosen = language if language in LANGUAGES else LANGUAGES[0]
-    return current_app.test_request_context(f"/?lang={chosen}")
+    with current_app.test_request_context(f"/?lang={chosen}"):
+        refresh()
+        try:
+            yield
+        finally:
+            refresh()
 
 
 def _change(row: EmailConfirmation, user: User) -> _Message:
@@ -404,6 +429,92 @@ def message_notice(number: int, language: str) -> None:
             else:
                 failures.append(failure)
         _retry_if(failures[0] if failures else None)
+
+
+def ca_admin_notice(seq: int, digest: str) -> None:
+    """Tell the CA administrators that one is proposed, named or reset (A2-H3).
+
+    In English and French, short; once to each, even when tried again.
+
+    Args:
+        seq: The audit entry's number.
+        digest: Its hash, in hexadecimal: a notice about another entry is dropped.
+    """
+    with Session(get_engine(), expire_on_commit=False) as session:
+        entry = nominations.told(session, seq, digest)
+        if entry is None:
+            return
+        texts = {}
+        for language in LANGUAGES:
+            with _language(language):
+                subject, paragraphs = _ca_admin_text(session, entry)
+                texts[language] = (subject, [*paragraphs, _signature()])
+        subject = " / ".join(texts[language][0] for language in LANGUAGES)
+        body = [p for language in LANGUAGES for p in [*texts[language][1], "—"]][:-1]
+        failures: list[Exception] = []
+        for user in nominations.ca_administrators(session):
+            address = mail.normalise(user.email) if user.email_verified and user.email else None
+            if address is None:
+                continue
+            key = f"aineca:ca-admin-notice:{seq}:{user.id}"
+            if get_redis().exists(key):
+                continue
+            failure = _send(session, address, subject, list(body), signed=False)
+            if failure is None:
+                get_redis().set(key, "1", ex=NOTICE_KEPT)
+            else:
+                failures.append(failure)
+        _retry_if(failures[0] if failures else None)
+
+
+def _ca_admin_text(session: Session, entry: AuditEntry) -> tuple[str, list[str]]:
+    """The subject and text of a notice, in the current language."""
+    details = entry.details if isinstance(entry.details, dict) else {}
+    name = entry.target.removeprefix("user:")
+    by = dual.holder(session, entry)
+    check = _("If you did not expect it, check it with them at once, by other means than AINECA:")
+    link = _page("ca.proposals")
+    if entry.action == dual.PROPOSE:
+        what = (
+            _("%(by)s proposes to make the account %(name)s a CA administrator.", by=by, name=name)
+            if details.get("kind") == dual.GIVE_CA
+            else _("%(by)s proposes to reset the CA administrator %(name)s.", by=by, name=name)
+        )
+        return _("Proposed: CA administrator %(name)s", name=name), [
+            what,
+            _("It waits for the agreement of another CA administrator."),
+            check,
+            link,
+        ]
+    number = details.get("proposal")
+    proposal = session.get(Proposal, number) if type(number) is int else None
+    how = (
+        _(
+            "Proposed by %(by)s, agreed to by %(agreed)s.",
+            by=proposal.proposed_by.username,
+            agreed=proposal.decided_by.username if proposal.decided_by else "",
+        )
+        if proposal is not None
+        else _("Done on the server, by %(actor)s.", actor=entry.actor)
+    )
+    if details.get("ca_admin") == "reset":
+        return _("Reset: CA administrator %(name)s", name=name), [
+            _(
+                "The password and second factors of the CA administrator %(name)s were "
+                "removed, and a setup link given to %(by)s.",
+                name=name,
+                by=by,
+            ),
+            how,
+            check,
+            link,
+        ]
+    return _("New CA administrator: %(name)s", name=name), [
+        _("The account %(name)s is now a CA administrator.", name=name),
+        how,
+        check,
+        link,
+    ]
 
 
 def _page(endpoint: str, **values: Any) -> str:

@@ -5,7 +5,7 @@
   <div class="check">
     <input id="role-{{ value }}" name="roles" type="checkbox" value="{{ value }}" aria-describedby="role-{{ value }}-hint"{% if value in selected %} checked{% endif %}{% if disabled %} disabled{% endif %}>
     <label for="role-{{ value }}">{{ label }}</label>
-    <p id="role-{{ value }}-hint" class="hint">{{ summary }}</p>
+    <p id="role-{{ value }}-hint" class="hint">{{ summary }}{% if value == "ca" %} {{ _("Given once another CA administrator agrees, or on the server with aineca-manage.") }}{% endif %}</p>
   </div>
   {%- endfor %}
 </fieldset>

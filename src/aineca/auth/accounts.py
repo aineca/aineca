@@ -12,9 +12,9 @@ import hashlib
 import re
 import secrets
 from collections.abc import Iterable
-from typing import Any, Final
+from typing import Any, Final, Literal
 
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import Select, delete, event, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,7 @@ from aineca import audit, inputs, mail
 from aineca.audit import chain, personal
 from aineca.auth import locks, passwords
 from aineca.auth.roles import ADMIN, CA, RA, ROLES, SUBSCRIBER
+from aineca.models.audit import AuditEntry
 from aineca.models.auth import (
     AccountOpening,
     CertificateChallenge,
@@ -36,6 +37,13 @@ SETUP_HOURS: Final = 72
 MAX_SECRET_LENGTH: Final = 100
 # An empty hash: no password is set, and none can match.
 NO_PASSWORD: Final = ""
+# Who agreed to make a CA administrator, or to reset one: the server's
+# operator, through aineca-manage, or a second CA administrator, through the
+# proposal with this number (:mod:`aineca.nominations`).
+Agreement = Literal["server"] | int
+# Where the entries that make or reset a CA administrator wait for the commit,
+# to be told to the CA administrators (:mod:`aineca.nominations`).
+TOLD: Final = "aineca.ca-admin-entries"
 
 
 class AccountError(ValueError):
@@ -112,6 +120,47 @@ def _check_roles(roles: Iterable[str]) -> list[str]:
     if unknown:
         raise AccountError("role", f"unknown role: {', '.join(unknown)}")
     return chosen
+
+
+def _need_agreement(agreement: Agreement | None, what: str) -> None:
+    """Refuse to make or reset a CA administrator without an agreement (A2-H3)."""
+    if agreement is None:
+        raise AccountError(
+            "ca-agreement",
+            f"{what} needs the server (aineca-manage) or a second CA administrator's agreement",
+        )
+
+
+def _ca_admin(change: str, agreement: Agreement | None) -> dict[str, Any]:
+    """What the entry that makes or resets a CA administrator adds to its details."""
+    return {"ca_admin": change, **({"proposal": agreement} if isinstance(agreement, int) else {})}
+
+
+def tell_ca_admins(session: Session, entry: AuditEntry) -> None:
+    """Have the CA administrators told of an entry by e-mail, once it is committed.
+
+    Nothing is sent when AINECA sends no e-mail; the pages show it anyway.
+
+    Args:
+        session: The database session, in the entry's transaction.
+        entry: The entry.
+    """
+    if mail.ready(session):
+        session.info.setdefault(TOLD, []).append((entry.seq, entry.hash.hex()))
+
+
+@event.listens_for(Session, "after_commit")
+def _after_commit(session: Session) -> None:
+    entries = session.info.pop(TOLD, None)
+    if entries:
+        from aineca import nominations  # noqa: PLC0415  (it builds on accounts)
+
+        nominations.queue_notices(entries)
+
+
+@event.listens_for(Session, "after_rollback")
+def _after_rollback(session: Session) -> None:
+    session.info.pop(TOLD, None)
 
 
 def _hold_admins(session: Session) -> None:
@@ -234,6 +283,7 @@ def create(
     display_name: str = "",
     email: str = "",
     opened_by: User | None = None,
+    agreement: Agreement | None = None,
 ) -> tuple[User, str]:
     """Create an account, to be set up by its owner through a one-time link.
 
@@ -245,14 +295,19 @@ def create(
         display_name: The name shown.
         email: An e-mail address, which nobody has checked.
         opened_by: The account of who creates it, if any: it gets the link.
+        agreement: Who agreed, for an account created a CA administrator.
 
     Returns:
         The account and its setup link secret.
 
     Raises:
-        AccountError: If the name is invalid or taken, a role unknown, or the
-            address confirmed by another account.
+        AccountError: If the name is invalid or taken, a role unknown, the
+            address confirmed by another account, or the CA administrator
+            role asked for without an agreement.
     """
+    chosen = _check_roles(roles)
+    if CA in chosen:
+        _need_agreement(agreement, "making a CA administrator")
     username = username.strip().lower()
     if not USERNAME.fullmatch(username):
         raise AccountError("username", "invalid user name")
@@ -268,7 +323,7 @@ def create(
         active=True,
         password_hash=NO_PASSWORD,
         session_epoch=0,
-        roles=[UserRole(role=role) for role in _check_roles(roles)],
+        roles=[UserRole(role=role) for role in chosen],
     )
     secret = new_setup_secret(user)
     try:
@@ -281,13 +336,14 @@ def create(
             raise
         raise AccountError("exists", "this user name is taken") from None
     _opened(session, user, opened_by)
-    audit.record(
-        session,
-        actor=actor,
-        action="user.create",
-        target=target(user),
-        details=personal.apart(session, "user.create", describe(user), user_id=user.id),
+    details = personal.apart(session, "user.create", describe(user), user_id=user.id)
+    if CA in chosen:
+        details |= _ca_admin("named", agreement)
+    entry = audit.record(
+        session, actor=actor, action="user.create", target=target(user), details=details
     )
+    if CA in chosen:
+        tell_ca_admins(session, entry)
     return user, secret
 
 
@@ -301,12 +357,14 @@ def update(
     active: bool | None = None,
     display_name: str | None = None,
     email: str | None = None,
+    agreement: Agreement | None = None,
 ) -> dict[str, Any]:
     """Change an account's roles, state or names.
 
     The last active administrator cannot lose the role or be disabled, and
-    nobody can disable their own account or remove their own administrator
-    role, so that AINECA always keeps someone able to manage accounts.
+    nobody can disable their own account, so that AINECA always keeps
+    someone able to manage accounts. Nobody changes their own roles, and
+    the CA administrator role is given only with an agreement (A2-H3).
     Requests the account can no longer stand for, as officer or subscriber,
     go back for approval (:func:`aineca.registration.start_over`).
 
@@ -319,6 +377,7 @@ def update(
         active: The new state, or None to keep it.
         display_name: The new display name, or None.
         email: The new e-mail address, or None.
+        agreement: Who agreed, when the account becomes a CA administrator.
 
     Returns:
         The fields that changed, before and after, and under
@@ -330,18 +389,9 @@ def update(
     # Locked, so that no one attaches it to a profile while it loses the role.
     _lock(session, user)
     before = describe(user)
-    was = (user.active, RA in user.role_names, CA in user.role_names)
+    was = (user.active, RA in user.role_names, CA in user.role_names, ADMIN in user.role_names)
     roles_before, address_before = set(user.role_names), user.email.lower()
-    if roles is not None:
-        chosen = _check_roles(roles)
-        losing_admin = ADMIN in user.role_names and ADMIN not in chosen
-        if losing_admin and acting_user is not None and acting_user.id == user.id:
-            raise AccountError("self", "you cannot remove your own administrator role")
-        if losing_admin and user.active and _active_admins(session) <= 1:
-            raise AccountError("last-admin", "this is the last active administrator")
-        kept = [role for role in user.roles if role.role in chosen]
-        added = [UserRole(role=name) for name in chosen if name not in user.role_names]
-        user.roles = kept + added
+    named = roles is not None and _change_roles(session, user, roles, acting_user, agreement)
     if active is not None and active != user.active:
         if not active and acting_user is not None and acting_user.id == user.id:
             raise AccountError("self", "you cannot disable your own account")
@@ -372,14 +422,45 @@ def update(
     changes.update(_leave_duties(session, user, was, actor=actor))
     changes.update({"setup_link": "withdrawn"} if withdrawn else {})
     if changes:
-        audit.record(
-            session,
-            actor=actor,
-            action="user.update",
-            target=target(user),
-            details=personal.apart(session, "user.update", changes, user_id=user.id),
+        details = personal.apart(session, "user.update", changes, user_id=user.id)
+        if named:
+            details |= _ca_admin("named", agreement)
+        entry = audit.record(
+            session, actor=actor, action="user.update", target=target(user), details=details
         )
+        if named:
+            tell_ca_admins(session, entry)
     return changes
+
+
+def _change_roles(
+    session: Session,
+    user: User,
+    roles: Iterable[str],
+    acting_user: User | None,
+    agreement: Agreement | None,
+) -> bool:
+    """Give an account these roles, if allowed.
+
+    Returns:
+        Whether it became a CA administrator.
+
+    Raises:
+        AccountError: If the change is refused.
+    """
+    chosen, before = _check_roles(roles), set(user.role_names)
+    if acting_user is not None and acting_user.id == user.id and set(chosen) != before:
+        raise AccountError("self-roles", "you cannot change your own roles")
+    named = CA in chosen and CA not in before
+    if named:
+        _need_agreement(agreement, "making a CA administrator")
+    losing_admin = ADMIN in before and ADMIN not in chosen
+    if losing_admin and user.active and _active_admins(session) <= 1:
+        raise AccountError("last-admin", "this is the last active administrator")
+    kept = [role for role in user.roles if role.role in chosen]
+    added = [UserRole(role=name) for name in chosen if name not in before]
+    user.roles = kept + added
+    return named
 
 
 def _lock(session: Session, user: User) -> None:
@@ -396,14 +477,15 @@ def _lock(session: Session, user: User) -> None:
 
 
 def _leave_duties(
-    session: Session, user: User, was: tuple[bool, bool, bool], *, actor: str
+    session: Session, user: User, was: tuple[bool, bool, bool, bool], *, actor: str
 ) -> dict[str, Any]:
     """Undo what an account stood for, once disabled or no longer an officer.
 
     Args:
         session: The database session; the caller commits.
         user: The account, changed.
-        was: Whether it was active, an officer, and a CA administrator, before.
+        was: Whether it was active, an officer, a CA administrator and an
+            administrator, before.
         actor: Who changed it.
 
     Returns:
@@ -412,7 +494,10 @@ def _leave_duties(
         two CA administrators it made that end.
     """
     found: dict[str, Any] = {}
-    ending = (was[0] and not user.active) or (was[2] and CA not in user.role_names)
+    disabled = was[0] and not user.active
+    no_longer_ca = was[2] and CA not in user.role_names
+    no_longer_admin = was[3] and ADMIN not in user.role_names
+    ending = disabled or no_longer_ca or no_longer_admin
     if ending:
         _hold_proposals(session, user)
     no_longer_officer = was[1] and RA not in user.role_names
@@ -427,8 +512,21 @@ def _leave_duties(
         if sent_back:
             found["requests_sent_back"] = sent_back
     if ending:
-        found.update(_end_proposals(session, user, actor=actor))
+        # Proposals about CAs and profiles go with the CA administrator role,
+        # those about accounts with the administrator role, all when disabled.
+        kinds = (
+            None if disabled else _kinds(no_longer_ca=no_longer_ca, no_longer_admin=no_longer_admin)
+        )
+        found.update(_end_proposals(session, user, actor=actor, kinds=kinds))
     return found
+
+
+def _kinds(*, no_longer_ca: bool, no_longer_admin: bool) -> frozenset[str]:
+    from aineca import dual  # noqa: PLC0415  (it builds on accounts)
+
+    return (dual.CA_KINDS if no_longer_ca else frozenset()) | (
+        dual.ACCOUNT_KINDS if no_longer_admin else frozenset()
+    )
 
 
 def _hold_proposals(session: Session, user: User) -> None:
@@ -442,11 +540,13 @@ def _hold_proposals(session: Session, user: User) -> None:
     dual.hold_for(session, user)
 
 
-def _end_proposals(session: Session, user: User, *, actor: str) -> dict[str, Any]:
-    """End the account's open proposals to two CA administrators (ADR 0040)."""
+def _end_proposals(
+    session: Session, user: User, *, actor: str, kinds: frozenset[str] | None = None
+) -> dict[str, Any]:
+    """End the account's open proposals to a second CA administrator (ADR 0040)."""
     from aineca import dual  # noqa: PLC0415  (it builds on accounts)
 
-    ended = dual.end_for(session, user, actor=actor)
+    ended = dual.end_for(session, user, actor=actor, kinds=kinds)
     return {"proposals_ended": ended} if ended else {}
 
 
@@ -593,7 +693,15 @@ def _opened(session: Session, user: User, opened_by: User | None) -> None:
         session.add(AccountOpening(user_id=user.id, opened_by_id=opened_by.id))
 
 
-def reset(session: Session, user: User, *, actor: str, opened_by: User | None = None) -> str:
+def reset(
+    session: Session,
+    user: User,
+    *,
+    actor: str,
+    opened_by: User | None = None,
+    agreement: Agreement | None = None,
+    setup_hash: bytes | None = None,
+) -> str:
     """Remove every credential of an account and issue a setup link.
 
     For a lost security key or phone, or a credential that may have leaked:
@@ -607,14 +715,23 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
         user: The account.
         actor: Who resets it.
         opened_by: The account of who resets it, if any: it gets the link.
+        agreement: Who agreed, for a CA administrator.
+        setup_hash: The SHA-256 of a setup link given already, when its
+            reset was proposed; a new link otherwise.
 
     A disabled account can be reset, so that leaked credentials go before
     it is enabled again; its link opens only once it is enabled.
 
     Returns:
-        The new setup link secret.
+        The new setup link secret, or an empty string with ``setup_hash``.
+
+    Raises:
+        AccountError: If the account is a CA administrator and nobody agreed.
     """
     _lock(session, user)
+    ca_admin = CA in user.role_names
+    if ca_admin:
+        _need_agreement(agreement, "resetting a CA administrator")
     removed = {
         "webauthn": len(user.webauthn),
         "totp": user.totp is not None,
@@ -629,6 +746,8 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
     end_sessions(session, user)
     locks.forget_account(session, user.username)
     secret = new_setup_secret(user)
+    if setup_hash is not None:
+        user.setup_hash, secret = setup_hash, ""
     # Handed over: the owner no longer gets links by e-mail.
     user.setup_by_mail = False
     _opened(session, user, opened_by)
@@ -642,7 +761,13 @@ def reset(session: Session, user: User, *, actor: str, opened_by: User | None = 
         if sent_back:
             details["requests_sent_back"] = sent_back
     details.update(_end_proposals(session, user, actor=actor))
-    audit.record(session, actor=actor, action="user.reset", target=target(user), details=details)
+    if ca_admin:
+        details |= _ca_admin("reset", agreement)
+    entry = audit.record(
+        session, actor=actor, action="user.reset", target=target(user), details=details
+    )
+    if ca_admin:
+        tell_ca_admins(session, entry)
     return secret
 
 

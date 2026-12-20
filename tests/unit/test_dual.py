@@ -179,7 +179,7 @@ def test_the_second_is_really_a_second_person(app: Flask) -> None:
     # One the proposer made a CA administrator.
     with app.app_context():
         session = get_session()
-        accounts.create(session, actor=FIRST, username="friend", roles=["ca"])
+        accounts.create(session, actor=FIRST, username="friend", roles=["ca"], agreement="server")
         session.commit()
     with app.app_context():
         session = get_session()
@@ -579,11 +579,18 @@ def test_an_account_the_proposer_held_does_not_approve(app: Flask) -> None:
     with app.app_context():
         session = get_session()
         # Reset by the proposer, before the proposal: they had its link.
-        accounts.reset(session, _user(SECOND), actor=FIRST)
+        accounts.reset(session, _user(SECOND), actor=FIRST, agreement="server")
         # Opened by the proposer, the role given later by someone else.
         accounts.create(session, actor=FIRST, username="opened", roles=["ra"])
         session.commit()
-        accounts.update(session, _user("opened"), actor="admin", acting_user=None, roles=["ca"])
+        accounts.update(
+            session,
+            _user("opened"),
+            actor="admin",
+            acting_user=None,
+            roles=["ca"],
+            agreement="server",
+        )
         session.commit()
     number = _propose_revocation(app)
     assert _approve(app, number, SECOND) == "opened"
@@ -591,7 +598,7 @@ def test_an_account_the_proposer_held_does_not_approve(app: Flask) -> None:
     with app.app_context():
         session = get_session()
         # Reset by someone else, after the proposal.
-        accounts.reset(session, _user("third"), actor="admin")
+        accounts.reset(session, _user("third"), actor="admin", agreement="server")
         session.commit()
     assert _approve(app, number, "third") == "opened"
     with app.app_context():
@@ -600,7 +607,7 @@ def test_an_account_the_proposer_held_does_not_approve(app: Flask) -> None:
         assert proposal is not None
         dual.withdraw(session, proposal, user=_user(FIRST), actor=FIRST)
         # Reset again by someone else, before the next proposal: it approves.
-        accounts.reset(session, _user(SECOND), actor="admin")
+        accounts.reset(session, _user(SECOND), actor="admin", agreement="server")
         session.commit()
     assert _approve(app, _propose_revocation(app), SECOND) == "done"
 
@@ -672,7 +679,14 @@ def test_a_role_given_by_a_change_counts(app: Flask) -> None:
         session = get_session()
         accounts.create(session, actor="admin", username="changed", roles=["ra"])
         session.commit()
-        accounts.update(session, _user("changed"), actor="admin", acting_user=None, roles=["ca"])
+        accounts.update(
+            session,
+            _user("changed"),
+            actor="admin",
+            acting_user=None,
+            roles=["ca"],
+            agreement="server",
+        )
         session.commit()
     assert _approve(app, _propose_revocation(app), "changed") == "done"
 
@@ -685,7 +699,7 @@ def test_proposals_end_with_their_author(app: Flask, change: dict[str, Any] | st
     with app.app_context():
         session = get_session()
         if change == "reset":
-            accounts.reset(session, _user(FIRST), actor="admin")
+            accounts.reset(session, _user(FIRST), actor="admin", agreement="server")
         else:
             assert isinstance(change, dict)
             accounts.update(session, _user(FIRST), actor="admin", acting_user=None, **change)

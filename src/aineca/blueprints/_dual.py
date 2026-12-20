@@ -40,6 +40,18 @@ def refusal(error: DualError) -> str:
             "Your account was opened or last reset by the one who proposed it, or reset since: "
             "another CA administrator approves it."
         ),
+        "opened-proposer": _(
+            "You opened or last reset the account of the one who proposed it: another CA "
+            "administrator approves it."
+        ),
+        "yours": _("It is about your own account: another CA administrator approves it."),
+        "not-admin": _("Only an active administrator may propose this."),
+        "self": _(
+            "You cannot change your own roles or reset your own account here: another "
+            "administrator does it, or the server with aineca-manage."
+        ),
+        "has-role": _("This account is a CA administrator already."),
+        "not-ca-admin": _("This account is not a CA administrator."),
         "entry": _("The audit log does not hold this proposal as it should. Nothing was done."),
         "missing": _("The audit log does not hold this approval. Nothing was done."),
     }

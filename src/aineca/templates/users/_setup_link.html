@@ -1,6 +1,14 @@
 {#- SPDX-License-Identifier: GPL-3.0-or-later -#}
+{%- set waiting = proposal is defined and proposal %}
 <div class="report report--ok" role="status">
+  {%- if waiting and not created %}
+  <p>{{ _("Reset proposed. Nothing is removed yet: %(name)s is a CA administrator, so another CA administrator agrees to it first, on the page of what awaits a second CA administrator.", name=user.username) }}</p>
+  {%- else %}
   <p>{{ _("Account created.") if created else _("Password, second factors, API tokens and client certificates removed; every session of the account has ended.") }}</p>
+  {%- if waiting %}
+  <p>{{ _("The CA administrator role waits for the agreement of a CA administrator; the account has its other roles now.") }}</p>
+  {%- endif %}
+  {%- endif %}
 </div>
 {%- if given is defined and given.unsent %}
 <div class="notice"><p>{{ _("AINECA could not send the message now, and shows no link: nobody can set the account up yet. Its owner can ask for a link from the sign-in page later, or you can reset the account and give the link yourself.") }}</p></div>
@@ -8,7 +16,11 @@
 <p>{{ _("AINECA is sending the setup link to %(address)s. It works once, for %(hours)d hours, and nobody else gets it, you neither.", address=given.sent_to, hours=hours) }}</p>
 <p>{{ _("If it does not arrive, its owner can ask for a new one from the sign-in page, or you can reset the account and give the link yourself.") }}</p>
 {%- else %}
+{%- if waiting and not created %}
+<p>{{ _("Give this link to %(name)s through a channel you trust, such as in person or by phone. It opens nothing until a CA administrator agrees to the reset; then it works once, for 72 hours. It is not shown again.", name=user.label) }}</p>
+{%- else %}
 <p>{{ _("Give this link to %(name)s through a channel you trust, such as in person or by phone. It works once, for 72 hours, and is not shown again.", name=user.label) }}</p>
+{%- endif %}
 <p><code class="hash">{{ link }}</code></p>
 {%- if not user.active %}
 <div class="notice"><p>{{ _("The account is disabled: the link opens only once you enable it. Enable it within 72 hours, after giving the link.") }}</p></div>

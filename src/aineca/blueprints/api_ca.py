@@ -10,12 +10,13 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from flask import Response, g, jsonify
 from flask.views import MethodView
+from flask_babel import get_locale
 from flask_smorest import Blueprint as ApiBlueprint
 from flask_smorest import abort
 from sqlalchemy import select
 
 from aineca import authorities as cas
-from aineca import dual, inputs, officers, revocation
+from aineca import dual, inputs, officers, revocation, signup
 from aineca import profiles as rules
 from aineca.auth import current_actor, current_user
 from aineca.blueprints import _numbers as numbers
@@ -158,7 +159,10 @@ class ProposalSchema(ma.Schema):
     id = ma.fields.Integer(required=True)
     kind = ma.fields.String(
         required=True,
-        metadata={"description": "ca.revoke, ca.update (another issuer) or profile.exception"},
+        metadata={
+            "description": "ca.revoke, ca.update (another issuer), profile.exception, user.ca "
+            "(make an account a CA administrator) or user.reset (reset a CA administrator)"
+        },
     )
     status = ma.fields.String(
         required=True, metadata={"description": "open, done, withdrawn or ended"}
@@ -174,6 +178,11 @@ class ProposalSchema(ma.Schema):
         "For ca.update: the CA's new issuer",
     )
     profile = computed(["string", "null"], lambda p: p.profile.name if p.profile else None)
+    account = computed(
+        ["string", "null"],
+        lambda p: p.user.username if p.user else None,
+        "For user.ca and user.reset: the account",
+    )
     base_version = ma.fields.Integer(allow_none=True)
     content_sha256 = computed(
         ["string", "null"],
@@ -807,6 +816,8 @@ class ProposalApproval(MethodView):
         if ca is not None:
             for issuer in revocation.issuers(session, ca):
                 revocation.announce(session, issuer)
+        if found.kind == dual.RESET_CA and found.user is not None:
+            signup.tell_reset(session, found.user, language=str(get_locale()))
         return found
 
 

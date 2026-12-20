@@ -359,25 +359,35 @@ def key_lock(public_key_sha256: bytes) -> int:
 
 
 class Proposal(Base):
-    """An action one CA administrator proposes and another approves (ADR 0040).
+    """An action one account proposes and a CA administrator approves (ADR 0040).
 
     Revoking a CA, giving a CA another issuer, or opening or widening a
-    profile's exception to the floor. Nothing changes until a second CA administrator approves; only
-    the one who proposed may withdraw it. A change to the profile meanwhile
-    ends it.
+    profile's exception to the floor, proposed by a CA administrator; giving
+    an account the CA administrator role, or resetting a CA administrator,
+    proposed by an administrator. Nothing changes until a second CA
+    administrator approves; only the one who proposed may withdraw it. A
+    change to the profile meanwhile ends it.
     """
 
     __tablename__ = "proposals"
     __table_args__ = (
-        CheckConstraint("kind IN ('ca.revoke', 'ca.update', 'profile.exception')", name="kind"),
+        CheckConstraint(
+            "kind IN ('ca.revoke', 'ca.update', 'profile.exception', 'user.ca', 'user.reset')",
+            name="kind",
+        ),
         CheckConstraint("status IN ('open', 'done', 'withdrawn', 'ended')", name="status"),
         CheckConstraint(
-            "(kind = 'ca.revoke' AND authority_id IS NOT NULL AND profile_id IS NULL "
+            "(kind IN ('ca.revoke', 'ca.update', 'profile.exception') AND user_id IS NULL "
+            "AND ((kind = 'ca.revoke' AND authority_id IS NOT NULL AND profile_id IS NULL "
             "AND reason <> '') OR (kind = 'ca.update' AND authority_id IS NOT NULL "
             "AND profile_id IS NULL AND content IS NOT NULL AND content_sha256 IS NOT NULL) "
             "OR (kind = 'profile.exception' AND profile_id IS NOT NULL "
             "AND authority_id IS NULL AND base_version IS NOT NULL AND content IS NOT NULL "
-            "AND content_sha256 IS NOT NULL)",
+            "AND content_sha256 IS NOT NULL))) "
+            "OR (kind = 'user.ca' AND user_id IS NOT NULL AND authority_id IS NULL "
+            "AND profile_id IS NULL) "
+            "OR (kind = 'user.reset' AND user_id IS NOT NULL AND authority_id IS NULL "
+            "AND profile_id IS NULL AND content_sha256 IS NOT NULL)",
             name="what",
         ),
         CheckConstraint("(status = 'done') = (decided_by_id IS NOT NULL)", name="decided"),
@@ -395,6 +405,14 @@ class Proposal(Base):
             unique=True,
             postgresql_where=text("status = 'open' AND profile_id IS NOT NULL"),
         ),
+        # And one of each kind for an account.
+        Index(
+            "uq_proposals_open_user",
+            "user_id",
+            "kind",
+            unique=True,
+            postgresql_where=text("status = 'open' AND user_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -403,12 +421,15 @@ class Proposal(Base):
         ForeignKey("certificate_authorities.id", ondelete="CASCADE")
     )
     profile_id: Mapped[int | None] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    # For an account: the one to make a CA administrator, or to reset.
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     # For a profile: the version it starts from, and the whole content proposed
     # (the same as that version's to approve its exception as it is).
     base_version: Mapped[int | None] = mapped_column(Integer)
     content: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     content_sha256: Mapped[bytes | None] = mapped_column(LargeBinary(32))
     # For a CA's new certificate: its DER, in base64, and its SHA-256.
+    # For a reset: the SHA-256 of the setup link given to the one who proposed it.
     # For a CA: the revocation reason.
     reason: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(Text, default="open")
@@ -421,5 +442,6 @@ class Proposal(Base):
 
     authority: Mapped[CertificateAuthority | None] = relationship()
     profile: Mapped[Profile | None] = relationship()
+    user: Mapped[User | None] = relationship(foreign_keys=[user_id])
     proposed_by: Mapped[User] = relationship(foreign_keys=[proposed_by_id])
     decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])

@@ -34,6 +34,18 @@ msgid "%(answered)s of %(valid)s valid ones"
 msgstr ""
 
 #, python-format
+msgid "%(by)s holds the account's new setup link."
+msgstr ""
+
+#, python-format
+msgid "%(by)s proposes to make the account %(name)s a CA administrator."
+msgstr ""
+
+#, python-format
+msgid "%(by)s proposes to reset the CA administrator %(name)s."
+msgstr ""
+
+#, python-format
 msgid "%(field)s:"
 msgstr ""
 
@@ -660,10 +672,21 @@ msgid "Approve: give %(name)s its new issuer"
 msgstr ""
 
 #, python-format
+msgid "Approve: make %(name)s a CA administrator"
+msgstr ""
+
+#, python-format
+msgid "Approve: reset %(name)s"
+msgstr ""
+
+#, python-format
 msgid "Approve: revoke %(name)s"
 msgstr ""
 
 msgid "Approved and carried out."
+msgstr ""
+
+msgid "Approved and done."
 msgstr ""
 
 #, python-format
@@ -755,6 +778,9 @@ msgstr ""
 msgid "Authorities"
 msgstr ""
 
+msgid "Awaiting a CA administrator"
+msgstr ""
+
 msgid "Awaiting a second CA administrator"
 msgstr ""
 
@@ -796,11 +822,26 @@ msgstr ""
 msgid "Bring the schema up to date after an upgrade:"
 msgstr ""
 
+msgid "By"
+msgstr ""
+
 #, python-format
 msgid "CA %(name)s"
 msgstr ""
 
 msgid "CA administrator"
+msgstr ""
+
+#, python-format
+msgid "CA administrator role, proposed by %(by)s on %(time)s"
+msgstr ""
+
+#, python-format
+msgid "CA administrators named or reset in the last %(days)d days"
+msgstr ""
+
+#, python-format
+msgid "CA administrators whose setup link %(name)s had"
 msgstr ""
 
 msgid "CA certificates"
@@ -957,6 +998,12 @@ msgid "Check before starting the services:"
 msgstr ""
 
 msgid "Check it in the ceremony"
+msgstr ""
+
+#, python-format
+msgid ""
+"Check it with %(by)s and with the owner of the account, by other means "
+"than AINECA, then approve it: it is done at once."
 msgstr ""
 
 msgid ""
@@ -1237,6 +1284,10 @@ msgid "Domains"
 msgstr ""
 
 #, python-format
+msgid "Done on the server, by %(actor)s."
+msgstr ""
+
+#, python-format
 msgid "Download %(file)s"
 msgstr ""
 
@@ -1474,7 +1525,19 @@ msgstr ""
 #, python-format
 msgid ""
 "Give this link to %(name)s through a channel you trust, such as in person"
+" or by phone. It opens nothing until a CA administrator agrees to the "
+"reset; then it works once, for 72 hours. It is not shown again."
+msgstr ""
+
+#, python-format
+msgid ""
+"Give this link to %(name)s through a channel you trust, such as in person"
 " or by phone. It works once, for 72 hours, and is not shown again."
+msgstr ""
+
+msgid ""
+"Given once another CA administrator agrees, or on the server with aineca-"
+"manage."
 msgstr ""
 
 msgid "Go to a given revision:"
@@ -1603,6 +1666,11 @@ msgid ""
 msgstr ""
 
 msgid ""
+"If you did not expect it, check it with them at once, by other means than"
+" AINECA:"
+msgstr ""
+
+msgid ""
 "If you did not make this change, tell your organisation's administrators "
 "at once: someone else may be using your account."
 msgstr ""
@@ -1652,6 +1720,9 @@ msgstr ""
 msgid "Issuing CA"
 msgstr ""
 
+msgid "It is about your own account: another CA administrator approves it."
+msgstr ""
+
 msgid ""
 "It issues nothing any more, and programs that check its issuer's CRL "
 "refuse all its certificates. Make another CA, with a new key."
@@ -1660,9 +1731,15 @@ msgstr ""
 msgid "It stays in this page and is forgotten when you leave it."
 msgstr ""
 
+msgid "It waits for a CA administrator. Withdraw it from the account's page."
+msgstr ""
+
 msgid ""
 "It waits for a second CA administrator. Nothing changes until one "
 "approves it."
+msgstr ""
+
+msgid "It waits for the agreement of another CA administrator."
 msgstr ""
 
 #, python-format
@@ -1699,6 +1776,9 @@ msgid ""
 "Its revocation reaches the CRL when the next one is made in a ceremony. "
 "Programs that check certificates refuse this one once their copy of the "
 "list is renewed after that."
+msgstr ""
+
+msgid "Its roles now"
 msgstr ""
 
 #, python-format
@@ -1945,6 +2025,9 @@ msgstr ""
 msgid "Name, serial number or subscriber"
 msgstr ""
 
+msgid "Named"
+msgstr ""
+
 msgid ""
 "Needed when no signer of this instance holds the key that signed it, as "
 "for an offline root: if the file was replaced on the way, it is refused. "
@@ -1955,6 +2038,10 @@ msgid "Networks"
 msgstr ""
 
 msgid "Never set up your account? Get a setup link by e-mail"
+msgstr ""
+
+#, python-format
+msgid "New CA administrator: %(name)s"
 msgstr ""
 
 msgid "New certificate SHA-256"
@@ -2274,6 +2361,9 @@ msgstr ""
 msgid "Only an active CA administrator may do this."
 msgstr ""
 
+msgid "Only an active administrator may propose this."
+msgstr ""
+
 #, python-format
 msgid ""
 "Only for an account that is a subscriber and nothing else. The link goes "
@@ -2504,6 +2594,10 @@ msgstr ""
 msgid "Proposed by"
 msgstr ""
 
+#, python-format
+msgid "Proposed by %(by)s, agreed to by %(agreed)s."
+msgstr ""
+
 msgid ""
 "Proposed. A second CA administrator approves it on this page, or under "
 "Second approvals."
@@ -2515,7 +2609,19 @@ msgid ""
 msgstr ""
 
 #, python-format
+msgid "Proposed: CA administrator %(name)s"
+msgstr ""
+
+#, python-format
 msgid "Proposed: enabling profile %(name)s, with its exception"
+msgstr ""
+
+#, python-format
+msgid "Proposed: making %(name)s a CA administrator"
+msgstr ""
+
+#, python-format
+msgid "Proposed: resetting the CA administrator %(name)s"
 msgstr ""
 
 msgid "Protocols"
@@ -2727,7 +2833,25 @@ msgid ""
 " when."
 msgstr ""
 
+msgid "Reset"
+msgstr ""
+
 msgid "Reset and make a setup link"
+msgstr ""
+
+#, python-format
+msgid ""
+"Reset proposed. Nothing is removed yet: %(name)s is a CA administrator, "
+"so another CA administrator agrees to it first, on the page of what "
+"awaits a second CA administrator."
+msgstr ""
+
+#, python-format
+msgid "Reset, proposed by %(by)s on %(time)s"
+msgstr ""
+
+#, python-format
+msgid "Reset: CA administrator %(name)s"
 msgstr ""
 
 msgid "Revocation list (CRL)"
@@ -2772,8 +2896,10 @@ msgstr ""
 
 msgid ""
 "Revoking a CA, and opening or widening an exception to the cryptographic "
-"floor, take two CA administrators: one proposes, another approves. Only "
-"the one who proposed may withdraw it."
+"floor, take two CA administrators: one proposes, another approves. Making"
+" an account a CA administrator, or resetting one, from the pages or the "
+"API: an administrator proposes, a CA administrator approves. Only the one"
+" who proposed may withdraw it."
 msgstr ""
 
 #, python-format
@@ -2849,6 +2975,11 @@ msgid "Saved by %(author)s on"
 msgstr ""
 
 msgid "Saved."
+msgstr ""
+
+msgid ""
+"Saved. The CA administrator role waits for the agreement of a CA "
+"administrator."
 msgstr ""
 
 msgid ""
@@ -3217,6 +3348,16 @@ msgstr ""
 msgid "Text to sign"
 msgstr ""
 
+msgid ""
+"The CA administrator role is given, and a CA administrator reset, once "
+"another CA administrator agrees, or on the server with aineca-manage."
+msgstr ""
+
+msgid ""
+"The CA administrator role waits for the agreement of a CA administrator; "
+"the account has its other roles now."
+msgstr ""
+
 msgid "The CA for this kind of key has expired: it issues nothing any more."
 msgstr ""
 
@@ -3248,6 +3389,10 @@ msgid ""
 msgstr ""
 
 msgid "The CRL's signature does not verify with the key of this CA."
+msgstr ""
+
+#, python-format
+msgid "The account %(name)s is now a CA administrator."
 msgstr ""
 
 #, python-format
@@ -3534,6 +3679,12 @@ msgid "The owner is no longer entitled to it"
 msgstr ""
 
 msgid "The owner left or changed organisation"
+msgstr ""
+
+#, python-format
+msgid ""
+"The password and second factors of the CA administrator %(name)s were "
+"removed, and a setup link given to %(by)s."
 msgstr ""
 
 msgid "The password cannot be the user name."
@@ -3851,6 +4002,18 @@ msgstr ""
 msgid ""
 "This account has profiles that are not yours: an administrator, or an "
 "officer of all its profiles, changes or resets it."
+msgstr ""
+
+msgid "This account is a CA administrator already."
+msgstr ""
+
+msgid ""
+"This account is a CA administrator: another CA administrator agrees to "
+"its reset first. You get the link now; it opens once the reset is agreed "
+"to."
+msgstr ""
+
+msgid "This account is not a CA administrator."
 msgstr ""
 
 msgid "This account is not a registration officer."
@@ -4363,6 +4526,9 @@ msgid ""
 "security key or an authenticator application."
 msgstr ""
 
+msgid "What"
+msgstr ""
+
 msgid ""
 "What are the certificates for? The template fills the form in; you can "
 "change everything afterwards."
@@ -4394,6 +4560,9 @@ msgid "What was asked for"
 msgstr ""
 
 msgid "What you asked for"
+msgstr ""
+
+msgid "When"
 msgstr ""
 
 msgid ""
@@ -4550,10 +4719,17 @@ msgid ""
 " it."
 msgstr ""
 
-msgid "You cannot disable your own account."
+msgid ""
+"You cannot change your own roles or reset your own account here: another "
+"administrator does it, or the server with aineca-manage."
 msgstr ""
 
-msgid "You cannot remove your own administrator role or disable your own account."
+msgid ""
+"You cannot change your own roles: another administrator does it, or the "
+"server with aineca-manage."
+msgstr ""
+
+msgid "You cannot disable your own account."
 msgstr ""
 
 msgid ""
@@ -4593,6 +4769,11 @@ msgid "You have no certificate yet."
 msgstr ""
 
 msgid "You may not write on this request."
+msgstr ""
+
+msgid ""
+"You opened or last reset the account of the one who proposed it: another "
+"CA administrator approves it."
 msgstr ""
 
 msgid ""
@@ -5038,6 +5219,10 @@ msgid "options"
 msgstr ""
 
 msgid "positional arguments"
+msgstr ""
+
+#, python-format
+msgid "proposal %(number)s"
 msgstr ""
 
 msgid "read and answer those of any request"

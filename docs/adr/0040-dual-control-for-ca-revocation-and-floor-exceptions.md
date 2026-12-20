@@ -1,7 +1,8 @@
 # ADR 0040: Two CA administrators to revoke a CA or to open a floor exception
 
 - Status: Accepted (decided by Max on 2026-12-17; to apply as written, he
-  confirmed on 2026-12-18)
+  confirmed on 2026-12-18); amended on 2026-12-20 (who names a CA
+  administrator)
 - Date: 2026-12-17
 - Amends: "dual control left for later" in
   [ADR 0027](0027-accounts-sign-in-and-roles.md), and who sets the exception of
@@ -100,3 +101,32 @@ Decided by Max on 2026-12-18.
   and the signer checks what its CA issued under each of its certificates. A
   CA whose key a signer holds or held, or that has earlier certificates, is
   never removed, so that importing it again cannot give it another issuer.
+
+## Amendment (2026-12-20): who names a CA administrator
+
+Decided by Max on 2026-12-20, after the second end-of-phase-1 audit (A2-H3).
+
+- **The CA administrator role is given, and a CA administrator reset, only on
+  the server or with a CA administrator's agreement.** On the server,
+  `aineca-manage user` does it at once. In the pages and the API, an
+  administrator proposes (`user.ca`, `user.reset`), and a CA administrator
+  approves: neither the one who proposed nor the account itself, and under the
+  same rules as above. Ticking the role makes the proposal; the account keeps
+  its other roles meanwhile. A reset proposed gives its setup link to the
+  administrator at once, and the link opens nothing until the reset is
+  approved; the account keeps its credentials until then.
+- **No one changes their own roles**, in the pages or the API.
+- **Each time is known.** The audit entry that names or resets a CA
+  administrator says so, with the proposal agreed to, if any; the CA
+  administrators whose address is confirmed get a short e-mail, in English and
+  French; their page of second approvals lists those named or reset in the
+  last 30 days, and shows on a proposal which CA administrators' setup links
+  its author had.
+- **The second person check goes both ways.** Besides the rules above, an
+  approver who opened or last reset the proposer's account does not count.
+  For a role given or an account reset with an agreement, the one who had the
+  setup link or chose the account is the administrator who proposed it, not
+  the CA administrator who agreed.
+- A proposal about an account ends when its author is disabled, reset or loses
+  the administrator role. The first CA administrators of an installation are
+  named on the server.

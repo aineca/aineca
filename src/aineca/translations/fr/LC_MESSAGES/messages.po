@@ -37,6 +37,18 @@ msgid "%(answered)s of %(valid)s valid ones"
 msgstr "%(answered)s sur %(valid)s valides"
 
 #, python-format
+msgid "%(by)s holds the account's new setup link."
+msgstr "%(by)s détient le nouveau lien de configuration du compte."
+
+#, python-format
+msgid "%(by)s proposes to make the account %(name)s a CA administrator."
+msgstr "%(by)s propose de faire du compte %(name)s un administrateur d'AC."
+
+#, python-format
+msgid "%(by)s proposes to reset the CA administrator %(name)s."
+msgstr "%(by)s propose de réinitialiser l'administrateur d'AC %(name)s."
+
+#, python-format
 msgid "%(field)s:"
 msgstr "%(field)s :"
 
@@ -818,11 +830,22 @@ msgid "Approve: give %(name)s its new issuer"
 msgstr "Approuver : donner à %(name)s sa nouvelle émettrice"
 
 #, python-format
+msgid "Approve: make %(name)s a CA administrator"
+msgstr "Approuver : faire de %(name)s un administrateur d'AC"
+
+#, python-format
+msgid "Approve: reset %(name)s"
+msgstr "Approuver : réinitialiser %(name)s"
+
+#, python-format
 msgid "Approve: revoke %(name)s"
 msgstr "Approuver : révoquer %(name)s"
 
 msgid "Approved and carried out."
 msgstr "Approuvé et exécuté."
+
+msgid "Approved and done."
+msgstr "Approuvé et fait."
 
 #, python-format
 msgid "Approved on %(time)s."
@@ -926,6 +949,9 @@ msgstr "Auteur de la demande, %(name)s"
 msgid "Authorities"
 msgstr "Autorités"
 
+msgid "Awaiting a CA administrator"
+msgstr "En attente d'un administrateur d'AC"
+
 msgid "Awaiting a second CA administrator"
 msgstr "En attente d'un second administrateur d'AC"
 
@@ -972,12 +998,27 @@ msgstr "Corps (JSON)"
 msgid "Bring the schema up to date after an upgrade:"
 msgstr "Mettre le schéma à jour après une mise à jour :"
 
+msgid "By"
+msgstr "Par"
+
 #, python-format
 msgid "CA %(name)s"
 msgstr "AC %(name)s"
 
 msgid "CA administrator"
 msgstr "Administrateur d'AC"
+
+#, python-format
+msgid "CA administrator role, proposed by %(by)s on %(time)s"
+msgstr "Rôle d'administrateur d'AC, proposé par %(by)s le %(time)s"
+
+#, python-format
+msgid "CA administrators named or reset in the last %(days)d days"
+msgstr "Administrateurs d'AC nommés ou réinitialisés ces %(days)d derniers jours"
+
+#, python-format
+msgid "CA administrators whose setup link %(name)s had"
+msgstr "Administrateurs d'AC dont %(name)s a eu le lien de configuration"
 
 msgid "CA certificates"
 msgstr "Certificats des AC"
@@ -1147,6 +1188,14 @@ msgstr "Vérifier avant de démarrer les services :"
 
 msgid "Check it in the ceremony"
 msgstr "Le vérifier pendant la cérémonie"
+
+#, python-format
+msgid ""
+"Check it with %(by)s and with the owner of the account, by other means "
+"than AINECA, then approve it: it is done at once."
+msgstr ""
+"Vérifiez-le auprès de %(by)s et du titulaire du compte, par un autre "
+"moyen qu'AINECA, puis approuvez : c'est fait aussitôt."
 
 msgid ""
 "Check that the subscriber is who they claim to be, and controls the names"
@@ -1441,6 +1490,10 @@ msgid "Domains"
 msgstr "Domaines"
 
 #, python-format
+msgid "Done on the server, by %(actor)s."
+msgstr "Fait sur le serveur, par %(actor)s."
+
+#, python-format
 msgid "Download %(file)s"
 msgstr "Télécharger %(file)s"
 
@@ -1707,11 +1760,29 @@ msgstr ""
 #, python-format
 msgid ""
 "Give this link to %(name)s through a channel you trust, such as in person"
+" or by phone. It opens nothing until a CA administrator agrees to the "
+"reset; then it works once, for 72 hours. It is not shown again."
+msgstr ""
+"Donnez ce lien à %(name)s par un moyen sûr, en personne ou par téléphone "
+"par exemple. Il n'ouvre rien tant qu'un administrateur d'AC n'a pas "
+"accepté la réinitialisation ; ensuite, il sert une fois, pendant 72 "
+"heures. Il n'est plus affiché."
+
+#, python-format
+msgid ""
+"Give this link to %(name)s through a channel you trust, such as in person"
 " or by phone. It works once, for 72 hours, and is not shown again."
 msgstr ""
 "Transmettez ce lien à %(name)s par un canal de confiance, par exemple en "
 "personne ou par téléphone. Il ne sert qu'une fois, pendant 72 heures, et "
 "ne sera plus affiché."
+
+msgid ""
+"Given once another CA administrator agrees, or on the server with aineca-"
+"manage."
+msgstr ""
+"Donné une fois qu'un autre administrateur d'AC l'accepte, ou sur le "
+"serveur avec aineca-manage."
 
 msgid "Go to a given revision:"
 msgstr "Aller à une révision donnée :"
@@ -1876,6 +1947,13 @@ msgstr ""
 "prendre votre compte."
 
 msgid ""
+"If you did not expect it, check it with them at once, by other means than"
+" AINECA:"
+msgstr ""
+"Si vous ne vous y attendiez pas, vérifiez-le aussitôt auprès d'eux, par "
+"un autre moyen qu'AINECA :"
+
+msgid ""
 "If you did not make this change, tell your organisation's administrators "
 "at once: someone else may be using your account."
 msgstr ""
@@ -1928,6 +2006,11 @@ msgstr "Émettrice actuelle"
 msgid "Issuing CA"
 msgstr "AC émettrice"
 
+msgid "It is about your own account: another CA administrator approves it."
+msgstr ""
+"Cela concerne votre propre compte : un autre administrateur d'AC "
+"l'approuve."
+
 msgid ""
 "It issues nothing any more, and programs that check its issuer's CRL "
 "refuse all its certificates. Make another CA, with a new key."
@@ -1939,12 +2022,18 @@ msgstr ""
 msgid "It stays in this page and is forgotten when you leave it."
 msgstr "Il reste dans cette page et disparaît quand vous la quittez."
 
+msgid "It waits for a CA administrator. Withdraw it from the account's page."
+msgstr "Elle attend un administrateur d'AC. Retirez-la depuis la page du compte."
+
 msgid ""
 "It waits for a second CA administrator. Nothing changes until one "
 "approves it."
 msgstr ""
 "Elle attend un second administrateur d'AC. Rien ne change tant qu'il ne "
 "l'a pas approuvée."
+
+msgid "It waits for the agreement of another CA administrator."
+msgstr "Cela attend l'accord d'un autre administrateur d'AC."
 
 #, python-format
 msgid "It works once, for %(hours)d hours."
@@ -1990,6 +2079,9 @@ msgstr ""
 "Sa révocation entre dans la CRL quand la prochaine est faite en "
 "cérémonie. Les programmes qui vérifient les certificats refusent celui-ci"
 " une fois leur copie de la liste renouvelée après cela."
+
+msgid "Its roles now"
+msgstr "Ses rôles actuels"
 
 #, python-format
 msgid "Job %(id)s"
@@ -2266,6 +2358,9 @@ msgstr "Nom de cette clé, pour la reconnaître plus tard"
 msgid "Name, serial number or subscriber"
 msgstr "Nom, numéro de série ou abonné"
 
+msgid "Named"
+msgstr "Nommé"
+
 msgid ""
 "Needed when no signer of this instance holds the key that signed it, as "
 "for an offline root: if the file was replaced on the way, it is refused. "
@@ -2283,6 +2378,10 @@ msgid "Never set up your account? Get a setup link by e-mail"
 msgstr ""
 "Vous n'avez jamais configuré votre compte ? Recevoir un lien de "
 "configuration par e-mail"
+
+#, python-format
+msgid "New CA administrator: %(name)s"
+msgstr "Nouvel administrateur d'AC : %(name)s"
 
 msgid "New certificate SHA-256"
 msgstr "SHA-256 du nouveau certificat"
@@ -2677,6 +2776,9 @@ msgstr ""
 msgid "Only an active CA administrator may do this."
 msgstr "Seul un administrateur d'AC actif peut le faire."
 
+msgid "Only an active administrator may propose this."
+msgstr "Seul un administrateur actif peut proposer cela."
+
 #, python-format
 msgid ""
 "Only for an account that is a subscriber and nothing else. The link goes "
@@ -2932,6 +3034,10 @@ msgstr "Proposer de révoquer %(name)s"
 msgid "Proposed by"
 msgstr "Proposée par"
 
+#, python-format
+msgid "Proposed by %(by)s, agreed to by %(agreed)s."
+msgstr "Proposé par %(by)s, accepté par %(agreed)s."
+
 msgid ""
 "Proposed. A second CA administrator approves it on this page, or under "
 "Second approvals."
@@ -2947,8 +3053,20 @@ msgstr ""
 " Secondes approbations : rien ne change d'ici là."
 
 #, python-format
+msgid "Proposed: CA administrator %(name)s"
+msgstr "Proposé : administrateur d'AC %(name)s"
+
+#, python-format
 msgid "Proposed: enabling profile %(name)s, with its exception"
 msgstr "Activation proposée du profil %(name)s, avec son exception"
+
+#, python-format
+msgid "Proposed: making %(name)s a CA administrator"
+msgstr "Proposé : faire de %(name)s un administrateur d'AC"
+
+#, python-format
+msgid "Proposed: resetting the CA administrator %(name)s"
+msgstr "Proposé : réinitialiser l'administrateur d'AC %(name)s"
 
 msgid "Protocols"
 msgstr "Protocoles"
@@ -3178,8 +3296,29 @@ msgstr ""
 "Obligatoire si vous autorisez une de ces clés : quels clients en ont "
 "besoin, et jusqu'à quand."
 
+msgid "Reset"
+msgstr "Réinitialisé"
+
 msgid "Reset and make a setup link"
 msgstr "Réinitialiser et créer un lien de configuration"
+
+#, python-format
+msgid ""
+"Reset proposed. Nothing is removed yet: %(name)s is a CA administrator, "
+"so another CA administrator agrees to it first, on the page of what "
+"awaits a second CA administrator."
+msgstr ""
+"Réinitialisation proposée. Rien n'est encore supprimé : %(name)s est "
+"administrateur d'AC, donc un autre administrateur d'AC l'accepte d'abord,"
+" sur la page de ce qui attend un second administrateur d'AC."
+
+#, python-format
+msgid "Reset, proposed by %(by)s on %(time)s"
+msgstr "Réinitialisation, proposée par %(by)s le %(time)s"
+
+#, python-format
+msgid "Reset: CA administrator %(name)s"
+msgstr "Réinitialisé : administrateur d'AC %(name)s"
 
 msgid "Revocation list (CRL)"
 msgstr "Liste de révocation (CRL)"
@@ -3224,12 +3363,17 @@ msgstr "Révoquer cette AC"
 
 msgid ""
 "Revoking a CA, and opening or widening an exception to the cryptographic "
-"floor, take two CA administrators: one proposes, another approves. Only "
-"the one who proposed may withdraw it."
+"floor, take two CA administrators: one proposes, another approves. Making"
+" an account a CA administrator, or resetting one, from the pages or the "
+"API: an administrator proposes, a CA administrator approves. Only the one"
+" who proposed may withdraw it."
 msgstr ""
-"Révoquer une AC, et ouvrir ou élargir une exception au plancher "
-"cryptographique, demandent deux administrateurs d'AC : l'un propose, un "
-"autre approuve. Seul celui qui a proposé peut retirer sa proposition."
+"Révoquer une AC, ouvrir ou élargir une exception au plancher "
+"cryptographique demandent deux administrateurs d'AC : l'un propose, un "
+"autre approuve. Faire d'un compte un administrateur d'AC, ou en "
+"réinitialiser un, depuis les pages ou l'API : un administrateur propose, "
+"un administrateur d'AC approuve. Seul celui qui a proposé peut retirer la"
+" proposition."
 
 #, python-format
 msgid "Role needed: %(roles)s."
@@ -3312,6 +3456,13 @@ msgstr "Enregistrée par %(author)s le"
 
 msgid "Saved."
 msgstr "Enregistré."
+
+msgid ""
+"Saved. The CA administrator role waits for the agreement of a CA "
+"administrator."
+msgstr ""
+"Enregistré. Le rôle d'administrateur d'AC attend l'accord d'un "
+"administrateur d'AC."
 
 msgid ""
 "Say whether the database's schema is the one this version needs. Exits "
@@ -3726,6 +3877,21 @@ msgstr "Message d'essai"
 msgid "Text to sign"
 msgstr "Texte à signer"
 
+msgid ""
+"The CA administrator role is given, and a CA administrator reset, once "
+"another CA administrator agrees, or on the server with aineca-manage."
+msgstr ""
+"Le rôle d'administrateur d'AC se donne, et un administrateur d'AC se "
+"réinitialise, avec l'accord d'un autre administrateur d'AC, ou sur le "
+"serveur avec aineca-manage."
+
+msgid ""
+"The CA administrator role waits for the agreement of a CA administrator; "
+"the account has its other roles now."
+msgstr ""
+"Le rôle d'administrateur d'AC attend l'accord d'un administrateur d'AC ; "
+"le compte a déjà ses autres rôles."
+
 msgid "The CA for this kind of key has expired: it issues nothing any more."
 msgstr "L'AC de ce type de clé a expiré : elle n'émet plus rien."
 
@@ -3766,6 +3932,10 @@ msgstr ""
 
 msgid "The CRL's signature does not verify with the key of this CA."
 msgstr "La signature de la CRL ne se vérifie pas avec la clé de cette AC."
+
+#, python-format
+msgid "The account %(name)s is now a CA administrator."
+msgstr "Le compte %(name)s est désormais administrateur d'AC."
 
 #, python-format
 msgid ""
@@ -4150,6 +4320,14 @@ msgstr "Le titulaire n'y a plus droit"
 
 msgid "The owner left or changed organisation"
 msgstr "Le titulaire est parti ou a changé d'organisation"
+
+#, python-format
+msgid ""
+"The password and second factors of the CA administrator %(name)s were "
+"removed, and a setup link given to %(by)s."
+msgstr ""
+"Le mot de passe et les seconds facteurs de l'administrateur d'AC %(name)s"
+" ont été supprimés, et un lien de configuration donné à %(by)s."
 
 msgid "The password cannot be the user name."
 msgstr "Le mot de passe ne peut pas être le nom d'utilisateur."
@@ -4541,6 +4719,21 @@ msgid ""
 msgstr ""
 "Ce compte a des profils qui ne sont pas les vôtres : un administrateur, "
 "ou un opérateur de tous ses profils, le modifie ou le réinitialise."
+
+msgid "This account is a CA administrator already."
+msgstr "Ce compte est déjà administrateur d'AC."
+
+msgid ""
+"This account is a CA administrator: another CA administrator agrees to "
+"its reset first. You get the link now; it opens once the reset is agreed "
+"to."
+msgstr ""
+"Ce compte est administrateur d'AC : un autre administrateur d'AC accepte "
+"d'abord sa réinitialisation. Vous recevez le lien maintenant ; il s'ouvre"
+" une fois la réinitialisation acceptée."
+
+msgid "This account is not a CA administrator."
+msgstr "Ce compte n'est pas administrateur d'AC."
 
 msgid "This account is not a registration officer."
 msgstr "Ce compte n'est pas celui d'un opérateur d'AE."
@@ -5143,6 +5336,9 @@ msgstr ""
 "Bienvenue, %(name)s. Choisissez un mot de passe, puis ajoutez un second "
 "facteur : une clé de sécurité ou une application d'authentification."
 
+msgid "What"
+msgstr "Quoi"
+
 msgid ""
 "What are the certificates for? The template fills the form in; you can "
 "change everything afterwards."
@@ -5177,6 +5373,9 @@ msgstr "Ce qui a été demandé"
 
 msgid "What you asked for"
 msgstr "Ce que vous avez demandé"
+
+msgid "When"
+msgstr "Quand"
 
 msgid ""
 "When a ceremony renews this certificate with the same key, replace it "
@@ -5378,13 +5577,23 @@ msgstr ""
 "Vous êtes devenu administrateur d'AC après la proposition : un autre "
 "l'approuve."
 
+msgid ""
+"You cannot change your own roles or reset your own account here: another "
+"administrator does it, or the server with aineca-manage."
+msgstr ""
+"Vous ne pouvez ni changer vos propres rôles ni réinitialiser votre propre"
+" compte ici : un autre administrateur le fait, ou le serveur avec aineca-"
+"manage."
+
+msgid ""
+"You cannot change your own roles: another administrator does it, or the "
+"server with aineca-manage."
+msgstr ""
+"Vous ne pouvez pas changer vos propres rôles : un autre administrateur le"
+" fait, ou le serveur avec aineca-manage."
+
 msgid "You cannot disable your own account."
 msgstr "Vous ne pouvez pas désactiver votre propre compte."
-
-msgid "You cannot remove your own administrator role or disable your own account."
-msgstr ""
-"Vous ne pouvez ni retirer votre propre rôle d'administrateur, ni "
-"désactiver votre propre compte."
 
 msgid ""
 "You cannot request certificates yet: ask the registration authority for a"
@@ -5438,6 +5647,13 @@ msgstr "Vous n'avez pas encore de certificat."
 
 msgid "You may not write on this request."
 msgstr "Vous ne pouvez pas écrire sur cette demande."
+
+msgid ""
+"You opened or last reset the account of the one who proposed it: another "
+"CA administrator approves it."
+msgstr ""
+"Vous avez ouvert ou réinitialisé en dernier le compte de celui qui l'a "
+"proposé : un autre administrateur d'AC l'approuve."
 
 msgid ""
 "You were not attached to this profile when the request was filed: the "
@@ -5935,6 +6151,10 @@ msgstr "options"
 
 msgid "positional arguments"
 msgstr "arguments positionnels"
+
+#, python-format
+msgid "proposal %(number)s"
+msgstr "proposition %(number)s"
 
 msgid "read and answer those of any request"
 msgstr "lire et répondre à ceux de toute demande"

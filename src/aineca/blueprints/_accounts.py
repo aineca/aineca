@@ -35,7 +35,15 @@ def account_error(error: AccountError, **own: str) -> str:
             "display-name": _("This name is too long, or holds control or invisible characters."),
             "email": _("This is not an e-mail address AINECA can write to."),
             "role": _("Unknown role."),
-            "self": _("You cannot remove your own administrator role or disable your own account."),
+            "self": _("You cannot disable your own account."),
+            "self-roles": _(
+                "You cannot change your own roles: another administrator does it, or the "
+                "server with aineca-manage."
+            ),
+            "ca-agreement": _(
+                "The CA administrator role is given, and a CA administrator reset, once "
+                "another CA administrator agrees, or on the server with aineca-manage."
+            ),
             "last-admin": _("AINECA needs at least one active administrator."),
             "email-taken": _(
                 "Another account has confirmed this address. Use another one: "

@@ -20,8 +20,10 @@
   </ul>
   {%- endif %}
 </div>
+{%- elif proposed %}
+<p class="status-message status-message--ok" role="status">{{ _("Saved. The CA administrator role waits for the agreement of a CA administrator.") }}</p>
 {%- elif last_done() %}
-<p class="status-message status-message--ok" role="status">{{ _("Saved.") if last_done() == "saved" else _("Token revoked.") }}</p>
+<p class="status-message status-message--ok" role="status">{{ {"saved": _("Saved."), "withdrawn": _("Proposal withdrawn.")}.get(last_done(), _("Token revoked.")) }}</p>
 {%- endif %}
 {% include "auth/_error.html" %}
 <section class="panel" aria-labelledby="facts-heading">
@@ -39,6 +41,24 @@
   </dl>
 </section>
 {%- set manage = can("users.manage") %}
+{%- set me = current_user() %}
+{%- if proposals %}
+<section class="panel" aria-labelledby="proposals-heading">
+  <h2 id="proposals-heading">{{ _("Awaiting a CA administrator") }}</h2>
+  <ul class="plain-list">
+    {%- for proposal in proposals %}
+    <li>{{ _("CA administrator role, proposed by %(by)s on %(time)s", by=proposal.proposed_by.username, time=utc(proposal.proposed_at)) if proposal.kind == "user.ca" else _("Reset, proposed by %(by)s on %(time)s", by=proposal.proposed_by.username, time=utc(proposal.proposed_at)) }}
+      {%- if manage and me and me.id == proposal.proposed_by_id %}
+      <form class="inline-form" method="post" action="{{ url_for('users.withdraw', username=user.username, number=proposal.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="button button--secondary">{{ _("Withdraw my proposal") }}</button>
+      </form>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
 <section class="panel" aria-labelledby="edit-heading">
   <h2 id="edit-heading">{{ _("Account and roles") }}</h2>
   <form class="form-narrow" method="post" action="{{ url_for('users.update', username=user.username) }}">
@@ -51,9 +71,16 @@
       <label for="email">{{ _("E-mail") }}</label>
       <input id="email" name="email" type="email" value="{{ user.email }}" maxlength="200" autocomplete="off"{% if not manage %} disabled{% endif %}>
     </div>
-    {%- with selected=user.role_names, disabled=not manage %}
+    {%- set own = me and me.id == user.id %}
+    {%- with selected=user.role_names, disabled=not manage or own %}
     {% include "users/_role_fields.html" %}
     {%- endwith %}
+    {%- if manage and own %}
+    {%- for role in user.role_names %}
+    <input type="hidden" name="roles" value="{{ role }}">
+    {%- endfor %}
+    <p class="hint">{{ _("You cannot change your own roles: another administrator does it, or the server with aineca-manage.") }}</p>
+    {%- endif %}
     <div class="field">
       <div class="check">
       <input id="active" name="active" type="checkbox" value="1"{% if user.active %} checked{% endif %}{% if not manage %} disabled{% endif %}>
@@ -86,6 +113,9 @@
 <section class="panel" aria-labelledby="reset-heading">
   <h2 id="reset-heading">{{ _("Lost factor") }}</h2>
   <p>{{ _("When the owner lost a security key or phone, or a credential may have leaked: remove the password, second factors, API tokens and client certificates, end every session, and make a new setup link.") }}</p>
+  {%- if "ca" in user.role_names %}
+  <p>{{ _("This account is a CA administrator: another CA administrator agrees to its reset first. You get the link now; it opens once the reset is agreed to.") }}</p>
+  {%- endif %}
   {%- if not user.active %}
   <div class="notice"><p>{{ _("The account is disabled: its setup link will open only once you enable it, within 72 hours. Reset it first if its credentials leaked.") }}</p></div>
   {%- endif %}
