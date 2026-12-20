@@ -17,6 +17,8 @@ import hashlib
 import logging
 import time
 from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Final
 
 from cryptography import x509
@@ -24,10 +26,10 @@ from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from flask import current_app
 from rq.job import JobStatus
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql import ColumnElement
 
 from aineca import audit, authorities, dual, registration, revocation
@@ -90,13 +92,31 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
         if ca is None or ca.expired:
             return None
         last = revocation.latest_crl(session, ca)
-        if not revocation.outdated(session, ca, last):
-            return None
-        listed = revocation.entries(session, ca, last)
-        number, moment = (last.number + 1 if last else 1), now().replace(microsecond=0)
-        details: dict[str, Any] = {"number": number, "entries": len(listed)}
         try:
-            _check_revoked_below(session, ca, last, listed)
+            kept = _remembered(ca)
+        except IssuanceError as exc:
+            raise _failed(session, store, ca, action="crl.sign", error=exc, details={}) from exc
+        if not _crl_due(session, ca, last, kept):
+            return None
+        before = kept.entries if kept else ()
+        listed = revocation.entries(session, ca, last, before=before)
+        number = max(last.number if last else 0, kept.number if kept else 0) + 1
+        moment = now().replace(microsecond=0)
+        details: dict[str, Any] = {"number": number, "entries": len(listed)}
+        if kept is not None and (last is None or last.fingerprint != kept.fingerprint):
+            # The database lacks the CRL this signer signed last: what it
+            # listed is listed again, whatever the database says now.
+            known = {e.serial for e in revocation.entries(session, ca, last)}
+            restored = sorted(f"{e.serial:x}" for e in listed if e.serial not in known)
+            details["restored"] = restored
+            log.warning(
+                "CA %s: the database lacks CRL %d that this signer signed; %d entries kept",
+                ca.name,
+                kept.number,
+                len(restored),
+            )
+        try:
+            _check_revoked_below(session, ca, last, listed, kept)
             crl = status.make_crl(
                 store,
                 key_of(store, ca),
@@ -136,13 +156,87 @@ def publish_crl(authority_id: int) -> dict[str, Any] | None:
             details={**details, "sha256": fingerprint.hex()},
         )
         session.commit()
+        _remember(ca, der)
         _succeeded("crl.sign", ca)
         log.info("CRL %d of CA %s signed, %d entries", number, ca.name, len(listed))
         return {"number": number}
 
 
+@dataclass(frozen=True)
+class Kept:
+    """The last CRL a signer signed for a CA, as it wrote it down."""
+
+    number: int
+    entries: tuple[Entry, ...]
+    fingerprint: bytes
+
+
+def _memory(ca: CertificateAuthority) -> Path | None:
+    """Where the signer writes down a CA's last CRL: one file per name and key."""
+    found = service.state_dir()
+    if found is None:
+        return None
+    subject = x509.load_der_x509_certificate(ca.certificate).subject.public_bytes()
+    name = hashlib.sha256(ca.public_key_sha256 + subject).hexdigest()
+    return found / f"crl-{name}.der"
+
+
+def _remembered(ca: CertificateAuthority) -> Kept | None:
+    """The last CRL this signer signed for a CA, if it wrote one down.
+
+    Raises:
+        IssuanceError: If the file is there, but the CA did not sign it.
+    """
+    path = _memory(ca)
+    if path is None or not path.exists():
+        return None
+    try:
+        der = path.read_bytes()
+        crl = x509.load_der_x509_crl(der)
+        number = crl.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number
+    except (OSError, ValueError, x509.ExtensionNotFound) as exc:
+        raise IssuanceError(f"{path} cannot be read: {exc}") from exc
+    if not _signed_by(crl, ca):
+        raise IssuanceError(f"{path} is not a CRL of this CA")
+    return Kept(number, revocation.listed_by(ca, der), hashlib.sha256(der).digest())
+
+
+def _signed_by(crl: x509.CertificateRevocationList, ca: CertificateAuthority) -> bool:
+    try:
+        issuer = x509.load_der_x509_certificate(ca.certificate)
+        return crl.issuer == issuer.subject and crl.is_signature_valid(
+            issuer.public_key()  # type: ignore[arg-type]
+        )
+    except (TypeError, ValueError, UnsupportedAlgorithm):
+        return False
+
+
+def _remember(ca: CertificateAuthority, der: bytes) -> None:
+    """Write down the CRL just signed, so that the database cannot make it forget."""
+    path = _memory(ca)
+    if path is None:
+        return
+    try:
+        service.keep(path, der)
+    except OSError as exc:
+        log.error("CA %s: the CRL just signed cannot be written down: %s", ca.name, exc)
+
+
+def _crl_due(
+    session: Session, ca: CertificateAuthority, last: CRL | None, kept: Kept | None
+) -> bool:
+    """Whether a CA needs a new CRL, or the database lacks the last one signed."""
+    if kept is not None and (last is None or last.fingerprint != kept.fingerprint):
+        return True
+    return revocation.outdated(session, ca, last)
+
+
 def _check_revoked_below(
-    session: Session, ca: CertificateAuthority, last: CRL | None, listed: list[Entry]
+    session: Session,
+    ca: CertificateAuthority,
+    last: CRL | None,
+    listed: list[Entry],
+    kept: Kept | None = None,
 ) -> None:
     """List only CA certificates this CA issued, newly revoked by two people.
 
@@ -155,7 +249,7 @@ def _check_revoked_below(
         IssuanceError: If a certificate is not this CA's, or the audit
             chain does not show the revocation.
     """
-    before = _listed_before(ca, last)
+    before = _listed_before(ca, last) | {entry.serial for entry in (kept.entries if kept else ())}
     given = _given_to_cas(session, ca)
     for entry in listed:
         if entry.serial in before:
@@ -172,17 +266,9 @@ def _check_revoked_below(
 
 def _listed_before(ca: CertificateAuthority, last: CRL | None) -> set[int]:
     """The serial numbers of the CA's last CRL, if this CA signed it."""
-    if last is None or not last.entries:
+    if last is None:
         return set()
-    try:
-        crl = x509.load_der_x509_crl(last.crl)
-        issuer = x509.load_der_x509_certificate(ca.certificate)
-        signed = crl.issuer == issuer.subject and crl.is_signature_valid(
-            issuer.public_key()  # type: ignore[arg-type]
-        )
-    except (TypeError, ValueError, UnsupportedAlgorithm):
-        return set()
-    return {entry.serial for entry in revocation.read_entries(crl)} if signed else set()
+    return {entry.serial for entry in revocation.listed_by(ca, last.crl)}
 
 
 def _given_to_cas(
@@ -411,10 +497,30 @@ def certify_ocsp_key(authority_id: int) -> dict[str, Any] | None:
 # OCSP responses -----------------------------------------------------------------------
 
 
-def _lacks_response(name: str, moment: datetime.datetime) -> ColumnElement[bool]:
+def _revoked_here(ca: CertificateAuthority) -> ColumnElement[bool]:
+    """The condition for a certificate to be revoked: itself, or any of its serial number.
+
+    Older releases could hold two CAs for one key: a certificate of the same
+    serial number under either is revoked if one of them is.
+    """
+    other = aliased(Certificate)
+    return or_(
+        Certificate.revoked_at.is_not(None),
+        exists().where(
+            other.serial == Certificate.serial,
+            other.authority_id.in_(revocation.same_key(ca)),
+            other.revoked_at.is_not(None),
+        ),
+    )
+
+
+def _lacks_response(
+    ca: CertificateAuthority, name: str, moment: datetime.datetime
+) -> ColumnElement[bool]:
     """The condition for a certificate to need a new OCSP response.
 
     Args:
+        ca: The CA.
         name: The hash algorithm of the response.
         moment: The time.
 
@@ -425,7 +531,7 @@ def _lacks_response(name: str, moment: datetime.datetime) -> ColumnElement[bool]
         OCSPResponse.certificate_id == Certificate.id,
         OCSPResponse.hash == name,
         OCSPResponse.next_update > moment + OCSP_RENEWAL,
-        (OCSPResponse.status == "revoked") == Certificate.revoked_at.is_not(None),
+        (OCSPResponse.status == "revoked") == _revoked_here(ca),
     )
 
 
@@ -433,7 +539,7 @@ def _due(session: Session, ca: CertificateAuthority, name: str, moment: datetime
     query = select(Certificate.id).where(
         Certificate.authority_id == ca.id,
         Certificate.not_after > moment,
-        _lacks_response(name, moment),
+        _lacks_response(ca, name, moment),
     )
     return session.scalars(query.limit(1)).first() is not None
 
@@ -466,7 +572,7 @@ def _batches(
                     Certificate.authority_id == ca.id,
                     Certificate.not_after > moment,
                     Certificate.id > after,
-                    _lacks_response(name, moment),
+                    _lacks_response(ca, name, moment),
                 )
                 .order_by(Certificate.id)
                 .limit(_BATCH)
@@ -476,6 +582,36 @@ def _batches(
             return
         yield rows
         after = rows[-1].id
+
+
+def _revoked_elsewhere(
+    session: Session, ca: CertificateAuthority, serials: list[str]
+) -> dict[int, Entry]:
+    """Serial numbers revoked under a CA of the same key, each at its first revocation.
+
+    Args:
+        session: The database session.
+        ca: The CA.
+        serials: The serial numbers, in hexadecimal.
+
+    Returns:
+        Their revocations, by serial number.
+    """
+    found: dict[int, Entry] = {}
+    rows = session.execute(
+        select(Certificate.serial, Certificate.revoked_at, Certificate.revocation_reason)
+        .where(
+            Certificate.authority_id.in_(revocation.same_key(ca)),
+            Certificate.revoked_at.is_not(None),
+            Certificate.serial.in_(serials),
+        )
+        .order_by(Certificate.revoked_at.desc())
+    )
+    for serial, date, reason in rows:
+        if date is not None:  # always, by the query
+            number = int(serial, 16)
+            found[number] = Entry(number, date.replace(microsecond=0), reason or "unspecified")
+    return found
 
 
 def _responder_key(
@@ -519,6 +655,9 @@ def sign_ocsp_responses(authority_id: int) -> dict[str, Any] | None:
         certificate = x509.load_der_x509_certificate(present.certificate)
         # Read once: each batch below ends the transaction.
         issuer, responder_end, moment = ca.certificate, present.not_after, now()
+        # What the CA's last CRL lists stays revoked, whatever the rows say.
+        last = revocation.latest_crl(session, ca)
+        listed = {e.serial: e for e in (revocation.listed_by(ca, last.crl) if last else ())}
         try:
             for name in revocation.HASHES:
                 for rows in _batches(session, ca, name, moment):
@@ -527,6 +666,7 @@ def sign_ocsp_responses(authority_id: int) -> dict[str, Any] | None:
                         break
                     this_update = now().replace(microsecond=0)
                     next_update = min(this_update + OCSP_VALIDITY, responder_end)
+                    others = _revoked_elsewhere(session, ca, [row.serial for row in rows])
                     for row in rows:
                         serial = int(row.serial, 16)
                         revoked = (
@@ -536,7 +676,7 @@ def sign_ocsp_responses(authority_id: int) -> dict[str, Any] | None:
                                 row.revocation_reason or "unspecified",
                             )
                             if row.revoked_at
-                            else None
+                            else others.get(serial) or listed.get(serial)
                         )
                         values = {
                             "status": "revoked" if revoked else "good",
@@ -614,7 +754,11 @@ def _plan(session: Session, store: KeyStore) -> Iterator[tuple[str, int]]:
         if ca.expired:
             continue
         if ca.public_key_sha256 in served:
-            if revocation.outdated(session, ca, revocation.latest_crl(session, ca)):
+            try:
+                due = _crl_due(session, ca, revocation.latest_crl(session, ca), _remembered(ca))
+            except IssuanceError:
+                due = True  # the job says why it cannot
+            if due:
                 yield CRL_JOB, ca.id
             public = ocsp_keys.get(ca.hierarchy)
             if public is not None and not ca.is_root and not _certified(session, ca, public):

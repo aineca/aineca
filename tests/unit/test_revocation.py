@@ -244,9 +244,12 @@ def test_a_crl_is_renewed_every_day(app: Flask, keys: SignerStore) -> None:
                 "entries_sha256, imported, crl, fingerprint FROM crls WHERE number = 1"
             )
         )
+        # A day later: the CRL is as it was, older.
+        connection.execute(text("ALTER TABLE crls DISABLE TRIGGER aineca_crl_guard"))
         connection.execute(
             text("UPDATE crls SET this_update = this_update - interval '1 day' WHERE number = 1")
         )
+        connection.execute(text("ALTER TABLE crls ENABLE TRIGGER aineca_crl_guard"))
     publish(app, keys.store)  # type: ignore[arg-type]
     assert _number(_crl(app)) == 2
     with app.app_context():
@@ -1215,6 +1218,8 @@ def test_a_key_imported_twice_before_is_revoked_under_both_names(
         session = get_session()
         ca = authorities.find(session, "issuing-classical")
         assert ca is not None
+        # Older releases could import a key twice.
+        session.execute(text("ALTER TABLE certificate_authorities DISABLE TRIGGER aineca_ca_guard"))
         session.execute(
             text(
                 "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
@@ -1225,6 +1230,7 @@ def test_a_key_imported_twice_before_is_revoked_under_both_names(
             ),
             {"fingerprint": b"\x01" * 32, "id": ca.id},
         )
+        session.execute(text("ALTER TABLE certificate_authorities ENABLE TRIGGER aineca_ca_guard"))
         session.commit()
     _offline(app, "root-classical")
     with pytest.raises(revocation.RevocationError) as caught:
@@ -1313,6 +1319,8 @@ def test_the_signer_refuses_a_key_revoked_under_another_name(app: Flask, keys: S
     assert approve(app, number, "rita")
     with app.app_context():
         session = get_session()
+        # Older releases could import a key twice.
+        session.execute(text("ALTER TABLE certificate_authorities DISABLE TRIGGER aineca_ca_guard"))
         session.execute(
             text(
                 "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
@@ -1324,6 +1332,7 @@ def test_the_signer_refuses_a_key_revoked_under_another_name(app: Flask, keys: S
             ),
             {"fingerprint": b"\x01" * 32},
         )
+        session.execute(text("ALTER TABLE certificate_authorities ENABLE TRIGGER aineca_ca_guard"))
         session.commit()
     run_signer(app)
     with app.app_context():

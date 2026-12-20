@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 from pathlib import Path
 from typing import Any, Final
 
@@ -145,17 +144,8 @@ def _write_state(path: Path | None, seq: int, statement: bytes) -> None:
     """Write down the checkpoint just signed, so that a power cut keeps it."""
     if path is None:
         return
-    partial = path.with_suffix(".tmp")
-    with partial.open("w", encoding="ascii") as handle:
-        json.dump({"seq": seq, "statement_sha256": hashlib.sha256(statement).hexdigest()}, handle)
-        handle.flush()
-        os.fsync(handle.fileno())
-    partial.replace(path)
-    directory = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(directory)
-    finally:
-        os.close(directory)
+    state = {"seq": seq, "statement_sha256": hashlib.sha256(statement).hexdigest()}
+    service.keep(path, json.dumps(state).encode("ascii"))
 
 
 def _check_no_rollback(

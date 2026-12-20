@@ -760,10 +760,16 @@ def _serve(args: argparse.Namespace) -> None:
             "signer.start", target=target, outcome="failed", details={"error": str(exc)}
         )
         raise CommandError(_(_STORE_FAILED).format(store=config.name, error=exc)) from exc
-    if ctx.settings["AUDIT_KEYSTORE"] == config.name and service.state_dir() is None:
+    if service.state_dir() is None:
+        what = (
+            "its last audit checkpoint and CRLs"
+            if ctx.settings["AUDIT_KEYSTORE"] == config.name
+            else "its last CRLs"
+        )
         log.warning(
-            "no state directory (STATE_DIRECTORY): the signer cannot write down its last "
-            "audit checkpoint, so it cannot tell when checkpoints were removed"
+            "no state directory (STATE_DIRECTORY): the signer cannot write down %s, "
+            "so it cannot tell when the database lost them",
+            what,
         )
     app = _signer_app(ctx, store, signer_url)
     alive = threading.Event()

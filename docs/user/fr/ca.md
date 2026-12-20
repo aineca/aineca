@@ -483,6 +483,18 @@ journal d'audit inscrit l'échec (`crl.sign`, `ocsp.certify` ou `ocsp.sign`,
 échec pour une autre raison, après une réussite, après un redémarrage du
 service, ou après des réponses OCSP signées, est inscrit aussitôt.
 
+Une révocation, une fois dans une CRL, y reste jusqu'à l'expiration du
+certificat. Le service de signature note la dernière CRL qu'il a signée pour
+chaque AC dans son répertoire d'état,
+`/var/lib/aineca-signer-state/<nom>/crl-*.der`, et liste de nouveau tout ce
+qu'elle listait, même si la base l'a perdue : l'entrée d'audit de la nouvelle
+CRL (`crl.sign`) nomme alors ces numéros de série sous `restored`. Cherchez-en
+la raison : la base a été restaurée depuis une sauvegarde plus ancienne, ou
+quelqu'un l'a modifiée. Sauvegardez ce répertoire avec les magasins de clés. Si
+l'un de ces fichiers n'est pas une CRL de son AC, le service ne fait plus de CRL
+pour cette AC et inscrit pourquoi ; une fois la raison connue, remettez le
+fichier depuis la sauvegarde, ou supprimez-le.
+
 ### CRL d'une racine hors ligne
 
 Une racine dont le magasin est hors ligne a aussi besoin d'une CRL : elle énumère les

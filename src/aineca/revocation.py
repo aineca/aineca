@@ -262,29 +262,57 @@ def read_entries(crl: x509.CertificateRevocationList) -> list[Entry]:
     return found
 
 
-def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> list[Entry]:
+def same_key(ca: CertificateAuthority) -> Any:
+    """The numbers of the CAs with a CA's key, itself included, as a query.
+
+    Older releases could import one key twice, as two CAs: what either
+    revoked, both list.
+
+    Args:
+        ca: The CA.
+
+    Returns:
+        The query.
+    """
+    return select(CertificateAuthority.id).where(
+        CertificateAuthority.public_key_sha256 == ca.public_key_sha256
+    )
+
+
+def entries(
+    session: Session,
+    ca: CertificateAuthority,
+    last: CRL | None,
+    *,
+    before: Iterable[Entry] = (),
+) -> list[Entry]:
     """What a CA's next CRL has to list.
 
-    That is the certificates revoked here, and whatever its last CRL listed that
-    AINECA does not know, such as those of a CA that was never imported.
+    That is the certificates revoked here, and whatever an earlier CRL of the
+    CA listed, until the certificate has expired: a revocation is for good,
+    whatever the database says now, and some CAs were never imported. Only
+    what the CA signed counts; the number of entries a row gives is not read.
 
     Args:
         session: The database session.
         ca: The CA.
         last: Its last CRL, if any.
+        before: Entries of earlier CRLs that the caller knows the CA signed,
+            such as the last one a signer remembers.
 
     Returns:
         The entries, by serial number.
     """
     found: dict[int, Entry] = {}
+    mine = same_key(ca)
     # A CA revoked by the imported CRL of another issuer: that one lists it.
     listed_here = or_(
         CertificateAuthority.revoked_through_id.is_(None),
-        CertificateAuthority.revoked_through_id == ca.id,
+        CertificateAuthority.revoked_through_id.in_(mine),
     )
     issued = session.execute(
         select(Certificate.serial, Certificate.revoked_at, Certificate.revocation_reason).where(
-            Certificate.authority_id == ca.id,
+            Certificate.authority_id.in_(mine),
             Certificate.revoked_at.is_not(None),
             Certificate.not_after > now() - KEPT_AFTER_EXPIRY,
         )
@@ -295,7 +323,7 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
             CertificateAuthority.revoked_at,
             CertificateAuthority.revocation_reason,
         ).where(
-            CertificateAuthority.parent_id == ca.id,
+            CertificateAuthority.parent_id.in_(mine),
             CertificateAuthority.revoked_at.is_not(None),
             listed_here,
         )
@@ -309,7 +337,7 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
         )
         .join(CertificateAuthority, CertificateAuthority.id == EarlierCACertificate.authority_id)
         .where(
-            EarlierCACertificate.issuer_id == ca.id,
+            EarlierCACertificate.issuer_id.in_(mine),
             CertificateAuthority.revoked_at.is_not(None),
             listed_here,
         )
@@ -317,44 +345,55 @@ def entries(session: Session, ca: CertificateAuthority, last: CRL | None) -> lis
     for serial, date, reason in (*issued, *below, *earlier):
         number = int(serial, 16)
         found[number] = Entry(number, date.replace(microsecond=0), reason or "unspecified")
-    if last is not None and last.entries:
-        listed = _listed_in(last.crl)
-        missing = {e.serial: e for e in listed if e.serial not in found}
+    listed = [*(listed_by(ca, last.crl) if last is not None else ()), *before]
+    missing = {e.serial: e for e in listed if e.serial not in found}
+    if missing:
         expired = session.scalars(
             select(Certificate.serial).where(
-                Certificate.authority_id == ca.id,
+                Certificate.authority_id.in_(mine),
+                Certificate.not_after <= now() - KEPT_AFTER_EXPIRY,
                 # One array, however many: a list of parameters stops at 65,535.
                 Certificate.serial == any_(_texts([f"{serial:x}" for serial in missing])),
             )
         )
         for serial in expired:
-            del missing[int(serial, 16)]
+            missing.pop(int(serial, 16), None)
         found.update(missing)
     return sorted(found.values(), key=lambda e: e.serial)
 
 
-# What the last CRLs read listed, by the SHA-256 of their DER: a CA's page and
-# every round of the signer look at the same CRL again and again. At most this
-# many entries in all are kept in each process; a larger CRL is read each time.
+# What the last CRLs read listed, by the SHA-256 of their DER and of their
+# CA's certificate: a CA's page and every round of the signer look at the same
+# CRL again and again. At most this many entries in all are kept in each
+# process; a larger CRL is read each time.
 _LISTED_IN: OrderedDict[bytes, tuple[Entry, ...]] = OrderedDict()
 _LISTED_KEPT: Final = 100_000
 
 
-def _listed_in(der: bytes) -> tuple[Entry, ...]:
-    """What a CRL lists, read once for as long as it is among the last ones read.
+def listed_by(ca: CertificateAuthority, der: bytes) -> tuple[Entry, ...]:
+    """What a CRL lists, if the CA signed it; read once while among the last ones.
 
     Args:
+        ca: The CA.
         der: The CRL, in DER.
 
     Returns:
-        Its entries.
+        Its entries; none if it cannot be read, or the CA did not sign it.
     """
-    key = hashlib.sha256(der).digest()
+    key = hashlib.sha256(der + ca.certificate).digest()
     found = _LISTED_IN.get(key)
     if found is not None:
         _LISTED_IN.move_to_end(key)
         return found
-    found = tuple(read_entries(x509.load_der_x509_crl(der)))
+    try:
+        crl = x509.load_der_x509_crl(der)
+        issuer = x509.load_der_x509_certificate(ca.certificate)
+        signed = crl.issuer == issuer.subject and crl.is_signature_valid(
+            issuer.public_key()  # type: ignore[arg-type]
+        )
+        found = tuple(read_entries(crl)) if signed else ()
+    except (TypeError, ValueError, UnsupportedAlgorithm, RevocationError):
+        found = ()
     if len(found) <= _LISTED_KEPT:
         _LISTED_IN[key] = found
         while sum(len(kept) for kept in _LISTED_IN.values()) > _LISTED_KEPT:

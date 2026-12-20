@@ -453,6 +453,10 @@ def test_api(app: Flask) -> None:
 def test_a_ca_with_the_same_key_is_listed_with_it(app: Flask, keys: SignerStore) -> None:
     """Revoked with it for a compromised key, a CA of the same key blocks no CRL."""
     with app.app_context(), get_engine().begin() as connection:
+        # Older releases could import a key twice.
+        connection.execute(
+            text("ALTER TABLE certificate_authorities DISABLE TRIGGER aineca_ca_guard")
+        )
         connection.execute(
             text(
                 "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
@@ -462,6 +466,9 @@ def test_a_ca_with_the_same_key_is_listed_with_it(app: Flask, keys: SignerStore)
                 " not_after FROM certificate_authorities WHERE name = 'issuing-classical'"
             ),
             {"fingerprint": b"\x01" * 32},
+        )
+        connection.execute(
+            text("ALTER TABLE certificate_authorities ENABLE TRIGGER aineca_ca_guard")
         )
     assert _approve(app, _propose_revocation(app), SECOND) == "done"
     (approved,) = [d for a, _actor, d in _actions(app, dual.APPROVE)]

@@ -1,6 +1,6 @@
 # ADR 0033: Publishing revocations with CRLs and OCSP
 
-- Status: Accepted (decided by Max on 2026-12-16)
+- Status: Accepted (decided by Max on 2026-12-16); amended on 2026-12-20
 - Date: 2026-12-15
 
 ## Context
@@ -37,6 +37,16 @@ threat model announced nonce support for OCSP.
   only identifies the CA there: the signatures follow the crypto floor. Unknown
   certificates get `unauthorized`, and a certificate just revoked `tryLater` until
   its new response is signed, never `good`.
+- **A signer never takes a revocation back** (2026-12-20). It reads what a CRL
+  lists from the CRL itself, once it has checked the CA's signature, never from
+  the columns beside it. It writes down the last CRL it signed for each CA name
+  and key in its state directory, and lists again whatever that CRL listed,
+  with a higher number, even when the database has lost or replaced it; the
+  audit entry of the new CRL names what it listed again. A file there that the
+  CA did not sign stops its CRLs, and the failure is recorded. What any CA of
+  the same key revoked (older releases could import a key twice), each of them
+  lists, and no OCSP response says `good` for a serial number revoked under one
+  of them, or listed by the CA's last CRL.
 - **No nonce.** RFC 6960 and RFC 9654 let a responder leave it out, and a response
   signed in advance cannot hold one. The short validity bounds a replay to a day.
 - **OCSP answers for end-entity certificates only.** CAs are few: their issuer's CRL
@@ -59,6 +69,9 @@ threat model announced nonce support for OCSP.
   certificates OCSP can cover; the CRL has no such limit.
 - Renewing the OCSP key is automatic; replacing it needs a new key and a restart of
   its signer.
-- Whoever can write to the database can still hide a revocation made there, as ADR
-  0026 says of other records: the audit chain shows it.
+- Whoever can write to the database can no longer hide a revocation once a signer
+  has published it (ADR 0042). Whoever owns the database can still hide one that
+  no CRL listed yet, as ADR 0026 says of other records: the audit chain shows it.
+- Keep each signer's state directory in the backups: lost, the signer goes on
+  from what the database holds.
 - Delta and partitioned CRLs are not needed at this size, for now.

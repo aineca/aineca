@@ -521,9 +521,9 @@ def test_serve_refuses_another_schema(
 
 
 @pytest.mark.parametrize(
-    ("state", "audit", "warned"), [(False, "ca", 1), (True, "ca", 0), (False, "other", 0)]
+    ("state", "audit", "warned"), [(False, "ca", 1), (True, "ca", 0), (False, "other", 1)]
 )
-def test_serve_says_when_the_audit_signer_has_no_state_directory(  # noqa: PLR0917
+def test_serve_says_when_a_signer_has_no_state_directory(  # noqa: PLR0917
     tmp_path: Path,
     one_store: Path,
     monkeypatch: pytest.MonkeyPatch,

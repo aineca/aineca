@@ -143,3 +143,26 @@ def state_dir() -> Path | None:
     """
     found = os.environ.get("STATE_DIRECTORY", "").split(":")[0]
     return Path(found) if found else None
+
+
+def keep(path: Path, data: bytes) -> None:
+    """Write a file of the state directory whole, so that a power cut keeps it.
+
+    Args:
+        path: The file.
+        data: What it holds.
+
+    Raises:
+        OSError: If it cannot be written.
+    """
+    partial = path.with_suffix(".tmp")
+    with partial.open("wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    partial.replace(path)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)

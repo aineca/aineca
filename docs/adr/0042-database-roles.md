@@ -1,6 +1,7 @@
 # ADR 0042: Three database roles, and a signer that remembers its checkpoints
 
-- Status: Accepted (decided by Max on 2026-12-17)
+- Status: Accepted (decided by Max on 2026-12-17); amended on 2026-12-20
+  (Max: protections in the database and in the signer)
 - Date: 2026-12-17
 - Completes: [ADR 0026](0026-audit-chain.md)
 
@@ -60,6 +61,14 @@ every later entry.
   sign again, nor counts as an entry waiting for a checkpoint.
 - ADR 0026 gave the signer the right to update the head's two columns: it no
   longer has it.
+- **What the signers sign is theirs to add** (2026-12-20). The web role adds no
+  certificate, no OCSP key certificate and no OCSP response, and changes no CRL;
+  of an OCSP response it may only bring the next update closer, so that it is
+  signed again. It still adds the CRLs made in a ceremony, which it checks.
+- **Revocations are kept by the database** (2026-12-20). Triggers of the owner
+  keep a revoked CA revoked and never let it be deleted, give no new CA the key
+  of another (the CAs that older releases imported twice keep their rows), and
+  keep each CA's CRL with the highest number. No CRL is ever changed.
 
 ## Consequences
 
@@ -77,6 +86,8 @@ every later entry.
   is left to a later decision.
 - A new system user, `aineca-owner`, and new settings, `owner_database_url` and
   the files of both logins.
+- Whoever controls the web tier can no longer take back a revocation that the
+  signers published: see ADR 0033 for what the signers themselves keep.
 - A signer whose state directory is lost starts again from what the database
   holds: keep `/var/lib/aineca-signer-state` and `/var/lib/aineca-signer` in
   the backups. After restoring a

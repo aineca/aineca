@@ -312,6 +312,8 @@ def test_the_upgrade_lists_the_keys_revoked_already(app: Flask) -> None:
         )
         connection.execute(text("DROP TABLE request_messages"))
         connection.execute(text("ALTER TABLE certificate_requests DROP COLUMN closed_at"))
+        connection.execute(text("DROP FUNCTION aineca_ca_guard() CASCADE"))
+        connection.execute(text("DROP FUNCTION aineca_crl_guard() CASCADE"))
         connection.execute(
             text("ALTER TABLE email_confirmations DROP COLUMN purpose, DROP COLUMN actor")
         )

@@ -301,7 +301,9 @@ def _grant_web(engine: Engine, role: str) -> None:
     compromised: it cannot change or delete an
     entry, write a checkpoint or move the head itself (ADR 0042). It only adds
     the personal values the chain refers to (ADR 0019), and the digests of
-    the names tokens were given (ADR 0043). It never truncates a
+    the names tokens were given (ADR 0043). What the signers sign is theirs
+    to add: it adds only the CRLs of a ceremony, and changes no CRL and no
+    OCSP response, but when one is due again. It never truncates a
     table, nor touches the schema.
 
     Args:
@@ -337,6 +339,17 @@ def _grant_web(engine: Engine, role: str) -> None:
         # the account's data, not by the web tier (ADR 0019).
         if connection.scalar(text("SELECT to_regclass('public.api_token_names')")):
             statements.append(f"REVOKE UPDATE, DELETE ON api_token_names FROM {quoted}")
+        # What the signers sign: the certificates, the OCSP key's certificates
+        # and the OCSP responses are theirs to add; the web tier adds only the
+        # CRLs of a ceremony, and only marks a response due again.
+        if connection.scalar(text("SELECT to_regclass('public.certificates')")):
+            statements.append(f"REVOKE INSERT, DELETE ON certificates FROM {quoted}")
+        if connection.scalar(text("SELECT to_regclass('public.crls')")):
+            statements += [
+                f"REVOKE UPDATE, DELETE ON crls FROM {quoted}",
+                f"REVOKE INSERT, UPDATE, DELETE ON ocsp_responders, ocsp_responses FROM {quoted}",
+                f"GRANT UPDATE (next_update) ON ocsp_responses TO {quoted}",
+            ]
         _run_grants(connection, statements)
         _grant_lock(connection, quoted, "UPDATE")
 

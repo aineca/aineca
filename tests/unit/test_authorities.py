@@ -531,6 +531,8 @@ def test_the_upgrade_finds_earlier_certificates_in_the_audit_log(
             "DROP TABLE request_messages",
             "ALTER TABLE certificate_requests DROP COLUMN closed_at",
             "ALTER TABLE email_confirmations DROP COLUMN purpose, DROP COLUMN actor",
+            "DROP FUNCTION aineca_ca_guard() CASCADE",
+            "DROP FUNCTION aineca_crl_guard() CASCADE",
             "UPDATE alembic_version SET version_num = '0014'",
         ):
             session.execute(text(statement))
@@ -550,6 +552,8 @@ def test_the_upgrade_revokes_a_key_condemned_under_another_name(
 ) -> None:
     with app.app_context():
         session = get_session()
+        # Older releases could import a key twice.
+        session.execute(text("ALTER TABLE certificate_authorities DISABLE TRIGGER aineca_ca_guard"))
         session.execute(
             text(
                 "INSERT INTO certificate_authorities (name, parent_id, certificate, fingerprint,"
@@ -584,6 +588,8 @@ def test_the_upgrade_revokes_a_key_condemned_under_another_name(
             "DROP TABLE request_messages",
             "ALTER TABLE certificate_requests DROP COLUMN closed_at",
             "ALTER TABLE email_confirmations DROP COLUMN purpose, DROP COLUMN actor",
+            "DROP FUNCTION aineca_ca_guard() CASCADE",
+            "DROP FUNCTION aineca_crl_guard() CASCADE",
             "UPDATE alembic_version SET version_num = '0014'",
         ):
             session.execute(text(statement))

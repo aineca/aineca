@@ -448,6 +448,16 @@ it lasts for the same reason. A failure for another reason, after a success,
 after the signer restarts, or after OCSP responses were signed, is recorded at
 once.
 
+A revocation, once in a CRL, stays there until the certificate has expired. The
+signer writes down the last CRL it signed for each CA in its state directory,
+`/var/lib/aineca-signer-state/<name>/crl-*.der`, and lists again whatever that
+CRL listed, even if the database lost it: the audit entry of the new CRL
+(`crl.sign`) then names these serial numbers under `restored`. Look into it: the
+database was restored from an older backup, or someone changed it. Back up that
+directory with the key stores. If one of these files is not a CRL of its CA, the
+signer makes no more CRLs for that CA and records why; once you know why, put
+back the file from the backup, or delete it.
+
 ### CRL of an offline root
 
 A root whose key store is offline needs a CRL too: it lists the CAs that the root

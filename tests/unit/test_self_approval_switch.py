@@ -190,6 +190,8 @@ def test_an_upgrade_carries_the_current_version_over(app: Flask) -> None:
         )
         connection.execute(text("DROP TABLE request_messages"))
         connection.execute(text("ALTER TABLE certificate_requests DROP COLUMN closed_at"))
+        connection.execute(text("DROP FUNCTION aineca_ca_guard() CASCADE"))
+        connection.execute(text("DROP FUNCTION aineca_crl_guard() CASCADE"))
         connection.execute(
             text("ALTER TABLE email_confirmations DROP COLUMN purpose, DROP COLUMN actor")
         )
